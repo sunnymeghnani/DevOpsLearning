@@ -152,7 +152,7 @@ Script contract. It reads names from stdin, one per line, and for each prints on
 
 The extra directories come from the environment variable `PROBE_ROOT_PATH` when it is set (the tests use this); the default is the three directories above.
 
-It first prints `S shell` (the file name of the running shell, from `/proc/$$/exe` when readable, else `$0`), `S path` and `S os`. It uses only POSIX `sh` features and no external command except `readlink` and `sed` (present in BusyBox). The host runs it as `exec "$SHELL" -l /tmp/probe_guest.sh < names`, so the login shell's own PATH and builtins apply.
+It first prints `S shell` (the file name of the running shell, from `/proc/$$/exe` when readable, else `$0`), `S path` and `S os`. It uses only POSIX `sh` features and no external command except `readlink` and `sed` (present in BusyBox). The host runs it as `exec "$SHELL" -il /tmp/probe_guest.sh < names` (an interactive login shell, so the PATH, builtins and aliases are the ones a person gets after SSH; non-interactive bash hides aliases). When `command -v` prints `alias ...`, the script looks for a program of that name on PATH: found means `y` or `bb` as for any path, not found means `sh`.
 
 - [ ] **Step 1: Write the failing tests**
 

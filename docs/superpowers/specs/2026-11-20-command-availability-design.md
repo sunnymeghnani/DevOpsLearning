@@ -120,8 +120,10 @@ on key commands. Rejected: a note under every code block (about 18,000 command u
   PowerShell names; the family exclusion replaces it.)
 - **Whose shell and PATH.** The probe asks the question the reader would ask after logging in over
   SSH: it uses the image's own default login user, unchanged (only the SSH key is added), and runs
-  the presence script through that user's own login shell started as a login shell. So the PATH and
-  the builtins are the ones a person gets: bash on most systems, BusyBox ash on Alpine.
+  the presence script through that user's own login shell started as an interactive login shell
+  (non-interactive bash hides aliases). So the PATH, the builtins and the aliases are the ones a
+  person gets: bash on most systems, BusyBox ash on Alpine. An alias that stands in front of a real
+  program is classified by the program; an alias with no program behind it counts as `sh`.
 - **Fresh install.** The system's official generic cloud image, booted once, before any package is
   installed. For Ubuntu this is the plain cloud image, **not** the verify VM's prepared image
   (which has many extra packages).
