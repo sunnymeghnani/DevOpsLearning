@@ -31,16 +31,26 @@ def split_plain(words: list[str]) -> tuple[list[str], list[str]]:
 
 
 def wrappers_used(line: str) -> list[str]:
-    """The wrappers ("sudo", "timeout", ...) each segment of `line` starts with, in order, no duplicates."""
+    """The wrappers ("sudo", "timeout", ...) each segment of `line` starts with, in order, no duplicates.
+    Walks a segment the way command_decoder.command_words strips them, stopping at the first other word."""
     out = []
     for raw in D._shell_words(line):
-        for w in raw:
-            if D.ENV_ASSIGN_RE.match(w) or w.startswith("-"):
+        i = 0
+        while i < len(raw):
+            w = raw[i]
+            if w in D.LEAD_KEYWORDS or D.ENV_ASSIGN_RE.match(w):
+                i += 1
                 continue
             if w not in D.WRAPPERS:
                 break
             if w not in out:
                 out.append(w)
+            vf = D.WRAPPER_VALUE_FLAGS.get(w, set())
+            i += 1
+            while i < len(raw) and raw[i].startswith("-"):
+                i += 2 if raw[i] in vf else 1
+            if w in ("timeout", "chroot"):          # timeout [-s SIG] DURATION cmd / chroot DIR cmd
+                i += 1
     return out
 
 
@@ -50,7 +60,7 @@ def key_command_words(cmd: str) -> list[str]:
     words = [ws[0] for ws in D.segments(cmd)]
     for raw in D._shell_words(cmd):
         cw = D.command_words(raw)
-        if cw:
+        if cw and not cw[0].startswith("-"):      # "$(...) --format x" leaves a segment starting at an option
             words.append(cw[0])
     return words + wrappers_used(cmd)
 
@@ -61,6 +71,7 @@ def probe_list(here: str) -> dict:
     included = [c for c in cards if c["file"] not in EXCLUDED_FAMILIES]
     card_heads = {k.split()[0] for c in included for k in c["keys"]}
     # a name only Windows / macOS cards carry is theirs, even where a key command uses it (macOS "log show")
+    # a few of them also exist on Linux (more, net, klist): deliberately not probed until a Linux card carries them
     excluded_only = {k.split()[0] for c in excluded for k in c["keys"]} - card_heads
     with open(os.path.join(here, "roadmap.json"), encoding="utf-8") as f:
         roadmap = json.load(f)

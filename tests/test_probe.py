@@ -25,12 +25,21 @@ class ProbeList(unittest.TestCase):
         self.assertEqual(P.wrappers_used("sudo -u postgres psql -c 'select 1'"), ["sudo"])
         self.assertEqual(P.wrappers_used("FOO=1 timeout 5 curl -s x | sudo tee f"), ["timeout", "sudo"])
         self.assertEqual(P.wrappers_used("df -h"), [])
+        self.assertEqual(P.wrappers_used("timeout 5 sudo ss -ltnp"), ["timeout", "sudo"])
+        self.assertEqual(P.wrappers_used("watch -n 1 sudo ss -s"), ["watch", "sudo"])
+        self.assertEqual(P.wrappers_used("if true; then sudo x; fi"), ["sudo"])
+        self.assertEqual(P.wrappers_used("docker exec web ls"), [])   # a subcommand named like a wrapper
 
     def test_windows_and_macos_cards_are_excluded(self):
         names = set(self.pl["names"])
         for n in ("ipconfig", "netsh", "diskutil", "get-process"):
             self.assertNotIn(n, names)
+        self.assertNotIn("log", names)                             # macOS "log show" key command
+        skipped = {w for w, _ in self.pl["skipped"]}
+        for w in ("Get-Service", "Get-NetTCPConnection", "Sort-Object", "Where-Object"):
+            self.assertNotIn(w, skipped)                           # they belong to the excluded cards
         self.assertTrue(self.pl["excluded_cards"])
+        self.assertEqual(self.pl["excluded_cards"], sorted(self.pl["excluded_cards"]))
 
     def test_only_plain_names(self):
         for n in self.pl["names"]:
@@ -38,6 +47,7 @@ class ProbeList(unittest.TestCase):
         for word, reason in self.pl["skipped"]:
             self.assertIsNone(P.PLAIN_NAME.match(word), word)
             self.assertEqual(reason, "not a plain name")
+            self.assertFalse(word.startswith("-"), word)           # an option is not a command
         self.assertEqual(P.split_plain(["ss", "/var/ossec/bin/agent_control", "Get-Process", "g++", "ss"]),
                          (["g++", "ss"], ["/var/ossec/bin/agent_control", "Get-Process"]))
         self.assertTrue(P.PLAIN_NAME.match("g++") and P.PLAIN_NAME.match("ld.so"))
