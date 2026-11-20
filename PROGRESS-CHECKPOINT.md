@@ -2,6 +2,34 @@
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
+## Update, 20 November (later): read this before the sections below
+
+**Done and pushed**
+
+- GitHub secret scanning flagged four Docker Swarm join tokens in `reports/verify/verify-2026-11-15.json`. They were dead tokens printed inside the deleted verify VM. Commit `7fac70d` masks them and makes `scrub()` in `labs/vm/vmctl.py` mask any future ones. The four alerts are closed on GitHub as "Revoked". See `recent_updated.md` §33.
+
+**In progress, not committed (these files are only in this folder)**
+
+- `docs/superpowers/specs/2026-11-20-command-availability-design.md`: the design for **cross-platform command notes** (where each command is installed by default on Ubuntu, Debian, Rocky/AlmaLinux, Fedora and Alpine, how to install it, and a works-everywhere alternative). It has been checked once by a second reviewer. **It still needs the owner's approval; nothing is built.**
+- `reports/verify/verify-2026-11-17-partial.*`: the interrupted run. Still not to be committed.
+
+**Agreed next features, in this order**
+
+1. Cross-platform command notes (the design above): approve it, write the build plan, then build part 1 (the probe).
+2. Visual step-by-step walkthroughs, starting with a pilot for playbook 25 ("Site down"): follow a request through DNS, port, TLS, proxy and database, with a "break one hop" control that shows the command exposing each fault. Wanted look: 3D isometric drawings (the project's own artwork), and guess-first questions for the reader. Only a throwaway sketch exists so far; no design document yet. Budget: `index.html` has about 450 KB of headroom.
+
+**Working agreements made today**
+
+- Work locally. Do not push unless the owner asks for that push.
+- Design, planning and review are done in the main session; the build work is handed to Opus 5.5.
+- The host changes between sessions (Fedora today, Ubuntu 26.04 next). Nothing may depend on the host beyond Docker, KVM and Python 3.
+
+**When continuing on another machine**
+
+- Sign in to GitHub once with `gh auth login --web --git-protocol https` (install `gh` first). Without it, `git push` over HTTPS has no credentials.
+- The host may not have Python's `markdown` library, so 11 unit tests cannot load there. Run the full gate in Docker instead: `docker build --target handbook-build .`
+- Last full check (20 November, in Docker): 66 modules built, no warnings; 221 tests ran and passed, 3 skipped. The four `ComposeWiring` tests cannot run inside the image (`compose.yaml` is left out of it by `.dockerignore`); they pass when run on the host.
+
 ## Done, independently QA'd: GO
 
 1. **Verify VM** (`labs/vm/`, guide at `labs/vm/README.md`, the "Verify VM" section of `DOCKER.md`).
