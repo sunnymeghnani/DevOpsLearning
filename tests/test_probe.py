@@ -322,6 +322,73 @@ class StatusRulings(unittest.TestCase):
         with self.assertRaises(ValueError):
             P.resolve("maybe", [], "x")
 
+    # fix round 1
+    SYS = {"id": "a", "label": "A", "image": "i", "sha256": "c" * 64, "check": "k", "date": "d",
+           "shell": "bash", "install": "sudo x install {pkg}"}
+
+    def test_render_tsv_refuses_what_parse_tsv_would_reject(self):
+        for table in ({"ss": {"a": "pkg:a\tb"}}, {"ss": {"a": "installed"}}, {"ss": {"a": "y\n"}},
+                      {"Get-Process": {"a": "y"}}, {"a\tb": {"a": "y"}}, {"x\ny": {"a": "y"}}, {"": {"a": "y"}}):
+            with self.assertRaises(ValueError, msg=repr(table)):
+                P.render_tsv([self.SYS], table)
+        for key in P.SYSTEM_KEYS:
+            for bad in ("x\ty", "x\ny", "x\ry"):
+                with self.assertRaisesRegex(ValueError, key, msg=(key, bad)):
+                    P.render_tsv([dict(self.SYS, **{key: bad})], {"ss": {"a": "y"}})
+        with self.assertRaisesRegex(ValueError, "a"):
+            P.render_tsv([self.SYS, dict(self.SYS, label="B")], {"ss": {"a": "y"}})   # duplicate id
+
+    def test_round_trip_still_holds_for_a_valid_table(self):
+        systems = [self.SYS, dict(self.SYS, id="alpine-3", shell="busybox", install="apk add {pkg}")]
+        table = {"g++": {"a": "pkg:g++", "alpine-3": "extra:community:g++"}, "ld.so": {"a": "y", "alpine-3": "?"},
+                 "shopt": {"a": "sh", "alpine-3": "bash"}, "kubectl": {"a": "vendor", "alpine-3": "-"}}
+        self.assertEqual(P.parse_tsv(P.render_tsv(systems, table)), (systems, table))
+
+    def test_round_trip_with_no_systems_or_no_names(self):
+        self.assertEqual(P.parse_tsv(P.render_tsv([], {})), ([], {}))
+        self.assertEqual(P.parse_tsv(P.render_tsv([], {"ss": {}})), ([], {"ss": {}}))
+        self.assertEqual(P.parse_tsv(P.render_tsv([self.SYS], {})), ([self.SYS], {}))
+
+    def test_parse_tsv_rejects_duplicate_system_ids(self):
+        text = P.render_tsv([self.SYS, dict(self.SYS, id="b")], {"ss": {"a": "y", "b": "y"}})
+        with self.assertRaisesRegex(ValueError, "'a'"):
+            P.parse_tsv(text.replace("#system\tb\t", "#system\ta\t").replace("name\ta\tb", "name\ta\ta"))
+
+    def test_missing_cell_renders_as_unprobed(self):
+        text = P.render_tsv([self.SYS, dict(self.SYS, id="b")], {"ss": {"b": "y"}})
+        self.assertIn("\nss\t?\ty\n", text)
+        self.assertEqual(P.parse_tsv(text)[1], {"ss": {"a": "?", "b": "y"}})
+
+    def test_parse_overrides_rejects_a_repeated_name_and_system(self):
+        for dup in ("kubectl\t*\tother\twhy\n", "kubectl\ta\tother\twhy\n"):
+            first = "kubectl\t" + dup.split("\t")[1] + "\tvendor\twhy\n"
+            with self.assertRaisesRegex(ValueError, r"\bline 3\b", msg=dup):
+                P.parse_overrides("# c\n" + first + dup)
+        self.assertEqual(len(P.parse_overrides("kubectl\t*\tvendor\twhy\nkubectl\ta\tother\twhy\n"
+                                               "kubectl\tb\tother\twhy\nhtop\t*\tvendor\twhy\n")), 4)
+
+    def test_specific_system_override_wins_over_star(self):
+        for order in ((0, 1), (1, 0)):
+            rows = ["n\t*\tvendor\tfrom the vendor\n", "n\tb\tpkg:n-tools\tthe real package\n"]
+            t = {"n": {"a": "-", "b": "-", "c": "pkg:x"}, "m": {"b": "-"}}
+            applied = P.apply_overrides(t, P.parse_overrides("".join(rows[i] for i in order)))
+            self.assertEqual(t, {"n": {"a": "vendor", "b": "pkg:n-tools", "c": "vendor"}, "m": {"b": "-"}})
+            self.assertEqual(sorted((a["system"], a["status"], a["reason"]) for a in applied),
+                             [("a", "vendor", "from the vendor"), ("b", "pkg:n-tools", "the real package"),
+                              ("c", "vendor", "from the vendor")])
+        t = {"n": {"a": "-", "b": "bash"}}                          # the specific row is not allowed: no fallback to *
+        applied = P.apply_overrides(t, P.parse_overrides("n\t*\tother\twhy\nn\tb\tvendor\twhy\n"))
+        self.assertEqual(t, {"n": {"a": "other", "b": "bash"}})
+        self.assertEqual([a["system"] for a in applied], ["a"])
+
+    def test_universal_needs_at_least_one_cell(self):
+        self.assertFalse(P.is_universal({}))
+
+    def test_derive_bash_leaves_a_system_without_a_shell_alone(self):
+        t = {"shopt": {"deb": "sh", "alp": "-", "new": "-", "new2": "pkg:bash"}}
+        P.derive_bash(t, {"deb": "bash", "alp": "busybox"})
+        self.assertEqual(t["shopt"], {"deb": "sh", "alp": "bash", "new": "-", "new2": "pkg:bash"})
+
     def test_overrides_file_holds_comments_only(self):             # ruling 7
         text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
         self.assertEqual(P.parse_overrides(text), [])

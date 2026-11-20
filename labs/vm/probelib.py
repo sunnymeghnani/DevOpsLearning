@@ -158,13 +158,14 @@ def resolve(presence: str, answers: list[tuple[str, str]], name: str) -> str:
 
 def derive_bash(table: dict[str, dict[str, str]], shells: dict[str, str]) -> None:
     """In place: a name that is "sh" on a system whose shell is exactly "bash" becomes "bash" on every
-    system whose shell is not "bash" (Alpine's "busybox" included) and where it is "-", pkg: or extra:."""
+    system whose shell is not "bash" (Alpine's "busybox" included) and where it is "-", pkg: or extra:.
+    A system with no entry in `shells` is left alone."""
     bash_ids = {i for i, sh in shells.items() if sh == "bash"}
     for row in table.values():
         if not any(row.get(i) == "sh" for i in bash_ids):
             continue
         for i, cell in row.items():
-            if i not in bash_ids and _missing(cell):
+            if i in shells and i not in bash_ids and _missing(cell):
                 row[i] = "bash"
 
 
@@ -175,8 +176,9 @@ def _missing(cell: str) -> bool:
 def parse_overrides(text: str) -> list[dict]:
     """Rows of availability_overrides.tsv: name, system (an id or "*"), status, reason. Raises ValueError
     naming the line for a row that is not four fields, a status other than other/vendor/pkg:NAME, or an
-    empty or too long reason. Comment lines (#) and empty lines are skipped."""
-    out = []
+    empty or too long reason, and for a second row with the same name and system ("*" counts as its own
+    system value). Comment lines (#) and empty lines are skipped."""
+    out, seen = [], {}
     for n, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
@@ -192,6 +194,9 @@ def parse_overrides(text: str) -> list[dict]:
             raise ValueError(f"overrides line {n}: empty reason")
         if len(reason) > OVERRIDE_REASON_MAX:
             raise ValueError(f"overrides line {n}: reason longer than {OVERRIDE_REASON_MAX} characters")
+        if (name, system) in seen:
+            raise ValueError(f"overrides line {n}: {name} {system} already set on line {seen[name, system]}")
+        seen[name, system] = n
         out.append({"name": name, "system": system, "status": status, "reason": reason})
     return out
 
@@ -204,11 +209,17 @@ def _override_allowed(status: str, cell: str) -> bool:
 
 def apply_overrides(table: dict[str, dict[str, str]], overrides: list[dict]) -> list[dict]:
     """In place; returns one dict (name, system, status, reason) per cell changed. A cell an override may
-    not change (see _override_allowed), an unknown name or an unknown system is left alone."""
+    not change (see _override_allowed), an unknown name or an unknown system is left alone. A row for one
+    system wins over a "*" row for that cell, even when the one-system row is not allowed there."""
+    specific = {(ov["name"], ov["system"]) for ov in overrides if ov["system"] != "*"}
     applied = []
     for ov in overrides:
         row = table.get(ov["name"], {})
-        for i in (list(row) if ov["system"] == "*" else [ov["system"]] if ov["system"] in row else []):
+        if ov["system"] == "*":
+            targets = [i for i in row if (ov["name"], i) not in specific]
+        else:
+            targets = [ov["system"]] if ov["system"] in row else []
+        for i in targets:
             if _override_allowed(ov["status"], row[i]):
                 row[i] = ov["status"]
                 applied.append({"name": ov["name"], "system": i, "status": ov["status"], "reason": ov["reason"]})
@@ -217,13 +228,28 @@ def apply_overrides(table: dict[str, dict[str, str]], overrides: list[dict]) -> 
 
 def is_universal(row: dict[str, str]) -> bool:
     """There on every system without installing anything."""
-    return all(c in ("y", "sh", "bb") for c in row.values())
+    return bool(row) and all(c in ("y", "sh", "bb") for c in row.values())
 
 
 def render_tsv(systems: list[dict], table: dict[str, dict[str, str]]) -> str:
     """The text of availability.tsv: TSV_HEAD, one #system line per system, the header row, then one row
-    per name sorted by name (a cell the table lacks is "?")."""
+    per name sorted by name (a cell the table lacks is "?"). Raises ValueError, before anything is written,
+    for what parse_tsv would reject: a system field with a tab or line break, a duplicate system id, a name
+    that is not PLAIN_NAME or a cell that is not a status code (STATUS_RE)."""
     ids = [s["id"] for s in systems]
+    for s in systems:
+        for k in SYSTEM_KEYS:
+            if re.search(r"[\t\n\r]", s[k]):
+                raise ValueError(f"system {s['id']!r}: {k} contains a tab or a line break")
+    for i in ids:
+        if ids.count(i) > 1:
+            raise ValueError(f"duplicate system id {i!r}")
+    for name, row in table.items():
+        if not PLAIN_NAME.match(name):
+            raise ValueError(f"name {name!r} is not a plain name")
+        for i in ids:
+            if not STATUS_RE.match(row.get(i, "?")):
+                raise ValueError(f"{name} on {i}: {row[i]!r} is not a status code")
     lines = TSV_HEAD.splitlines()
     lines += ["\t".join(["#system"] + [s[k] for k in SYSTEM_KEYS]) for s in systems]
     lines.append("\t".join(["name"] + ids))
@@ -241,20 +267,22 @@ def parse_tsv(text: str) -> tuple[list[dict], dict]:
             fields = line.split("\t")[1:]
             if len(fields) != len(SYSTEM_KEYS):
                 raise ValueError(f"availability.tsv line {n}: #system line has {len(fields)} fields, want {len(SYSTEM_KEYS)}")
+            if any(s["id"] == fields[0] for s in systems):
+                raise ValueError(f"availability.tsv line {n}: duplicate system id {fields[0]!r}")
             systems.append(dict(zip(SYSTEM_KEYS, fields)))
         elif ids is None and line.startswith("#"):
             continue
         elif ids is None:
             ids = line.split("\t")[1:]
-            if not line.startswith("name\t") or ids != [s["id"] for s in systems]:
+            if line.split("\t")[0] != "name" or ids != [s["id"] for s in systems]:
                 raise ValueError(f"availability.tsv line {n}: header row does not list the systems in order")
         else:
             cells = line.split("\t")
             name = cells[0]
             if len(cells) != len(ids) + 1:
                 raise ValueError(f"availability.tsv line {n} ({name}): {len(cells) - 1} cells, want {len(ids)}")
-            if not name or name in table:
-                raise ValueError(f"availability.tsv line {n} ({name}): empty or duplicate name")
+            if not PLAIN_NAME.match(name) or name in table:
+                raise ValueError(f"availability.tsv line {n} ({name!r}): not a plain name, or a duplicate")
             for c in cells[1:]:
                 if not STATUS_RE.match(c):
                     raise ValueError(f"availability.tsv line {n} ({name}): {c!r} is not a status code")
