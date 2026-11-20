@@ -156,5 +156,180 @@ class GuestScript(unittest.TestCase):
         self.assertEqual(P.parse_presence(p.stdout)[1], {"cd": "sh"})
 
 
+class Status(unittest.TestCase):
+    def test_resolve(self):
+        self.assertEqual(P.resolve("y", [], "ss"), "y")
+        self.assertEqual(P.resolve("missing", [("default", "lsb-release")], "lsb_release"), "pkg:lsb-release")
+        self.assertEqual(P.resolve("missing", [("epel", "htop")], "htop"), "extra:epel:htop")
+        self.assertEqual(P.resolve("missing", [("epel", "x"), ("default", "y")], "x"), "pkg:y")   # default repo wins
+        self.assertEqual(P.resolve("missing", [], "nope"), "-")
+
+    def test_pick_package(self):
+        self.assertEqual(P.pick_package("dig", ["bind9-dnsutils", "dig", "knot-dnsutils"]), "dig")
+        self.assertEqual(P.pick_package("nc", ["netcat-traditional", "ncat", "netcat-openbsd"]), "ncat")
+        self.assertEqual(P.pick_package("x", ["bb", "aa"]), "aa")
+
+    def test_derive_bash(self):
+        t = {"shopt": {"deb": "sh", "alp": "-"}, "htop": {"deb": "pkg:htop", "alp": "pkg:htop"},
+             "time": {"deb": "sh", "alp": "bb"}}
+        P.derive_bash(t, {"deb": "bash", "alp": "ash"})
+        self.assertEqual(t["shopt"], {"deb": "sh", "alp": "bash"})
+        self.assertEqual(t["htop"]["alp"], "pkg:htop")             # not a builtin anywhere: untouched
+        self.assertEqual(t["time"]["alp"], "bb")                    # present: untouched
+
+    def test_overrides(self):
+        t = {"kubectl": {"a": "-", "b": "y"}, "apt": {"a": "y", "b": "pkg:apt"}, "docker": {"a": "pkg:podman-docker", "b": "?"}}
+        ov = P.parse_overrides("# c\nkubectl\t*\tvendor\tinstalled from the Kubernetes repository\n"
+                               "apt\tb\tother\tDebian-family package manager\n"
+                               "docker\t*\tvendor\tinstalled from Docker's repository\n")
+        applied = P.apply_overrides(t, ov)
+        self.assertEqual(t["kubectl"], {"a": "vendor", "b": "y"})   # never overrides a present command
+        self.assertEqual(t["apt"], {"a": "y", "b": "other"})
+        self.assertEqual(t["docker"], {"a": "vendor", "b": "?"})    # never overrides an unprobed cell
+        self.assertEqual(len(applied), 3)
+        with self.assertRaises(ValueError):
+            P.parse_overrides("x\t*\ty\tcannot claim presence\n")
+        with self.assertRaises(ValueError):
+            P.parse_overrides("x\t*\tvendor\t" + "r" * 111 + "\n")
+
+    def test_universal(self):
+        self.assertTrue(P.is_universal({"a": "y", "b": "bb", "c": "sh"}))
+        for s in ("root", "pkg:x", "-", "vendor", "other", "bash", "?"):
+            self.assertFalse(P.is_universal({"a": "y", "b": s}))
+
+    def test_tsv_round_trip_and_validation(self):
+        systems = [{"id": "debian-12", "label": "Debian 12", "image": "d.qcow2", "sha256": "a" * 64,
+                    "check": "https-sums", "date": "2026-11-20", "shell": "bash", "install": "sudo apt install {pkg}"}]
+        table = {"ss": {"debian-12": "y"}, "g++": {"debian-12": "pkg:g++"}}
+        text = P.render_tsv(systems, table)
+        self.assertEqual(P.parse_tsv(text), (systems, table))
+        self.assertLess(text.index("\ng++\t"), text.index("\nss\t"))            # rows sorted by name
+        with self.assertRaises(ValueError):
+            P.parse_tsv(text.replace("\tpkg:g++", "\tinstalled"))                # not a status code
+
+    def test_merge_keeps_unprobed_columns(self):
+        old = {"ss": {"a": "y", "b": "y"}}
+        new = {"ss": {"a": "root"}, "new": {"a": "y"}}
+        got = P.merge_columns(old, new, probed_ids=["a"], all_ids=["a", "b"], names=["new", "ss"])
+        self.assertEqual(got, {"new": {"a": "y", "b": "?"}, "ss": {"a": "root", "b": "y"}})
+
+    def test_write_atomic_leaves_no_partial_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "availability.tsv"
+            p.write_text("old")
+            P.write_atomic(p, "new")
+            self.assertEqual(p.read_text(), "new")
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["availability.tsv"])
+
+
+class StatusRulings(unittest.TestCase):
+    """The rulings recorded for Task 3 that the plan's tests above do not pin down."""
+
+    def test_applied_overrides_name_concrete_cells(self):          # ruling 1
+        t = {"kubectl": {"a": "-", "b": "y", "c": "extra:epel:kubectl"}}
+        ov = P.parse_overrides("kubectl\t*\tvendor\tfrom the Kubernetes repository\n")
+        applied = P.apply_overrides(t, ov)
+        self.assertEqual(applied, [
+            {"name": "kubectl", "system": "a", "status": "vendor", "reason": "from the Kubernetes repository"},
+            {"name": "kubectl", "system": "c", "status": "vendor", "reason": "from the Kubernetes repository"}])
+
+    def test_which_cells_each_override_may_change(self):           # ruling 2
+        cells = ("y", "root", "bb", "sh", "?", "bash", "-", "pkg:a", "extra:epel:a", "vendor", "other")
+        allowed = {"vendor": {"-", "pkg:a", "extra:epel:a"}, "pkg:z": {"-", "pkg:a", "extra:epel:a"},
+                   "other": {"bash", "-", "pkg:a", "extra:epel:a", "vendor", "other"}}
+        for status, ok in allowed.items():
+            t = {"n": {f"s{i}": c for i, c in enumerate(cells)}}
+            applied = P.apply_overrides(t, P.parse_overrides(f"n\t*\t{status}\twhy\n"))
+            changed = {cells[int(a["system"][1:])] for a in applied}
+            self.assertEqual(changed, ok, status)
+            for i, c in enumerate(cells):
+                self.assertEqual(t["n"][f"s{i}"], status if c in ok else c, (status, c))
+
+    def test_override_for_unknown_name_or_system_is_not_applied(self):
+        t = {"n": {"a": "-"}}
+        self.assertEqual(P.apply_overrides(t, P.parse_overrides("m\t*\tvendor\twhy\nn\tzz\tvendor\twhy\n")), [])
+        self.assertEqual(t, {"n": {"a": "-"}})
+
+    def test_parse_overrides_rejects_bad_rows_naming_the_line(self):   # ruling 3
+        good = "# comment\n\nkubectl\t*\tvendor\twhy\n"
+        self.assertEqual(P.parse_overrides(good + "x\ta\tpkg:x-y.z\twhy\n")[1],
+                         {"name": "x", "system": "a", "status": "pkg:x-y.z", "reason": "why"})
+        self.assertEqual(len(P.parse_overrides(good + "x\t*\tvendor\t" + "r" * 110 + "\n")), 2)
+        for bad in ("x\t*\ty\twhy", "x\t*\t-\twhy", "x\t*\tbash\twhy", "x\t*\textra:epel:x\twhy", "x\t*\tpkg:\twhy",
+                    "x\t*\tvendor\t", "x\t*\tvendor\t   ", "x\t*\tvendor", "x\t*\tvendor\twhy\textra",
+                    "x\t*\tvendor\t" + "r" * 111):
+            with self.assertRaisesRegex(ValueError, r"\bline 4\b", msg=repr(bad)):
+                P.parse_overrides(good + bad + "\n")
+
+    def test_tsv_layout(self):                                      # ruling 4
+        systems = [{"id": i, "label": i.upper(), "image": f"{i}.qcow2", "sha256": "b" * 64, "check": "https-sums",
+                    "date": "2026-11-20", "shell": sh, "install": "x {pkg}"} for i, sh in (("deb", "bash"), ("alp", "busybox"))]
+        text = P.render_tsv(systems, {"zz": {"deb": "y", "alp": "bb"}, "aa": {"deb": "-", "alp": "?"}})
+        self.assertTrue(text.endswith("\n") and not text.endswith("\n\n"))
+        lines = text.split("\n")[:-1]
+        comments = [ln for ln in lines if ln.startswith("# ")]
+        self.assertEqual(lines[:len(comments)], comments)          # comments come first
+        body = lines[len(comments):]
+        self.assertEqual(body, [
+            "#system\tdeb\tDEB\tdeb.qcow2\t" + "b" * 64 + "\thttps-sums\t2026-11-20\tbash\tx {pkg}",
+            "#system\talp\tALP\talp.qcow2\t" + "b" * 64 + "\thttps-sums\t2026-11-20\tbusybox\tx {pkg}",
+            "name\tdeb\talp", "aa\t-\t?", "zz\ty\tbb"])
+        head = "\n".join(comments)
+        for word in ("vmctl.py probe", "availability_overrides.tsv", "pkg:NAME", "extra:REPO:NAME", "vendor", "other"):
+            self.assertIn(word, head)
+        got_systems, _ = P.parse_tsv(text)
+        for s in got_systems:
+            self.assertEqual(list(s), ["id", "label", "image", "sha256", "check", "date", "shell", "install"])
+
+    def test_parse_tsv_rejects_wrong_cell_count_naming_the_row(self):
+        systems = [{"id": "a", "label": "A", "image": "i", "sha256": "c" * 64, "check": "k", "date": "d",
+                    "shell": "bash", "install": "x"}]
+        text = P.render_tsv(systems, {"ss": {"a": "y"}})
+        with self.assertRaisesRegex(ValueError, "ss"):
+            P.parse_tsv(text.replace("ss\ty\n", "ss\ty\ty\n"))
+        with self.assertRaisesRegex(ValueError, "ss"):
+            P.parse_tsv(text.replace("ss\ty\n", "ss\tinstalled\n"))
+        with self.assertRaises(ValueError):
+            P.parse_tsv(text.replace("#system\ta\tA\t", "#system\ta\t"))   # a system line with a field missing
+
+    def test_write_atomic_cleans_up_when_writing_fails(self):       # ruling 5
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "availability.tsv"
+            p.write_text("old")
+            with self.assertRaises(UnicodeEncodeError):
+                P.write_atomic(p, "new \udc80")                    # a lone surrogate cannot be encoded
+            self.assertEqual(p.read_text(), "old")
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["availability.tsv"])
+            real_replace = P.os.replace
+            P.os.replace = lambda *a: (_ for _ in ()).throw(OSError("disk gone"))
+            try:
+                with self.assertRaises(OSError):
+                    P.write_atomic(p, "new")
+            finally:
+                P.os.replace = real_replace
+            self.assertEqual(p.read_text(), "old")
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["availability.tsv"])
+
+    def test_derive_bash_busybox_shell_is_not_bash(self):          # ruling 6
+        t = {"shopt": {"deb": "sh", "alp": "pkg:bash", "fed": "-"}, "type": {"deb": "-", "alp": "sh", "fed": "-"}}
+        P.derive_bash(t, {"deb": "bash", "alp": "busybox", "fed": "/bin/bash"})
+        self.assertEqual(t["shopt"], {"deb": "sh", "alp": "bash", "fed": "bash"})   # "/bin/bash" is not "bash"
+        self.assertEqual(t["type"], {"deb": "-", "alp": "sh", "fed": "-"})         # sh only where shell is not bash
+
+    def test_resolve_picks_among_extra_packages_and_rejects_unknown_presence(self):
+        self.assertEqual(P.resolve("missing", [("epel", "nc-x"), ("epel", "nc")], "nc"), "extra:epel:nc")
+        self.assertEqual(P.resolve("root", [("default", "x")], "x"), "root")
+        with self.assertRaises(ValueError):
+            P.resolve("maybe", [], "x")
+
+    def test_overrides_file_holds_comments_only(self):             # ruling 7
+        text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
+        self.assertEqual(P.parse_overrides(text), [])
+        self.assertTrue(all(ln.startswith("#") for ln in text.splitlines() if ln))
+        example = [ln[1:].strip() for ln in text.splitlines() if ln.startswith("#") and ln.count("\t") == 3]
+        self.assertEqual(len(example), 1)                           # one commented-out example row
+        self.assertEqual(len(P.parse_overrides(example[0] + "\n")), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

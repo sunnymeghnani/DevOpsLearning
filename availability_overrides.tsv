@@ -1,0 +1,13 @@
+# availability_overrides.tsv: hand-kept corrections to availability.tsv, applied by `python3 labs/vm/vmctl.py probe`.
+# Use it only where the probe's package answer is true but misleading (labs/vm/probelib.py, apply_overrides).
+# One row per correction, four tab-separated columns:
+#   name     the command name, as in availability.tsv
+#   system   a system id from availability.tsv, or * for every system
+#   status   other (belongs to another distribution family), vendor (comes from its vendor's own repository)
+#            or pkg:NAME (package NAME from the default repositories)
+#   reason   why, in at most 110 characters; never empty
+# Rules: no override ever changes a cell that is y, root, bb, sh or ?.
+#   vendor and pkg:NAME change only a cell that is -, pkg:... or extra:...
+#   other changes any other cell (bash, vendor, other, -, pkg:..., extra:...).
+# Example (remove the leading "# " to use it):
+# kubectl	*	vendor	installed from the Kubernetes project's own repository
