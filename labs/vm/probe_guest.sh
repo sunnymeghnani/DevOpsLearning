@@ -1,0 +1,47 @@
+# Command availability probe, guest side: is each command here on a fresh install? (labs/vm/probelib.py)
+# The host copies this file into the throwaway VM and runs it as the login shell:
+#   exec "$SHELL" -l /tmp/probe_guest.sh < names
+# so the login shell's own PATH, builtins and aliases apply. POSIX sh only: it must give the same answers
+# under bash, dash and BusyBox ash (Alpine). Read-only: it writes no file, uses no network and runs
+# nothing but the "command -v" builtin, readlink and sed.
+#
+# Input: one command name per line (empty lines are ignored). Output, tab-separated:
+#   S shell|path|os VALUE     facts about the running shell and system, first
+#   P NAME CODE               one per name; CODE is
+#     bb       a path whose fully resolved target is named "busybox"
+#     y        any other path
+#     sh       a builtin, keyword, alias or shell routine (output that is not a path)
+#     root     found only when PATH is extended with PROBE_ROOT_PATH (default /usr/local/sbin:/usr/sbin:/sbin)
+#     missing  not found either way
+# Names are only ever used quoted, never as a pattern, so "g++" or "ld.so" are looked up literally.
+
+root_path=${PROBE_ROOT_PATH:-/usr/local/sbin:/usr/sbin:/sbin}
+
+shell_exe=$(readlink "/proc/$$/exe" 2>/dev/null)
+[ -n "$shell_exe" ] || shell_exe=$0
+os_name=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | sed 's/^"//; s/"$//')
+printf 'S\tshell\t%s\n' "${shell_exe##*/}"
+printf 'S\tpath\t%s\n' "$PATH"
+printf 'S\tos\t%s\n' "$os_name"
+
+while IFS= read -r name || [ -n "$name" ]; do
+  [ -n "$name" ] || continue
+  case $name in
+    */*) printf 'P\t%s\tmissing\n' "$name"; continue ;;   # a path, not a command name
+  esac
+  found=$(command -v -- "$name" 2>/dev/null)
+  case $found in
+    /*)
+      target=$(readlink -f "$found" 2>/dev/null)
+      if [ "${target##*/}" = busybox ]; then code=bb; else code=y; fi ;;
+    ?*) code=sh ;;
+    *)
+      found=$(PATH="$PATH:$root_path"; command -v -- "$name" 2>/dev/null)
+      case $found in
+        /*) code=root ;;
+        *) code=missing ;;
+      esac ;;
+  esac
+  printf 'P\t%s\t%s\n' "$name" "$code"
+done
+exit 0

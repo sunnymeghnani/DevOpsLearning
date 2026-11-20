@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if ROOT not in sys.path:
@@ -22,6 +23,8 @@ import command_decoder as D  # noqa: E402
 
 PLAIN_NAME = re.compile(r"[a-z0-9][a-z0-9._+-]*\Z")
 EXCLUDED_FAMILIES = ("windows-and-macos.md",)
+GUEST_SCRIPT = Path(__file__).with_name("probe_guest.sh")   # runs inside each VM: is each command here?
+PRESENCE_CODES = ("y", "root", "bb", "sh", "missing")
 
 
 def split_plain(words: list[str]) -> tuple[list[str], list[str]]:
@@ -82,3 +85,19 @@ def probe_list(here: str) -> dict:
     names, other = split_plain(list(words))
     return {"names": names, "skipped": [(w, "not a plain name") for w in other],
             "excluded_cards": sorted(c["name"] for c in excluded)}
+
+
+def parse_presence(text: str) -> tuple[dict, dict]:
+    """(facts, presence) from probe_guest.sh output. facts: "shell", "path", "os" (and any other S line);
+    presence: name -> one of PRESENCE_CODES. Any other line (login banners, noise, a bad code) is ignored."""
+    facts, presence = {"shell": "", "path": "", "os": ""}, {}
+    for line in text.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) != 3:
+            continue
+        kind, key, value = parts
+        if kind == "S" and key:
+            facts[key] = value
+        elif kind == "P" and key and value in PRESENCE_CODES:
+            presence[key] = value
+    return facts, presence
