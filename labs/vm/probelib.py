@@ -1,0 +1,73 @@
+"""Pure helpers for the command availability probe: no Docker, no VM, no network, nothing is executed.
+
+The probe later boots several Linux systems in throwaway VMs and records where each handbook command is
+installed. This module decides WHICH command names are probed: the first word of every decoder card's
+Match keys, plus the command words and wrappers of every roadmap key command (roadmap.json). Only plain
+names (PLAIN_NAME) are probed; anything else (absolute paths, PowerShell cmdlets, "!") is listed as skipped.
+Cards of the Windows / macOS family are not probed, and neither is a name that only those cards carry.
+
+Unit-tested in tests/test_probe.py.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+import command_decoder as D  # noqa: E402
+
+PLAIN_NAME = re.compile(r"[a-z0-9][a-z0-9._+-]*\Z")
+EXCLUDED_FAMILIES = ("windows-and-macos.md",)
+
+
+def split_plain(words: list[str]) -> tuple[list[str], list[str]]:
+    """(sorted unique plain names, sorted unique other words)."""
+    uniq = set(words)
+    return sorted(w for w in uniq if PLAIN_NAME.match(w)), sorted(w for w in uniq if not PLAIN_NAME.match(w))
+
+
+def wrappers_used(line: str) -> list[str]:
+    """The wrappers ("sudo", "timeout", ...) each segment of `line` starts with, in order, no duplicates."""
+    out = []
+    for raw in D._shell_words(line):
+        for w in raw:
+            if D.ENV_ASSIGN_RE.match(w) or w.startswith("-"):
+                continue
+            if w not in D.WRAPPERS:
+                break
+            if w not in out:
+                out.append(w)
+    return out
+
+
+def key_command_words(cmd: str) -> list[str]:
+    """Command words of one key command, as written: what segments() finds (nested commands too), the
+    first command word of each raw segment (segments() drops absolute paths) and the wrappers."""
+    words = [ws[0] for ws in D.segments(cmd)]
+    for raw in D._shell_words(cmd):
+        cw = D.command_words(raw)
+        if cw:
+            words.append(cw[0])
+    return words + wrappers_used(cmd)
+
+
+def probe_list(here: str) -> dict:
+    _, cards = D.load_cards(here)
+    excluded = [c for c in cards if c["file"] in EXCLUDED_FAMILIES]
+    included = [c for c in cards if c["file"] not in EXCLUDED_FAMILIES]
+    card_heads = {k.split()[0] for c in included for k in c["keys"]}
+    # a name only Windows / macOS cards carry is theirs, even where a key command uses it (macOS "log show")
+    excluded_only = {k.split()[0] for c in excluded for k in c["keys"]} - card_heads
+    with open(os.path.join(here, "roadmap.json"), encoding="utf-8") as f:
+        roadmap = json.load(f)
+    words = set(card_heads)
+    for node in roadmap["nodes"]:
+        for cmd in node.get("commands", []):
+            words.update(w for w in key_command_words(cmd) if D.normalize_head(w) not in excluded_only)
+    names, other = split_plain(list(words))
+    return {"names": names, "skipped": [(w, "not a plain name") for w in other],
+            "excluded_cards": sorted(c["name"] for c in excluded)}
