@@ -339,8 +339,8 @@ def parse_packages(text: str) -> dict[str, list[tuple[str, str]]]:
     duplicates. A line that is not exactly four fields with a plain name, a repo ("default" or lower-case
     letters, digits and "-") and a package name is ignored: the guest's output can carry noise."""
     out: dict[str, list[tuple[str, str]]] = {}
-    for line in text.splitlines():
-        fields = line.split("\t")
+    for line in text.split("\n"):                # "\n" only, as parse_tsv; a CRLF line loses its "\r"
+        fields = line.removesuffix("\r").split("\t")
         if len(fields) != 4 or fields[0] != "K":
             continue
         _, name, repo, pkg = fields
@@ -352,9 +352,16 @@ def parse_packages(text: str) -> dict[str, list[tuple[str, str]]]:
 
 
 def modules_using(here: str) -> dict[str, set[str]]:
-    """Module file name -> the plain names (as written) its command code blocks run."""
-    return {f: {ws[0] for line in D.command_lines(text) for ws in D.segments(line) if PLAIN_NAME.match(ws[0])}
-            for f, text in D.handbook_texts(here)}
+    """Module file name -> the plain names (as written) its command code blocks run, wrapper words
+    ("sudo", "timeout", ...) included: segments() strips those, wrappers_used() finds them."""
+    out = {}
+    for f, text in D.handbook_texts(here):
+        words = set()
+        for line in D.command_lines(text):
+            words.update(ws[0] for ws in D.segments(line))
+            words.update(wrappers_used(line))
+        out[f] = {w for w in words if PLAIN_NAME.match(w)}
+    return out
 
 
 def _in_group(cell: str, codes: tuple[str, ...]) -> bool:
@@ -362,8 +369,16 @@ def _in_group(cell: str, codes: tuple[str, ...]) -> bool:
 
 
 def _code(s: str) -> str:
-    """`s` as a Markdown code span (a longer fence when it holds a backtick)."""
-    return f"`` {s} ``" if "`" in s else f"`{s}`"
+    """`s` as a Markdown code span: the fence is one backtick longer than the longest run inside `s`."""
+    if "`" not in s:
+        return f"`{s}`"
+    fence = "`" * (max(len(r) for r in re.findall(r"`+", s)) + 1)
+    return f"{fence} {s} {fence}"
+
+
+def _flat(s: str) -> str:
+    """One line: each run of line breaks becomes one space."""
+    return re.sub(r"[\r\n]+", " ", s)
 
 
 def _cell(s: str) -> str:
@@ -380,31 +395,39 @@ def render_report(date: str, systems: list[dict], table: dict, uses: dict[str, s
             f"{_cell(s['date'])} |" for s in systems]
     if not_probed:
         out += ["", "## Not probed", ""]
-        out += [f"- {_code(i)}: {reason}" for i, reason in sorted(not_probed.items())]
+        out += [f"- {_code(i)}: {_flat(reason)}" for i, reason in sorted(not_probed.items())]
     out += ["", "## Totals", "", "| System | " + " | ".join(h for h, _ in TOTALS) + " |",
             "| --- |" + " ---: |" * len(TOTALS)]
     for s in systems:
         cells = [row.get(s["id"], "?") for row in table.values()]
         counts = [sum(_in_group(c, codes) for c in cells) for _, codes in TOTALS]
         out.append(f"| {_cell(s['label'])} | " + " | ".join(map(str, counts)) + " |")
-    out += ["", "## Not on every system, by module"]
     label = {s["id"]: s["label"] for s in systems}
+
+    def item(n):
+        return f"- {_code(n)}: " + "; ".join(f"{_code(label[i])} {_code(table[n].get(i, '?'))}" for i in ids)
+
+    out += ["", "## Not on every system, by module"]
+    listed = False
     for module in sorted(uses):
         names = sorted(n for n in uses[module] if n in table and not is_universal(table[n]))
-        if not names:
-            continue
-        out += ["", f"### {_code(module)}", ""]
-        for n in names:
-            out.append(f"- {_code(n)}: " + "; ".join(f"{label[i]} {_code(table[n].get(i, '?'))}" for i in ids))
+        if names:
+            out += ["", f"### {_code(module)}", ""] + [item(n) for n in names]
+            listed = True
+    if not listed:
+        out += ["", "None."]
+    used = set().union(*uses.values())
+    out += ["", "## Not on every system, used by no module", ""]
+    out += [item(n) for n in sorted(table) if n not in used and not is_universal(table[n])] or ["None."]
     out += ["", "## Overrides applied", ""]
     if applied:
         out += ["| Name | System | Status | Reason |", "| --- | --- | --- | --- |"]
-        out += [f"| {_cell(a['name'])} | {_cell(a['system'])} | {_cell(a['status'])} | {_cell(a['reason'])} |"
+        out += [f"| {_cell(a['name'])} | {_cell(a['system'])} | {_cell(a['status'])} | {_cell(_flat(a['reason']))} |"
                 for a in applied]
     else:
         out.append("None.")
     out += ["", "## Skipped words", ""]
-    out += [f"- {_code(w)}: {why}" for w, why in probe_list["skipped"]] or ["None."]
+    out += [f"- {_code(w)}: {_flat(why)}" for w, why in probe_list["skipped"]] or ["None."]
     out += ["", "## Excluded cards", ""]
     out += [f"- {_code(c)}" for c in probe_list["excluded_cards"]] or ["None."]
     return "\n".join(out) + "\n"

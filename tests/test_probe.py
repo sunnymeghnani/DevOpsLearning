@@ -465,7 +465,7 @@ class PackagesAndReportRulings(unittest.TestCase):
             Path(d, "README.md").write_text("```\n$ df -h\n```\n", encoding="utf-8")
             Path(d, "notes.md").write_text("```bash\nhtop\n```\n", encoding="utf-8")
             uses = P.modules_using(d)
-        self.assertEqual(uses["01-a.md"], {"lsb_release"})   # "Grep" is not lower-cased; segments() drops sudo
+        self.assertEqual(uses["01-a.md"], {"sudo", "lsb_release"})   # "Grep" is not lower-cased into grep
         self.assertEqual(uses["README.md"], {"df"})
         self.assertNotIn("notes.md", uses)
 
@@ -496,7 +496,7 @@ class PackagesAndReportRulings(unittest.TestCase):
         self.assertTrue(line.startswith("- `htop`"))
         self.assertLess(line.index("Debian 12"), line.index("pkg:htop"))
         self.assertLess(line.index("pkg:htop"), line.index("Alpine 3"))
-        self.assertIn("Alpine 3 `-`", line)
+        self.assertIn("`Alpine 3` `-`", line)
 
     def test_overrides_skipped_and_excluded_sections(self):
         md = self.report({"kubectl": {"deb": "vendor", "alp": "-"}})
@@ -517,8 +517,8 @@ class PackagesAndReportRulings(unittest.TestCase):
         heads = [ln for ln in md.split("\n") if ln.startswith("# ") or ln.startswith("## ")]
         self.assertEqual(heads[0], "# Command availability report, 2026-11-20")
         order = [h[3:] for h in heads[1:]]
-        want = ["Not probed", "Totals", "Not on every system, by module", "Overrides applied", "Skipped words",
-                "Excluded cards"]
+        want = ["Not probed", "Totals", "Not on every system, by module", "Not on every system, used by no module",
+                "Overrides applied", "Skipped words", "Excluded cards"]
         self.assertEqual([h for h in order if h in want], want)
         self.assertLess(md.index("Debian 12"), md.index("## Not probed"))   # the systems table comes first
 
@@ -526,6 +526,70 @@ class PackagesAndReportRulings(unittest.TestCase):
         systems = [dict(self.SYSTEMS[0], label="Debian\x0c12"), dict(self.SYSTEMS[1], label="Alpine\u20283")]
         table = {"ss": {"deb": "y", "alp": "bb"}}
         self.assertEqual(P.parse_tsv(P.render_tsv(systems, table)), (systems, table))
+
+    # fix round 1
+    def test_modules_using_records_wrappers(self):                 # ruling A
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "01-a.md").write_text("```bash\nsudo ss -ltnp\ntimeout 5 curl -s x | sudo tee f\n```\n",
+                                          encoding="utf-8")
+            uses = P.modules_using(d)
+        self.assertEqual(uses["01-a.md"], {"ss", "sudo", "timeout", "curl", "tee"})
+
+    def test_section_for_names_used_by_no_module(self):            # ruling B
+        table = {"sudo": {"deb": "y", "alp": "-"}, "ss": {"deb": "y", "alp": "bb"}, "zz": {"deb": "pkg:zz", "alp": "-"}}
+        md = self.report(table, {"01-a.md": {"zz"}})
+        section = report_section(md, "Not on every system, used by no module")
+        self.assertEqual([ln for ln in section.split("\n") if ln], ["- `sudo`: `Debian 12` `y`; `Alpine 3` `-`"])
+        md = self.report({"ss": {"deb": "y", "alp": "bb"}, "zz": {"deb": "-", "alp": "-"}}, {"01-a.md": {"zz"}})
+        self.assertEqual(report_section(md, "Not on every system, used by no module").strip(), "None.")
+        heads = [ln for ln in md.split("\n") if ln.startswith("## ")]
+        self.assertEqual(heads.index("## Not on every system, used by no module"),
+                         heads.index("## Not on every system, by module") + 1)
+
+    def test_every_non_universal_name_appears(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "01-a.md").write_text("```bash\nsudo lsb_release -a\n```\n", encoding="utf-8")
+            uses = P.modules_using(d)
+        table = {"lsb_release": {"deb": "pkg:lsb-release", "alp": "-"}, "sudo": {"deb": "y", "alp": "-"},
+                 "htop": {"deb": "pkg:htop", "alp": "pkg:htop"}, "ss": {"deb": "y", "alp": "bb"}}
+        md = self.report(table, uses)
+        listed = set()
+        for title in ("Not on every system, by module", "Not on every system, used by no module"):
+            listed |= set(re.findall(r"^- `([^`]+)`:", report_section(md, title), re.M))
+        self.assertEqual(listed, {n for n, row in table.items() if not P.is_universal(row)})
+        self.assertEqual(listed, {"lsb_release", "sudo", "htop"})
+        self.assertNotIn("`ss`", md)
+
+    def test_labels_are_code_spans(self):                          # small 1
+        systems = [dict(self.SYSTEMS[0], label="Deb`ian | 12")]
+        md = P.render_report("d", systems, {"zz": {"deb": "-"}}, {"01-a.md": {"zz"}},
+                             {"names": [], "skipped": [], "excluded_cards": []}, [], {})
+        self.assertIn("- `zz`: `` Deb`ian | 12 `` `-`", md)
+
+    def test_code_span_fence_is_longer_than_any_backtick_run(self):   # small 2
+        self.assertEqual(P._code("ss"), "`ss`")
+        self.assertEqual(P._code("a`b"), "`` a`b ``")
+        self.assertEqual(P._code("a``b"), "``` a``b ```")
+        self.assertEqual(P._code("```"), "```` ``` ````")
+
+    def test_module_section_none_when_empty(self):                 # small 3
+        md = self.report({"ss": {"deb": "y", "alp": "bb"}}, {"01-a.md": {"ss"}})
+        self.assertEqual(report_section(md, "Not on every system, by module").strip(), "None.")
+
+    def test_reasons_stay_on_one_line(self):                       # small 4
+        applied = [{"name": "n", "system": "deb", "status": "vendor", "reason": "two\nlines\r\nhere"}]
+        md = self.report({"n": {"deb": "vendor", "alp": "-"}}, applied=applied, not_probed={"fed": "bad\rcheck\nhere"},
+                         pl={"names": [], "skipped": [("/x", "not\na plain name")], "excluded_cards": []})
+        self.assertIn("| n | deb | vendor | two lines here |", md)
+        self.assertIn("- `fed`: bad check here", md)
+        self.assertIn("- `/x`: not a plain name", md)
+        self.assertNotIn("\r", md)
+
+    def test_parse_packages_splits_on_newline_only(self):          # small 5
+        self.assertEqual(P.parse_packages("noise\x0cK\tx\tdefault\tpkg\n"), {})
+        self.assertEqual(P.parse_packages("noise\u2028K\tx\tdefault\tpkg\n"), {})
+        self.assertEqual(P.parse_packages("K\tx\tdefault\tpkg\r\nK\ty\tepel\tq"), {"x": [("default", "pkg")],
+                                                                                   "y": [("epel", "q")]})
 
 
 if __name__ == "__main__":
