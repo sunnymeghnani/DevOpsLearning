@@ -1,0 +1,99 @@
+{
+ "systems": [
+  {
+   "id": "ubuntu-24.04",
+   "label": "Ubuntu 24.04 LTS",
+   "family": "apt",
+   "image_url": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img",
+   "image_name": "ubuntu-24.04-server-cloudimg-amd64.img",
+   "check": {
+    "kind": "gpg-detached",
+    "sums_url": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/SHA256SUMS",
+    "sig_url": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/SHA256SUMS.gpg",
+    "keyring": "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg",
+    "algo": "sha256"
+   },
+   "user": "ubuntu",
+   "seed": "cloud-init",
+   "install": "sudo apt install {pkg}",
+   "extra_repo": null,
+   "source": "https://ubuntu.com/docs/public-images/public-images-how-to/verify-image-checksum/"
+  },
+  {
+   "id": "debian-12",
+   "label": "Debian 12 (bookworm)",
+   "family": "apt",
+   "image_url": "https://cloud.debian.org/images/cloud/bookworm/20261117-2665/debian-12-genericcloud-amd64-20261117-2665.qcow2",
+   "image_name": "debian-12-genericcloud-amd64-20261117-2665.qcow2",
+   "check": {
+    "kind": "https-sums",
+    "sums_url": "https://cloud.debian.org/images/cloud/bookworm/20261117-2665/SHA512SUMS",
+    "sig_url": null,
+    "keyring": null,
+    "algo": "sha512"
+   },
+   "user": "debian",
+   "seed": "cloud-init",
+   "install": "sudo apt install {pkg}",
+   "extra_repo": null,
+   "source": "https://cloud.debian.org/images/cloud/"
+  },
+  {
+   "id": "rocky-9",
+   "label": "Rocky Linux 9.9",
+   "family": "dnf",
+   "image_url": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2",
+   "image_name": "Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2",
+   "check": {
+    "kind": "gpg-detached",
+    "sums_url": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2.CHECKSUM",
+    "sig_url": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2.CHECKSUM.asc",
+    "keyring": "/usr/local/share/devops-handbook-vm/keyrings/rocky-9.gpg",
+    "algo": "sha256"
+   },
+   "user": "rocky",
+   "seed": "cloud-init",
+   "install": "sudo dnf install {pkg}",
+   "extra_repo": {"id": "epel", "enable": "sudo dnf config-manager --set-enabled crb && sudo dnf install -y epel-release"},
+   "source": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/"
+  },
+  {
+   "id": "fedora",
+   "label": "Fedora 45 Cloud",
+   "family": "dnf",
+   "image_url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
+   "image_name": "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
+   "check": {
+    "kind": "gpg-clearsign",
+    "sums_url": "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM",
+    "sig_url": null,
+    "keyring": "/usr/local/share/devops-handbook-vm/keyrings/fedora-45.gpg",
+    "algo": "sha256"
+   },
+   "user": "fedora",
+   "seed": "cloud-init",
+   "install": "sudo dnf install {pkg}",
+   "extra_repo": null,
+   "source": "https://fedoraproject.org/cloud/download"
+  },
+  {
+   "id": "alpine",
+   "label": "Alpine Linux 3.24.4",
+   "family": "apk",
+   "image_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2",
+   "image_name": "alpine-3.24.4-x86_64-tiny-r0.qcow2",
+   "check": {
+    "kind": "gpg-detached",
+    "sums_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2.sha512",
+    "sig_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2.asc",
+    "keyring": "/usr/local/share/devops-handbook-vm/keyrings/alpine-cloud.gpg",
+    "algo": "sha512"
+   },
+   "user": "alpine",
+   "seed": "tiny-cloud",
+   "install": "doas apk add {pkg}",
+   "extra_repo": null,
+   "source": "https://alpinelinux.org/cloud/"
+  }
+ ]
+}

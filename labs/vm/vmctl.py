@@ -9,6 +9,7 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
     python3 labs/vm/vmctl.py verify --rooms 13,19
     python3 labs/vm/vmctl.py report [--run STAMP]        rewrite the report from a run's saved raw results
     python3 labs/vm/vmctl.py clean [--runs]              remove the volume and the image (and local run logs)
+    python3 labs/vm/vmctl.py probe --fetch-only [--systems ID,ID]   fetch + check each system's cloud image
 
 Nothing the handbook says to run ever runs on this machine. On the host this script only uses the docker
 CLI (for its own objects, selected by name and label), reads files, and parses statements with `bash -n`.
@@ -241,6 +242,153 @@ def verify_base(download: bool) -> str:
         dx(f"mv /vm/cache/{IMG_NAME}.part {BASE_IMG}", check=True)
     log(f"cloud image verified: SHA256SUMS signed by Ubuntu, {IMG_NAME} sha256 {want[:16]}...")
     return want
+
+
+# --------------------------------------------------------------------------- probe: systems and their images
+SYSTEMS = VMDIR / "systems.json"
+SYSTEM_KEYS = {"id", "label", "family", "image_url", "image_name", "check", "user", "seed", "install",
+               "extra_repo", "source"}
+CHECK_KINDS = ("gpg-detached", "gpg-clearsign", "https-sums")
+HEX_LEN = {"sha256": 64, "sha512": 128}
+SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")       # a file name used in shell commands: no / or spaces
+
+
+def load_systems(path: Path = SYSTEMS) -> list[dict]:
+    """The probe's systems (labs/vm/systems.json), checked before any value reaches a shell command."""
+    try:
+        systems = json.loads(Path(path).read_text())["systems"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise Abort(f"cannot read {rel(Path(path))}: {exc}")
+    seen = set()
+    for s in systems:
+        sid = s.get("id", "?") if isinstance(s, dict) else "?"
+        def bad(why, _sid=sid):
+            raise Abort(f"{rel(Path(path))}: system {_sid}: {why}")
+        if not isinstance(s, dict) or set(s) != SYSTEM_KEYS or not isinstance(s["check"], dict):
+            bad(f"keys must be exactly {sorted(SYSTEM_KEYS)}")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", str(sid)) or sid in seen:
+            bad("id must match [a-z0-9][a-z0-9.-]* and be unique")
+        seen.add(sid)
+        c = s["check"]
+        if s["family"] not in ("apt", "dnf", "apk") or s["seed"] not in ("cloud-init", "tiny-cloud"):
+            bad("family must be apt/dnf/apk and seed cloud-init/tiny-cloud")
+        if not SAFE_NAME.fullmatch(s["image_name"]) or s["image_name"].endswith(".part"):
+            bad("image_name must be a plain file name")
+        urls = [s["image_url"], s["source"], c.get("sums_url")] + ([c.get("sig_url")] if c.get("sig_url") else [])
+        if not all(isinstance(u, str) and re.fullmatch(r"https://[^\s'\"\\]+", u) for u in urls):
+            bad("every URL must be https:// with no spaces or quotes")
+        if c.get("kind") not in CHECK_KINDS or c.get("algo") not in HEX_LEN:
+            bad(f"check.kind must be one of {CHECK_KINDS} and check.algo sha256/sha512")
+        if c["kind"] != "https-sums" and not re.fullmatch(r"/[A-Za-z0-9._/-]+\.gpg", c.get("keyring") or ""):
+            bad("a gpg check needs a keyring path inside the runner image")
+        if (c["kind"] == "gpg-detached") != bool(c.get("sig_url")):
+            bad("sig_url is set for gpg-detached and only then")
+        if "{pkg}" not in s["install"]:
+            bad("install must contain {pkg}")
+        r = s["extra_repo"]
+        if r is not None and not (isinstance(r, dict) and set(r) == {"id", "enable"}
+                                  and re.fullmatch(r"[a-z0-9-]+", str(r["id"])) and r["enable"]):
+            bad("extra_repo must be null or {id: [a-z0-9-]+, enable: command}")
+    return systems
+
+
+def select_systems(systems: list[dict], spec) -> list[dict]:
+    """`--systems ID,ID`: those entries in the given order; None: all."""
+    if not spec:
+        return systems
+    by_id = {s["id"]: s for s in systems}
+    want = list(dict.fromkeys(x.strip() for x in str(spec).split(",") if x.strip()))
+    unknown = [x for x in want if x not in by_id]
+    if unknown:
+        raise Abort(f"unknown system id(s): {', '.join(unknown)}; valid: {', '.join(by_id)}")
+    return [by_id[x] for x in want]
+
+
+def sums_lookup(text: str, name: str, algo: str) -> str | None:
+    """The `algo` digest of `name` in a checksum file: GNU (`HEX  name`, `HEX *name`), BSD
+    (`SHA256 (name) = HEX`) or a file holding just one digest. None when absent, ambiguous or malformed."""
+    hx = f"[0-9A-Fa-f]{{{HEX_LEN[algo]}}}"
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    found = set()
+    for ln in lines:
+        m = re.fullmatch(rf"({hx}) [ *]?(\S+)", ln)
+        if m and m.group(2) == name:
+            found.add(m.group(1).lower())
+        m = re.fullmatch(rf"{algo.upper()} \((\S+)\) = ({hx})", ln)
+        if m and m.group(1) == name:
+            found.add(m.group(2).lower())
+    if len(found) == 1:
+        return found.pop()
+    if not found and len(lines) == 1 and re.fullmatch(hx, lines[0]):
+        return lines[0].lower()
+    return None
+
+
+def fetch_image(system: dict, download: bool) -> str:
+    """Check the publisher's checksum file by check.kind (gpgv against a keyring in the runner image, or HTTPS
+    from the publisher), then the image's digest; download only what is missing or does not match. Files live
+    in /vm/cache/<id>/. Returns the image's sha256. Raises Abort naming the system and the failed check."""
+    q = shlex.quote
+    sid, c, name = system["id"], system["check"], system["image_name"]
+    d = f"/vm/cache/{sid}"
+    kind, algo, kr = c["kind"], c["algo"], c.get("keyring")
+    get = "curl -fsSL --proto =https --tlsv1.2 --retry 3"
+
+    def verify(suffix: str) -> str:
+        """Check SUMS<suffix> (and its signature); returns the text the digest may be taken from."""
+        if kind == "https-sums":
+            p = dx(f"cd {d} && test -s SUMS{suffix} && cat SUMS{suffix}")
+            if p.returncode != 0:
+                raise Abort(f"{sid}: no checksum file in the cache (run probe --fetch-only)")
+            return p.stdout
+        if kind == "gpg-detached":
+            p = dx(f"cd {d} && gpgv --keyring {q(kr)} SUMS.sig{suffix} SUMS{suffix} 2>&1", timeout=60)
+            if p.returncode != 0:
+                raise Abort(f"{sid}: gpg-detached: the checksum file's signature does NOT verify against "
+                            f"{kr}: {' '.join(p.stdout.split())[-400:]}")
+            return dx(f"cat {d}/SUMS{suffix}", check=True).stdout
+        # gpg-clearsign: only the signed part counts (gpgv --output), never text around the signature
+        p = dx(f"cd {d} && rm -f SUMS.signed && gpgv --keyring {q(kr)} --output SUMS.signed SUMS{suffix} 2>&1",
+               timeout=60)
+        if p.returncode != 0:
+            raise Abort(f"{sid}: gpg-clearsign: the checksum file does NOT verify against {kr}: "
+                        f"{' '.join(p.stdout.split())[-400:]}")
+        return dx(f"cat {d}/SUMS.signed && rm -f {d}/SUMS.signed", check=True).stdout
+
+    dx(f"mkdir -p {d}", check=True)
+    if download:
+        log(f"{sid}: fetching the checksum file ({kind})")
+        dx(f"cd {d} && rm -f SUMS.new SUMS.sig.new && {get} -o SUMS.new {q(c['sums_url'])}"
+           + (f" && {get} -o SUMS.sig.new {q(c['sig_url'])}" if kind == "gpg-detached" else ""),
+           check=True, timeout=300)
+        verify(".new")
+        dx(f"cd {d} && mv SUMS.new SUMS" + (" && mv SUMS.sig.new SUMS.sig" if kind == "gpg-detached" else ""),
+           check=True)
+    want = sums_lookup(verify(""), name, algo)
+    if want is None:
+        raise Abort(f"{sid}: {name} has no single {algo} entry in the checksum file")
+
+    def digest(path):
+        return dx(f"test -f {path} && {algo}sum {path} | cut -d' ' -f1", timeout=600).stdout.strip()
+
+    img = f"{d}/{name}"
+    have = digest(img)
+    if have != want:
+        if not download:
+            raise Abort(f"{sid}: the cached image does not match the checked checksum file (run probe --fetch-only)")
+        log(f"{sid}: downloading {name} into the volume")
+        dx(f"cd {d} && rm -f {q(name)}.part && curl -fL --proto =https --tlsv1.2 --retry 3 -s -o {q(name)}.part "
+           f"{q(system['image_url'])}", check=True, timeout=3600)
+        have = digest(f"{img}.part")
+        if have != want:
+            dx(f"rm -f {img}.part")
+            raise Abort(f"{sid}: downloaded image {algo} {have[:16]}... != checked {want[:16]}...: deleted, not used")
+        dx(f"mv {img}.part {img}", check=True)
+    sha = have if algo == "sha256" else dx(f"sha256sum {img} | cut -d' ' -f1", timeout=600).stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise Abort(f"{sid}: cannot compute the image's sha256")
+    log(f"{sid}: image verified ({kind}, {algo}), sha256 {sha[:16]}...")
+    return sha
 
 
 # --------------------------------------------------------------------------- the VM
@@ -887,6 +1035,25 @@ def cmd_prepare(args):
     return 0
 
 
+def cmd_probe(args):
+    systems = select_systems(load_systems(), args.systems)
+    if args.check or not args.fetch_only:
+        raise Abort("probe: only --fetch-only is implemented so far; booting the systems comes with the next task")
+    check_space()
+    ensure_image()
+    start_container(network=True)            # networked: the publishers' checksum files and images only
+    failed = 0
+    for s in systems:
+        try:
+            sha = fetch_image(s, download=True)
+            print(f"{s['id']}: ok sha256 {sha[:16]}... ({s['check']['kind']})", flush=True)
+        except (Abort, subprocess.TimeoutExpired) as exc:
+            failed += 1
+            print(f"{s['id']}: FAILED {scrub(' '.join(str(exc).split()))[:600]}", flush=True)
+    log(f"volume {VOLUME} now holds {volume_bytes() / 1e9:.2f} GB")
+    return 1 if failed else 0
+
+
 def cmd_verify(args):
     t_start = time.time()
     check_space()
@@ -1025,6 +1192,10 @@ def main(argv=None):
     pv.add_argument("--keep-going", action="store_true", help="continue after a VM fails to boot")
     pr = sub.add_parser("report", help="rewrite the report from a finished run's raw results")
     pr.add_argument("--run", help="run directory name in labs/vm/runs/ (default: the latest)")
+    pb = sub.add_parser("probe", help="command availability: fetch and check each system's cloud image (systems.json)")
+    pb.add_argument("--systems", help="only these system ids, e.g. debian-12,alpine (default: all)")
+    pb.add_argument("--fetch-only", action="store_true", help="download and check the images, boot nothing")
+    pb.add_argument("--check", action="store_true", help="(next task) check the probe's results")
     pc = sub.add_parser("clean", help="remove the volume and the image")
     pc.add_argument("--runs", action="store_true", help="also delete local run logs in labs/vm/runs/")
     args = ap.parse_args(argv)
@@ -1036,10 +1207,10 @@ def main(argv=None):
         signal.signal(sig, on_signal)
     lock = None
     try:
-        if args.cmd in ("prepare", "verify", "clean"):
+        if args.cmd in ("prepare", "verify", "clean", "probe"):
             lock = take_lock()
         return {"check": cmd_check, "prepare": cmd_prepare, "verify": cmd_verify, "report": cmd_report,
-                "clean": cmd_clean}[args.cmd](args)
+                "clean": cmd_clean, "probe": cmd_probe}[args.cmd](args)
     except Abort as exc:
         log(f"ERROR: {exc}")
         return 1
@@ -1051,7 +1222,7 @@ def main(argv=None):
         try:
             for vm in list(_state["vms"]):
                 vm.stop()
-            if _state["container"] or (args.cmd in ("prepare", "verify") and container_exists()):
+            if _state["container"] or (args.cmd in ("prepare", "verify", "probe") and container_exists()):
                 stop_container()
         finally:
             if lock:

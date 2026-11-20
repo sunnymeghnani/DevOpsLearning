@@ -1,5 +1,7 @@
 """Command availability probe (labs/vm/probelib.py): which command names are probed. Pure tests: no Docker,
 no VM, no network, nothing from the handbook is executed."""
+import importlib.util
+import json
 import os
 import re
 import shutil
@@ -12,6 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "labs" / "vm"))
 import probelib as P  # noqa: E402
+
+
+def vmctl():
+    spec = importlib.util.spec_from_file_location("vmctl", ROOT / "labs" / "vm" / "vmctl.py")
+    X = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(X)                  # constants and functions only: nothing starts on import
+    return X
 
 
 class ProbeList(unittest.TestCase):
@@ -590,6 +599,81 @@ class PackagesAndReportRulings(unittest.TestCase):
         self.assertEqual(P.parse_packages("noise\u2028K\tx\tdefault\tpkg\n"), {})
         self.assertEqual(P.parse_packages("K\tx\tdefault\tpkg\r\nK\ty\tepel\tq"), {"x": [("default", "pkg")],
                                                                                    "y": [("epel", "q")]})
+
+
+class Systems(unittest.TestCase):
+    def test_systems_file(self):
+        systems = json.loads((ROOT / "labs/vm/systems.json").read_text())["systems"]
+        self.assertEqual([s["id"] for s in systems][:5], ["ubuntu-24.04", "debian-12", "rocky-9", "fedora", "alpine"])
+        for s in systems:
+            self.assertEqual(set(s), {"id", "label", "family", "image_url", "image_name", "check", "user", "seed",
+                                      "install", "extra_repo", "source"})
+            self.assertIn(s["family"], ("apt", "dnf", "apk"))
+            self.assertIn(s["check"]["kind"], ("gpg-detached", "gpg-clearsign", "https-sums"))
+            self.assertTrue(s["image_url"].startswith("https://") and s["check"]["sums_url"].startswith("https://"))
+            self.assertTrue(s["source"].startswith("https://"))
+            self.assertIn("{pkg}", s["install"])
+            if s["check"]["kind"] in ("gpg-detached", "gpg-clearsign"):
+                self.assertTrue(s["check"]["keyring"])
+            if s["check"]["kind"] == "gpg-detached":
+                self.assertTrue(s["check"]["sig_url"].startswith("https://"))
+
+    def test_probe_is_wired_and_locked(self):
+        src = (ROOT / "labs/vm/vmctl.py").read_text()
+        self.assertIn('sub.add_parser("probe"', src)
+        self.assertRegex(src, r'if args\.cmd in \([^)]*"probe"[^)]*\):\s*\n\s*lock = take_lock\(\)')
+        self.assertRegex(src, r'if _state\["container"\] or \(args\.cmd in \([^)]*"probe"[^)]*\) and container_exists\(\)\)')
+        self.assertIn("start_container(network=True)", src[src.index("def cmd_probe"):])
+
+    def test_load_systems_validates(self):
+        X = vmctl()
+        ids = [s["id"] for s in X.load_systems()]
+        self.assertEqual(ids[:5], ["ubuntu-24.04", "debian-12", "rocky-9", "fedora", "alpine"])
+        good = json.loads((ROOT / "labs/vm/systems.json").read_text())
+        for bad in ({"id": "Ubuntu 24"}, {"image_name": "../x.img"}, {"image_name": "a b"},
+                    {"extra_repo": {"id": "EPEL", "enable": "x"}}, {"check": {**good["systems"][0]["check"], "kind": "md5"}},
+                    {"check": {**good["systems"][0]["check"], "algo": "md5"}},
+                    {"image_url": "http://example.org/x.img"}):
+            data = json.loads(json.dumps(good))
+            data["systems"][0].update(bad)
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "systems.json"
+                path.write_text(json.dumps(data))
+                with self.assertRaises(X.Abort, msg=bad):
+                    X.load_systems(path)
+        data = json.loads(json.dumps(good))
+        data["systems"].append(dict(data["systems"][0]))                 # duplicate id
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "systems.json"
+            path.write_text(json.dumps(data))
+            with self.assertRaises(X.Abort):
+                X.load_systems(path)
+
+    def test_select_systems(self):
+        X = vmctl()
+        systems = X.load_systems()
+        self.assertEqual([s["id"] for s in X.select_systems(systems, None)], [s["id"] for s in systems])
+        self.assertEqual([s["id"] for s in X.select_systems(systems, "alpine, debian-12,alpine")],
+                         ["alpine", "debian-12"])
+        with self.assertRaises(X.Abort) as cm:
+            X.select_systems(systems, "debian-12,gentoo")
+        self.assertIn("gentoo", str(cm.exception))
+        self.assertIn("ubuntu-24.04", str(cm.exception))                # names the valid ids
+
+    def test_sums_lookup_formats(self):
+        X = vmctl()
+        h256, h512 = "a" * 64, "b" * 128
+        self.assertEqual(X.sums_lookup(f"{h256} *x.img\n{'c' * 64}  y.img\n", "x.img", "sha256"), h256)   # GNU
+        self.assertEqual(X.sums_lookup(f"{'c' * 64}  y.img\n{h256}  x.img\n", "x.img", "sha256"), h256)
+        self.assertEqual(X.sums_lookup(f"# x.img: 9 bytes\nSHA256 (x.img) = {h256}\n", "x.img", "sha256"), h256)  # BSD
+        self.assertIsNone(X.sums_lookup(f"SHA512 (x.img) = {h512}\n", "x.img", "sha256"))          # other algo
+        self.assertEqual(X.sums_lookup(f"{h512}  x.qcow2\n", "x.qcow2", "sha512"), h512)
+        self.assertEqual(X.sums_lookup(f"{h512}\n", "x.qcow2", "sha512"), h512)                    # hash only
+        self.assertIsNone(X.sums_lookup(f"{h512}\n{h512}\n", "x.qcow2", "sha512"))                # ambiguous
+        self.assertIsNone(X.sums_lookup(f"{h256}  x.img.part\n", "x.img", "sha256"))
+        self.assertIsNone(X.sums_lookup(f"{h256[:-1]}  x.img\n", "x.img", "sha256"))             # wrong length
+        self.assertIsNone(X.sums_lookup(f"{h256}  x.img\n{'c' * 64}  x.img\n", "x.img", "sha256"))  # conflicting
+        self.assertEqual(X.sums_lookup(f"{h256.upper()}  x.img\n", "x.img", "sha256"), h256)
 
 
 if __name__ == "__main__":
