@@ -99,9 +99,59 @@ class GuestScript(unittest.TestCase):
         _, pres = self.run_script(["g++-no-such", "ld.so-no-such"])
         self.assertEqual(set(pres.values()), {"missing"})
 
+    def test_literal_plus_and_dot_and_slash(self):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(shutil.which("true"), f"{d}/g++x")
+            shutil.copy(shutil.which("true"), f"{d}/gx")               # a decoy "g.x" would match as a pattern
+            _, pres = self.run_script(["g++x", "g.x", "a/b"], path=f"{d}:/usr/bin:/bin")
+        self.assertEqual(pres, {"g++x": "y", "g.x": "missing", "a/b": "missing"})
+
+    def run_sourced(self, setup, names, path=None):
+        """Run the script sourced by `sh -c` after `setup` (aliases, functions), as a login profile would."""
+        env = dict(os.environ, **({"PATH": path} if path else {}))
+        p = subprocess.run(["sh", "-c", setup + '; . "$1"', "sh", str(P.GUEST_SCRIPT)],
+                           input="\n".join(names) + "\n", capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return P.parse_presence(p.stdout)[1]
+
+    def test_alias_without_program_and_function_are_shell(self):
+        self.assertEqual(self.run_sourced('alias zz9x="true -x"; zz9f() { :; }', ["zz9x", "zz9f"]),
+                         {"zz9x": "sh", "zz9f": "sh"})
+
+    def test_alias_for_a_real_program_is_classified_as_the_program(self):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(shutil.which("true"), f"{d}/zz9prog")
+            shutil.copy(shutil.which("true"), f"{d}/busybox")
+            os.symlink(f"{d}/busybox", f"{d}/zz9bb")
+            pres = self.run_sourced('alias zz9prog="zz9prog -v"; alias zz9bb="zz9bb -v"', ["zz9prog", "zz9bb"],
+                                    path=f"{d}:/usr/bin:/bin")
+        self.assertEqual(pres, {"zz9prog": "y", "zz9bb": "bb"})
+
+    @unittest.skipUnless(shutil.which("bash"), "bash not installed here")
+    def test_interactive_login_bash_reports_profile_alias(self):
+        with tempfile.TemporaryDirectory() as home:
+            with open(f"{home}/.bash_profile", "w") as f:
+                f.write("alias zz9x='true'\n")
+            p = subprocess.run(["bash", "-il", str(P.GUEST_SCRIPT)], input="zz9x\n", capture_output=True,
+                               text=True, env=dict(os.environ, HOME=home), timeout=30)
+        # stderr is not checked: interactive bash without a terminal warns about job control there
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(P.parse_presence(p.stdout)[1], {"zz9x": "sh"})
+
+    def test_shell_fact_falls_back_to_SHELL_then_unknown(self):
+        sh = shutil.which("sh")
+        with tempfile.TemporaryDirectory() as d:                       # an empty PATH dir: no readlink, no sed
+            for shell_var, want in (("/opt/zz9/zz9shell", "zz9shell"), ("", "unknown")):
+                p = subprocess.run([sh, str(P.GUEST_SCRIPT)], input="", capture_output=True, text=True,
+                                   env=dict(os.environ, PATH=d, SHELL=shell_var), timeout=30)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(P.parse_presence(p.stdout)[0]["shell"], want)
+
     @unittest.skipUnless(shutil.which("busybox"), "busybox not installed here")
     def test_runs_under_busybox_ash(self):
-        p = subprocess.run(["busybox", "ash", str(P.GUEST_SCRIPT)], input="cd\n", capture_output=True, text=True)
+        p = subprocess.run(["busybox", "ash", str(P.GUEST_SCRIPT)], input="cd\n", capture_output=True, text=True,
+                           timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(P.parse_presence(p.stdout)[1], {"cd": "sh"})
 
 
