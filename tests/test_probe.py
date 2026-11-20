@@ -1,6 +1,7 @@
 """Command availability probe (labs/vm/probelib.py): which command names are probed. Pure tests: no Docker,
 no VM, no network, nothing from the handbook is executed."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -396,6 +397,135 @@ class StatusRulings(unittest.TestCase):
         example = [ln[1:].strip() for ln in text.splitlines() if ln.startswith("#") and ln.count("\t") == 3]
         self.assertEqual(len(example), 1)                           # one commented-out example row
         self.assertEqual(len(P.parse_overrides(example[0] + "\n")), 1)
+
+
+class PackagesAndReport(unittest.TestCase):
+    def test_file_paths_are_literal(self):
+        self.assertEqual(P.file_paths("g++"), ["/usr/bin/g++", "/bin/g++", "/usr/sbin/g++", "/sbin/g++"])
+
+    def test_parse_packages(self):
+        text = "K\tdig\tdefault\tbind9-dnsutils\nK\tdig\tdefault\tbind9-dnsutils\nK\thtop\tepel\thtop\njunk\nK\tbad\n"
+        self.assertEqual(P.parse_packages(text), {"dig": [("default", "bind9-dnsutils")], "htop": [("epel", "htop")]})
+
+    def test_modules_using(self):
+        uses = P.modules_using(str(ROOT))
+        self.assertIn("lsb_release", set().union(*uses.values()))
+        self.assertTrue(all(re.fullmatch(r"\d\d-[\w.-]+\.md|README\.md", m) for m in uses))
+
+    def test_report_sections(self):
+        systems = [{"id": "a", "label": "System A", "image": "a.img", "sha256": "0" * 64, "check": "gpg-detached",
+                    "date": "2026-11-20", "shell": "bash", "install": "x {pkg}"}]
+        md = P.render_report("2026-11-20", systems, {"ss": {"a": "y"}, "lsb_release": {"a": "pkg:lsb-release"}},
+                             {"27-learn-linux.md": {"ss", "lsb_release"}}, {"names": [], "skipped": [("/x/y", "not a plain name")],
+                             "excluded_cards": ["ipconfig"]}, [], {"alpine": "image check failed"})
+        for needle in ("# Command availability report, 2026-11-20", "System A", "gpg-detached", "## Not probed",
+                       "alpine", "image check failed", "### `27-learn-linux.md`", "lsb_release", "pkg:lsb-release",
+                       "## Skipped words", "/x/y", "## Excluded cards", "ipconfig"):
+            self.assertIn(needle, md)
+        section = report_section(md, "Not on every system, by module")      # ruling 4: the whole section
+        self.assertNotIn("`ss`", section)                                    # universal names are not listed
+        self.assertIn("`lsb_release`", section)
+
+
+def report_section(md, title):
+    """The lines after `## TITLE` up to the next line starting with "## " (a "### " line does not end it)."""
+    lines = md.split("\n")
+    start = lines.index("## " + title) + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(lines[start:end])
+
+
+class PackagesAndReportRulings(unittest.TestCase):
+    """The rulings recorded for Task 4 that the plan's tests above do not pin down."""
+    SYSTEMS = [{"id": i, "label": label, "image": f"{i}.img", "sha256": "0" * 64, "check": "https-sums",
+                "date": "2026-11-20", "shell": sh, "install": "x {pkg}"}
+               for i, label, sh in (("deb", "Debian 12", "bash"), ("alp", "Alpine 3", "busybox"))]
+
+    def report(self, table, uses=None, pl=None, applied=(), not_probed=None):
+        return P.render_report("2026-11-20", self.SYSTEMS, table, uses or {},
+                               pl or {"names": [], "skipped": [], "excluded_cards": []}, list(applied), not_probed or {})
+
+    def test_parse_packages_keeps_only_well_formed_lines(self):    # ruling 1
+        good = "K\tg++\tdefault\tg++\nK\tg++\tcommunity\tg++-12\nK\tg++\tdefault\tgcc-c++\n"
+        bad = ("K\tx\tdefault\tpkg\textra\n", "K\tx\tdefault\n", "K\tGet-X\tdefault\tpkg\n",
+               "K\t/bin/x\tdefault\tpkg\n", "K\tx\tEPEL\tpkg\n", "K\tx\tepel repo\tpkg\n", "K\tx\t\tpkg\n",
+               "K\tx\tdefault\t\n", "K\tx\tdefault\t-pkg\n", "K\tx\tdefault\tpk:g\n", "K\tx\tdefault\tp kg\n",
+               "k\tx\tdefault\tpkg\n", "P\tx\tmissing\n", "Welcome to the system\n")
+        got = P.parse_packages(good + "".join(bad))
+        self.assertEqual(got, {"g++": [("default", "g++"), ("community", "g++-12"), ("default", "gcc-c++")]})
+        for answers in got.values():                                # every kept answer forms a valid status
+            for repo, pkg in answers:
+                self.assertTrue(P.STATUS_RE.match(P.resolve("missing", [(repo, pkg)], "g++")))
+        self.assertEqual(P.parse_packages("K\tss\tdefault\tiproute2\r\n"), {"ss": [("default", "iproute2")]})
+
+    def test_modules_using_takes_names_as_written(self):           # ruling 2
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "01-a.md").write_text("Text ss -lt\n\n```bash\nsudo lsb_release -a | Grep x\n"
+                                          "Get-Process\n/usr/bin/env\n```\n", encoding="utf-8")
+            Path(d, "README.md").write_text("```\n$ df -h\n```\n", encoding="utf-8")
+            Path(d, "notes.md").write_text("```bash\nhtop\n```\n", encoding="utf-8")
+            uses = P.modules_using(d)
+        self.assertEqual(uses["01-a.md"], {"lsb_release"})   # "Grep" is not lower-cased; segments() drops sudo
+        self.assertEqual(uses["README.md"], {"df"})
+        self.assertNotIn("notes.md", uses)
+
+    def test_totals_columns_in_order(self):                         # ruling 3
+        table = {n: {"deb": d, "alp": a} for n, d, a in (
+            ("a1", "y", "bb"), ("a2", "root", "sh"), ("b1", "pkg:b", "pkg:b"), ("c1", "extra:epel:c", "extra:x:c"),
+            ("d1", "sh", "bash"), ("e1", "vendor", "other"), ("e2", "other", "-"), ("f1", "-", "?"), ("g1", "?", "y"))}
+        md = self.report(table)
+        rows = [ln for ln in md.split("\n") if ln.startswith("| ")]
+        head = next(ln for ln in rows if "needs install" in ln)
+        cols = [c.strip() for c in head.strip("|").split("|")]
+        self.assertEqual(cols, ["System", "present", "needs install", "extra repository", "bash builtin",
+                                "vendor or other", "not packaged", "not probed"])
+        self.assertIn("| Debian 12 | 3 | 1 | 1 | 0 | 2 | 1 | 1 |", md)
+        self.assertIn("| Alpine 3 | 3 | 1 | 1 | 1 | 1 | 1 | 1 |", md)
+
+    def test_module_section_sorted_and_omits_empty_modules(self):
+        table = {"ss": {"deb": "y", "alp": "bb"}, "htop": {"deb": "pkg:htop", "alp": "-"},
+                 "curl": {"deb": "y", "alp": "pkg:curl"}}
+        uses = {"30-b.md": {"htop", "curl", "nope"}, "02-a.md": {"curl"}, "05-c.md": {"ss", "nope"}}
+        section = report_section(self.report(table, uses), "Not on every system, by module")
+        self.assertNotIn("05-c.md", section)                        # only universal or unknown names
+        self.assertNotIn("nope", section)
+        self.assertLess(section.index("### `02-a.md`"), section.index("### `30-b.md`"))
+        b = section[section.index("### `30-b.md`"):]
+        self.assertLess(b.index("`curl`"), b.index("`htop`"))
+        line = next(ln for ln in b.split("\n") if "`htop`" in ln)
+        self.assertTrue(line.startswith("- `htop`"))
+        self.assertLess(line.index("Debian 12"), line.index("pkg:htop"))
+        self.assertLess(line.index("pkg:htop"), line.index("Alpine 3"))
+        self.assertIn("Alpine 3 `-`", line)
+
+    def test_overrides_skipped_and_excluded_sections(self):
+        md = self.report({"kubectl": {"deb": "vendor", "alp": "-"}})
+        for title in ("Overrides applied", "Skipped words", "Excluded cards"):
+            self.assertEqual(report_section(md, title).strip(), "None.", title)
+        self.assertNotIn("## Not probed", md)
+        applied = [{"name": "kubectl", "system": "deb", "status": "vendor", "reason": "from the Kubernetes repository"}]
+        section = report_section(self.report({"kubectl": {"deb": "vendor", "alp": "-"}}, applied=applied),
+                                 "Overrides applied")
+        row = next(ln for ln in section.split("\n") if "kubectl" in ln)
+        for cell in ("kubectl", "deb", "vendor", "from the Kubernetes repository"):
+            self.assertIn(cell, row)
+
+    def test_report_section_order(self):
+        md = self.report({"ss": {"deb": "y", "alp": "-"}}, {"01-a.md": {"ss"}},
+                         {"names": ["ss"], "skipped": [("/x", "not a plain name")], "excluded_cards": ["c"]},
+                         not_probed={"fed": "image check failed"})
+        heads = [ln for ln in md.split("\n") if ln.startswith("# ") or ln.startswith("## ")]
+        self.assertEqual(heads[0], "# Command availability report, 2026-11-20")
+        order = [h[3:] for h in heads[1:]]
+        want = ["Not probed", "Totals", "Not on every system, by module", "Overrides applied", "Skipped words",
+                "Excluded cards"]
+        self.assertEqual([h for h in order if h in want], want)
+        self.assertLess(md.index("Debian 12"), md.index("## Not probed"))   # the systems table comes first
+
+    def test_tsv_round_trips_labels_with_unusual_line_separators(self):   # ruling 5
+        systems = [dict(self.SYSTEMS[0], label="Debian\x0c12"), dict(self.SYSTEMS[1], label="Alpine\u20283")]
+        table = {"ss": {"deb": "y", "alp": "bb"}}
+        self.assertEqual(P.parse_tsv(P.render_tsv(systems, table)), (systems, table))
 
 
 if __name__ == "__main__":

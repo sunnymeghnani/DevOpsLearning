@@ -7,7 +7,8 @@ names (PLAIN_NAME) are probed; anything else (absolute paths, PowerShell cmdlets
 Cards of the Windows / macOS family are not probed, and neither is a name that only those cards carry.
 
 It also turns the guest's answers into status codes (STATUS_RE), applies the hand-kept corrections in
-availability_overrides.tsv, and reads and writes the data file availability.tsv (atomically).
+availability_overrides.tsv, and reads and writes the data file availability.tsv (atomically). Finally it
+parses the guest's package answers, finds which handbook module runs which name, and renders the report.
 
 Unit-tested in tests/test_probe.py.
 """
@@ -33,6 +34,12 @@ STATUS_RE = re.compile(r"(y|root|bb|sh|bash|other|vendor|-|\?|pkg:[A-Za-z0-9][A-
 OVERRIDE_RE = re.compile(r"(other|vendor|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
 OVERRIDE_REASON_MAX = 110
 PRESENT = ("y", "root", "bb", "sh")                # what the guest saw: no override changes these, nor "?"
+PACKAGE_REPO_RE = re.compile(r"(default|[a-z0-9-]+)\Z")
+PACKAGE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]*\Z")
+# the report's totals: (column heading, status codes, or a prefix ending in ":")
+TOTALS = (("present", PRESENT), ("needs install", ("pkg:",)), ("extra repository", ("extra:",)),
+          ("bash builtin", ("bash",)), ("vendor or other", ("vendor", "other")), ("not packaged", ("-",)),
+          ("not probed", ("?",)))
 SYSTEM_KEYS = ("id", "label", "image", "sha256", "check", "date", "shell", "install")
 TSV_HEAD = """\
 # availability.tsv: is each handbook command there on a fresh install of each Linux system?
@@ -262,7 +269,10 @@ def parse_tsv(text: str) -> tuple[list[dict], dict]:
     line, a header that does not match the systems, a row with the wrong number of cells, a duplicate name
     or a cell that is not a status code (STATUS_RE)."""
     systems, table, ids = [], {}, None
-    for n, line in enumerate(text.splitlines(), 1):
+    lines = text.split("\n")                    # "\n" only: str.splitlines() also cuts at \x0c, U+2028, ...
+    if lines[-1] == "":
+        lines.pop()
+    for n, line in enumerate(lines, 1):
         if ids is None and line.startswith("#system\t"):
             fields = line.split("\t")[1:]
             if len(fields) != len(SYSTEM_KEYS):
@@ -317,3 +327,84 @@ def write_atomic(path: Path, text: str) -> None:
         except FileNotFoundError:
             pass
         raise
+
+
+def file_paths(name: str) -> list[str]:
+    """Where a package manager's file search looks for command NAME."""
+    return [f"/usr/bin/{name}", f"/bin/{name}", f"/usr/sbin/{name}", f"/sbin/{name}"]
+
+
+def parse_packages(text: str) -> dict[str, list[tuple[str, str]]]:
+    """name -> [(repo, package)] from the guest's K lines (K, name, repo, package), in input order without
+    duplicates. A line that is not exactly four fields with a plain name, a repo ("default" or lower-case
+    letters, digits and "-") and a package name is ignored: the guest's output can carry noise."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 4 or fields[0] != "K":
+            continue
+        _, name, repo, pkg = fields
+        if PLAIN_NAME.match(name) and PACKAGE_REPO_RE.match(repo) and PACKAGE_NAME_RE.match(pkg):
+            answers = out.setdefault(name, [])
+            if (repo, pkg) not in answers:
+                answers.append((repo, pkg))
+    return out
+
+
+def modules_using(here: str) -> dict[str, set[str]]:
+    """Module file name -> the plain names (as written) its command code blocks run."""
+    return {f: {ws[0] for line in D.command_lines(text) for ws in D.segments(line) if PLAIN_NAME.match(ws[0])}
+            for f, text in D.handbook_texts(here)}
+
+
+def _in_group(cell: str, codes: tuple[str, ...]) -> bool:
+    return any(cell.startswith(c) if c.endswith(":") else cell == c for c in codes)
+
+
+def _code(s: str) -> str:
+    """`s` as a Markdown code span (a longer fence when it holds a backtick)."""
+    return f"`` {s} ``" if "`" in s else f"`{s}`"
+
+
+def _cell(s: str) -> str:
+    return s.replace("|", "\\|")
+
+
+def render_report(date: str, systems: list[dict], table: dict, uses: dict[str, set[str]], probe_list: dict,
+                  applied: list[dict], not_probed: dict[str, str]) -> str:
+    """The human report (Markdown) for one probe run. Returns the text; scrubbing and writing it is the caller's job."""
+    ids = [s["id"] for s in systems]
+    out = [f"# Command availability report, {date}", "",
+           "| System | Image | Check | Shell | Date |", "| --- | --- | --- | --- | --- |"]
+    out += [f"| {_cell(s['label'])} | {_cell(s['image'])} | {_cell(s['check'])} | {_cell(s['shell'])} | "
+            f"{_cell(s['date'])} |" for s in systems]
+    if not_probed:
+        out += ["", "## Not probed", ""]
+        out += [f"- {_code(i)}: {reason}" for i, reason in sorted(not_probed.items())]
+    out += ["", "## Totals", "", "| System | " + " | ".join(h for h, _ in TOTALS) + " |",
+            "| --- |" + " ---: |" * len(TOTALS)]
+    for s in systems:
+        cells = [row.get(s["id"], "?") for row in table.values()]
+        counts = [sum(_in_group(c, codes) for c in cells) for _, codes in TOTALS]
+        out.append(f"| {_cell(s['label'])} | " + " | ".join(map(str, counts)) + " |")
+    out += ["", "## Not on every system, by module"]
+    label = {s["id"]: s["label"] for s in systems}
+    for module in sorted(uses):
+        names = sorted(n for n in uses[module] if n in table and not is_universal(table[n]))
+        if not names:
+            continue
+        out += ["", f"### {_code(module)}", ""]
+        for n in names:
+            out.append(f"- {_code(n)}: " + "; ".join(f"{label[i]} {_code(table[n].get(i, '?'))}" for i in ids))
+    out += ["", "## Overrides applied", ""]
+    if applied:
+        out += ["| Name | System | Status | Reason |", "| --- | --- | --- | --- |"]
+        out += [f"| {_cell(a['name'])} | {_cell(a['system'])} | {_cell(a['status'])} | {_cell(a['reason'])} |"
+                for a in applied]
+    else:
+        out.append("None.")
+    out += ["", "## Skipped words", ""]
+    out += [f"- {_code(w)}: {why}" for w, why in probe_list["skipped"]] or ["None."]
+    out += ["", "## Excluded cards", ""]
+    out += [f"- {_code(c)}" for c in probe_list["excluded_cards"]] or ["None."]
+    return "\n".join(out) + "\n"
