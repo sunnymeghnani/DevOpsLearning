@@ -13,9 +13,13 @@ Read this first when continuing on another machine. Everything listed below is c
 - Design (approved by the owner): `docs/superpowers/specs/2026-11-20-command-availability-design.md`. It records where each command is installed on a fresh Ubuntu, Debian, Rocky/AlmaLinux, Fedora and Alpine, how to install it where it is missing, and a works-everywhere alternative. Four parts: the probe, the site, the alternatives, a content pass over the modules.
 - Plan for part 1 (the probe): `docs/superpowers/plans/2026-11-20-command-availability-part1-probe.md`, eight tasks.
 - **Tasks 1 to 4 are done and reviewed** (commits `c208a86` to `51719bf`): `labs/vm/probelib.py` (the probe list of 566 command names, status rules, overrides, the `availability.tsv` format, the report text), `labs/vm/probe_guest.sh` (the check that runs inside each VM), `availability_overrides.tsv` (empty for now), `tests/test_probe.py` (62 tests).
-- **Tasks 5 to 8 are not started.** They need Docker and KVM: the systems list and image checks, booting each system, the package lookups and the first real `availability.tsv`, then documentation and Ubuntu 26.04 as a sixth system.
+- **Task 5 (the systems list and image checks) was started and stopped half-way** on 20 November at 17:46, because the machine was shutting down. Its changes are **saved in a local commit whose subject starts with `WIP:`** so nothing is lost, but they are **unfinished and unreviewed**: `labs/vm/systems.json` (new), `labs/vm/vmctl.py`, `labs/vm/Dockerfile`, `tests/test_probe.py`. With them in place the unit tests pass (99 tests, 1 skipped). The builder's notes, with the facts it confirmed for each system and the next steps, are in `.superpowers/sdd/2026-11-20-command-availability-part1-probe/task-5-report.md`. To continue: read that report, finish and verify the task (`python3 labs/vm/vmctl.py probe --fetch-only` must give one `ok` line per system), then have the whole of task 5 reviewed (everything after commit `e380998`) and commit the fixes on top.
+  - What the real download showed: the Ubuntu 24.04 and Debian 12 images downloaded and passed their checks. For Rocky 9 the checksum file and its signature verified, but the image download stalled at about 126 MB after 47 minutes (a slow mirror; try again or pick another official mirror). Fedora and Alpine were not reached.
+  - Open points, also in the ledger: (1) Alpine signs the image itself, not the checksum file, so it needs a fourth check kind, `gpg-image`; the entry as written will fail until that is added. (2) The default login users `ubuntu` and `fedora` were not confirmed on a publisher page; the first boot in task 6 settles them.
+  - The downloaded images live in the Docker volume `devops-handbook-vm` **inside the Fedora installation's Docker only**. Under Ubuntu they are downloaded again (roughly 2.5 GB for five systems), and the runner image `devops-handbook-vm:local` is rebuilt.
+- **Tasks 6 to 8 are not started.** They need Docker and KVM: booting each system, the package lookups and the first real `availability.tsv`, then documentation and Ubuntu 26.04 as a sixth system.
 - The build ledger, with every review result and decision, is `.superpowers/sdd/2026-11-20-command-availability-part1-probe/progress.md`. It is ignored by git but travels with this folder. Read it before continuing; it lists what to carry into tasks 5 to 7.
-- **Before task 5 on the next machine:** run `python3 -m unittest tests.test_probe -v`. On this Fedora host the in-VM script could only be run under bash; on Ubuntu `sh` is dash, and the BusyBox test runs if `busybox` is installed. Then run the Docker gate (`docker build --target handbook-build .`).
+- **First thing in the next session:** run `python3 -m unittest tests.test_probe tests.test_vm_verify -v` (with the uncommitted task 5 changes in place) to see where task 5 stands. The BusyBox test runs only if `busybox` is installed.
 - On a Fedora host, every `docker` call made from inside the Claude app logs one harmless SELinux `nnp_transition` denial (nothing is blocked). Ubuntu does not have this.
 - `reports/verify/verify-2026-11-17-partial.*`: the interrupted run. Still not to be committed.
 
@@ -27,14 +31,23 @@ Read this first when continuing on another machine. Everything listed below is c
 **Working agreements made today**
 
 - Work locally. Do not push unless the owner asks for that push.
-- Design, planning and review are done in the main session; the build work is handed to Opus 5.5.
+- Design, planning and review are done in the main session; the build work is handed to Opus 5.5 agents, one task at a time, each followed by a separate Opus 5.5 review. Each finished task is committed locally.
+- Decisions are put to the owner as questions with the recommended option marked.
 - The host changes between sessions (Fedora today, Ubuntu 26.04 next). Nothing may depend on the host beyond Docker, KVM and Python 3.
+
+**Switching from Fedora to Ubuntu (planned for the evening of 20 November)**
+
+- Everything is in this folder: the commits, the design, the plan, this file and the build ledger (`.superpowers/`, ignored by git). Nothing needed lives in the Fedora home directory.
+- Start the session by asking Claude to read this file, then the ledger named above. Claude's own saved notes stay behind in the Fedora home, so the working agreements are written out below.
+- The folder may be mounted at a different path under Ubuntu. All paths in the plan and the ledger are relative to the repository root.
+- Check the tools first: `python3 labs/vm/vmctl.py check` (Docker, `/dev/kvm`, free space).
+- The local `main` is ahead of GitHub. Do not push unless the owner asks.
 
 **When continuing on another machine**
 
 - Sign in to GitHub once with `gh auth login --web --git-protocol https` (install `gh` first). Without it, `git push` over HTTPS has no credentials.
 - The host may not have Python's `markdown` library, so 11 unit tests cannot load there. Run the full gate in Docker instead: `docker build --target handbook-build .`
-- Last full check in Docker (20 November, before the probe work): 66 modules built, no warnings; 221 tests ran and passed, 3 skipped. The probe's own tests (`tests.test_probe`, `tests.test_vm_verify`: 94 tests, 1 skipped) were last run on the host after task 4; the Docker gate has not been re-run since. The four `ComposeWiring` tests cannot run inside the image (`compose.yaml` is left out of it by `.dockerignore`); they pass when run on the host.
+- Last full check in Docker (20 November, before the probe work): 66 modules built, no warnings; 221 tests ran and passed, 3 skipped. The Docker gate was re-run after task 4 (commit `e380998`): 66 modules, no warnings; 283 tests passed, 4 skipped. The build image's `sh` is dash, so the in-VM script's tests have run under bash and dash; BusyBox ash is still unverified until the Alpine VM runs. The four `ComposeWiring` tests cannot run inside the image (`compose.yaml` is left out of it by `.dockerignore`); they pass when run on the host.
 
 ## Done, independently QA'd: GO
 
