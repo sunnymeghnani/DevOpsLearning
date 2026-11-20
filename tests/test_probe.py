@@ -102,9 +102,10 @@ class GuestScript(unittest.TestCase):
     def test_literal_plus_and_dot_and_slash(self):
         with tempfile.TemporaryDirectory() as d:
             shutil.copy(shutil.which("true"), f"{d}/g++x")
-            shutil.copy(shutil.which("true"), f"{d}/gx")               # a decoy "g.x" would match as a pattern
-            _, pres = self.run_script(["g++x", "g.x", "a/b"], path=f"{d}:/usr/bin:/bin")
-        self.assertEqual(pres, {"g++x": "y", "g.x": "missing", "a/b": "missing"})
+            shutil.copy(shutil.which("true"), f"{d}/gax")              # decoy: a regex or glob "g.x"/"g?x" finds it
+            slash = shutil.which("true")                               # command -v resolves a path: still missing
+            _, pres = self.run_script(["g++x", "g.x", slash], path=f"{d}:/usr/bin:/bin")
+        self.assertEqual(pres, {"g++x": "y", "g.x": "missing", slash: "missing"})
 
     def run_sourced(self, setup, names, path=None):
         """Run the script sourced by `sh -c` after `setup` (aliases, functions), as a login profile would."""
