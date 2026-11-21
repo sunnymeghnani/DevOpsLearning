@@ -886,7 +886,8 @@ class Systems(unittest.TestCase):
         self.assertEqual(ids[:5], ["ubuntu-24.04", "debian-12", "rocky-9", "fedora", "alpine"])
         good = json.loads((ROOT / "labs/vm/systems.json").read_text())
         for bad in ({"id": "Ubuntu 24"}, {"image_name": "../x.img"}, {"image_name": "a b"},
-                    {"extra_repo": {"id": "EPEL", "enable": "x"}}, {"check": {**good["systems"][0]["check"], "kind": "md5"}},
+                    {"extra_repo": {"id": "EPEL", "enable": "x"}}, {"extra_repo": {"id": "-epel", "enable": "x"}},
+                    {"extra_repo": {"id": "default", "enable": "x"}}, {"check": {**good["systems"][0]["check"], "kind": "md5"}},
                     {"check": {**good["systems"][0]["check"], "algo": "md5"}},
                     {"image_url": "http://example.org/x.img"},
                     {"check": {**good["systems"][0]["check"], "kind": "gpg-image", "sig_url": None}},
@@ -1494,6 +1495,7 @@ class PackageScripts(unittest.TestCase):
     DEB_REPOS = ("mirror+file:/etc/apt/mirrors/debian.list/ bookworm\n"
                  "mirror+file:/etc/apt/mirrors/debian.list/ bookworm\n"
                  "mirror+file:/etc/apt/mirrors/debian.list/ bookworm-updates\n"
+                 "mirror+file:/etc/apt/mirrors/debian.list/ bookworm-backports\n"
                  "mirror+file:/etc/apt/mirrors/debian-security.list/ bookworm-security\n")
 
     def apt_extra_shims(self, d, extra_files=True):
@@ -1541,6 +1543,7 @@ class PackageScripts(unittest.TestCase):
         # the component's own sources: the same archives and suites, once each, that component only
         self.assertEqual(sources, "deb mirror+file:/etc/apt/mirrors/debian-security.list/ bookworm-security contrib\n"
                                   "deb mirror+file:/etc/apt/mirrors/debian.list/ bookworm contrib\n"
+                                  "deb mirror+file:/etc/apt/mirrors/debian.list/ bookworm-backports contrib\n"
                                   "deb mirror+file:/etc/apt/mirrors/debian.list/ bookworm-updates contrib\n")
         self.assertEqual(parts, [])                                      # the guest's sources.list.d is not read
         # the guest's own configuration, lists and caches are never used for it, and the Contents targets are

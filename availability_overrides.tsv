@@ -16,6 +16,9 @@
 #   clash:HOW changes only a cell that is y, root or bb (a program is there), names one system (never *), and
 #   its reason names the program that is really there. A clash:extra:REPO:NAME uses the system's own REPO.
 #   No other row changes a clash: cell.
+# Precedence: a one-system row wins over the * row for that name on that system, even when the one-system row
+#   is refused for the cell (for example a clash: row on a cell that is no longer present): the * row does
+#   NOT apply to that system either, and the cell keeps the probe's answer.
 # Example (remove the leading "# " to use it):
 # kubectl	*	vendor	installed from the Kubernetes project's own repository
 # --- package managers of another distribution family (other): the probe found them packaged here

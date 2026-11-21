@@ -236,7 +236,9 @@ archive offers a Contents file for it.
 
 Removing a system is deleting its entry: the next run drops its column and `#system` line from
 `availability.tsv`. Its rows in `availability_overrides.tsv` must be removed by hand: the probe silently skips a
-row for an unknown system, and only `tests/test_probe.py` (committed overrides) reports it.
+row for an unknown system, and only `tests/test_probe.py` (committed overrides) reports it. The exception is
+an `extra:` or `clash:extra:` row for a removed system: it now stops the probe with "is not in systems.json";
+other rows are skipped.
 
 **Known limits.**
 
@@ -254,7 +256,9 @@ row for an unknown system, and only `tests/test_probe.py` (committed overrides) 
   command in `systems.json`).
 - Alpine packages built with `!tracedeps` have no `cmd:` provides, so their commands show as `-`.
 - Hand-evidenced `pkg:`, `extra:` and `clash:` overrides are re-applied on every run that probes their system,
-  without checking that the package still exists or that the program there is still the other one.
+  without checking that the package still exists or that the program there is still the other one. So are
+  `-` and `vendor` rows, and that matters because they would hide a real package that appears later: a
+  future `pkg:smem` on Alpine would still show as `-`.
 - Changing `availability_overrides.tsv` changes nothing until the affected systems are probed again
   (`probe --systems ID,ID`): a run applies the file only to the columns it probes, and a kept column keeps
   the effects it had. A partial run's report lists only the overrides applied in that run; a full run lists

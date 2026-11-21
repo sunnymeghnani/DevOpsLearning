@@ -306,8 +306,10 @@ def load_systems(path: Path = SYSTEMS) -> list[dict]:
             bad("install must contain {pkg}")
         r = s["extra_repo"]
         if r is not None and not (isinstance(r, dict) and set(r) == {"id", "enable"}
-                                  and re.fullmatch(r"[a-z0-9-]+", str(r["id"])) and r["enable"]):
-            bad("extra_repo must be null or {id: [a-z0-9-]+, enable: command}")
+                                  and re.fullmatch(r"[a-z0-9][a-z0-9-]*", str(r["id"])) and r["enable"]):
+            bad("extra_repo must be null or {id: [a-z0-9][a-z0-9-]*, enable: command}")
+        if r is not None and r["id"] == "default":
+            bad("extra_repo.id must not be 'default': the default repositories' answers are labelled so")
     return systems
 
 
