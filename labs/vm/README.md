@@ -173,9 +173,19 @@ python3 labs/vm/vmctl.py probe --check                          # no Docker, no 
 | Output | What it holds |
 |---|---|
 | `availability.tsv` (repository root, committed) | one `#system` line per system (label, image, sha256, check method, probe date, login shell, install command), then one row per name with one status code per system. Codes are listed in the file's header |
-| `reports/availability/availability-YYYY-MM-DD.md` (committed) | totals per system, the names that are not on every system grouped by module, every override applied with its reason, and the run's time |
+| `reports/availability/availability-YYYY-MM-DD.md` (committed) | totals per system (a `name clash` column counts the `clash:` cells), a "Name clashes" section listing each `clash:` cell with its override's reason, the names that are not on every system grouped by module, every override applied with its reason, and the run's time |
 | `labs/vm/runs/probe-STAMP/<id>/` (git-ignored) | the scrubbed raw answers (`presence.txt`, `packages.txt`) and the serial console |
-| `availability_overrides.tsv` (repository root, hand-kept) | corrections applied to the columns a run probes (a column kept from an earlier run keeps the effects it had then): `other` (another family's tool), `vendor` (from its vendor's repository), `-` (not packaged: the only package answer is an unrelated program, as `smem` on Alpine, where only cfitsio answers), a checked `pkg:NAME`, or `extra:REPO:NAME` (the right package is in the system's extra repository). `vendor`, `-`, `pkg:` and `extra:` change only a cell the probe found absent (`-`, `pkg:`, `extra:`), never `y`, `root`, `bb`, `sh`, `bash` or `?`. An `extra:` row names one system, never `*`, and REPO must be that system's own `extra_repo` id in `systems.json`; any other row, or one for a system without an extra repository, stops the probe before anything boots. An override can never turn a missing command into a present one |
+| `availability_overrides.tsv` (repository root, hand-kept) | corrections applied to the columns a run probes (a column kept from an earlier run keeps the effects it had then): `other` (another family's tool), `vendor` (from its vendor's repository), `-` (not packaged: the only package answer is an unrelated program, as `smem` on Alpine, where only cfitsio answers), a checked `pkg:NAME`, `extra:REPO:NAME` (the right package is in the system's extra repository), or `clash:HOW` (see below). `vendor`, `-`, `pkg:` and `extra:` change only a cell the probe found absent (`-`, `pkg:`, `extra:`), never `y`, `root`, `bb`, `sh`, `bash` or `?`. An `extra:` row names one system, never `*`, and REPO must be that system's own `extra_repo` id in `systems.json`; any other row, or one for a system without an extra repository, stops the probe before anything boots. An override can never turn a missing command into a present one |
+
+**Name clashes (`clash:HOW`).** A program is there under the name, but it is a different tool from the one the
+handbook means: on Rocky 9, `/usr/sbin/packer` is a link to cracklib's `cracklib-packer` (package
+`cracklib-dicts`), not HashiCorp Packer. The cell keeps the fact that something answers to the name and says
+how to get the intended tool: `HOW` is `vendor`, `-`, `pkg:NAME` or `extra:REPO:NAME`, as for a missing name
+(the row for `packer` on `rocky-9` is `clash:vendor`). It is set only by an override, and it is the one override allowed on a
+present cell: only on `y`, `root` or `bb` (never `sh`, `bash`, `?` or a missing cell), on one system (never
+`*`), with a reason that names the program really there; a `clash:extra:REPO:NAME` uses that system's own
+`extra_repo` id. No other override changes a `clash:` cell. A `clash:` cell is never universal and is never
+turned into `bash`, and the report counts and lists it separately from the present names.
 
 A run with `--systems` rewrites only those columns; the others keep their cells and their `#system` line. A
 system that has never been probed has `?` in its `#system` line and in its whole column. A system that fails
@@ -228,12 +238,13 @@ row for an unknown system, and only `tests/test_probe.py` (committed overrides) 
 - apt's file index (Contents) lists only the real file, so a command made by `update-alternatives` (for
   example `nc`, `php`, `java` on Debian) is not found by the query. The ones found so far are fixed with
   checked `pkg:` overrides; others may remain among the `-` cells.
-- `packer` on Rocky is `y` because cracklib ships `/usr/sbin/packer`: that is not HashiCorp Packer, and an
-  override cannot change a present cell.
+- A name clash is only found by a person: the probe sees that something answers to the name, not which
+  program it is. Each `clash:` row is checked by hand (for `packer` on Rocky 9, `rpm -qf /usr/sbin/packer` in a
+  throwaway VM of the fresh image).
 - On Rocky, EPEL is queried; CRB (disabled by default) is not, so a package only in CRB shows as `-`.
 - Alpine packages built with `!tracedeps` have no `cmd:` provides, so their commands show as `-`.
-- Hand-evidenced `pkg:` and `extra:` overrides are re-applied on every run that probes their system, without checking
-  that the package still exists.
+- Hand-evidenced `pkg:`, `extra:` and `clash:` overrides are re-applied on every run that probes their system,
+  without checking that the package still exists or that the program there is still the other one.
 - Changing `availability_overrides.tsv` changes nothing until the affected systems are probed again
   (`probe --systems ID,ID`): a run applies the file only to the columns it probes, and a kept column keeps
   the effects it had. A partial run's report lists only the overrides applied in that run; a full run lists

@@ -247,13 +247,18 @@ class StatusRulings(unittest.TestCase):
             {"name": "kubectl", "system": "c", "status": "vendor", "reason": "from the Kubernetes repository"}])
 
     def test_which_cells_each_override_may_change(self):           # ruling 2
-        cells = ("y", "root", "bb", "sh", "?", "bash", "-", "pkg:a", "extra:epel:a", "vendor", "other")
+        cells = ("y", "root", "bb", "sh", "?", "bash", "-", "pkg:a", "extra:epel:a", "vendor", "other",
+                 "clash:vendor", "clash:-", "clash:pkg:a")
         allowed = {"vendor": {"-", "pkg:a", "extra:epel:a"}, "pkg:z": {"-", "pkg:a", "extra:epel:a"},
                    "-": {"-", "pkg:a", "extra:epel:a"},
-                   "other": {"bash", "-", "pkg:a", "extra:epel:a", "vendor", "other"}}
+                   "other": {"bash", "-", "pkg:a", "extra:epel:a", "vendor", "other"},
+                   "clash:vendor": {"y", "root", "bb"}, "clash:pkg:z": {"y", "root", "bb"},
+                   "clash:-": {"y", "root", "bb"}}                # owner decisions, 21 Nov: the one present-cell row
         for status, ok in allowed.items():
             t = {"n": {f"s{i}": c for i, c in enumerate(cells)}}
-            applied = P.apply_overrides(t, P.parse_overrides(f"n\t*\t{status}\twhy\n"))
+            rows = (f"n\t*\t{status}\twhy\n" if not status.startswith("clash:") else   # clash: never with *
+                    "".join(f"n\ts{i}\t{status}\twhy\n" for i in range(len(cells))))
+            applied = P.apply_overrides(t, P.parse_overrides(rows))
             changed = {cells[int(a["system"][1:])] for a in applied}
             self.assertEqual(changed, ok, status)
             for i, c in enumerate(cells):
@@ -466,7 +471,7 @@ class StatusRulings(unittest.TestCase):
     # Override rows added since the last run that probed their system: availability.tsv is only ever written by
     # the probe, so they are applied by the next full run (owner decisions, Task 3), which removes them from here.
     # Until then each must be one the probe WILL apply to the committed cell, and must not be applied already.
-    NOT_YET_RUN = {("smem", "alpine")}
+    NOT_YET_RUN = {("smem", "alpine"), ("packer", "rocky-9")}
 
     def test_committed_overrides_are_valid_and_applied(self):         # ruling 7, now with the seeded rows
         text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
@@ -489,6 +494,156 @@ class StatusRulings(unittest.TestCase):
         example = [ln[1:].strip() for ln in text.splitlines() if ln.startswith("#") and ln.count("\t") == 3]
         self.assertEqual(len(example), 1)                           # the commented-out example row stays
         self.assertEqual(len(P.parse_overrides(example[0] + "\n")), 1)
+
+
+class NameClash(unittest.TestCase):
+    """clash:HOW (owner decisions, 21 Nov): a program IS there under the name, but it is not the tool the handbook
+    means; HOW is how to get the intended tool (vendor, -, pkg:NAME, extra:REPO:NAME). Set by an override only."""
+    REPOS = {"rocky": "epel", "deb": "contrib", "alp": None}
+    HOWS = ("vendor", "-", "pkg:packer", "extra:epel:packer")
+
+    def test_status_codes_round_trip(self):
+        systems = [header(i) for i in ("rocky", "deb")]
+        for how in self.HOWS:
+            self.assertTrue(P.STATUS_RE.match("clash:" + how), how)
+            table = {"packer": {"rocky": "clash:" + how, "deb": "vendor"}, "ss": {"rocky": "y", "deb": "y"}}
+            text = P.render_tsv(systems, table)
+            self.assertIn("\npacker\tclash:" + how + "\tvendor\n", text)
+            self.assertEqual(P.parse_tsv(text), (systems, table))
+        self.assertIn("clash:HOW", P.TSV_HEAD)                      # the data file explains the code
+        for bad in ("clash:", "clash:y", "clash:root", "clash:sh", "clash:bash", "clash:other", "clash:?",
+                    "clash:clash:vendor", "clash:pkg:", "clash:extra:epel", "clash:vendor:x", "clashvendor"):
+            self.assertIsNone(P.STATUS_RE.match(bad), bad)
+            with self.assertRaises(ValueError, msg=bad):
+                P.parse_tsv(P.render_tsv(systems, {"packer": {"rocky": "y", "deb": "y"}}).replace(
+                    "\npacker\ty", "\npacker\t" + bad))
+
+    def test_parse_overrides_accepts_every_how_on_one_system(self):
+        for how in self.HOWS:
+            ov = P.parse_overrides(f"# c\npacker\trocky\tclash:{how}\tcracklib's packer\n", extra_repos=self.REPOS)
+            self.assertEqual(ov, [{"name": "packer", "system": "rocky", "status": "clash:" + how,
+                                   "reason": "cracklib's packer"}])
+        for bad in ("clash:other", "clash:y", "clash:bash", "clash:clash:-", "clash:pkg:", "clash:"):
+            with self.assertRaisesRegex(ValueError, r"\bline 2\b", msg=bad):
+                P.parse_overrides(f"# c\npacker\trocky\t{bad}\twhy\n", extra_repos=self.REPOS)
+
+    def test_refused_with_star(self):
+        for how in self.HOWS:
+            with self.assertRaisesRegex(ValueError, r"line 2\b.*single system", msg=how):
+                P.parse_overrides(f"# c\npacker\t*\tclash:{how}\twhy\n", extra_repos=self.REPOS)
+
+    def test_clash_extra_must_name_the_systems_own_repo(self):
+        for row, why in (("packer\tdeb\tclash:extra:epel:packer\twhy", r"line 2\b.*epel.*deb.*contrib"),
+                         ("packer\talp\tclash:extra:epel:packer\twhy", r"line 2\b.*alp.*no extra repository"),
+                         ("packer\tzz\tclash:extra:epel:packer\twhy", r"line 2\b.*zz.*no extra repository")):
+            with self.assertRaisesRegex(ValueError, why, msg=row):
+                P.parse_overrides("# c\n" + row + "\n", extra_repos=self.REPOS)
+        with self.assertRaisesRegex(ValueError, r"line 1\b.*systems"):   # no silent pass without the systems
+            P.parse_overrides("packer\trocky\tclash:extra:epel:packer\twhy\n")
+        self.assertEqual(len(P.parse_overrides("packer\trocky\tclash:vendor\twhy\n")), 1)   # needs no repo
+
+    def test_applied_on_a_present_cell(self):
+        for cell in ("y", "root", "bb"):
+            t = {"packer": {"rocky": cell, "deb": "y"}}
+            applied = P.apply_overrides(t, P.parse_overrides("packer\trocky\tclash:vendor\tcracklib's packer\n"))
+            self.assertEqual(t["packer"], {"rocky": "clash:vendor", "deb": "y"}, cell)
+            self.assertEqual(applied, [{"name": "packer", "system": "rocky", "status": "clash:vendor",
+                                        "reason": "cracklib's packer"}])
+
+    def test_refused_on_a_missing_builtin_or_unprobed_cell(self):
+        for cell in ("-", "pkg:packer", "extra:epel:packer", "sh", "bash", "?", "vendor", "other",
+                     "clash:-", "clash:vendor"):
+            t = {"packer": {"rocky": cell}}
+            self.assertEqual(P.apply_overrides(t, P.parse_overrides("packer\trocky\tclash:vendor\twhy\n")), [], cell)
+            self.assertEqual(t["packer"]["rocky"], cell)
+
+    def test_no_other_override_changes_a_clash_cell(self):
+        for status in ("other", "vendor", "-", "pkg:packer"):
+            t = {"packer": {"rocky": "clash:vendor", "deb": "-"}}
+            P.apply_overrides(t, P.parse_overrides(f"packer\t*\t{status}\twhy\n"))
+            self.assertEqual(t["packer"]["rocky"], "clash:vendor", status)
+
+    def test_never_universal(self):
+        for how in self.HOWS:
+            self.assertFalse(P.is_universal({"a": "y", "b": "clash:" + how}), how)
+            self.assertFalse(P.is_universal({"a": "clash:" + how}), how)
+
+    def test_derive_bash_never_touches_a_clash_cell(self):
+        for how in self.HOWS:
+            t = {"x": {"deb": "sh", "alp": "clash:" + how}}
+            P.derive_bash(t, {"deb": "bash", "alp": "busybox"})
+            self.assertEqual(t["x"]["alp"], "clash:" + how)
+            t = {"x": {"deb": "clash:" + how, "rocky": "sh", "alp": "-"}}  # a clash on a bash system is no builtin
+            P.derive_bash(t, {"deb": "bash", "rocky": "bash", "alp": "busybox"})
+            self.assertEqual(t["x"], {"deb": "clash:" + how, "rocky": "sh", "alp": "-"})
+
+    def test_assemble_keeps_a_clash_from_this_run_and_from_a_kept_column(self):
+        ov = P.parse_overrides("packer\trocky\tclash:vendor\tcracklib's packer\n")
+        table, applied = P.assemble({}, {"packer": {"rocky": "y"}}, ["rocky"], ["rocky", "alp"], ["packer"],
+                                    {"rocky": "bash", "alp": "busybox"}, ov)
+        self.assertEqual(table["packer"], {"rocky": "clash:vendor", "alp": "?"})
+        self.assertEqual([a["status"] for a in applied], ["clash:vendor"])
+        table, applied = P.assemble({"packer": {"rocky": "clash:vendor", "alp": "y"}}, {"packer": {"alp": "pkg:p"}},
+                                    ["alp"], ["rocky", "alp"], ["packer"], {"rocky": "bash", "alp": "busybox"}, ov)
+        self.assertEqual(table["packer"], {"rocky": "clash:vendor", "alp": "pkg:p"})
+        self.assertEqual(applied, [])
+
+    def test_report_lists_name_clashes_with_their_reason(self):
+        systems = PackagesAndReportRulings.SYSTEMS
+        pl = {"names": [], "skipped": [], "excluded_cards": []}
+        table = {"packer": {"deb": "clash:vendor", "alp": "vendor"}, "ss": {"deb": "y", "alp": "bb"},
+                 "kept": {"deb": "y", "alp": "clash:-"}}
+        overrides = [{"name": "packer", "system": "deb", "status": "clash:vendor", "reason": "a\x1b[2Jb\nc|d"},
+                     {"name": "kept", "system": "alp", "status": "clash:-", "reason": "kept from an earlier run"}]
+        applied = overrides[:1]
+        md = P.render_report("2026-11-21", systems, table, {"01-a.md": {"packer"}}, pl, applied, {}, overrides)
+        section = report_section(md, "Name clashes")
+        self.assertIn("| Name | System | Status | Reason |", section)
+        self.assertIn("| packer | deb | clash:vendor | a[2Jb c\\|d |", section)   # cleaned, one line, escaped
+        self.assertIn("| kept | alp | clash:- | kept from an earlier run |", section)
+        self.assertNotRegex(section, CONTROL_RE)
+        self.assertLess(section.index("| kept |"), section.index("| packer |"))   # sorted by name
+        self.assertIn("`packer`", report_section(md, "Not on every system, by module"))
+        self.assertIn("`kept`", report_section(md, "Not on every system, used by no module"))
+        none = P.render_report("2026-11-21", systems, {"ss": {"deb": "y", "alp": "bb"}}, {}, pl, [], {})
+        self.assertEqual(report_section(none, "Name clashes").strip(), "None.")
+        lost = P.render_report("2026-11-21", systems, {"p": {"deb": "clash:vendor", "alp": "y"}}, {}, pl, [], {})
+        self.assertIn("| p | deb | clash:vendor | (no override row gives a reason) |", lost)
+
+    def test_totals_count_every_cell_once(self):
+        codes = ("y", "root", "bb", "sh", "bash", "other", "vendor", "-", "?", "pkg:a", "extra:epel:a",
+                 "clash:vendor", "clash:-", "clash:pkg:a", "clash:extra:epel:a")
+        for c in codes:
+            self.assertEqual(sum(P._in_group(c, group) for _, group in P.TOTALS), 1, c)
+        self.assertEqual([h for h, g in P.TOTALS if any(P._in_group(c, g) for c in codes[-4:])], ["name clash"])
+
+    def test_write_outputs_reports_the_clash_reason_scrubbed(self):
+        X = vmctl()
+        X.log = lambda *a, **k: None
+        systems = [{"id": i, "label": i.upper(), "image_name": f"{i}.img", "check": {"kind": "https-sums"},
+                    "install": "x {pkg}"} for i in ("rocky", "alp")]
+        home = str(Path.home())
+        ov = P.parse_overrides(f"packer\trocky\tclash:vendor\tcracklib's packer, see {home}/x\n")
+        results = {"rocky": {"sha256": "b" * 64, "facts": {"shell": "bash"}, "presence": {}, "packages": {},
+                             "status": {"packer": "y"}}}
+        with tempfile.TemporaryDirectory() as d:
+            rep = X.write_outputs(systems, results, {}, {"names": ["packer"], "skipped": [], "excluded_cards": []},
+                                  ([], {}), ov, "2026-11-21", 1.0, uses={}, avail=Path(d) / "availability.tsv",
+                                  reports=Path(d))
+            text = rep.read_text()
+            _, table = P.parse_tsv((Path(d) / "availability.tsv").read_text())
+        self.assertEqual(table["packer"]["rocky"], "clash:vendor")
+        self.assertIn("| packer | rocky | clash:vendor | cracklib's packer, see ~/x |", report_section(text, "Name clashes"))
+        self.assertNotIn(home, text)
+
+    def test_committed_packer_row(self):
+        rows = P.parse_overrides((ROOT / "availability_overrides.tsv").read_text(encoding="utf-8"),
+                                 extra_repos={s["id"]: (s["extra_repo"] or {}).get("id") for s in vmctl().load_systems()})
+        row = next(r for r in rows if (r["name"], r["system"]) == ("packer", "rocky-9"))
+        self.assertEqual(row["status"], "clash:vendor")
+        for word in ("/usr/sbin/packer", "cracklib", "HashiCorp"):
+            self.assertIn(word, row["reason"])
+        self.assertEqual([r for r in rows if r["status"].startswith("clash:") and r["system"] == "*"], [])
 
 
 class PackagesAndReport(unittest.TestCase):
@@ -564,15 +719,16 @@ class PackagesAndReportRulings(unittest.TestCase):
     def test_totals_columns_in_order(self):                         # ruling 3
         table = {n: {"deb": d, "alp": a} for n, d, a in (
             ("a1", "y", "bb"), ("a2", "root", "sh"), ("b1", "pkg:b", "pkg:b"), ("c1", "extra:epel:c", "extra:x:c"),
-            ("d1", "sh", "bash"), ("e1", "vendor", "other"), ("e2", "other", "-"), ("f1", "-", "?"), ("g1", "?", "y"))}
+            ("d1", "sh", "bash"), ("e1", "vendor", "other"), ("e2", "other", "-"), ("f1", "-", "?"), ("g1", "?", "y"),
+            ("h1", "clash:vendor", "clash:extra:community:h"), ("h2", "clash:-", "y"))}
         md = self.report(table)
         rows = [ln for ln in md.split("\n") if ln.startswith("| ")]
         head = next(ln for ln in rows if "needs install" in ln)
         cols = [c.strip() for c in head.strip("|").split("|")]
-        self.assertEqual(cols, ["System", "present", "needs install", "extra repository", "bash builtin",
-                                "vendor or other", "not packaged", "not probed"])
-        self.assertIn("| Debian 12 | 3 | 1 | 1 | 0 | 2 | 1 | 1 |", md)
-        self.assertIn("| Alpine 3 | 3 | 1 | 1 | 1 | 1 | 1 | 1 |", md)
+        self.assertEqual(cols, ["System", "present", "name clash", "needs install", "extra repository",
+                                "bash builtin", "vendor or other", "not packaged", "not probed"])
+        self.assertIn("| Debian 12 | 3 | 2 | 1 | 1 | 0 | 2 | 1 | 1 |", md)
+        self.assertIn("| Alpine 3 | 4 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |", md)
 
     def test_module_section_sorted_and_omits_empty_modules(self):
         table = {"ss": {"deb": "y", "alp": "bb"}, "htop": {"deb": "pkg:htop", "alp": "-"},
@@ -609,7 +765,8 @@ class PackagesAndReportRulings(unittest.TestCase):
         heads = [ln for ln in md.split("\n") if ln.startswith("# ") or ln.startswith("## ")]
         self.assertEqual(heads[0], "# Command availability report, 2026-11-20")
         order = [h[3:] for h in heads[1:]]
-        want = ["Not probed", "Totals", "Not on every system, by module", "Not on every system, used by no module",
+        want = ["Not probed", "Totals", "Name clashes", "Not on every system, by module",
+                "Not on every system, used by no module",
                 "Overrides applied", "Skipped words", "Excluded cards"]
         self.assertEqual([h for h in order if h in want], want)
         self.assertLess(md.index("Debian 12"), md.index("## Not probed"))   # the systems table comes first

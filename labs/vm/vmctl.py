@@ -797,7 +797,8 @@ def clean_text(text: str) -> str:
 
 def counts_line(sid: str, result: dict) -> str:
     """`ID: y N root N bb N sh N missing N (shell, os)` for one probed system; the guest's facts are cleaned.
-    With the package pass done: `, packaged N` (missing names that got a package answer)."""
+    With the package pass done: `, packaged N` (missing names that got a package answer). `status` is resolve()'s,
+    before any override, so it never holds a clash: cell (an override's), and clash:pkg: is not counted."""
     pres, facts = result["presence"].values(), result["facts"]
     counts = " ".join(f"{c} {sum(v == c for v in pres)}" for c in P.PRESENCE_CODES)
     if "status" in result:
@@ -820,7 +821,7 @@ def read_availability(path: Path | None = None) -> tuple[list[dict], dict]:
 
 def read_overrides(systems: list[dict], path: Path | None = None) -> list[dict]:
     """availability_overrides.tsv, checked; `systems` (load_systems) give each system's own extra repository,
-    the only one an extra:REPO:NAME row may name."""
+    the only one an extra:REPO:NAME (or clash:extra:REPO:NAME) row may name."""
     path = Path(path or OVERRIDES)
     repos = {s["id"]: (s.get("extra_repo") or {}).get("id") for s in systems}
     try:
@@ -884,7 +885,8 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
     kept = [i for i in ids if i not in results and any(table[n][i] != "?" for n in names)]
     applied = [dict(a, reason=scrub(a["reason"])) for a in applied]
     not_probed = {i: scrub(why) for i, why in not_probed.items()}
-    text = P.render_report(today, headers, table, uses, pl, applied, not_probed)
+    text = P.render_report(today, headers, table, uses, pl, applied, not_probed,
+                           [dict(o, reason=scrub(o["reason"])) for o in overrides])
     text += ("\n## This run\n\n"
              f"- Probed: {', '.join(f'`{i}`' for i in ids if i in results) or 'none'}\n"
              f"- Kept from an earlier run: {', '.join(f'`{i}`' for i in kept) or 'none'}\n"

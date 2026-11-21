@@ -30,17 +30,23 @@ PLAIN_NAME = re.compile(r"[a-z0-9][a-z0-9._+-]*\Z")
 EXCLUDED_FAMILIES = ("windows-and-macos.md",)
 GUEST_SCRIPT = Path(__file__).with_name("probe_guest.sh")   # runs inside each VM: is each command here?
 PRESENCE_CODES = ("y", "root", "bb", "sh", "missing")
-STATUS_RE = re.compile(r"(y|root|bb|sh|bash|other|vendor|-|\?|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*|extra:[a-z0-9-]+:[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
-OVERRIDE_RE = re.compile(r"(other|vendor|-|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*|extra:([a-z0-9-]+):[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
+_PKG = r"[A-Za-z0-9][A-Za-z0-9.+_-]*"
+# how to get a tool that is not there: the HOW of clash:HOW, and statuses of their own
+_HOW = rf"vendor|-|pkg:{_PKG}|extra:([a-z0-9-]+):{_PKG}"
+STATUS_RE = re.compile(rf"(y|root|bb|sh|bash|other|\?|(clash:)?(?:{_HOW}))\Z")
+# group 2: "clash:" or None; group 3: the REPO of an extra:REPO:NAME (plain or after clash:)
+OVERRIDE_RE = re.compile(rf"(other|(clash:)?(?:{_HOW}))\Z")
 OVERRIDE_REASON_MAX = 110
-PRESENT = ("y", "root", "bb", "sh")                # what the guest saw: no override changes these, nor "?"
+PRESENT = ("y", "root", "bb", "sh")                # what the guest saw: no override changes these, nor "?" ...
+CLASH_ON = ("y", "root", "bb")                     # ... except clash:HOW, on a program that is there (not sh)
+CLASH = "clash:"                                   # a program is there under the name, but another tool
 PACKAGE_REPO_RE = re.compile(r"(default|[a-z0-9-]+)\Z")
 SHELL_RE = re.compile(r"[a-z0-9._+-]+\Z")          # a login shell's name as the guest reports it ("bash", "busybox")
 PACKAGE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]*\Z")
 # the report's totals: (column heading, status codes, or a prefix ending in ":")
-TOTALS = (("present", PRESENT), ("needs install", ("pkg:",)), ("extra repository", ("extra:",)),
-          ("bash builtin", ("bash",)), ("vendor or other", ("vendor", "other")), ("not packaged", ("-",)),
-          ("not probed", ("?",)))
+TOTALS = (("present", PRESENT), ("name clash", (CLASH,)), ("needs install", ("pkg:",)),
+          ("extra repository", ("extra:",)), ("bash builtin", ("bash",)), ("vendor or other", ("vendor", "other")),
+          ("not packaged", ("-",)), ("not probed", ("?",)))
 SYSTEM_KEYS = ("id", "label", "image", "sha256", "check", "date", "shell", "install")
 TSV_HEAD = """\
 # availability.tsv: is each handbook command there on a fresh install of each Linux system?
@@ -57,6 +63,8 @@ TSV_HEAD = """\
 #   other            belongs to another distribution family
 #   vendor           not there; comes from its vendor's own repository
 #   -                not there and no package found
+#   clash:HOW        a different program answers to this name; HOW (vendor, -, pkg:NAME or extra:REPO:NAME)
+#                    is how to get the handbook's tool. Set by availability_overrides.tsv only
 #   ?                not probed yet on this system
 """
 
@@ -169,7 +177,8 @@ def derive_bash(table: dict[str, dict[str, str]], shells: dict[str, str]) -> Non
     "?" cell is not probed and does not count) becomes "bash" on every system whose shell is not "bash"
     (Alpine's "busybox" included) and where it is "-", pkg: or extra:. "sh" on only some bash systems is no
     proof of a builtin: Rocky's `which` is an exported shell function there and a program elsewhere.
-    A system with no entry in `shells` is left alone."""
+    A system with no entry in `shells` is left alone. A clash: cell is never changed (a program is there, see
+    _missing), and a clash: cell on a bash system is not "sh", so its row is not derived at all."""
     bash_ids = {i for i, sh in shells.items() if sh == "bash"}
     for row in table.values():
         probed = [row[i] for i in bash_ids if row.get(i, "?") != "?"]
@@ -181,17 +190,21 @@ def derive_bash(table: dict[str, dict[str, str]], shells: dict[str, str]) -> Non
 
 
 def _missing(cell: str) -> bool:
-    return cell == "-" or cell.startswith(("pkg:", "extra:"))
+    """Not there, as the probe found it: "-", pkg: or extra:. Never a clash: cell, whose HOW looks the same
+    after its prefix: something IS there under the name."""
+    return not cell.startswith(CLASH) and (cell == "-" or cell.startswith(("pkg:", "extra:")))
 
 
 def parse_overrides(text: str, extra_repos: dict[str, str | None] | None = None) -> list[dict]:
     """Rows of availability_overrides.tsv: name, system (an id or "*"), status, reason. Raises ValueError
     naming the line for a row that is not four fields, a status other than other/vendor/-/pkg:NAME/
-    extra:REPO:NAME, or an empty or too long reason, and for a second row with the same name and system ("*"
-    counts as its own system value). An extra:REPO:NAME row must name one system, never "*", and REPO must be
-    that system's own extra repository: `extra_repos` maps each system id to its extra_repo id (None when it
-    has none), as systems.json gives them (see own_repo_error). Without `extra_repos` an extra: row is refused,
-    so it is never let through unchecked. Comment lines (#) and empty lines are skipped."""
+    extra:REPO:NAME/clash:HOW, or an empty or too long reason, and for a second row with the same name and
+    system ("*" counts as its own system value). A clash:HOW row (HOW is vendor, -, pkg:NAME or
+    extra:REPO:NAME) must name one system, never "*". An extra:REPO:NAME row, plain or as the HOW of a clash:,
+    must name one system, and REPO must be that system's own extra repository: `extra_repos` maps each system
+    id to its extra_repo id (None when it has none), as systems.json gives them (see own_repo_error). Without
+    `extra_repos` such a row is refused, so it is never let through unchecked. Comment lines (#) and empty
+    lines are skipped."""
     out, seen = [], {}
     for n, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
@@ -204,16 +217,19 @@ def parse_overrides(text: str, extra_repos: dict[str, str | None] | None = None)
             raise ValueError(f"overrides line {n}: empty name or system")
         m = OVERRIDE_RE.match(status)
         if not m:
-            raise ValueError(f"overrides line {n}: status {status!r} is not other, vendor, -, pkg:NAME "
-                             "or extra:REPO:NAME")
-        if m.group(2) is not None:
+            raise ValueError(f"overrides line {n}: status {status!r} is not other, vendor, -, pkg:NAME, "
+                             "extra:REPO:NAME or clash: and one of vendor, -, pkg:NAME, extra:REPO:NAME")
+        if m.group(2) is not None and system == "*":
+            raise ValueError(f"overrides line {n}: {status} needs a single system, not *: "
+                             "a name clash is a fact about one system's program")
+        if m.group(3) is not None:
             if system == "*":
                 raise ValueError(f"overrides line {n}: {status} needs a single system, not *: "
                                  "each system has its own extra repository")
             if extra_repos is None:
                 raise ValueError(f"overrides line {n}: {status} can only be checked against the systems "
                                  "(systems.json); none were given")
-            why = own_repo_error(system, m.group(2), extra_repos)
+            why = own_repo_error(system, m.group(3), extra_repos)
             if why:
                 raise ValueError(f"overrides line {n}: {why}")
         if not reason.strip():
@@ -240,6 +256,10 @@ def own_repo_error(system: str, repo: str, extra_repos: dict[str, str | None]) -
 
 
 def _override_allowed(status: str, cell: str) -> bool:
+    if cell.startswith(CLASH):                          # set by its own one-system row: no other row changes it
+        return False
+    if status.startswith(CLASH):                        # the one row allowed on a present cell (never sh, bash, ?)
+        return cell in CLASH_ON
     if cell in PRESENT or cell == "?":
         return False
     return status == "other" or _missing(cell)          # vendor, -, pkg: and extra: only replace a missing cell
@@ -265,7 +285,10 @@ def apply_overrides(table: dict[str, dict[str, str]], overrides: list[dict]) -> 
 
 
 def is_universal(row: dict[str, str]) -> bool:
-    """There on every system without installing anything."""
+    """There on every system without installing anything. A clash: cell never is: the program there under the
+    name is not the intended tool."""
+    if any(c.startswith(CLASH) for c in row.values()):
+        return False
     return bool(row) and all(c in ("y", "sh", "bb") for c in row.values())
 
 
@@ -445,8 +468,10 @@ def _cell(s: str) -> str:
 
 
 def render_report(date: str, systems: list[dict], table: dict, uses: dict[str, set[str]], probe_list: dict,
-                  applied: list[dict], not_probed: dict[str, str]) -> str:
-    """The human report (Markdown) for one probe run. Returns the text; scrubbing and writing it is the caller's job."""
+                  applied: list[dict], not_probed: dict[str, str], overrides: list[dict] = ()) -> str:
+    """The human report (Markdown) for one probe run. Returns the text; scrubbing and writing it is the caller's job.
+    `overrides` (all rows of availability_overrides.tsv) give the reason of a clash: cell kept from an earlier
+    run; one applied this run takes its reason from `applied`."""
     ids = [s["id"] for s in systems]
     out = [f"# Command availability report, {date}", "",
            "| System | Image | Check | Shell | Date |", "| --- | --- | --- | --- | --- |"]
@@ -461,6 +486,15 @@ def render_report(date: str, systems: list[dict], table: dict, uses: dict[str, s
         cells = [row.get(s["id"], "?") for row in table.values()]
         counts = [sum(_in_group(c, codes) for c in cells) for _, codes in TOTALS]
         out.append(f"| {_cell(s['label'])} | " + " | ".join(map(str, counts)) + " |")
+    out += ["", "## Name clashes", ""]
+    why = {(o["name"], o["system"]): o["reason"] for o in [*overrides, *applied] if o["status"].startswith(CLASH)}
+    clashes = [(n, i, table[n][i]) for n in sorted(table) for i in ids if table[n].get(i, "?").startswith(CLASH)]
+    if clashes:
+        out += ["| Name | System | Status | Reason |", "| --- | --- | --- | --- |"]
+        out += [f"| {_cell(n)} | {_cell(i)} | {_cell(c)} | "
+                f"{_cell(_flat(why.get((n, i), '(no override row gives a reason)')))} |" for n, i, c in clashes]
+    else:
+        out.append("None.")
     label = {s["id"]: s["label"] for s in systems}
 
     def item(n):
