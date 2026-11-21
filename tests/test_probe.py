@@ -401,6 +401,15 @@ class StatusRulings(unittest.TestCase):
         P.derive_bash(t, {"deb": "bash", "alp": "busybox"})
         self.assertEqual(t["shopt"], {"deb": "sh", "alp": "bash", "new": "-", "new2": "pkg:bash"})
 
+    def test_no_committed_cell_names_the_pg_wrapper_shim(self):      # Task 7 fix round 1
+        # postgresql-client-common only links psql, pg_dump, ... to pg_wrapper, which needs a versioned client
+        _, table = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
+        shim = sorted((n, i) for n, row in table.items() for i, c in row.items() if c == "pkg:postgresql-client-common")
+        self.assertEqual(shim, [])
+        for i in ("ubuntu-24.04", "debian-12"):
+            self.assertEqual(table["psql"][i], "pkg:postgresql-client")
+            self.assertEqual(table["pgbench"][i], "pkg:postgresql")
+
     def test_committed_overrides_are_valid_and_applied(self):         # ruling 7, now with the seeded rows
         text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
         rows = P.parse_overrides(text)                              # valid statuses, reasons of <= 110 characters

@@ -160,7 +160,7 @@
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
 - `journalctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `rsync`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:rsync`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:rsync`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `sshd`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
@@ -419,7 +419,7 @@
 - `nmap`: `Ubuntu 24.04 LTS` `pkg:nmap`; `Debian 12 (bookworm)` `pkg:nmap`; `Rocky Linux 9.9` `pkg:nmap`; `Fedora 45 Cloud` `pkg:nmap`; `Alpine Linux 3.24.4` `pkg:nmap`
 - `pm2`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `podman`: `Ubuntu 24.04 LTS` `pkg:podman`; `Debian 12 (bookworm)` `pkg:podman`; `Rocky Linux 9.9` `pkg:podman`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:podman`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `rpm`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
 - `snap`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:snapd`; `Rocky Linux 9.9` `extra:epel:snapd`; `Fedora 45 Cloud` `pkg:snapd`; `Alpine Linux 3.24.4` `-`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
@@ -485,7 +485,7 @@
 - `perf`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:linux-perf`; `Rocky Linux 9.9` `pkg:perf`; `Fedora 45 Cloud` `pkg:perf`; `Alpine Linux 3.24.4` `pkg:perf`
 - `pidstat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:sysstat`; `Rocky Linux 9.9` `pkg:sysstat`; `Fedora 45 Cloud` `pkg:sysstat`; `Alpine Linux 3.24.4` `pkg:sysstat`
 - `promtool`: `Ubuntu 24.04 LTS` `pkg:prometheus`; `Debian 12 (bookworm)` `pkg:prometheus`; `Rocky Linux 9.9` `extra:epel:prometheus`; `Fedora 45 Cloud` `pkg:prometheus`; `Alpine Linux 3.24.4` `pkg:prometheus`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `py-spy`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `resolvectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:systemd-resolved`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
@@ -588,9 +588,9 @@
 - `nft`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:nftables`; `Rocky Linux 9.9` `pkg:nftables`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:nftables`
 - `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
-- `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `php-fpm8.3`: `Ubuntu 24.04 LTS` `pkg:php8.3-fpm`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `py-spy`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `redis-cli`: `Ubuntu 24.04 LTS` `pkg:redis-tools`; `Debian 12 (bookworm)` `pkg:redis-tools`; `Rocky Linux 9.9` `pkg:redis`; `Fedora 45 Cloud` `pkg:valkey-compat-redis`; `Alpine Linux 3.24.4` `pkg:redis`
 - `resolvectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:systemd-resolved`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
@@ -840,10 +840,10 @@
 - `machinectl`: `Ubuntu 24.04 LTS` `pkg:systemd-container`; `Debian 12 (bookworm)` `pkg:systemd-container`; `Rocky Linux 9.9` `pkg:systemd-container`; `Fedora 45 Cloud` `pkg:systemd-container`; `Alpine Linux 3.24.4` `-`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `php`: `Ubuntu 24.04 LTS` `pkg:php8.3-cli`; `Debian 12 (bookworm)` `pkg:php8.2-cli`; `Rocky Linux 9.9` `pkg:php-cli`; `Fedora 45 Cloud` `pkg:php-cli`; `Alpine Linux 3.24.4` `pkg:php85`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `resolvectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:systemd-resolved`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `rsync`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:rsync`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:rsync`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
@@ -949,7 +949,7 @@
 - `pidstat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:sysstat`; `Rocky Linux 9.9` `pkg:sysstat`; `Fedora 45 Cloud` `pkg:sysstat`; `Alpine Linux 3.24.4` `pkg:sysstat`
 - `pip`: `Ubuntu 24.04 LTS` `pkg:python3-pip`; `Debian 12 (bookworm)` `pkg:python3-pip`; `Rocky Linux 9.9` `pkg:python3-pip`; `Fedora 45 Cloud` `pkg:python3-pip`; `Alpine Linux 3.24.4` `pkg:py3-pip`
 - `promtool`: `Ubuntu 24.04 LTS` `pkg:prometheus`; `Debian 12 (bookworm)` `pkg:prometheus`; `Rocky Linux 9.9` `extra:epel:prometheus`; `Fedora 45 Cloud` `pkg:prometheus`; `Alpine Linux 3.24.4` `pkg:prometheus`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `py-spy`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `reboot`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
@@ -994,7 +994,7 @@
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
 - `pip`: `Ubuntu 24.04 LTS` `pkg:python3-pip`; `Debian 12 (bookworm)` `pkg:python3-pip`; `Rocky Linux 9.9` `pkg:python3-pip`; `Fedora 45 Cloud` `pkg:python3-pip`; `Alpine Linux 3.24.4` `pkg:py3-pip`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pytest`: `Ubuntu 24.04 LTS` `pkg:python3-pytest`; `Debian 12 (bookworm)` `pkg:python3-pytest`; `Rocky Linux 9.9` `pkg:python3-pytest`; `Fedora 45 Cloud` `pkg:python3-pytest`; `Alpine Linux 3.24.4` `pkg:py3-pytest`
 - `route`: `Ubuntu 24.04 LTS` `pkg:net-tools`; `Debian 12 (bookworm)` `pkg:net-tools`; `Rocky Linux 9.9` `pkg:net-tools`; `Fedora 45 Cloud` `pkg:net-tools`; `Alpine Linux 3.24.4` `bb`
 - `script`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `pkg:util-linux-script`; `Alpine Linux 3.24.4` `pkg:util-linux-misc`
@@ -1035,7 +1035,7 @@
 - `node`: `Ubuntu 24.04 LTS` `pkg:nodejs`; `Debian 12 (bookworm)` `pkg:nodejs`; `Rocky Linux 9.9` `pkg:nodejs`; `Fedora 45 Cloud` `pkg:nodejs`; `Alpine Linux 3.24.4` `pkg:nodejs`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `php-fpm8.3`: `Ubuntu 24.04 LTS` `pkg:php8.3-fpm`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `rsync`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:rsync`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:rsync`
 - `semanage`: `Ubuntu 24.04 LTS` `pkg:policycoreutils-python-utils`; `Debian 12 (bookworm)` `pkg:policycoreutils-python-utils`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `pkg:policycoreutils-python-utils`; `Alpine Linux 3.24.4` `-`
@@ -1064,8 +1064,8 @@
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
 - `lsblk`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:lsblk`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `resolvectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:systemd-resolved`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `snap`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:snapd`; `Rocky Linux 9.9` `extra:epel:snapd`; `Fedora 45 Cloud` `pkg:snapd`; `Alpine Linux 3.24.4` `-`
@@ -1136,7 +1136,7 @@
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `pip-audit`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `pro`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `sops`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:sops`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `sshd`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
@@ -1162,11 +1162,11 @@
 - `apt-cache`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
 - `bash`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:bash`
-- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `crontab`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:cron`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `pkg:cronie`; `Alpine Linux 3.24.4` `y`
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
-- `dropdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `dropdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `journalctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
@@ -1175,19 +1175,19 @@
 - `mysqldump`: `Ubuntu 24.04 LTS` `pkg:mariadb-client`; `Debian 12 (bookworm)` `pkg:mariadb-client`; `Rocky Linux 9.9` `pkg:mysql`; `Fedora 45 Cloud` `pkg:mysql`; `Alpine Linux 3.24.4` `pkg:mariadb-client`
 - `nmap`: `Ubuntu 24.04 LTS` `pkg:nmap`; `Debian 12 (bookworm)` `pkg:nmap`; `Rocky Linux 9.9` `pkg:nmap`; `Fedora 45 Cloud` `pkg:nmap`; `Alpine Linux 3.24.4` `pkg:nmap`
 - `patronictl`: `Ubuntu 24.04 LTS` `pkg:patroni`; `Debian 12 (bookworm)` `pkg:patroni`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `pg_basebackup`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql-server`; `Fedora 45 Cloud` `pkg:postgresql-server`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_basebackup`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql-server`; `Fedora 45 Cloud` `pkg:postgresql-server`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pg_createcluster`: `Ubuntu 24.04 LTS` `pkg:postgresql-common`; `Debian 12 (bookworm)` `pkg:postgresql-common`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `pg_ctlcluster`: `Ubuntu 24.04 LTS` `pkg:postgresql-common`; `Debian 12 (bookworm)` `pkg:postgresql-common`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `pg_dropcluster`: `Ubuntu 24.04 LTS` `pkg:postgresql-common`; `Debian 12 (bookworm)` `pkg:postgresql-common`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_dumpall`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dumpall`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pg_lsclusters`: `Ubuntu 24.04 LTS` `pkg:postgresql-common`; `Debian 12 (bookworm)` `pkg:postgresql-common`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pg_upgradecluster`: `Ubuntu 24.04 LTS` `pkg:postgresql-common`; `Debian 12 (bookworm)` `pkg:postgresql-common`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `pgbench`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql-contrib`; `Fedora 45 Cloud` `pkg:postgresql-contrib`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pgbench`: `Ubuntu 24.04 LTS` `pkg:postgresql`; `Debian 12 (bookworm)` `pkg:postgresql`; `Rocky Linux 9.9` `pkg:postgresql-contrib`; `Fedora 45 Cloud` `pkg:postgresql-contrib`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `promtool`: `Ubuntu 24.04 LTS` `pkg:prometheus`; `Debian 12 (bookworm)` `pkg:prometheus`; `Rocky Linux 9.9` `extra:epel:prometheus`; `Fedora 45 Cloud` `pkg:prometheus`; `Alpine Linux 3.24.4` `pkg:prometheus`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pt-query-digest`: `Ubuntu 24.04 LTS` `pkg:percona-toolkit`; `Debian 12 (bookworm)` `pkg:percona-toolkit`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `pt-show-grants`: `Ubuntu 24.04 LTS` `pkg:percona-toolkit`; `Debian 12 (bookworm)` `pkg:percona-toolkit`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `redis-benchmark`: `Ubuntu 24.04 LTS` `pkg:redis-tools`; `Debian 12 (bookworm)` `pkg:redis-tools`; `Rocky Linux 9.9` `pkg:redis`; `Fedora 45 Cloud` `pkg:valkey-compat-redis`; `Alpine Linux 3.24.4` `pkg:redis`
@@ -1200,7 +1200,7 @@
 - `systemctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `tcpdump`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:tcpdump`; `Fedora 45 Cloud` `pkg:tcpdump`; `Alpine Linux 3.24.4` `pkg:tcpdump`
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
-- `vacuumdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `vacuumdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `xtrabackup`: `Ubuntu 24.04 LTS` `pkg:percona-xtrabackup`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 
 ### `39-learn-senior-architecture.md`
@@ -1218,7 +1218,7 @@
 - `bash`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:bash`
 - `certbot`: `Ubuntu 24.04 LTS` `pkg:certbot`; `Debian 12 (bookworm)` `pkg:certbot`; `Rocky Linux 9.9` `extra:epel:certbot`; `Fedora 45 Cloud` `pkg:certbot`; `Alpine Linux 3.24.4` `pkg:certbot`
 - `conntrack`: `Ubuntu 24.04 LTS` `pkg:conntrack`; `Debian 12 (bookworm)` `pkg:conntrack`; `Rocky Linux 9.9` `pkg:conntrack-tools`; `Fedora 45 Cloud` `pkg:conntrack-tools`; `Alpine Linux 3.24.4` `pkg:conntrack-tools`
-- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `dig`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:bind9-dnsutils`; `Rocky Linux 9.9` `pkg:bind-utils`; `Fedora 45 Cloud` `pkg:bind-utils`; `Alpine Linux 3.24.4` `pkg:bind-tools`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
@@ -1229,11 +1229,11 @@
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pgbackrest`: `Ubuntu 24.04 LTS` `pkg:pgbackrest`; `Debian 12 (bookworm)` `pkg:pgbackrest`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:pgbackrest`
-- `pgbench`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql-contrib`; `Fedora 45 Cloud` `pkg:postgresql-contrib`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pgbench`: `Ubuntu 24.04 LTS` `pkg:postgresql`; `Debian 12 (bookworm)` `pkg:postgresql`; `Rocky Linux 9.9` `pkg:postgresql-contrib`; `Fedora 45 Cloud` `pkg:postgresql-contrib`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `rabbitmqctl`: `Ubuntu 24.04 LTS` `pkg:rabbitmq-server`; `Debian 12 (bookworm)` `pkg:rabbitmq-server`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `pkg:rabbitmq-server`; `Alpine Linux 3.24.4` `pkg:rabbitmq-server`
 - `redis-cli`: `Ubuntu 24.04 LTS` `pkg:redis-tools`; `Debian 12 (bookworm)` `pkg:redis-tools`; `Rocky Linux 9.9` `pkg:redis`; `Fedora 45 Cloud` `pkg:valkey-compat-redis`; `Alpine Linux 3.24.4` `pkg:redis`
@@ -1455,7 +1455,7 @@
 - `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
-- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `dig`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:bind9-dnsutils`; `Rocky Linux 9.9` `pkg:bind-utils`; `Fedora 45 Cloud` `pkg:bind-utils`; `Alpine Linux 3.24.4` `pkg:bind-tools`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
@@ -1470,8 +1470,8 @@
 - `nmap`: `Ubuntu 24.04 LTS` `pkg:nmap`; `Debian 12 (bookworm)` `pkg:nmap`; `Rocky Linux 9.9` `pkg:nmap`; `Fedora 45 Cloud` `pkg:nmap`; `Alpine Linux 3.24.4` `pkg:nmap`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `pct`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
-- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `restic`: `Ubuntu 24.04 LTS` `pkg:restic`; `Debian 12 (bookworm)` `pkg:restic`; `Rocky Linux 9.9` `extra:epel:restic`; `Fedora 45 Cloud` `pkg:restic`; `Alpine Linux 3.24.4` `pkg:restic`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
@@ -1583,10 +1583,10 @@
 - `lsof`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:lsof`; `Rocky Linux 9.9` `pkg:lsof`; `Fedora 45 Cloud` `pkg:lsof`; `Alpine Linux 3.24.4` `bb`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `postconf`: `Ubuntu 24.04 LTS` `pkg:postfix`; `Debian 12 (bookworm)` `pkg:postfix`; `Rocky Linux 9.9` `pkg:postfix`; `Fedora 45 Cloud` `pkg:postfix`; `Alpine Linux 3.24.4` `pkg:postfix`
 - `postmap`: `Ubuntu 24.04 LTS` `pkg:postfix`; `Debian 12 (bookworm)` `pkg:postfix`; `Rocky Linux 9.9` `pkg:postfix`; `Fedora 45 Cloud` `pkg:postfix`; `Alpine Linux 3.24.4` `pkg:postfix`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `sudo`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:sudo`
@@ -1679,7 +1679,7 @@
 
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
 - `borg`: `Ubuntu 24.04 LTS` `pkg:borgbackup`; `Debian 12 (bookworm)` `pkg:borgbackup`; `Rocky Linux 9.9` `extra:epel:borgbackup`; `Fedora 45 Cloud` `pkg:borgbackup`; `Alpine Linux 3.24.4` `pkg:borgbackup`
-- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
 - `findmnt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:findmnt`
@@ -1695,13 +1695,13 @@
 - `mysqldump`: `Ubuntu 24.04 LTS` `pkg:mariadb-client`; `Debian 12 (bookworm)` `pkg:mariadb-client`; `Rocky Linux 9.9` `pkg:mysql`; `Fedora 45 Cloud` `pkg:mysql`; `Alpine Linux 3.24.4` `pkg:mariadb-client`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_dumpall`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
-- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dumpall`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pgbackrest`: `Ubuntu 24.04 LTS` `pkg:pgbackrest`; `Debian 12 (bookworm)` `pkg:pgbackrest`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:pgbackrest`
 - `proxmox-backup-manager`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `qm`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `rclone`: `Ubuntu 24.04 LTS` `pkg:rclone`; `Debian 12 (bookworm)` `pkg:rclone`; `Rocky Linux 9.9` `extra:epel:rclone`; `Fedora 45 Cloud` `pkg:rclone`; `Alpine Linux 3.24.4` `pkg:rclone`
@@ -1714,7 +1714,7 @@
 - `systemctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `timedatectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
-- `vacuumdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `vacuumdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `velero`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `zfs`: `Ubuntu 24.04 LTS` `pkg:zfs-fuse`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
@@ -1725,7 +1725,7 @@
 - `ansible-playbook`: `Ubuntu 24.04 LTS` `pkg:ansible-core`; `Debian 12 (bookworm)` `pkg:ansible-core`; `Rocky Linux 9.9` `pkg:ansible-core`; `Fedora 45 Cloud` `pkg:ansible-core`; `Alpine Linux 3.24.4` `pkg:ansible-core`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
-- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `dig`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:bind9-dnsutils`; `Rocky Linux 9.9` `pkg:bind-utils`; `Fedora 45 Cloud` `pkg:bind-utils`; `Alpine Linux 3.24.4` `pkg:bind-tools`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
@@ -1741,9 +1741,9 @@
 - `namei`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:util-linux-misc`
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
-- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_restore`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `pidstat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:sysstat`; `Rocky Linux 9.9` `pkg:sysstat`; `Fedora 45 Cloud` `pkg:sysstat`; `Alpine Linux 3.24.4` `pkg:sysstat`
-- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `psql`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `resolvectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:systemd-resolved`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `sudo`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:sudo`
@@ -1770,7 +1770,7 @@
 - `k3s`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:k3s`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
 - `nmap`: `Ubuntu 24.04 LTS` `pkg:nmap`; `Debian 12 (bookworm)` `pkg:nmap`; `Rocky Linux 9.9` `pkg:nmap`; `Fedora 45 Cloud` `pkg:nmap`; `Alpine Linux 3.24.4` `pkg:nmap`
-- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client-common`; `Debian 12 (bookworm)` `pkg:postgresql-client-common`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
+- `pg_dump`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `restic`: `Ubuntu 24.04 LTS` `pkg:restic`; `Debian 12 (bookworm)` `pkg:restic`; `Rocky Linux 9.9` `extra:epel:restic`; `Fedora 45 Cloud` `pkg:restic`; `Alpine Linux 3.24.4` `pkg:restic`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
@@ -1813,54 +1813,37 @@
 
 | Name | System | Status | Reason |
 | --- | --- | --- | --- |
-| apt | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-cache | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-cache | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-cache | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-config | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-config | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-config | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-get | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-get | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-get | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-key | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-key | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-key | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-mark | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-mark | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| apt-mark | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| dpkg | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| dpkg | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| dpkg | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| dpkg-query | rocky-9 | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| dpkg-query | fedora | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
-| dpkg-query | alpine | other | Debian/Ubuntu's package tools; this family installs software with its own manager |
 | dnf | ubuntu-24.04 | other | the RHEL/Fedora package manager; Debian, Ubuntu and Alpine use their own |
 | dnf | debian-12 | other | the RHEL/Fedora package manager; Debian, Ubuntu and Alpine use their own |
-| dnf | alpine | other | the RHEL/Fedora package manager; Debian, Ubuntu and Alpine use their own |
 | yum | ubuntu-24.04 | other | the older RHEL-family package manager; Debian, Ubuntu and Alpine use their own |
 | yum | debian-12 | other | the older RHEL-family package manager; Debian, Ubuntu and Alpine use their own |
-| yum | alpine | other | the older RHEL-family package manager; Debian, Ubuntu and Alpine use their own |
 | rpm | ubuntu-24.04 | other | the RHEL-family package tool; packaged elsewhere for building or reading RPMs, not to install |
 | rpm | debian-12 | other | the RHEL-family package tool; packaged elsewhere for building or reading RPMs, not to install |
-| rpm | alpine | other | the RHEL-family package tool; packaged elsewhere for building or reading RPMs, not to install |
 | apk | ubuntu-24.04 | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
 | apk | debian-12 | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
-| apk | rocky-9 | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
-| apk | fedora | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
-| docker | rocky-9 | vendor | only podman-docker (a podman shim) ships /usr/bin/docker; Docker CE comes from Docker's repository |
-| docker-compose | rocky-9 | vendor | not in Rocky's repositories; Docker CE comes from Docker's own repository |
-| dockerd | rocky-9 | vendor | not in Rocky's repositories; Docker CE comes from Docker's own repository |
-| vault | rocky-9 | vendor | only openbao-vault-compat (OpenBao's vault shim) ships vault; Vault comes from HashiCorp |
-| vault | fedora | vendor | only openbao-vault-compat (OpenBao's vault shim) ships vault; Vault comes from HashiCorp |
 | tofu | ubuntu-24.04 | vendor | python3-ufo-tofu ships an unrelated /usr/bin/tofu; OpenTofu comes from its own repository |
 | kubectl | debian-12 | vendor | kubernetes-client is kubectl 1.20 (2021); a current kubectl comes from pkgs.k8s.io |
-| kubectl | fedora | vendor | one package per Kubernetes minor (kubernetes1.33-client to 1.37); match the cluster: pkgs.k8s.io |
-| kubeadm | fedora | vendor | one package per Kubernetes minor (kubernetes1.33-kubeadm to 1.37); match the cluster: pkgs.k8s.io |
 | packer | debian-12 | vendor | Debian's packer is 1.6.6 (2020); a current Packer comes from HashiCorp's repository |
-| java | alpine | pkg:openjdk21-jre-headless | java-common only manages the java link (depends on /bin/sh alone); openjdk21-jre-headless brings a JRE |
+| createdb | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| createdb | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| dropdb | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| dropdb | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| pg_basebackup | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| pg_basebackup | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| pg_dump | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| pg_dump | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| pg_dumpall | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| pg_dumpall | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| pg_isready | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| pg_isready | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| pg_restore | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| pg_restore | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| pgbench | debian-12 | pkg:postgresql | postgresql-client-common only links it to pg_wrapper; the program is in postgresql-15 (via postgresql) |
+| pgbench | ubuntu-24.04 | pkg:postgresql | postgresql-client-common only links it to pg_wrapper; the program is in postgresql-16 (via postgresql) |
+| psql | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| psql | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| vacuumdb | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
+| vacuumdb | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
 | iotop | debian-12 | pkg:iotop-c | ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives |
 | iotop | ubuntu-24.04 | pkg:iotop-c | ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives |
 | java | debian-12 | pkg:openjdk-17-jre-headless | ships it in /usr/lib/jvm; its postinst links /usr/bin/java with update-alternatives |
@@ -1881,146 +1864,71 @@
 | traceroute | ubuntu-24.04 | pkg:traceroute | ships /usr/bin/traceroute.db; its postinst links /usr/bin/traceroute with update-alternatives |
 | argocd | ubuntu-24.04 | vendor | in no system's repositories; Argo CD's CLI comes from the project's GitHub releases |
 | argocd | debian-12 | vendor | in no system's repositories; Argo CD's CLI comes from the project's GitHub releases |
-| argocd | rocky-9 | vendor | in no system's repositories; Argo CD's CLI comes from the project's GitHub releases |
-| argocd | fedora | vendor | in no system's repositories; Argo CD's CLI comes from the project's GitHub releases |
-| argocd | alpine | vendor | in no system's repositories; Argo CD's CLI comes from the project's GitHub releases |
 | aws | ubuntu-24.04 | vendor | not packaged here; AWS CLI v2 comes from AWS's own installer |
 | bao | ubuntu-24.04 | vendor | not packaged here; OpenBao comes from the project's own packages |
 | bao | debian-12 | vendor | not packaged here; OpenBao comes from the project's own packages |
 | cilium | ubuntu-24.04 | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
 | cilium | debian-12 | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
-| cilium | rocky-9 | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
-| cilium | fedora | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
-| cilium | alpine | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
 | cosign | ubuntu-24.04 | vendor | not packaged here; cosign comes from Sigstore's own release packages |
 | cosign | debian-12 | vendor | not packaged here; cosign comes from Sigstore's own release packages |
-| cosign | rocky-9 | vendor | not packaged here; cosign comes from Sigstore's own release packages |
-| cosign | fedora | vendor | not packaged here; cosign comes from Sigstore's own release packages |
 | crictl | ubuntu-24.04 | vendor | not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io) |
 | crictl | debian-12 | vendor | not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io) |
-| crictl | rocky-9 | vendor | not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io) |
-| cscli | rocky-9 | vendor | not packaged here; CrowdSec (cscli) comes from CrowdSec's own repository |
-| cscli | fedora | vendor | not packaged here; CrowdSec (cscli) comes from CrowdSec's own repository |
-| cscli | alpine | vendor | not packaged here; CrowdSec (cscli) comes from CrowdSec's own repository |
 | filebeat | ubuntu-24.04 | vendor | in no system's repositories; Filebeat comes from Elastic's own repository |
 | filebeat | debian-12 | vendor | in no system's repositories; Filebeat comes from Elastic's own repository |
-| filebeat | rocky-9 | vendor | in no system's repositories; Filebeat comes from Elastic's own repository |
-| filebeat | fedora | vendor | in no system's repositories; Filebeat comes from Elastic's own repository |
-| filebeat | alpine | vendor | in no system's repositories; Filebeat comes from Elastic's own repository |
 | flux | ubuntu-24.04 | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
 | flux | debian-12 | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
-| flux | rocky-9 | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
-| flux | fedora | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
 | gitlab-runner | ubuntu-24.04 | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
 | gitlab-runner | debian-12 | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
-| gitlab-runner | rocky-9 | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
-| gitlab-runner | fedora | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
 | gitleaks | debian-12 | vendor | not packaged here; gitleaks comes from the project's GitHub releases |
-| gitleaks | rocky-9 | vendor | not packaged here; gitleaks comes from the project's GitHub releases |
-| gitleaks | alpine | vendor | not packaged here; gitleaks comes from the project's GitHub releases |
 | helm | ubuntu-24.04 | vendor | not packaged here; Helm comes from the Helm project's installer or repository |
 | helm | debian-12 | vendor | not packaged here; Helm comes from the Helm project's installer or repository |
 | k3s | ubuntu-24.04 | vendor | not packaged here; k3s is installed with the project's own installer (get.k3s.io) |
 | k3s | debian-12 | vendor | not packaged here; k3s is installed with the project's own installer (get.k3s.io) |
-| k3s | rocky-9 | vendor | not packaged here; k3s is installed with the project's own installer (get.k3s.io) |
-| k3s | fedora | vendor | not packaged here; k3s is installed with the project's own installer (get.k3s.io) |
 | k6 | ubuntu-24.04 | vendor | in no system's repositories; k6 comes from Grafana's own repository |
 | k6 | debian-12 | vendor | in no system's repositories; k6 comes from Grafana's own repository |
-| k6 | rocky-9 | vendor | in no system's repositories; k6 comes from Grafana's own repository |
-| k6 | fedora | vendor | in no system's repositories; k6 comes from Grafana's own repository |
-| k6 | alpine | vendor | in no system's repositories; k6 comes from Grafana's own repository |
 | kubeadm | ubuntu-24.04 | vendor | not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io) |
 | kubeadm | debian-12 | vendor | not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io) |
-| kubeadm | rocky-9 | vendor | not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io) |
 | kubectl | ubuntu-24.04 | vendor | not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io) |
-| kubectl | rocky-9 | vendor | not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io) |
 | logcli | ubuntu-24.04 | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
 | logcli | debian-12 | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
-| logcli | rocky-9 | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
-| logcli | fedora | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
 | mongosh | ubuntu-24.04 | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
 | mongosh | debian-12 | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
-| mongosh | rocky-9 | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
-| mongosh | fedora | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
-| mongosh | alpine | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
 | nerdctl | ubuntu-24.04 | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
 | nerdctl | debian-12 | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
-| nerdctl | rocky-9 | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
-| nerdctl | fedora | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
 | netbird | ubuntu-24.04 | vendor | not packaged here; NetBird comes from its vendor's own repository or installer |
 | netbird | debian-12 | vendor | not packaged here; NetBird comes from its vendor's own repository or installer |
-| netbird | rocky-9 | vendor | not packaged here; NetBird comes from its vendor's own repository or installer |
-| netbird | fedora | vendor | not packaged here; NetBird comes from its vendor's own repository or installer |
 | packer | ubuntu-24.04 | vendor | not packaged here; Packer comes from HashiCorp's own repository |
-| packer | fedora | vendor | not packaged here; Packer comes from HashiCorp's own repository |
-| packer | alpine | vendor | not packaged here; Packer comes from HashiCorp's own repository |
 | pct | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pct | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pct | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pct | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pct | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | proxmox-backup-manager | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox Backup Server, installed from Proxmox's own repository |
 | proxmox-backup-manager | debian-12 | vendor | in no system's repositories; part of Proxmox Backup Server, installed from Proxmox's own repository |
-| proxmox-backup-manager | rocky-9 | vendor | in no system's repositories; part of Proxmox Backup Server, installed from Proxmox's own repository |
-| proxmox-backup-manager | fedora | vendor | in no system's repositories; part of Proxmox Backup Server, installed from Proxmox's own repository |
-| proxmox-backup-manager | alpine | vendor | in no system's repositories; part of Proxmox Backup Server, installed from Proxmox's own repository |
 | pvecm | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pvecm | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pvecm | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pvecm | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pvecm | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pvesm | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pvesm | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pvesm | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pvesm | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pvesm | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pveversion | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pveversion | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pveversion | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pveversion | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| pveversion | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | py-spy | ubuntu-24.04 | vendor | in no system's repositories; py-spy is installed with pip from PyPI |
 | py-spy | debian-12 | vendor | in no system's repositories; py-spy is installed with pip from PyPI |
-| py-spy | rocky-9 | vendor | in no system's repositories; py-spy is installed with pip from PyPI |
-| py-spy | fedora | vendor | in no system's repositories; py-spy is installed with pip from PyPI |
-| py-spy | alpine | vendor | in no system's repositories; py-spy is installed with pip from PyPI |
 | qm | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | qm | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| qm | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| qm | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
-| qm | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | sops | ubuntu-24.04 | vendor | not packaged here; sops comes from the project's GitHub releases |
 | sops | debian-12 | vendor | not packaged here; sops comes from the project's GitHub releases |
-| sops | rocky-9 | vendor | not packaged here; sops comes from the project's GitHub releases |
-| sops | fedora | vendor | not packaged here; sops comes from the project's GitHub releases |
 | syft | ubuntu-24.04 | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
 | syft | debian-12 | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
-| syft | rocky-9 | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
-| syft | fedora | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
 | tailscale | ubuntu-24.04 | vendor | not packaged here; Tailscale comes from Tailscale's own repository |
 | tailscale | debian-12 | vendor | not packaged here; Tailscale comes from Tailscale's own repository |
-| tailscale | rocky-9 | vendor | not packaged here; Tailscale comes from Tailscale's own repository |
 | terraform | ubuntu-24.04 | vendor | in no system's repositories; Terraform comes from HashiCorp's own repository |
 | terraform | debian-12 | vendor | in no system's repositories; Terraform comes from HashiCorp's own repository |
-| terraform | rocky-9 | vendor | in no system's repositories; Terraform comes from HashiCorp's own repository |
-| terraform | fedora | vendor | in no system's repositories; Terraform comes from HashiCorp's own repository |
-| terraform | alpine | vendor | in no system's repositories; Terraform comes from HashiCorp's own repository |
 | tofu | debian-12 | vendor | not packaged here; OpenTofu comes from its own repository or installer |
 | traefik | ubuntu-24.04 | vendor | not packaged here; Traefik comes from the project's releases or container image |
 | traefik | debian-12 | vendor | not packaged here; Traefik comes from the project's releases or container image |
-| traefik | rocky-9 | vendor | not packaged here; Traefik comes from the project's releases or container image |
-| traefik | fedora | vendor | not packaged here; Traefik comes from the project's releases or container image |
 | trivy | ubuntu-24.04 | vendor | not packaged here; Trivy comes from Aqua Security's own repository |
 | trivy | debian-12 | vendor | not packaged here; Trivy comes from Aqua Security's own repository |
-| trivy | alpine | vendor | not packaged here; Trivy comes from Aqua Security's own repository |
 | vault | ubuntu-24.04 | vendor | not packaged here; Vault comes from HashiCorp's own repository |
 | vault | debian-12 | vendor | not packaged here; Vault comes from HashiCorp's own repository |
-| vault | alpine | vendor | not packaged here; Vault comes from HashiCorp's own repository |
 | velero | ubuntu-24.04 | vendor | in no system's repositories; Velero's CLI comes from the project's GitHub releases |
 | velero | debian-12 | vendor | in no system's repositories; Velero's CLI comes from the project's GitHub releases |
-| velero | rocky-9 | vendor | in no system's repositories; Velero's CLI comes from the project's GitHub releases |
-| velero | fedora | vendor | in no system's repositories; Velero's CLI comes from the project's GitHub releases |
-| velero | alpine | vendor | in no system's repositories; Velero's CLI comes from the project's GitHub releases |
 
 ## Skipped words
 
@@ -2080,6 +1988,6 @@
 
 ## This run
 
-- Probed: `ubuntu-24.04`, `debian-12`, `rocky-9`, `fedora`, `alpine`
-- Kept from an earlier run: none
-- Run time: 3 min 40 s
+- Probed: `ubuntu-24.04`, `debian-12`
+- Kept from an earlier run: `rocky-9`, `fedora`, `alpine`
+- Run time: 1 min 34 s

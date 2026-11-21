@@ -36,6 +36,26 @@ kubectl	fedora	vendor	one package per Kubernetes minor (kubernetes1.33-client to
 kubeadm	fedora	vendor	one package per Kubernetes minor (kubernetes1.33-kubeadm to 1.37); match the cluster: pkgs.k8s.io
 packer	debian-12	vendor	Debian's packer is 1.6.6 (2020); a current Packer comes from HashiCorp's repository
 java	alpine	pkg:openjdk21-jre-headless	java-common only manages the java link (depends on /bin/sh alone); openjdk21-jre-headless brings a JRE
+createdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+createdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+dropdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+dropdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+pg_basebackup	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+pg_basebackup	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+pg_dump	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+pg_dump	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+pg_dumpall	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+pg_dumpall	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+pg_isready	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+pg_isready	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+pg_restore	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+pg_restore	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+pgbench	debian-12	pkg:postgresql	postgresql-client-common only links it to pg_wrapper; the program is in postgresql-15 (via postgresql)
+pgbench	ubuntu-24.04	pkg:postgresql	postgresql-client-common only links it to pg_wrapper; the program is in postgresql-16 (via postgresql)
+psql	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+psql	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+vacuumdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
+vacuumdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
 # --- apt: commands made by update-alternatives, which the Contents files do not list (postinst checked)
 iotop	debian-12	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
 iotop	ubuntu-24.04	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
