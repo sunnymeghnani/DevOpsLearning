@@ -191,11 +191,14 @@ is not.
 
 ### 6.2 Checking each image
 
-Rule: use the strongest check the publisher offers, in this order: a signed checksum file verified
-against the publisher's key shipped in the runner image; else a checksum file fetched over HTTPS
-from the publisher's own domain. Record which one was used, per system, in the data file header and
-in the report. The builder must confirm each publisher's current scheme from its documentation
-rather than from memory, and add the needed public keys to `labs/vm/Dockerfile` (which rebuilds the
+Rule: use the strongest check the publisher offers, in this order: a signature verified against the
+publisher's key shipped in the runner image, either over the checksum file (`gpg-detached`,
+`gpg-clearsign`) or, where the publisher signs the image file itself, over the image (`gpg-image`:
+the image's detached signature is checked before the image is used, then its sha256 is computed
+locally and recorded); else a checksum file fetched over HTTPS from the publisher's own domain
+(`https-sums`). Record which one was used, per system, in the data file header and in the report.
+The builder must confirm each publisher's current scheme from its documentation rather than from
+memory, and add the needed public keys to `labs/vm/Dockerfile` (which rebuilds the
 runner image; its janitor label must not change).
 
 ### 6.3 Output

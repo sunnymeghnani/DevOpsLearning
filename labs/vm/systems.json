@@ -83,7 +83,7 @@
    "image_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2",
    "image_name": "alpine-3.24.4-x86_64-tiny-r0.qcow2",
    "check": {
-    "kind": "gpg-detached",
+    "kind": "gpg-image",
     "sums_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2.sha512",
     "sig_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2.asc",
     "keyring": "/usr/local/share/devops-handbook-vm/keyrings/alpine-cloud.gpg",

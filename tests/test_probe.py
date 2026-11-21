@@ -609,14 +609,16 @@ class Systems(unittest.TestCase):
             self.assertEqual(set(s), {"id", "label", "family", "image_url", "image_name", "check", "user", "seed",
                                       "install", "extra_repo", "source"})
             self.assertIn(s["family"], ("apt", "dnf", "apk"))
-            self.assertIn(s["check"]["kind"], ("gpg-detached", "gpg-clearsign", "https-sums"))
+            self.assertIn(s["check"]["kind"], ("gpg-detached", "gpg-clearsign", "gpg-image", "https-sums"))
             self.assertTrue(s["image_url"].startswith("https://") and s["check"]["sums_url"].startswith("https://"))
             self.assertTrue(s["source"].startswith("https://"))
             self.assertIn("{pkg}", s["install"])
-            if s["check"]["kind"] in ("gpg-detached", "gpg-clearsign"):
+            if s["check"]["kind"] in ("gpg-detached", "gpg-clearsign", "gpg-image"):
                 self.assertTrue(s["check"]["keyring"])
-            if s["check"]["kind"] == "gpg-detached":
+            if s["check"]["kind"] in ("gpg-detached", "gpg-image"):
                 self.assertTrue(s["check"]["sig_url"].startswith("https://"))
+        # Alpine signs the image itself, not its checksum file (controller's ruling): the fourth kind
+        self.assertEqual({s["id"]: s["check"]["kind"] for s in systems}["alpine"], "gpg-image")
 
     def test_probe_is_wired_and_locked(self):
         src = (ROOT / "labs/vm/vmctl.py").read_text()
@@ -633,7 +635,9 @@ class Systems(unittest.TestCase):
         for bad in ({"id": "Ubuntu 24"}, {"image_name": "../x.img"}, {"image_name": "a b"},
                     {"extra_repo": {"id": "EPEL", "enable": "x"}}, {"check": {**good["systems"][0]["check"], "kind": "md5"}},
                     {"check": {**good["systems"][0]["check"], "algo": "md5"}},
-                    {"image_url": "http://example.org/x.img"}):
+                    {"image_url": "http://example.org/x.img"},
+                    {"check": {**good["systems"][0]["check"], "kind": "gpg-image", "sig_url": None}},
+                    {"check": {**good["systems"][0]["check"], "kind": "gpg-image", "keyring": None}}):
             data = json.loads(json.dumps(good))
             data["systems"][0].update(bad)
             with tempfile.TemporaryDirectory() as d:
@@ -648,6 +652,16 @@ class Systems(unittest.TestCase):
             path.write_text(json.dumps(data))
             with self.assertRaises(X.Abort):
                 X.load_systems(path)
+
+    def test_gpg_image_kind_is_accepted(self):
+        X = vmctl()
+        self.assertIn("gpg-image", X.CHECK_KINDS)
+        good = json.loads((ROOT / "labs/vm/systems.json").read_text())
+        good["systems"][0]["check"].update(kind="gpg-image")              # sig_url + keyring already set
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "systems.json"
+            path.write_text(json.dumps(good))
+            self.assertEqual(X.load_systems(path)[0]["check"]["kind"], "gpg-image")
 
     def test_select_systems(self):
         X = vmctl()
@@ -674,6 +688,70 @@ class Systems(unittest.TestCase):
         self.assertIsNone(X.sums_lookup(f"{h256[:-1]}  x.img\n", "x.img", "sha256"))             # wrong length
         self.assertIsNone(X.sums_lookup(f"{h256}  x.img\n{'c' * 64}  x.img\n", "x.img", "sha256"))  # conflicting
         self.assertEqual(X.sums_lookup(f"{h256.upper()}  x.img\n", "x.img", "sha256"), h256)
+
+
+class FetchImageGpgImage(unittest.TestCase):
+    """fetch_image for check.kind gpg-image, with the runner container replaced by a fake `dx` that records
+    every command: the image's own detached signature gates its use, then its sha256 is computed locally."""
+    H512, H256 = "b" * 128, "c" * 64
+    SYS = {"id": "alpine", "image_name": "a.qcow2", "image_url": "https://example.org/a.qcow2",
+           "check": {"kind": "gpg-image", "sums_url": "https://example.org/a.qcow2.sha512",
+                     "sig_url": "https://example.org/a.qcow2.asc", "keyring": "/k/alpine.gpg", "algo": "sha512"}}
+
+    def fake(self, X, cached: bool, sig_ok: bool):
+        cmds = []
+
+        def dx(cmd, input=None, timeout=600, check=False):
+            cmds.append(cmd)
+            out, rc = "", 0
+            if cmd.startswith("gpgv") or " gpgv " in cmd:
+                rc, out = (0, "Good signature") if sig_ok else (1, "BAD signature")
+            elif "sha512sum" in cmd:
+                out = self.H512 if (cached or ".part" in cmd) else ""
+            elif "sha256sum" in cmd:
+                out = self.H256
+            elif "cat SUMS" in cmd or "cat /vm/cache/alpine/SUMS" in cmd:
+                out = self.H512 + "\n"
+            if check and rc:
+                raise X.Abort(f"failed: {cmd}")
+            return subprocess.CompletedProcess(cmd, rc, out, "")
+        X.dx, X.log = dx, lambda *a, **k: None
+        return cmds
+
+    @staticmethod
+    def index(cmds, *needles):
+        return next(i for i, c in enumerate(cmds) if all(n in c for n in needles))
+
+    def test_download_is_signature_checked_before_use(self):
+        X = vmctl()
+        cmds = self.fake(X, cached=False, sig_ok=True)
+        self.assertEqual(X.fetch_image(self.SYS, download=True), self.H256)
+        get_sig = self.index(cmds, "curl", "SUMS.sig.new", "a.qcow2.asc")
+        gpg = self.index(cmds, "gpgv", "--keyring /k/alpine.gpg", "SUMS.sig", "a.qcow2.part")
+        use = self.index(cmds, "mv /vm/cache/alpine/a.qcow2.part /vm/cache/alpine/a.qcow2")
+        self.assertLess(get_sig, gpg)
+        self.assertLess(gpg, use)
+        self.assertTrue(any("sha256sum" in c for c in cmds[use:]), "the sha256 is computed locally")
+
+    def test_bad_signature_deletes_the_download(self):
+        X = vmctl()
+        cmds = self.fake(X, cached=False, sig_ok=False)
+        with self.assertRaises(X.Abort) as cm:
+            X.fetch_image(self.SYS, download=True)
+        self.assertIn("alpine", str(cm.exception))
+        self.assertIn("gpg-image", str(cm.exception))
+        self.assertTrue(any("rm -f" in c and "a.qcow2.part" in c for c in cmds))
+        self.assertFalse(any(c.startswith("mv ") and "a.qcow2.part" in c for c in cmds))
+
+    def test_cached_image_is_signature_checked_every_time(self):
+        X = vmctl()
+        cmds = self.fake(X, cached=True, sig_ok=True)
+        self.assertEqual(X.fetch_image(self.SYS, download=False), self.H256)
+        self.assertTrue(any("gpgv" in c and "/vm/cache/alpine/a.qcow2" in c and ".part" not in c for c in cmds))
+        self.assertFalse(any("curl" in c for c in cmds))
+        cmds = self.fake(X, cached=True, sig_ok=False)
+        with self.assertRaises(X.Abort):
+            X.fetch_image(self.SYS, download=False)
 
 
 if __name__ == "__main__":

@@ -248,7 +248,7 @@ def verify_base(download: bool) -> str:
 SYSTEMS = VMDIR / "systems.json"
 SYSTEM_KEYS = {"id", "label", "family", "image_url", "image_name", "check", "user", "seed", "install",
                "extra_repo", "source"}
-CHECK_KINDS = ("gpg-detached", "gpg-clearsign", "https-sums")
+CHECK_KINDS = ("gpg-detached", "gpg-clearsign", "gpg-image", "https-sums")   # gpg-image: sig_url signs the image
 HEX_LEN = {"sha256": 64, "sha512": 128}
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")       # a file name used in shell commands: no / or spaces
 
@@ -281,8 +281,8 @@ def load_systems(path: Path = SYSTEMS) -> list[dict]:
             bad(f"check.kind must be one of {CHECK_KINDS} and check.algo sha256/sha512")
         if c["kind"] != "https-sums" and not re.fullmatch(r"/[A-Za-z0-9._/-]+\.gpg", c.get("keyring") or ""):
             bad("a gpg check needs a keyring path inside the runner image")
-        if (c["kind"] == "gpg-detached") != bool(c.get("sig_url")):
-            bad("sig_url is set for gpg-detached and only then")
+        if (c["kind"] in ("gpg-detached", "gpg-image")) != bool(c.get("sig_url")):
+            bad("sig_url is set for gpg-detached and gpg-image, and only then")
         if "{pkg}" not in s["install"]:
             bad("install must contain {pkg}")
         r = s["extra_repo"]
@@ -327,16 +327,27 @@ def sums_lookup(text: str, name: str, algo: str) -> str | None:
 def fetch_image(system: dict, download: bool) -> str:
     """Check the publisher's checksum file by check.kind (gpgv against a keyring in the runner image, or HTTPS
     from the publisher), then the image's digest; download only what is missing or does not match. Files live
-    in /vm/cache/<id>/. Returns the image's sha256. Raises Abort naming the system and the failed check."""
+    in /vm/cache/<id>/. Returns the image's sha256. Raises Abort naming the system and the failed check.
+    gpg-image (the publisher signs the image itself, e.g. Alpine): sig_url is a detached signature over the image,
+    checked with gpgv on every use of the cached image and on a fresh download before it is moved into place; the
+    checksum file is then only a second check, and the sha256 is computed locally."""
     q = shlex.quote
     sid, c, name = system["id"], system["check"], system["image_name"]
     d = f"/vm/cache/{sid}"
     kind, algo, kr = c["kind"], c["algo"], c.get("keyring")
     get = "curl -fsSL --proto =https --tlsv1.2 --retry 3"
+    has_sig = kind in ("gpg-detached", "gpg-image")
+
+    def image_sig(path: str):
+        """gpg-image: the publisher's detached signature over the image file at `path`."""
+        p = dx(f"gpgv --keyring {q(kr)} {d}/SUMS.sig {q(path)} 2>&1", timeout=600)
+        if p.returncode != 0:
+            raise Abort(f"{sid}: gpg-image: the image's signature does NOT verify against {kr}: "
+                        f"{' '.join(p.stdout.split())[-400:]}")
 
     def verify(suffix: str) -> str:
         """Check SUMS<suffix> (and its signature); returns the text the digest may be taken from."""
-        if kind == "https-sums":
+        if kind in ("https-sums", "gpg-image"):     # gpg-image: the signature is checked on the image itself
             p = dx(f"cd {d} && test -s SUMS{suffix} && cat SUMS{suffix}")
             if p.returncode != 0:
                 raise Abort(f"{sid}: no checksum file in the cache (run probe --fetch-only)")
@@ -359,10 +370,10 @@ def fetch_image(system: dict, download: bool) -> str:
     if download:
         log(f"{sid}: fetching the checksum file ({kind})")
         dx(f"cd {d} && rm -f SUMS.new SUMS.sig.new && {get} -o SUMS.new {q(c['sums_url'])}"
-           + (f" && {get} -o SUMS.sig.new {q(c['sig_url'])}" if kind == "gpg-detached" else ""),
+           + (f" && {get} -o SUMS.sig.new {q(c['sig_url'])}" if has_sig else ""),
            check=True, timeout=300)
         verify(".new")
-        dx(f"cd {d} && mv SUMS.new SUMS" + (" && mv SUMS.sig.new SUMS.sig" if kind == "gpg-detached" else ""),
+        dx(f"cd {d} && mv SUMS.new SUMS" + (" && mv SUMS.sig.new SUMS.sig" if has_sig else ""),
            check=True)
     want = sums_lookup(verify(""), name, algo)
     if want is None:
@@ -373,12 +384,20 @@ def fetch_image(system: dict, download: bool) -> str:
 
     img = f"{d}/{name}"
     have = digest(img)
+    if have == want and kind == "gpg-image":
+        image_sig(img)                           # the cached copy, every time
     if have != want:
         if not download:
             raise Abort(f"{sid}: the cached image does not match the checked checksum file (run probe --fetch-only)")
         log(f"{sid}: downloading {name} into the volume")
         dx(f"cd {d} && rm -f {q(name)}.part && curl -fL --proto =https --tlsv1.2 --retry 3 -s -o {q(name)}.part "
            f"{q(system['image_url'])}", check=True, timeout=3600)
+        if kind == "gpg-image":
+            try:
+                image_sig(f"{img}.part")
+            except Abort:
+                dx(f"rm -f {img}.part")
+                raise
         have = digest(f"{img}.part")
         if have != want:
             dx(f"rm -f {img}.part")
