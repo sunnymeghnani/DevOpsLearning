@@ -346,6 +346,12 @@ pushed.
 | Hand-kept override file with `other` and `vendor` statuses | Designer, after the reviewer's question |
 | VMs probed one at a time; 30 minutes is a soft target | Designer |
 | Content pass over modules (part 4); nothing may depend on the host system | Owner |
+| Five systems only: Ubuntu 24.04, not 26.04 (26.04 was tried and worked, 21 Nov) | Owner |
+| Overrides stay per system; G4 means one `systems.json` entry plus that system's override rows | Owner (by keeping 24.04 only) |
+| Ubuntu 24.04 `mysql*` commands keep the MariaDB packages | Owner, 21 Nov |
+| A **name-clash** marking for a present name that is a different program (first case: `packer` on Rocky 9 is cracklib's, not HashiCorp Packer). The cell says "another program uses this name" and how to get the intended tool. Build it before part 2 renders anything | Owner, 21 Nov |
+| Overrides may set `-` (not packaged); it never claims presence (first case: `smem` on Alpine, whose only answer is the unrelated `cfitsio`) | Owner, 21 Nov |
+| Debian 12 `zfs`/`zpool`: point at OpenZFS `zfsutils-linux` from Debian's `contrib` section (with a note that `contrib` must be enabled, as Debian's own ZFS guide says), not the old `zfs-fuse`. OpenZFS is also what TrueNAS SCALE (Debian-based) ships | Owner left it to the designer, 21 Nov |
 
 ## 12. Left to the builder
 

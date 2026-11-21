@@ -11,6 +11,10 @@ Read this first when continuing on another machine. Everything listed below is c
 - Outputs, committed: `availability.tsv`, `reports/availability/availability-2026-11-21.md` (from one full run of all five, 3 min 29 s), `availability_overrides.tsv`.
 - Plan tasks 1 to 7 are done and reviewed; task 8 (the documentation, the full gate, the Ubuntu 26.04 trial) is done and reviewed; its fix round removes 26.04 by the owner's ruling. Ledger: `.superpowers/sdd/2026-11-20-command-availability-part1-probe/progress.md`.
 
+**Final whole-branch review: clean** after one fix wave (commits `cad52b7`, `bc0b565`): report text cleaned of control characters, safer `scrub()`, UTF-8 decoding, the bash rule, atomic report, 23 more override rows (mc, httpd, needs-restarting, apache2, nginx, zfs on Ubuntu, Proxmox tools and more). 353 tests pass on the host; the Docker gate passes.
+
+**Owner decisions of 21 November, to build first (spec section 11):** a "name clash" marking (`packer` on Rocky), overrides allowed to say `-` (`smem` on Alpine), Debian `zfs`/`zpool` via `zfsutils-linux` from `contrib`. MySQL on Ubuntu stays MariaDB.
+
 **Next: part 2, the site** (spec section 7: `avail_site.py`, the "Available" lines on Decoder cards, the decode-box count, the key-command badge, within 80 KB). It needs a plan first; part 1's data is ready for it. Then part 3 (alternatives) and part 4 (the content pass).
 
 **Still open from before (not done by part 1):**
