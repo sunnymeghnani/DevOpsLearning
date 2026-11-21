@@ -10,13 +10,19 @@
 
 ## Totals
 
-| System | present | needs install | extra repository | bash builtin | vendor or other | not packaged | not probed |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ubuntu 24.04 LTS | 317 | 180 | 0 | 0 | 49 | 20 | 0 |
-| Debian 12 (bookworm) | 262 | 234 | 0 | 0 | 49 | 21 | 0 |
-| Rocky Linux 9.9 | 276 | 130 | 50 | 0 | 51 | 59 | 0 |
-| Fedora 45 Cloud | 268 | 195 | 0 | 0 | 46 | 57 | 0 |
-| Alpine Linux 3.24.4 | 184 | 256 | 0 | 5 | 39 | 82 | 0 |
+| System | present | name clash | needs install | extra repository | bash builtin | vendor or other | not packaged | not probed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ubuntu 24.04 LTS | 317 | 0 | 180 | 0 | 0 | 49 | 20 | 0 |
+| Debian 12 (bookworm) | 262 | 0 | 232 | 2 | 0 | 49 | 21 | 0 |
+| Rocky Linux 9.9 | 275 | 1 | 130 | 50 | 0 | 51 | 59 | 0 |
+| Fedora 45 Cloud | 268 | 0 | 195 | 0 | 0 | 46 | 57 | 0 |
+| Alpine Linux 3.24.4 | 184 | 0 | 255 | 0 | 5 | 39 | 83 | 0 |
+
+## Name clashes
+
+| Name | System | Status | Reason |
+| --- | --- | --- | --- |
+| packer | rocky-9 | clash:vendor | /usr/sbin/packer is cracklib's dictionary tool (cracklib-dicts); HashiCorp Packer comes from HashiCorp's repo |
 
 ## Not on every system, by module
 
@@ -107,7 +113,7 @@
 - `numastat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:numactl`; `Rocky Linux 9.9` `pkg:numactl`; `Fedora 45 Cloud` `pkg:numactl`; `Alpine Linux 3.24.4` `pkg:numactl-tools`
 - `pidstat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:sysstat`; `Rocky Linux 9.9` `pkg:sysstat`; `Fedora 45 Cloud` `pkg:sysstat`; `Alpine Linux 3.24.4` `pkg:sysstat`
 - `slabtop`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:procps-ng`
-- `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `pkg:cfitsio`
+- `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `-`
 - `swapon`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `sysctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `vmstat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:procps-ng`
@@ -495,7 +501,7 @@
 - `sensors`: `Ubuntu 24.04 LTS` `pkg:lm-sensors`; `Debian 12 (bookworm)` `pkg:lm-sensors`; `Rocky Linux 9.9` `pkg:lm_sensors`; `Fedora 45 Cloud` `pkg:lm_sensors`; `Alpine Linux 3.24.4` `pkg:lm-sensors`
 - `slabtop`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:procps-ng`
 - `smartctl`: `Ubuntu 24.04 LTS` `pkg:smartmontools`; `Debian 12 (bookworm)` `pkg:smartmontools`; `Rocky Linux 9.9` `pkg:smartmontools`; `Fedora 45 Cloud` `pkg:smartmontools`; `Alpine Linux 3.24.4` `pkg:smartmontools`
-- `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `pkg:cfitsio`
+- `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `-`
 - `sqlcmd`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `sshd`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
@@ -956,7 +962,7 @@
 - `runqlat-bpfcc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:bpfcc-tools`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `sar`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:sysstat`; `Rocky Linux 9.9` `pkg:sysstat`; `Fedora 45 Cloud` `pkg:sysstat`; `Alpine Linux 3.24.4` `pkg:sysstat`
 - `smartctl`: `Ubuntu 24.04 LTS` `pkg:smartmontools`; `Debian 12 (bookworm)` `pkg:smartmontools`; `Rocky Linux 9.9` `pkg:smartmontools`; `Fedora 45 Cloud` `pkg:smartmontools`; `Alpine Linux 3.24.4` `pkg:smartmontools`
-- `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `pkg:cfitsio`
+- `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `-`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `strace`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:strace`; `Rocky Linux 9.9` `pkg:strace`; `Fedora 45 Cloud` `pkg:strace`; `Alpine Linux 3.24.4` `pkg:strace`
 - `stress-ng`: `Ubuntu 24.04 LTS` `pkg:stress-ng`; `Debian 12 (bookworm)` `pkg:stress-ng`; `Rocky Linux 9.9` `pkg:stress-ng`; `Fedora 45 Cloud` `pkg:stress-ng`; `Alpine Linux 3.24.4` `pkg:stress-ng`
@@ -1654,7 +1660,7 @@
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `lsblk`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:lsblk`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
-- `packer`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
+- `packer`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `clash:vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `pct`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `poweroff`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `proxmox-backup-manager`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
@@ -1673,7 +1679,7 @@
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
 - `update-initramfs`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `whois`: `Ubuntu 24.04 LTS` `pkg:whois`; `Debian 12 (bookworm)` `pkg:whois`; `Rocky Linux 9.9` `pkg:whois`; `Fedora 45 Cloud` `pkg:whois`; `Alpine Linux 3.24.4` `bb`
-- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
+- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `extra:contrib:zfsutils-linux`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
 ### `51-problems-databases-storage-backup.md`
 
@@ -1716,7 +1722,7 @@
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
 - `vacuumdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `velero`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
-- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
+- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `extra:contrib:zfsutils-linux`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
 ### `52-devops-day-to-day.md`
 
@@ -1807,7 +1813,7 @@
 - `unattended-upgrades`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `yamllint`: `Ubuntu 24.04 LTS` `pkg:yamllint`; `Debian 12 (bookworm)` `pkg:yamllint`; `Rocky Linux 9.9` `extra:epel:yamllint`; `Fedora 45 Cloud` `pkg:yamllint`; `Alpine Linux 3.24.4` `pkg:yamllint`
 - `yum`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
-- `zpool`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
+- `zpool`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `extra:contrib:zfsutils-linux`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
 ## Overrides applied
 
@@ -1901,6 +1907,10 @@
 | apachectl | fedora | pkg:httpd | httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core |
 | zfs | ubuntu-24.04 | pkg:zfsutils-linux | zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool |
 | zpool | ubuntu-24.04 | pkg:zfsutils-linux | zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool |
+| zfs | debian-12 | extra:contrib:zfsutils-linux | zfs-fuse (main) is ZFS on FUSE 0.7.0; zfsutils-linux in contrib ships the OpenZFS 2.1 zfs and zpool |
+| zpool | debian-12 | extra:contrib:zfsutils-linux | zfs-fuse (main) is ZFS on FUSE 0.7.0; zfsutils-linux in contrib ships the OpenZFS 2.1 zfs and zpool |
+| packer | rocky-9 | clash:vendor | /usr/sbin/packer is cracklib's dictionary tool (cracklib-dicts); HashiCorp Packer comes from HashiCorp's repo |
+| smem | alpine | - | only cfitsio, an unrelated FITS data library, ships a program named smem here; smem itself is not packaged |
 | iotop | debian-12 | pkg:iotop-c | ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives |
 | iotop | ubuntu-24.04 | pkg:iotop-c | ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives |
 | java | debian-12 | pkg:openjdk-17-jre-headless | ships it in /usr/lib/jvm; its postinst links /usr/bin/java with update-alternatives |
@@ -2157,4 +2167,4 @@
 
 - Probed: `ubuntu-24.04`, `debian-12`, `rocky-9`, `fedora`, `alpine`
 - Kept from an earlier run: none
-- Run time: 3 min 36 s
+- Run time: 3 min 30 s

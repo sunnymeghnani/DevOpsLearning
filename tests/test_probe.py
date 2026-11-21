@@ -471,7 +471,7 @@ class StatusRulings(unittest.TestCase):
     # Override rows added since the last run that probed their system: availability.tsv is only ever written by
     # the probe, so they are applied by the next full run (owner decisions, Task 3), which removes them from here.
     # Until then each must be one the probe WILL apply to the committed cell, and must not be applied already.
-    NOT_YET_RUN = {("smem", "alpine"), ("packer", "rocky-9")}
+    NOT_YET_RUN: set = set()             # none: the full run of 21 Nov (owner decisions, Task 3) applied every row
 
     def test_committed_overrides_are_valid_and_applied(self):         # ruling 7, now with the seeded rows
         text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
@@ -859,6 +859,19 @@ class Systems(unittest.TestCase):
                 self.assertTrue(s["check"]["sig_url"].startswith("https://"))
         # Alpine signs the image itself, not its checksum file (controller's ruling): the fourth kind
         self.assertEqual({s["id"]: s["check"]["kind"] for s in systems}["alpine"], "gpg-image")
+
+    def test_extra_repositories(self):        # owner decisions, 21 Nov: Debian's contrib, the same way as EPEL
+        repos = {s["id"]: s["extra_repo"] for s in json.loads((ROOT / "labs/vm/systems.json").read_text())["systems"]}
+        self.assertEqual({i: (r or {}).get("id") for i, r in repos.items()},
+                         {"ubuntu-24.04": None, "debian-12": "contrib", "rocky-9": "epel", "fedora": None,
+                          "alpine": None})
+        # the fresh Debian 12 cloud image has a deb822 /etc/apt/sources.list.d/debian.sources whose two entries
+        # say "Components: main" (read in a throwaway VM); the edit matches only that exact line, so running it
+        # twice adds contrib once
+        self.assertEqual(repos["debian-12"]["enable"],
+                         "sudo sed -i 's/^Components: main$/Components: main contrib/' "
+                         "/etc/apt/sources.list.d/debian.sources && sudo apt update")
+        self.assertTrue(repos["rocky-9"]["enable"].endswith("sudo dnf install -y epel-release"))
 
     def test_probe_is_wired_and_locked(self):
         src = (ROOT / "labs/vm/vmctl.py").read_text()
@@ -1471,6 +1484,97 @@ class PackageScripts(unittest.TestCase):
                                                       "ld.so": [("default", "libc-bin")]})
         self.assertIn(" update", calls)
         self.assertIn("Identifier: Contents-probe", calls)
+        # no extra component (Ubuntu): one update and one indextargets, both with the one temporary apt.conf
+        self.assertEqual(len(calls.splitlines()), 2, calls)
+        self.assertEqual(len(re.findall(r"-c \S*/apt\.conf ", calls)), 2, calls)
+        self.assertNotIn("extra", calls)
+
+    # Debian 12's cloud image, as read in a throwaway VM (owner decisions, Task 3): deb822 debian.sources with
+    # mirror+file URIs; indextargets prints each configured deb entry once per index target, so lines repeat.
+    DEB_REPOS = ("mirror+file:/etc/apt/mirrors/debian.list/ bookworm\n"
+                 "mirror+file:/etc/apt/mirrors/debian.list/ bookworm\n"
+                 "mirror+file:/etc/apt/mirrors/debian.list/ bookworm-updates\n"
+                 "mirror+file:/etc/apt/mirrors/debian-security.list/ bookworm-security\n")
+
+    def apt_extra_shims(self, d, extra_files=True):
+        """Stand-ins for the Debian case: the default config's Contents and the extra component's, told apart by
+        the -c file. Each update call snapshots the temporary directory, so the test can read what was written."""
+        d = Path(d)
+        (d / "Contents-amd64").write_text("usr/bin/g++\t\t\tdevel/g++\n")
+        (d / "Contents-contrib").write_text("usr/bin/nosuch\t\t\tcontrib/admin/nosuch-tools\n"
+                                            "usr/bin/nosuchX\t\t\tcontrib/admin/decoy-prefix\n"
+                                            "usr/bin/g++\t\t\tcontrib/devel/g++-contrib\n")
+        (d / "repos").write_text(self.DEB_REPOS)
+        log = d / "log"
+        listed = f"echo {d / 'Contents-contrib'}" if extra_files else ":"
+        shim(d, "sudo", SUDO)
+        shim(d, "apt-get", f'echo "apt-get $*" >> {log}\n'
+                           f'case "$*" in\n'
+                           f'  *extra.conf*update*) cp -r "$(dirname "$2")" {d}/snap ;;\n'
+                           f'  *extra.conf*indextargets*) {listed} ;;\n'
+                           f'  *indextargets*Created-By*) cat {d}/repos ;;\n'
+                           f'  *indextargets*) echo {d / "Contents-amd64"} ;;\n'
+                           f'esac\n')
+        return log, shim(d, "apt-helper", 'cat "$2"\n')
+
+    def test_apt_asks_an_extra_component_in_its_own_temporary_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            log, helper = self.apt_extra_shims(d)
+            p = self.run_pkg("apt", d, extra="contrib", env={"PROBE_APT_HELPER": str(helper)})
+            calls = log.read_text().splitlines()
+            snap = Path(d) / "snap"
+            conf = (snap / "extra.conf").read_text()
+            sources = (snap / "extra" / "sources.list").read_text()
+            parts = sorted((snap / "extra" / "parts").iterdir())
+            tmp = re.search(r"-c (/tmp/probe-pkg\.\w+)/extra\.conf", "\n".join(calls)).group(1)
+        self.done_line(p)
+        self.assertEqual({k: sorted(v) for k, v in P.parse_packages(p.stdout).items()},
+                         {"g++": [("contrib", "g++-contrib"), ("default", "g++")],
+                          "nosuch": [("contrib", "nosuch-tools")]})      # literal: the "nosuchX" line is not nosuch
+        # the default pass first, exactly as without an extra component; then the deb entries it configured
+        self.assertRegex(calls[0], r"-c \S*/apt\.conf .* update$")
+        self.assertRegex(calls[1], r"-c \S*/apt\.conf indextargets .*Identifier: Contents-probe")
+        self.assertRegex(calls[2], r"-c \S*/apt\.conf indextargets .*Created-By: Packages")
+        self.assertRegex(calls[3], r"-c \S*/extra\.conf .* update$")
+        self.assertRegex(calls[4], r"-c \S*/extra\.conf indextargets .*Identifier: Contents-probe")
+        self.assertEqual(len(calls), 5)
+        # the component's own sources: the same archives and suites, once each, that component only
+        self.assertEqual(sources, "deb mirror+file:/etc/apt/mirrors/debian-security.list/ bookworm-security contrib\n"
+                                  "deb mirror+file:/etc/apt/mirrors/debian.list/ bookworm contrib\n"
+                                  "deb mirror+file:/etc/apt/mirrors/debian.list/ bookworm-updates contrib\n")
+        self.assertEqual(parts, [])                                      # the guest's sources.list.d is not read
+        # the guest's own configuration, lists and caches are never used for it, and the Contents targets are
+        # those of the default pass
+        self.assertIn('Acquire::IndexTargets::deb::Contents-probe {', conf)
+        for line in (f'Dir::Etc::sourcelist "{tmp}/extra/sources.list";',
+                     f'Dir::Etc::sourceparts "{tmp}/extra/parts";',
+                     f'Dir::State::lists "{tmp}/extra/lists";',
+                     'Dir::Cache::pkgcache "";', 'Dir::Cache::srcpkgcache "";'):
+            self.assertIn(line, conf.splitlines())
+        self.assertFalse(Path(tmp).exists())                             # removed afterwards
+
+    def test_recorded_debian_contrib_answer(self):
+        # the real output of `sh probe_pkg_apt.sh contrib` for Debian 12's 304 missing names (a throwaway VM,
+        # owner decisions Task 3): the default answers are the earlier fixture's, plus two contrib answers
+        got = P.parse_packages((ROOT / "tests/fixtures/probe/packages-apt-contrib.txt").read_text())
+        default = P.parse_packages((ROOT / "tests/fixtures/probe/packages-apt.txt").read_text())
+        self.assertEqual({n for n, a in got.items() if any(r == "contrib" for r, _ in a)}, {"zfs", "zpool"})
+        for n in ("zfs", "zpool"):
+            self.assertEqual(sorted(got[n]), [("contrib", "zfsutils-linux"), ("default", "zfs-fuse")])
+            self.assertEqual(P.resolve("missing", got[n], n), "pkg:zfs-fuse")   # the override points at contrib
+        self.assertEqual({n: [x for x in a if x[0] == "default"] for n, a in got.items()}, default)
+
+    def test_apt_extra_component_must_exist_and_be_a_plain_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            log, helper = self.apt_extra_shims(d, extra_files=False)    # e.g. "epel": no archive has it
+            p = self.run_pkg("apt", d, extra="epel", env={"PROBE_APT_HELPER": str(helper)})
+            self.assertEqual((p.returncode, "D\t" in p.stdout), (1, False))
+            self.assertIn("component 'epel'", p.stderr)
+            log.write_text("")
+            for bad in ("Bad;id", "-x", "con trib", "../x"):
+                p = self.run_pkg("apt", d, extra=bad, env={"PROBE_APT_HELPER": str(helper)})
+                self.assertEqual((p.returncode, "D\t" in p.stdout), (1, False), bad)
+            self.assertEqual(log.read_text(), "")                        # refused before apt is called
 
     def test_apt_fails_without_contents_or_update(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1481,7 +1585,7 @@ class PackageScripts(unittest.TestCase):
             self.assertNotIn("D\t", p.stdout)
             shim(d, "apt-get", 'case "$*" in *update*) exit 100 ;; esac\n')
             self.assertEqual(self.run_pkg("apt", d).returncode, 1)
-            self.assertEqual(self.run_pkg("apt", d, extra="epel").returncode, 1)    # no extra repo for apt
+            self.assertEqual(self.run_pkg("apt", d, extra="contrib").returncode, 1)  # the default pass fails first
 
     ANSWER = ("gcc-c++\n/usr/bin/c++\n/usr/bin/g++\n/usr/share/man/man1/g++.1.gz\n\n"
               "decoy-regex\n/usr/bin/gxx\n/usr/bin/ggg\n\ndecoy-dot\n/usr/bin/ldXso\n\n"
@@ -1619,6 +1723,18 @@ class PackagePass(unittest.TestCase):
         self.assertIn("sh /tmp/probe_pkg.sh epel < /tmp/probe_missing", [r for r, _ in vm.calls])
         self.assertEqual(dict(vm.calls)["cat > /tmp/probe_pkg.sh"], (ROOT / "labs/vm/probe_pkg_dnf.sh").read_text())
         self.assertEqual(got["status"]["g++"], "extra:epel:gcc-c++")
+
+    def test_debian_contrib_is_passed_to_the_apt_script_and_a_default_answer_still_wins(self):
+        answer = ("K\tg++\tcontrib\tg++-contrib\nK\tlsb_release\tcontrib\tlsb-contrib\n"
+                  "K\tlsb_release\tdefault\tlsb-release\nD\tdone\t2\n")
+        system, names = self.probe(self.ROWS, lambda vm, remote: (0, answer),
+                                   system={"extra_repo": {"id": "contrib", "enable": "x"}})
+        got = self.X.probe_system(system, names, None)
+        (vm,) = FakeVM.made
+        self.assertIn("sh /tmp/probe_pkg.sh contrib < /tmp/probe_missing", [r for r, _ in vm.calls])
+        self.assertEqual(dict(vm.calls)["cat > /tmp/probe_pkg.sh"], (ROOT / "labs/vm/probe_pkg_apt.sh").read_text())
+        self.assertEqual((got["status"]["g++"], got["status"]["lsb_release"]),
+                         ("extra:contrib:g++-contrib", "pkg:lsb-release"))
 
     def test_guest_answers_are_validated_before_use(self):
         answer = ("K\tlsb_release\tevil\tlsb-release\n"            # a repository this system does not have

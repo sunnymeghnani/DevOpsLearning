@@ -157,7 +157,10 @@ is not. For each system, one after another, it:
    on root's PATH), `bb` (BusyBox applet), `sh` (shell builtin) or missing;
 4. for the missing names only, runs the family's `probe_pkg_*.sh`: one batched query of the package index
    (apt's Contents files, `dnf repoquery --file`, apk's `cmd:` provides), then the extra repository if the
-   entry names one (EPEL on Rocky). Nothing is installed;
+   entry names one (EPEL on Rocky, `contrib` on Debian 12). Nothing is installed, and the guest's own package
+   configuration is not changed: EPEL is added for one query (`--repofrompath`), and `contrib` is read through a
+   temporary apt configuration (a sources list naming the configured Debian archives and suites with that
+   component only, its own lists directory, no package cache) that is deleted afterwards;
 5. powers the VM off and deletes its overlay.
 
 No handbook command runs, in the VM or on the host.
@@ -219,7 +222,7 @@ with a key the runner image does not have yet):
 | `check` | `kind` (above), `sums_url`, `sig_url`, `keyring`, `algo` |
 | `user`, `seed` | the image's default login user; `cloud-init` or `tiny-cloud` |
 | `install` | the install command shown to readers, with `{pkg}` |
-| `extra_repo` | `null`, or `{"id", "enable"}` for an extra repository the package pass also asks |
+| `extra_repo` | `null`, or `{"id", "enable"}` for an extra repository the package pass also asks; `enable` is the command a reader runs to turn it on. For `dnf` the id names a repository the script knows (`epel`); for `apt` it names an archive component that a fresh install leaves off (`contrib` on Debian 12, whose cloud image has a deb822 `/etc/apt/sources.list.d/debian.sources` with `Components: main`) |
 | `source` | the publisher page the check method was taken from |
 
 Then run `probe --fetch-only --systems ID` (the check must say `ok`), then `probe --systems ID`, then read
@@ -227,7 +230,9 @@ the new column. Overrides written for one system do not carry over to another, e
 the same distribution: a trial run of Ubuntu 26.04 needed its own rows in `availability_overrides.tsv` for the
 `psql` shim, the `update-alternatives` names and the vendor tools (each `pkg:` row checked in a throwaway VM
 from package metadata). A new family (zypper, pacman) needs its own `probe_pkg_*.sh`, and a new extra
-repository needs a `case` branch in `probe_pkg_dnf.sh` (only `epel` is known).
+repository needs a `case` branch in `probe_pkg_dnf.sh` (only `epel` is known). An apt component needs no
+code: `probe_pkg_apt.sh` asks any component of the configured archives, and stops with an error when no
+archive offers a Contents file for it.
 
 Removing a system is deleting its entry: the next run drops its column and `#system` line from
 `availability.tsv`. Its rows in `availability_overrides.tsv` must be removed by hand: the probe silently skips a
@@ -242,6 +247,11 @@ row for an unknown system, and only `tests/test_probe.py` (committed overrides) 
   program it is. Each `clash:` row is checked by hand (for `packer` on Rocky 9, `rpm -qf /usr/sbin/packer` in a
   throwaway VM of the fresh image).
 - On Rocky, EPEL is queried; CRB (disabled by default) is not, so a package only in CRB shows as `-`.
+- On Debian 12, `contrib` is queried; `non-free` and `non-free-firmware` are not. A name with a package in
+  the default archive keeps that answer even when `contrib` also has one: `zfs` and `zpool` resolve to
+  `zfs-fuse` (ZFS on FUSE 0.7.0, in `main`), so two checked `extra:contrib:zfsutils-linux` overrides point
+  them at OpenZFS, as Debian's own ZFS guide does. A reader has to enable `contrib` first (the `enable`
+  command in `systems.json`).
 - Alpine packages built with `!tracedeps` have no `cmd:` provides, so their commands show as `-`.
 - Hand-evidenced `pkg:`, `extra:` and `clash:` overrides are re-applied on every run that probes their system,
   without checking that the package still exists or that the program there is still the other one.

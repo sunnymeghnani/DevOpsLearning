@@ -37,7 +37,7 @@
    "user": "debian",
    "seed": "cloud-init",
    "install": "sudo apt install {pkg}",
-   "extra_repo": null,
+   "extra_repo": {"id": "contrib", "enable": "sudo sed -i 's/^Components: main$/Components: main contrib/' /etc/apt/sources.list.d/debian.sources && sudo apt update"},
    "source": "https://cloud.debian.org/images/cloud/"
   },
   {

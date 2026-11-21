@@ -13,9 +13,9 @@ Read this first when continuing on another machine. Everything listed below is c
 
 **Final whole-branch review: clean** after one fix wave (commits `cad52b7`, `bc0b565`): report text cleaned of control characters, safer `scrub()`, UTF-8 decoding, the bash rule, atomic report, 23 more override rows (mc, httpd, needs-restarting, apache2, nginx, zfs on Ubuntu, Proxmox tools and more). 353 tests pass on the host; the Docker gate passes.
 
-**Owner decisions of 21 November, to build first (spec section 11):** a "name clash" marking (`packer` on Rocky), overrides allowed to say `-` (`smem` on Alpine), Debian `zfs`/`zpool` via `zfsutils-linux` from `contrib`. MySQL on Ubuntu stays MariaDB.
+**Owner decisions of 21 November (spec section 11): DONE, committed locally, not pushed.** The follow-up is built and applied by one full five-system run (3 min 30 s): a "name clash" status `clash:HOW` (`packer` on Rocky is `clash:vendor`), overrides allowed to say `-` (`smem` on Alpine), and Debian 12's `contrib` as its extra repository, so `zfs`/`zpool` there point at `zfsutils-linux` from `contrib` instead of `zfs-fuse`. MySQL on Ubuntu stays MariaDB. 378 tests pass; `probe --check` exits 0. Summary: `recent_updated.md` §35; ledger: `.superpowers/sdd/2026-11-21-availability-owner-decisions/progress.md`.
 
-**Next: part 2, the site** (spec section 7: `avail_site.py`, the "Available" lines on Decoder cards, the decode-box count, the key-command badge, within 80 KB). It needs a plan first; part 1's data is ready for it. Then part 3 (alternatives) and part 4 (the content pass).
+**Next: part 2, the site**, now that the owner's follow-up is done (spec section 7: `avail_site.py`, the "Available" lines on Decoder cards, the decode-box count, the key-command badge, within 80 KB). It needs a plan first; part 1's data is ready for it. Then part 3 (alternatives) and part 4 (the content pass).
 
 **Still open from before (not done by part 1):**
 

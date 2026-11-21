@@ -12,6 +12,8 @@
 #   other            belongs to another distribution family
 #   vendor           not there; comes from its vendor's own repository
 #   -                not there and no package found
+#   clash:HOW        a different program answers to this name; HOW (vendor, -, pkg:NAME or extra:REPO:NAME)
+#                    is how to get the handbook's tool. Set by availability_overrides.tsv only
 #   ?                not probed yet on this system
 #system	ubuntu-24.04	Ubuntu 24.04 LTS	ubuntu-24.04-server-cloudimg-amd64.img	04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94	gpg-detached	2026-11-21	bash	sudo apt install {pkg}
 #system	debian-12	Debian 12 (bookworm)	debian-12-genericcloud-amd64-20261117-2665.qcow2	b94ebc662796cbd4fd1f5053ce63b59ebc56e034f8f550689713c0cae493310e	https-sums	2026-11-21	bash	sudo apt install {pkg}
@@ -346,7 +348,7 @@ openssl	y	y	y	y	pkg:openssl
 opentelemetry-bootstrap	-	-	-	-	-
 opentelemetry-instrument	-	-	-	-	-
 package-cleanup	-	-	y	pkg:dnf-utils	-
-packer	vendor	vendor	y	vendor	vendor
+packer	vendor	vendor	clash:vendor	vendor	vendor
 pam_tally2	-	-	-	-	-
 parted	y	pkg:parted	y	y	pkg:parted
 passwd	y	y	y	y	y
@@ -463,7 +465,7 @@ shutdown	y	root	y	y	-
 slabtop	y	y	y	y	pkg:procps-ng
 sleep	y	y	y	y	bb
 smartctl	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools
-smem	pkg:smem	pkg:smem	extra:epel:smem	pkg:smem	pkg:cfitsio
+smem	pkg:smem	pkg:smem	extra:epel:smem	pkg:smem	-
 snap	y	pkg:snapd	extra:epel:snapd	pkg:snapd	-
 socat	pkg:socat	y	pkg:socat	pkg:socat	pkg:socat
 sops	vendor	vendor	vendor	vendor	pkg:sops
@@ -581,7 +583,7 @@ yq	pkg:yq	pkg:yq	extra:epel:yq	pkg:yq	pkg:yq-go
 yum	other	other	y	y	other
 zabbix_get	-	pkg:zabbix-proxy-mysql	extra:epel:zabbix	pkg:zabbix	pkg:zabbix-utils
 zcat	y	y	y	y	bb
-zfs	pkg:zfsutils-linux	pkg:zfs-fuse	-	-	pkg:zfs
+zfs	pkg:zfsutils-linux	extra:contrib:zfsutils-linux	-	-	pkg:zfs
 zgrep	y	y	y	y	pkg:gzip
 zless	y	y	y	y	pkg:gzip
-zpool	pkg:zfsutils-linux	pkg:zfs-fuse	-	-	pkg:zfs
+zpool	pkg:zfsutils-linux	extra:contrib:zfsutils-linux	-	-	pkg:zfs

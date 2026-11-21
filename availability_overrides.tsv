@@ -81,6 +81,8 @@ apachectl	rocky-9	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd 
 apachectl	fedora	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core
 zfs	ubuntu-24.04	pkg:zfsutils-linux	zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool
 zpool	ubuntu-24.04	pkg:zfsutils-linux	zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool
+zfs	debian-12	extra:contrib:zfsutils-linux	zfs-fuse (main) is ZFS on FUSE 0.7.0; zfsutils-linux in contrib ships the OpenZFS 2.1 zfs and zpool
+zpool	debian-12	extra:contrib:zfsutils-linux	zfs-fuse (main) is ZFS on FUSE 0.7.0; zfsutils-linux in contrib ships the OpenZFS 2.1 zfs and zpool
 packer	rocky-9	clash:vendor	/usr/sbin/packer is cracklib's dictionary tool (cracklib-dicts); HashiCorp Packer comes from HashiCorp's repo
 smem	alpine	-	only cfitsio, an unrelated FITS data library, ships a program named smem here; smem itself is not packaged
 # --- apt: commands made by update-alternatives, which the Contents files do not list (postinst checked)

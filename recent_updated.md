@@ -945,3 +945,14 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 - **Known limits** (also in `labs/vm/README.md`): apt's file index misses `update-alternatives` names (covered by overrides so far); `packer` on Rocky is cracklib's program, not HashiCorp Packer; EPEL is queried, CRB is not; Alpine packages built with `!tracedeps` have no `cmd:` provides; hand-evidenced `pkg:` overrides are not re-checked on each run.
 - **Tests:** 341 pass on the host (`tests/test_probe.py` covers the probe rules, the guest scripts and the committed data).
 - **Next:** part 2, the site (`avail_site.py`): the availability lines on the Decoder cards, the decode-box count and the key-command badge.
+
+## 35. Command availability: the owner's data decisions (21 November 2026)
+
+- **What changed:** three owner decisions (spec section 6.3, "Added by the owner's decisions of 21 November", and section 11) are built and applied by one full run of all five systems. Plan: `docs/superpowers/plans/2026-11-21-availability-owner-decisions.md`.
+  - **Overrides may say `-` (not packaged).** It never claims presence. First case: `smem` on Alpine, whose only package answer was `cfitsio`, an unrelated FITS library.
+  - **A name clash, `clash:HOW`:** a program is there under the name, but it is a different tool. It is the one override allowed on a present cell (`y`, `root`, `bb`), on one system only, with a reason naming the real program; HOW says how to get the intended tool. First case: `packer` on Rocky 9 is cracklib's dictionary tool (`cracklib-dicts`), so the cell is `clash:vendor`. The report has a "Name clashes" section and a `name clash` column in its totals.
+  - **Debian 12 gets `contrib` as its extra repository** (`systems.json`), the way Rocky has EPEL. `probe_pkg_apt.sh` asks it through a temporary apt configuration (the configured Debian archives and suites with `contrib` only, its own lists directory, no package cache) that is deleted afterwards; the guest's `/etc/apt` and package lists are not changed and nothing is installed. The `enable` command a reader runs on the fresh cloud image (a deb822 `debian.sources` with `Components: main`) is `sudo sed -i 's/^Components: main$/Components: main contrib/' /etc/apt/sources.list.d/debian.sources && sudo apt update`. In `contrib`, only `zfs` and `zpool` got an answer (`zfsutils-linux`); two `extra:contrib:zfsutils-linux` overrides point them at OpenZFS instead of the old `zfs-fuse` in `main`.
+- **Cells changed by the run** (all four expected, nothing else): `smem` alpine `pkg:cfitsio` → `-`; `packer` rocky-9 `y` → `clash:vendor`; `zfs` and `zpool` debian-12 `pkg:zfs-fuse` → `extra:contrib:zfsutils-linux`. The `availability.tsv` header now documents `clash:HOW`.
+- **Run time:** 3 min 30 s for all five systems.
+- **Tests:** 378 pass on the host; `probe --check` exits 0.
+- **Next:** part 2, the site (`avail_site.py`).
