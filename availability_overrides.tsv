@@ -24,6 +24,12 @@ dnf	*	other	the RHEL/Fedora package manager; Debian, Ubuntu and Alpine use their
 yum	*	other	the older RHEL-family package manager; Debian, Ubuntu and Alpine use their own
 rpm	*	other	the RHEL-family package tool; packaged elsewhere for building or reading RPMs, not to install
 apk	*	other	Alpine's package manager; the apk-tools package elsewhere is not how that system installs software
+# --- the handbook's command is another family's tool; here only an unrelated package ships that name
+httpd	ubuntu-24.04	other	only merecat, another web server, ships /usr/sbin/httpd here; httpd is the RHEL-family name for Apache
+httpd	debian-12	other	only merecat, another web server, ships /usr/sbin/httpd here; httpd is the RHEL-family name for Apache
+needs-restarting	ubuntu-24.04	other	only zypper (openSUSE's package manager) ships it here; needs-restarting is a RHEL-family dnf tool
+needs-restarting	debian-12	other	only zypper (openSUSE's package manager) ships it here; needs-restarting is a RHEL-family dnf tool
+update-alternatives	alpine	other	only dpkg (Debian's package manager) ships it here; Alpine has no alternatives system
 # --- compatibility shims and misleading packages (the package names and versions the probe found)
 docker	rocky-9	vendor	only podman-docker (a podman shim) ships /usr/bin/docker; Docker CE comes from Docker's repository
 docker-compose	rocky-9	vendor	not in Rocky's repositories; Docker CE comes from Docker's own repository
@@ -56,6 +62,18 @@ psql	debian-12	pkg:postgresql-client	postgresql-client-common only links it to p
 psql	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
 vacuumdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 vacuumdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
+# --- the package the probe picked is another program, or ships the binary without the service
+mc	*	vendor	the mc package is Midnight Commander; the handbook's mc is the MinIO client, from MinIO's own downloads
+apache2	ubuntu-24.04	pkg:apache2	apache2-bin ships only the binary; apache2 brings apache2.service, /etc/apache2 and a2enmod
+apache2	debian-12	pkg:apache2	apache2-bin ships only the binary; apache2 brings apache2.service, /etc/apache2 and a2enmod
+nginx	rocky-9	pkg:nginx	nginx-core ships the binary and nginx.conf; nginx brings nginx.service and requires nginx-core
+nginx	fedora	pkg:nginx	nginx-core ships the binary and nginx.conf; nginx brings nginx.service and requires nginx-core
+httpd	rocky-9	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core
+httpd	fedora	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core
+apachectl	rocky-9	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core
+apachectl	fedora	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core
+zfs	ubuntu-24.04	pkg:zfsutils-linux	zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool
+zpool	ubuntu-24.04	pkg:zfsutils-linux	zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool
 # --- apt: commands made by update-alternatives, which the Contents files do not list (postinst checked)
 iotop	debian-12	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
 iotop	ubuntu-24.04	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
@@ -80,6 +98,7 @@ argocd	*	vendor	in no system's repositories; Argo CD's CLI comes from the projec
 aws	ubuntu-24.04	vendor	not packaged here; AWS CLI v2 comes from AWS's own installer
 bao	ubuntu-24.04	vendor	not packaged here; OpenBao comes from the project's own packages
 bao	debian-12	vendor	not packaged here; OpenBao comes from the project's own packages
+canonical-livepatch	*	vendor	in no system's repositories; a snap from Canonical (snapcraft.io/canonical-livepatch)
 cilium	*	vendor	in no system's repositories; the Cilium CLI comes from the project's GitHub releases
 cosign	ubuntu-24.04	vendor	not packaged here; cosign comes from Sigstore's own release packages
 cosign	debian-12	vendor	not packaged here; cosign comes from Sigstore's own release packages
@@ -96,6 +115,7 @@ flux	ubuntu-24.04	vendor	not packaged here; the Flux CLI comes from the Flux pro
 flux	debian-12	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
 flux	rocky-9	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
 flux	fedora	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
+flyway	*	vendor	in no system's repositories; Flyway comes from Redgate's own downloads
 gitlab-runner	ubuntu-24.04	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
 gitlab-runner	debian-12	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
 gitlab-runner	rocky-9	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
@@ -115,11 +135,13 @@ kubeadm	debian-12	vendor	not packaged here; kubeadm comes from the Kubernetes pr
 kubeadm	rocky-9	vendor	not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io)
 kubectl	ubuntu-24.04	vendor	not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io)
 kubectl	rocky-9	vendor	not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io)
+liquibase	*	vendor	in no system's repositories; Liquibase comes from the project's own repository or releases
 logcli	ubuntu-24.04	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 logcli	debian-12	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 logcli	rocky-9	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 logcli	fedora	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 mongosh	*	vendor	in no system's repositories; mongosh comes from MongoDB's own repository
+multipass	*	vendor	in no system's repositories; a snap from Canonical (snapcraft.io/multipass)
 nerdctl	ubuntu-24.04	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
 nerdctl	debian-12	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
 nerdctl	rocky-9	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
@@ -135,6 +157,8 @@ pct	*	vendor	in no system's repositories; part of Proxmox VE, installed from Pro
 proxmox-backup-manager	*	vendor	in no system's repositories; part of Proxmox Backup Server, installed from Proxmox's own repository
 pvecm	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
 pvesm	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
+pvesubscription	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
+pveum	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
 pveversion	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
 py-spy	*	vendor	in no system's repositories; py-spy is installed with pip from PyPI
 qm	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
@@ -142,6 +166,7 @@ sops	ubuntu-24.04	vendor	not packaged here; sops comes from the project's GitHub
 sops	debian-12	vendor	not packaged here; sops comes from the project's GitHub releases
 sops	rocky-9	vendor	not packaged here; sops comes from the project's GitHub releases
 sops	fedora	vendor	not packaged here; sops comes from the project's GitHub releases
+sqlcmd	*	vendor	in no system's repositories; sqlcmd comes from Microsoft's own package repository
 syft	ubuntu-24.04	vendor	not packaged here; Syft comes from Anchore's own installer or releases
 syft	debian-12	vendor	not packaged here; Syft comes from Anchore's own installer or releases
 syft	rocky-9	vendor	not packaged here; Syft comes from Anchore's own installer or releases

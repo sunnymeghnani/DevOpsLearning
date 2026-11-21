@@ -41,9 +41,9 @@ ansible-inventory	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible
 ansible-lint	pkg:ansible-lint	pkg:ansible-lint	extra:epel:python3-ansible-lint	pkg:python3-ansible-lint	pkg:ansible-lint
 ansible-playbook	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
 ansible-vault	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
-apache2	pkg:apache2-bin	pkg:apache2-bin	-	-	-
+apache2	pkg:apache2	pkg:apache2	-	-	-
 apache2ctl	pkg:apache2	pkg:apache2	-	-	-
-apachectl	pkg:apache2	pkg:apache2	pkg:httpd-core	pkg:httpd-core	pkg:apache2-ctl
+apachectl	pkg:apache2	pkg:apache2	pkg:httpd	pkg:httpd	pkg:apache2-ctl
 apk	other	other	other	other	y
 apropos	y	y	y	y	pkg:man-db
 apt	y	y	other	other	other
@@ -79,7 +79,7 @@ break	sh	sh	sh	sh	sh
 bridge	y	root	y	y	pkg:iproute2
 buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah
 caddy	pkg:caddy	pkg:caddy	extra:epel:caddy	pkg:caddy	pkg:caddy
-canonical-livepatch	-	-	-	-	-
+canonical-livepatch	vendor	vendor	vendor	vendor	vendor
 capsh	y	root	y	y	pkg:libcap-utils
 case	sh	sh	sh	sh	sh
 cat	y	y	y	y	bb
@@ -165,7 +165,7 @@ fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio
 firewall-cmd	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld
 flock	y	y	y	y	bb
 flux	vendor	vendor	vendor	vendor	pkg:flux
-flyway	-	-	-	-	-
+flyway	vendor	vendor	vendor	vendor	vendor
 fold	y	y	y	y	bb
 for	sh	sh	sh	sh	sh
 free	y	y	y	y	bb
@@ -209,7 +209,7 @@ host	y	y	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools
 hostname	y	y	y	y	bb
 hostnamectl	y	y	y	y	-
 htop	y	pkg:htop	extra:epel:htop	pkg:htop	pkg:htop
-httpd	pkg:merecat	pkg:merecat	pkg:httpd-core	pkg:httpd-core	pkg:apache2
+httpd	other	other	pkg:httpd	pkg:httpd	pkg:apache2
 hwclock	pkg:util-linux-extra	root	y	y	bb
 id	y	y	y	y	bb
 ifconfig	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb
@@ -250,7 +250,7 @@ lastlog	y	y	y	-	pkg:shadow-login
 ldconfig	y	root	y	y	y
 ldd	y	y	y	y	y
 less	y	y	y	y	bb
-liquibase	-	-	-	-	-
+liquibase	vendor	vendor	vendor	vendor	vendor
 ln	y	y	y	y	bb
 local	sh	sh	sh	sh	sh
 logcli	vendor	vendor	vendor	vendor	pkg:loki-logcli
@@ -281,7 +281,7 @@ machinectl	pkg:systemd-container	pkg:systemd-container	pkg:systemd-container	pkg
 man	y	y	y	y	pkg:man-db
 mapfile	sh	sh	sh	sh	bash
 mariadb-dump	pkg:mariadb-client	pkg:mariadb-client	pkg:mariadb	pkg:mariadb	pkg:mariadb-client
-mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc
+mc	vendor	vendor	vendor	vendor	vendor
 mcelog	-	-	pkg:mcelog	pkg:mcelog	-
 md5sum	y	y	y	y	bb
 mdadm	y	pkg:mdadm	y	pkg:mdadm	pkg:mdadm
@@ -296,7 +296,7 @@ mongosh	vendor	vendor	vendor	vendor	vendor
 mount	y	y	y	y	y
 mpstat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	bb
 mtr	y	pkg:mtr	pkg:mtr	pkg:mtr	pkg:mtr
-multipass	-	-	-	-	-
+multipass	vendor	vendor	vendor	vendor	vendor
 multipath	y	pkg:multipath-tools	pkg:device-mapper-multipath	pkg:device-mapper-multipath	pkg:multipath-tools
 multitail	pkg:multitail	pkg:multitail	extra:epel:multitail	pkg:multitail	pkg:multitail
 mv	y	y	y	y	bb
@@ -313,7 +313,7 @@ nc	y	pkg:netcat-openbsd	pkg:nmap-ncat	y	bb
 ncat	pkg:ncat	pkg:ncat	pkg:nmap-ncat	pkg:nmap-ncat	pkg:nmap-ncat
 ncdu	pkg:ncdu	pkg:ncdu	extra:epel:ncdu	pkg:ncdu	pkg:ncdu
 needrestart	y	pkg:needrestart	extra:epel:needrestart	pkg:needrestart	-
-needs-restarting	pkg:zypper	pkg:zypper	y	pkg:dnf-utils	-
+needs-restarting	other	other	y	pkg:dnf-utils	-
 nerdctl	vendor	vendor	vendor	vendor	pkg:nerdctl
 netbird	vendor	vendor	vendor	vendor	pkg:netbird
 nethogs	pkg:nethogs	pkg:nethogs	extra:epel:nethogs	pkg:nethogs	pkg:nethogs
@@ -322,7 +322,7 @@ netstat	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb
 networkctl	y	y	extra:epel:systemd-networkd	y	-
 nfsstat	pkg:nfs-common	pkg:nfs-common	y	pkg:nfs-common-utils	pkg:nfs-utils
 nft	y	pkg:nftables	pkg:nftables	y	pkg:nftables
-nginx	pkg:nginx	pkg:nginx	pkg:nginx-core	pkg:nginx-core	pkg:nginx
+nginx	pkg:nginx	pkg:nginx	pkg:nginx	pkg:nginx	pkg:nginx
 nixpacks	-	-	-	-	-
 nload	pkg:nload	pkg:nload	extra:epel:nload	pkg:nload	pkg:nload
 nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap
@@ -398,8 +398,8 @@ pvcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
 pvdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
 pvecm	vendor	vendor	vendor	vendor	vendor
 pvesm	vendor	vendor	vendor	vendor	vendor
-pvesubscription	-	-	-	-	-
-pveum	-	-	-	-	-
+pvesubscription	vendor	vendor	vendor	vendor	vendor
+pveum	vendor	vendor	vendor	vendor	vendor
 pveversion	vendor	vendor	vendor	vendor	vendor
 pvresize	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
 pvs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
@@ -469,7 +469,7 @@ socat	pkg:socat	y	pkg:socat	pkg:socat	pkg:socat
 sops	vendor	vendor	vendor	vendor	pkg:sops
 sort	y	y	y	y	bb
 source	sh	sh	sh	sh	sh
-sqlcmd	-	-	-	-	-
+sqlcmd	vendor	vendor	vendor	vendor	vendor
 sqlite3	pkg:sqlite3	pkg:sqlite3	pkg:sqlite	pkg:sqlite	pkg:sqlite
 ss	y	y	y	y	pkg:iproute2-ss
 ssh	y	y	y	y	y
@@ -541,7 +541,7 @@ unbound-control	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound
 uniq	y	y	y	y	bb
 unset	sh	sh	sh	sh	sh
 unshare	y	y	y	y	bb
-update-alternatives	y	y	y	y	pkg:dpkg
+update-alternatives	y	y	y	y	other
 update-ca-certificates	y	root	-	-	pkg:ca-certificates
 update-grub	y	root	-	-	pkg:grub
 update-initramfs	y	root	-	-	-
@@ -581,7 +581,7 @@ yq	pkg:yq	pkg:yq	extra:epel:yq	pkg:yq	pkg:yq-go
 yum	other	other	y	y	other
 zabbix_get	-	pkg:zabbix-proxy-mysql	extra:epel:zabbix	pkg:zabbix	pkg:zabbix-utils
 zcat	y	y	y	y	bb
-zfs	pkg:zfs-fuse	pkg:zfs-fuse	-	-	pkg:zfs
+zfs	pkg:zfsutils-linux	pkg:zfs-fuse	-	-	pkg:zfs
 zgrep	y	y	y	y	pkg:gzip
 zless	y	y	y	y	pkg:gzip
-zpool	pkg:zfs-fuse	pkg:zfs-fuse	-	-	pkg:zfs
+zpool	pkg:zfsutils-linux	pkg:zfs-fuse	-	-	pkg:zfs

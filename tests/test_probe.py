@@ -1703,5 +1703,24 @@ class FinalReviewFixes(unittest.TestCase):
         self.assertEqual([(s["label"], s["check"], s["install"]) for s in systems],
                          [(s["label"], s["check"]["kind"], s["install"]) for s in entries])
 
+    # I1, I2 and cheap 8: the committed cells the review found wrong
+    def test_committed_cells_name_the_handbooks_program(self):
+        _, t = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
+        want = {("mc", i): "vendor" for i in ("ubuntu-24.04", "debian-12", "rocky-9", "fedora", "alpine")}
+        want.update({("httpd", "ubuntu-24.04"): "other", ("httpd", "debian-12"): "other",
+                     ("needs-restarting", "ubuntu-24.04"): "other", ("needs-restarting", "debian-12"): "other",
+                     ("update-alternatives", "alpine"): "other",
+                     ("apache2", "ubuntu-24.04"): "pkg:apache2", ("apache2", "debian-12"): "pkg:apache2",
+                     ("zfs", "ubuntu-24.04"): "pkg:zfsutils-linux", ("zpool", "ubuntu-24.04"): "pkg:zfsutils-linux"})
+        for i in ("rocky-9", "fedora"):                  # the umbrella package carries the systemd unit
+            want.update({("nginx", i): "pkg:nginx", ("httpd", i): "pkg:httpd", ("apachectl", i): "pkg:httpd"})
+        for n in ("pveum", "pvesubscription", "canonical-livepatch", "multipass", "sqlcmd", "flyway", "liquibase"):
+            want.update({(n, i): "vendor" for i in t[n] if t[n][i] in ("-", "vendor")})
+        got = {k: t[k[0]][k[1]] for k in want}
+        self.assertEqual(got, want)
+        for n in ("pct", "qm", "pvecm", "pvesm", "pveversion", "pveum", "pvesubscription", "proxmox-backup-manager"):
+            self.assertEqual(set(t[n].values()), {"vendor"}, n)                # the Proxmox tools agree
+
+
 if __name__ == "__main__":
     unittest.main()

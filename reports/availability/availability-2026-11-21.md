@@ -12,11 +12,11 @@
 
 | System | present | needs install | extra repository | bash builtin | vendor or other | not packaged | not probed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Ubuntu 24.04 LTS | 317 | 183 | 0 | 0 | 39 | 27 | 0 |
-| Debian 12 (bookworm) | 262 | 237 | 0 | 0 | 39 | 28 | 0 |
-| Rocky Linux 9.9 | 276 | 131 | 50 | 0 | 43 | 66 | 0 |
-| Fedora 45 Cloud | 268 | 196 | 0 | 0 | 38 | 64 | 0 |
-| Alpine Linux 3.24.4 | 184 | 258 | 0 | 5 | 30 | 89 | 0 |
+| Ubuntu 24.04 LTS | 317 | 180 | 0 | 0 | 49 | 20 | 0 |
+| Debian 12 (bookworm) | 262 | 234 | 0 | 0 | 49 | 21 | 0 |
+| Rocky Linux 9.9 | 276 | 130 | 50 | 0 | 51 | 59 | 0 |
+| Fedora 45 Cloud | 268 | 195 | 0 | 0 | 46 | 57 | 0 |
+| Alpine Linux 3.24.4 | 184 | 256 | 0 | 5 | 39 | 82 | 0 |
 
 ## Not on every system, by module
 
@@ -212,7 +212,7 @@
 - `dpkg`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `ldconfig`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
 - `lsof`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:lsof`; `Rocky Linux 9.9` `pkg:lsof`; `Fedora 45 Cloud` `pkg:lsof`; `Alpine Linux 3.24.4` `bb`
-- `needs-restarting`: `Ubuntu 24.04 LTS` `pkg:zypper`; `Debian 12 (bookworm)` `pkg:zypper`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `pkg:dnf-utils`; `Alpine Linux 3.24.4` `-`
+- `needs-restarting`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `pkg:dnf-utils`; `Alpine Linux 3.24.4` `-`
 - `package-cleanup`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `pkg:dnf-utils`; `Alpine Linux 3.24.4` `-`
 - `pip`: `Ubuntu 24.04 LTS` `pkg:python3-pip`; `Debian 12 (bookworm)` `pkg:python3-pip`; `Rocky Linux 9.9` `pkg:python3-pip`; `Fedora 45 Cloud` `pkg:python3-pip`; `Alpine Linux 3.24.4` `pkg:py3-pip`
 - `rpm`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
@@ -298,10 +298,10 @@
 ### `18-web-http-tls.md`
 
 - `ab`: `Ubuntu 24.04 LTS` `pkg:apache2-utils`; `Debian 12 (bookworm)` `pkg:apache2-utils`; `Rocky Linux 9.9` `pkg:httpd-tools`; `Fedora 45 Cloud` `pkg:httpd-tools`; `Alpine Linux 3.24.4` `pkg:apache2-utils`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
@@ -349,7 +349,7 @@
 - `a2enconf`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `a2enmod`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `a2ensite`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `apache2`: `Ubuntu 24.04 LTS` `pkg:apache2-bin`; `Debian 12 (bookworm)` `pkg:apache2-bin`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
+- `apache2`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `apache2ctl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `apt-get`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
@@ -415,7 +415,7 @@
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `netstat`: `Ubuntu 24.04 LTS` `pkg:net-tools`; `Debian 12 (bookworm)` `pkg:net-tools`; `Rocky Linux 9.9` `pkg:net-tools`; `Fedora 45 Cloud` `pkg:net-tools`; `Alpine Linux 3.24.4` `bb`
 - `nft`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:nftables`; `Rocky Linux 9.9` `pkg:nftables`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:nftables`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `nmap`: `Ubuntu 24.04 LTS` `pkg:nmap`; `Debian 12 (bookworm)` `pkg:nmap`; `Rocky Linux 9.9` `pkg:nmap`; `Fedora 45 Cloud` `pkg:nmap`; `Alpine Linux 3.24.4` `pkg:nmap`
 - `pm2`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `podman`: `Ubuntu 24.04 LTS` `pkg:podman`; `Debian 12 (bookworm)` `pkg:podman`; `Rocky Linux 9.9` `pkg:podman`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:podman`
@@ -496,7 +496,7 @@
 - `slabtop`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:procps-ng`
 - `smartctl`: `Ubuntu 24.04 LTS` `pkg:smartmontools`; `Debian 12 (bookworm)` `pkg:smartmontools`; `Rocky Linux 9.9` `pkg:smartmontools`; `Fedora 45 Cloud` `pkg:smartmontools`; `Alpine Linux 3.24.4` `pkg:smartmontools`
 - `smem`: `Ubuntu 24.04 LTS` `pkg:smem`; `Debian 12 (bookworm)` `pkg:smem`; `Rocky Linux 9.9` `extra:epel:smem`; `Fedora 45 Cloud` `pkg:smem`; `Alpine Linux 3.24.4` `pkg:cfitsio`
-- `sqlcmd`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
+- `sqlcmd`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `ss`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2-ss`
 - `sshd`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
 - `strace`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:strace`; `Rocky Linux 9.9` `pkg:strace`; `Fedora 45 Cloud` `pkg:strace`; `Alpine Linux 3.24.4` `pkg:strace`
@@ -586,7 +586,7 @@
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
 - `nft`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:nftables`; `Rocky Linux 9.9` `pkg:nftables`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:nftables`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `pg_isready`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `php-fpm8.3`: `Ubuntu 24.04 LTS` `pkg:php8.3-fpm`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
@@ -637,7 +637,7 @@
 - `tcpdump`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:tcpdump`; `Fedora 45 Cloud` `pkg:tcpdump`; `Alpine Linux 3.24.4` `pkg:tcpdump`
 - `timedatectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
-- `update-alternatives`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:dpkg`
+- `update-alternatives`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
 - `update-ca-certificates`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:ca-certificates`
 - `wget`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:wget`; `Fedora 45 Cloud` `pkg:wget1-wget`; `Alpine Linux 3.24.4` `bb`
 
@@ -646,7 +646,7 @@
 - `aa-status`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:apparmor-utils`
 - `adduser`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `apache2ctl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-cache`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
@@ -688,12 +688,12 @@
 - `mkswap`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `modinfo`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
 - `modprobe`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `y`
-- `multipass`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
+- `multipass`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `namei`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:util-linux-misc`
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
 - `networkctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `extra:epel:systemd-networkd`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `nft`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:nftables`; `Rocky Linux 9.9` `pkg:nftables`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:nftables`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `numfmt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:coreutils`
 - `parted`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:parted`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:parted`
 - `pvcreate`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:lvm2`; `Rocky Linux 9.9` `pkg:lvm2`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:lvm2`
@@ -738,7 +738,7 @@
 
 - `a2enmod`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `a2ensite`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `arping`: `Ubuntu 24.04 LTS` `pkg:arping`; `Debian 12 (bookworm)` `pkg:arping`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `bridge`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2`
@@ -763,7 +763,7 @@
 - `netstat`: `Ubuntu 24.04 LTS` `pkg:net-tools`; `Debian 12 (bookworm)` `pkg:net-tools`; `Rocky Linux 9.9` `pkg:net-tools`; `Fedora 45 Cloud` `pkg:net-tools`; `Alpine Linux 3.24.4` `bb`
 - `networkctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `extra:epel:systemd-networkd`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `nft`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:nftables`; `Rocky Linux 9.9` `pkg:nftables`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:nftables`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `nslookup`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:bind9-dnsutils`; `Rocky Linux 9.9` `pkg:bind-utils`; `Fedora 45 Cloud` `pkg:bind-utils`; `Alpine Linux 3.24.4` `bb`
 - `nstat`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:iproute2`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
@@ -803,7 +803,7 @@
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
 - `lsof`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:lsof`; `Rocky Linux 9.9` `pkg:lsof`; `Fedora 45 Cloud` `pkg:lsof`; `Alpine Linux 3.24.4` `bb`
 - `namei`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:util-linux-misc`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `shopt`: `Ubuntu 24.04 LTS` `sh`; `Debian 12 (bookworm)` `sh`; `Rocky Linux 9.9` `sh`; `Fedora 45 Cloud` `sh`; `Alpine Linux 3.24.4` `bash`
@@ -862,7 +862,7 @@
 
 ### `31-learn-kubernetes.md`
 
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt-cache`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-get`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
@@ -1022,7 +1022,7 @@
 - `dig`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:bind9-dnsutils`; `Rocky Linux 9.9` `pkg:bind-utils`; `Fedora 45 Cloud` `pkg:bind-utils`; `Alpine Linux 3.24.4` `pkg:bind-tools`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
 - `firewall-cmd`: `Ubuntu 24.04 LTS` `pkg:firewalld`; `Debian 12 (bookworm)` `pkg:firewalld`; `Rocky Linux 9.9` `pkg:firewalld`; `Fedora 45 Cloud` `pkg:firewalld`; `Alpine Linux 3.24.4` `pkg:firewalld`
-- `httpd`: `Ubuntu 24.04 LTS` `pkg:merecat`; `Debian 12 (bookworm)` `pkg:merecat`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2`
+- `httpd`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2`
 - `iptables`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `pkg:iptables-nft`; `Fedora 45 Cloud` `pkg:iptables-nft`; `Alpine Linux 3.24.4` `pkg:iptables`
 - `journalctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
@@ -1031,7 +1031,7 @@
 - `mariadb-dump`: `Ubuntu 24.04 LTS` `pkg:mariadb-client`; `Debian 12 (bookworm)` `pkg:mariadb-client`; `Rocky Linux 9.9` `pkg:mariadb`; `Fedora 45 Cloud` `pkg:mariadb`; `Alpine Linux 3.24.4` `pkg:mariadb-client`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `node`: `Ubuntu 24.04 LTS` `pkg:nodejs`; `Debian 12 (bookworm)` `pkg:nodejs`; `Rocky Linux 9.9` `pkg:nodejs`; `Fedora 45 Cloud` `pkg:nodejs`; `Alpine Linux 3.24.4` `pkg:nodejs`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `php-fpm8.3`: `Ubuntu 24.04 LTS` `pkg:php8.3-fpm`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
@@ -1084,7 +1084,7 @@
 - `age-keygen`: `Ubuntu 24.04 LTS` `pkg:age`; `Debian 12 (bookworm)` `pkg:age`; `Rocky Linux 9.9` `extra:epel:age`; `Fedora 45 Cloud` `pkg:age`; `Alpine Linux 3.24.4` `pkg:age`
 - `ansible`: `Ubuntu 24.04 LTS` `pkg:ansible-core`; `Debian 12 (bookworm)` `pkg:ansible-core`; `Rocky Linux 9.9` `pkg:ansible-core`; `Fedora 45 Cloud` `pkg:ansible-core`; `Alpine Linux 3.24.4` `pkg:ansible-core`
 - `ansible-vault`: `Ubuntu 24.04 LTS` `pkg:ansible-core`; `Debian 12 (bookworm)` `pkg:ansible-core`; `Rocky Linux 9.9` `pkg:ansible-core`; `Fedora 45 Cloud` `pkg:ansible-core`; `Alpine Linux 3.24.4` `pkg:ansible-core`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-cache`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-config`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
@@ -1098,7 +1098,7 @@
 - `aureport`: `Ubuntu 24.04 LTS` `pkg:auditd`; `Debian 12 (bookworm)` `pkg:auditd`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:audit`
 - `ausearch`: `Ubuntu 24.04 LTS` `pkg:auditd`; `Debian 12 (bookworm)` `pkg:auditd`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:audit`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
-- `canonical-livepatch`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
+- `canonical-livepatch`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `capsh`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:libcap-utils`
 - `chage`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:shadow`
 - `column`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:util-linux-misc`
@@ -1210,7 +1210,7 @@
 - `a2ensite`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `ab`: `Ubuntu 24.04 LTS` `pkg:apache2-utils`; `Debian 12 (bookworm)` `pkg:apache2-utils`; `Rocky Linux 9.9` `pkg:httpd-tools`; `Fedora 45 Cloud` `pkg:httpd-tools`; `Alpine Linux 3.24.4` `pkg:apache2-utils`
 - `ansible-playbook`: `Ubuntu 24.04 LTS` `pkg:ansible-core`; `Debian 12 (bookworm)` `pkg:ansible-core`; `Rocky Linux 9.9` `pkg:ansible-core`; `Fedora 45 Cloud` `pkg:ansible-core`; `Alpine Linux 3.24.4` `pkg:ansible-core`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apk`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `y`
 - `apt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-get`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
@@ -1361,7 +1361,7 @@
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
 - `networkctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `extra:epel:systemd-networkd`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `nft`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:nftables`; `Rocky Linux 9.9` `pkg:nftables`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:nftables`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `resolvectl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:systemd-resolved`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `rndc`: `Ubuntu 24.04 LTS` `pkg:bind9-utils`; `Debian 12 (bookworm)` `pkg:bind9-utils`; `Rocky Linux 9.9` `pkg:bind`; `Fedora 45 Cloud` `pkg:bind`; `Alpine Linux 3.24.4` `pkg:bind`
@@ -1377,7 +1377,7 @@
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
 - `unbound-checkconf`: `Ubuntu 24.04 LTS` `pkg:unbound`; `Debian 12 (bookworm)` `pkg:unbound`; `Rocky Linux 9.9` `pkg:unbound`; `Fedora 45 Cloud` `pkg:unbound`; `Alpine Linux 3.24.4` `pkg:unbound`
 - `unbound-control`: `Ubuntu 24.04 LTS` `pkg:unbound`; `Debian 12 (bookworm)` `pkg:unbound`; `Rocky Linux 9.9` `pkg:unbound`; `Fedora 45 Cloud` `pkg:unbound`; `Alpine Linux 3.24.4` `pkg:unbound`
-- `update-alternatives`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:dpkg`
+- `update-alternatives`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
 - `update-ca-certificates`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:ca-certificates`
 - `wg`: `Ubuntu 24.04 LTS` `pkg:wireguard-tools`; `Debian 12 (bookworm)` `pkg:wireguard-tools`; `Rocky Linux 9.9` `pkg:wireguard-tools`; `Fedora 45 Cloud` `pkg:wireguard-tools`; `Alpine Linux 3.24.4` `pkg:wireguard-tools-wg`
 - `wg-quick`: `Ubuntu 24.04 LTS` `pkg:wireguard-tools`; `Debian 12 (bookworm)` `pkg:wireguard-tools`; `Rocky Linux 9.9` `pkg:wireguard-tools`; `Fedora 45 Cloud` `pkg:wireguard-tools`; `Alpine Linux 3.24.4` `pkg:wireguard-tools-wg-quick`
@@ -1387,7 +1387,7 @@
 - `a2enconf`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `a2enmod`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `a2ensite`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt-get`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
@@ -1400,7 +1400,7 @@
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
 - `nc`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:netcat-openbsd`; `Rocky Linux 9.9` `pkg:nmap-ncat`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
-- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx-core`; `Fedora 45 Cloud` `pkg:nginx-core`; `Alpine Linux 3.24.4` `pkg:nginx`
+- `nginx`: `Ubuntu 24.04 LTS` `pkg:nginx`; `Debian 12 (bookworm)` `pkg:nginx`; `Rocky Linux 9.9` `pkg:nginx`; `Fedora 45 Cloud` `pkg:nginx`; `Alpine Linux 3.24.4` `pkg:nginx`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `socat`: `Ubuntu 24.04 LTS` `pkg:socat`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `pkg:socat`; `Fedora 45 Cloud` `pkg:socat`; `Alpine Linux 3.24.4` `pkg:socat`
@@ -1416,7 +1416,7 @@
 
 ### `44-problems-docker-swarm-registry.md`
 
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
@@ -1452,7 +1452,7 @@
 ### `45-dokploy-and-self-hosted-paas.md`
 
 - `apache2ctl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd-core`; `Fedora 45 Cloud` `pkg:httpd-core`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
+- `apachectl`: `Ubuntu 24.04 LTS` `pkg:apache2`; `Debian 12 (bookworm)` `pkg:apache2`; `Rocky Linux 9.9` `pkg:httpd`; `Fedora 45 Cloud` `pkg:httpd`; `Alpine Linux 3.24.4` `pkg:apache2-ctl`
 - `apt-mark`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `other`; `Fedora 45 Cloud` `other`; `Alpine Linux 3.24.4` `other`
 - `aws`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `pkg:awscli`; `Rocky Linux 9.9` `pkg:awscli2`; `Fedora 45 Cloud` `pkg:awscli2`; `Alpine Linux 3.24.4` `pkg:aws-cli`
 - `createdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
@@ -1559,7 +1559,7 @@
 - `sudo`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:sudo`
 - `sysctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `systemctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
-- `update-alternatives`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:dpkg`
+- `update-alternatives`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
 - `update-ca-certificates`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:ca-certificates`
 - `useradd`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:shadow`
 
@@ -1659,8 +1659,8 @@
 - `poweroff`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `bb`
 - `proxmox-backup-manager`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `pvecm`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
-- `pvesubscription`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `pveum`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
+- `pvesubscription`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
+- `pveum`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `pveversion`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `python3`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:python3`
 - `qm`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
@@ -1673,7 +1673,7 @@
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
 - `update-initramfs`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `whois`: `Ubuntu 24.04 LTS` `pkg:whois`; `Debian 12 (bookworm)` `pkg:whois`; `Rocky Linux 9.9` `pkg:whois`; `Fedora 45 Cloud` `pkg:whois`; `Alpine Linux 3.24.4` `bb`
-- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfs-fuse`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
+- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
 ### `51-problems-databases-storage-backup.md`
 
@@ -1683,13 +1683,13 @@
 - `curl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:curl`
 - `docker`: `Ubuntu 24.04 LTS` `pkg:docker.io`; `Debian 12 (bookworm)` `pkg:docker.io`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `pkg:docker-cli`; `Alpine Linux 3.24.4` `pkg:docker-cli`
 - `findmnt`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:findmnt`
-- `flyway`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
+- `flyway`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `git`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:git`; `Rocky Linux 9.9` `pkg:git-core`; `Fedora 45 Cloud` `pkg:git-core`; `Alpine Linux 3.24.4` `pkg:git`
 - `journalctl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `-`
 - `jq`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:jq`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:jq`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
-- `liquibase`: `Ubuntu 24.04 LTS` `-`; `Debian 12 (bookworm)` `-`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
-- `mc`: `Ubuntu 24.04 LTS` `pkg:mc`; `Debian 12 (bookworm)` `pkg:mc`; `Rocky Linux 9.9` `pkg:mc`; `Fedora 45 Cloud` `pkg:mc`; `Alpine Linux 3.24.4` `pkg:mc`
+- `liquibase`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
+- `mc`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `mongosh`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `mysql`: `Ubuntu 24.04 LTS` `pkg:mariadb-client-core`; `Debian 12 (bookworm)` `pkg:mariadb-client-core`; `Rocky Linux 9.9` `pkg:mysql`; `Fedora 45 Cloud` `pkg:mysql`; `Alpine Linux 3.24.4` `pkg:mariadb-client`
 - `mysqldump`: `Ubuntu 24.04 LTS` `pkg:mariadb-client`; `Debian 12 (bookworm)` `pkg:mariadb-client`; `Rocky Linux 9.9` `pkg:mysql`; `Fedora 45 Cloud` `pkg:mysql`; `Alpine Linux 3.24.4` `pkg:mariadb-client`
@@ -1716,7 +1716,7 @@
 - `ufw`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:ufw`; `Rocky Linux 9.9` `extra:epel:ufw`; `Fedora 45 Cloud` `pkg:ufw`; `Alpine Linux 3.24.4` `pkg:ufw`
 - `vacuumdb`: `Ubuntu 24.04 LTS` `pkg:postgresql-client`; `Debian 12 (bookworm)` `pkg:postgresql-client`; `Rocky Linux 9.9` `pkg:postgresql`; `Fedora 45 Cloud` `pkg:postgresql`; `Alpine Linux 3.24.4` `pkg:postgresql16-client`
 - `velero`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
-- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfs-fuse`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
+- `zfs`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
 ### `52-devops-day-to-day.md`
 
@@ -1737,7 +1737,7 @@
 - `k6`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `kubectl`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `pkg:kubectl`
 - `lsof`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `pkg:lsof`; `Rocky Linux 9.9` `pkg:lsof`; `Fedora 45 Cloud` `pkg:lsof`; `Alpine Linux 3.24.4` `bb`
-- `mc`: `Ubuntu 24.04 LTS` `pkg:mc`; `Debian 12 (bookworm)` `pkg:mc`; `Rocky Linux 9.9` `pkg:mc`; `Fedora 45 Cloud` `pkg:mc`; `Alpine Linux 3.24.4` `pkg:mc`
+- `mc`: `Ubuntu 24.04 LTS` `vendor`; `Debian 12 (bookworm)` `vendor`; `Rocky Linux 9.9` `vendor`; `Fedora 45 Cloud` `vendor`; `Alpine Linux 3.24.4` `vendor`
 - `namei`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:util-linux-misc`
 - `netplan`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `root`; `Rocky Linux 9.9` `extra:epel:netplan`; `Fedora 45 Cloud` `pkg:netplan`; `Alpine Linux 3.24.4` `-`
 - `openssl`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `pkg:openssl`
@@ -1807,7 +1807,7 @@
 - `unattended-upgrades`: `Ubuntu 24.04 LTS` `y`; `Debian 12 (bookworm)` `y`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `-`
 - `yamllint`: `Ubuntu 24.04 LTS` `pkg:yamllint`; `Debian 12 (bookworm)` `pkg:yamllint`; `Rocky Linux 9.9` `extra:epel:yamllint`; `Fedora 45 Cloud` `pkg:yamllint`; `Alpine Linux 3.24.4` `pkg:yamllint`
 - `yum`: `Ubuntu 24.04 LTS` `other`; `Debian 12 (bookworm)` `other`; `Rocky Linux 9.9` `y`; `Fedora 45 Cloud` `y`; `Alpine Linux 3.24.4` `other`
-- `zpool`: `Ubuntu 24.04 LTS` `pkg:zfs-fuse`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
+- `zpool`: `Ubuntu 24.04 LTS` `pkg:zfsutils-linux`; `Debian 12 (bookworm)` `pkg:zfs-fuse`; `Rocky Linux 9.9` `-`; `Fedora 45 Cloud` `-`; `Alpine Linux 3.24.4` `pkg:zfs`
 
 ## Overrides applied
 
@@ -1850,6 +1850,11 @@
 | apk | debian-12 | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
 | apk | rocky-9 | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
 | apk | fedora | other | Alpine's package manager; the apk-tools package elsewhere is not how that system installs software |
+| httpd | ubuntu-24.04 | other | only merecat, another web server, ships /usr/sbin/httpd here; httpd is the RHEL-family name for Apache |
+| httpd | debian-12 | other | only merecat, another web server, ships /usr/sbin/httpd here; httpd is the RHEL-family name for Apache |
+| needs-restarting | ubuntu-24.04 | other | only zypper (openSUSE's package manager) ships it here; needs-restarting is a RHEL-family dnf tool |
+| needs-restarting | debian-12 | other | only zypper (openSUSE's package manager) ships it here; needs-restarting is a RHEL-family dnf tool |
+| update-alternatives | alpine | other | only dpkg (Debian's package manager) ships it here; Alpine has no alternatives system |
 | docker | rocky-9 | vendor | only podman-docker (a podman shim) ships /usr/bin/docker; Docker CE comes from Docker's repository |
 | docker-compose | rocky-9 | vendor | not in Rocky's repositories; Docker CE comes from Docker's own repository |
 | dockerd | rocky-9 | vendor | not in Rocky's repositories; Docker CE comes from Docker's own repository |
@@ -1881,6 +1886,21 @@
 | psql | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
 | vacuumdb | debian-12 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15 |
 | vacuumdb | ubuntu-24.04 | pkg:postgresql-client | postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16 |
+| mc | ubuntu-24.04 | vendor | the mc package is Midnight Commander; the handbook's mc is the MinIO client, from MinIO's own downloads |
+| mc | debian-12 | vendor | the mc package is Midnight Commander; the handbook's mc is the MinIO client, from MinIO's own downloads |
+| mc | rocky-9 | vendor | the mc package is Midnight Commander; the handbook's mc is the MinIO client, from MinIO's own downloads |
+| mc | fedora | vendor | the mc package is Midnight Commander; the handbook's mc is the MinIO client, from MinIO's own downloads |
+| mc | alpine | vendor | the mc package is Midnight Commander; the handbook's mc is the MinIO client, from MinIO's own downloads |
+| apache2 | ubuntu-24.04 | pkg:apache2 | apache2-bin ships only the binary; apache2 brings apache2.service, /etc/apache2 and a2enmod |
+| apache2 | debian-12 | pkg:apache2 | apache2-bin ships only the binary; apache2 brings apache2.service, /etc/apache2 and a2enmod |
+| nginx | rocky-9 | pkg:nginx | nginx-core ships the binary and nginx.conf; nginx brings nginx.service and requires nginx-core |
+| nginx | fedora | pkg:nginx | nginx-core ships the binary and nginx.conf; nginx brings nginx.service and requires nginx-core |
+| httpd | rocky-9 | pkg:httpd | httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core |
+| httpd | fedora | pkg:httpd | httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core |
+| apachectl | rocky-9 | pkg:httpd | httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core |
+| apachectl | fedora | pkg:httpd | httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core |
+| zfs | ubuntu-24.04 | pkg:zfsutils-linux | zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool |
+| zpool | ubuntu-24.04 | pkg:zfsutils-linux | zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool |
 | iotop | debian-12 | pkg:iotop-c | ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives |
 | iotop | ubuntu-24.04 | pkg:iotop-c | ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives |
 | java | debian-12 | pkg:openjdk-17-jre-headless | ships it in /usr/lib/jvm; its postinst links /usr/bin/java with update-alternatives |
@@ -1907,6 +1927,11 @@
 | aws | ubuntu-24.04 | vendor | not packaged here; AWS CLI v2 comes from AWS's own installer |
 | bao | ubuntu-24.04 | vendor | not packaged here; OpenBao comes from the project's own packages |
 | bao | debian-12 | vendor | not packaged here; OpenBao comes from the project's own packages |
+| canonical-livepatch | ubuntu-24.04 | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/canonical-livepatch) |
+| canonical-livepatch | debian-12 | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/canonical-livepatch) |
+| canonical-livepatch | rocky-9 | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/canonical-livepatch) |
+| canonical-livepatch | fedora | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/canonical-livepatch) |
+| canonical-livepatch | alpine | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/canonical-livepatch) |
 | cilium | ubuntu-24.04 | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
 | cilium | debian-12 | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
 | cilium | rocky-9 | vendor | in no system's repositories; the Cilium CLI comes from the project's GitHub releases |
@@ -1931,6 +1956,11 @@
 | flux | debian-12 | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
 | flux | rocky-9 | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
 | flux | fedora | vendor | not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases |
+| flyway | ubuntu-24.04 | vendor | in no system's repositories; Flyway comes from Redgate's own downloads |
+| flyway | debian-12 | vendor | in no system's repositories; Flyway comes from Redgate's own downloads |
+| flyway | rocky-9 | vendor | in no system's repositories; Flyway comes from Redgate's own downloads |
+| flyway | fedora | vendor | in no system's repositories; Flyway comes from Redgate's own downloads |
+| flyway | alpine | vendor | in no system's repositories; Flyway comes from Redgate's own downloads |
 | gitlab-runner | ubuntu-24.04 | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
 | gitlab-runner | debian-12 | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
 | gitlab-runner | rocky-9 | vendor | not packaged here; GitLab Runner comes from GitLab's own repository |
@@ -1954,6 +1984,11 @@
 | kubeadm | rocky-9 | vendor | not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io) |
 | kubectl | ubuntu-24.04 | vendor | not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io) |
 | kubectl | rocky-9 | vendor | not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io) |
+| liquibase | ubuntu-24.04 | vendor | in no system's repositories; Liquibase comes from the project's own repository or releases |
+| liquibase | debian-12 | vendor | in no system's repositories; Liquibase comes from the project's own repository or releases |
+| liquibase | rocky-9 | vendor | in no system's repositories; Liquibase comes from the project's own repository or releases |
+| liquibase | fedora | vendor | in no system's repositories; Liquibase comes from the project's own repository or releases |
+| liquibase | alpine | vendor | in no system's repositories; Liquibase comes from the project's own repository or releases |
 | logcli | ubuntu-24.04 | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
 | logcli | debian-12 | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
 | logcli | rocky-9 | vendor | not packaged here; logcli comes with Grafana Loki's own releases |
@@ -1963,6 +1998,11 @@
 | mongosh | rocky-9 | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
 | mongosh | fedora | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
 | mongosh | alpine | vendor | in no system's repositories; mongosh comes from MongoDB's own repository |
+| multipass | ubuntu-24.04 | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/multipass) |
+| multipass | debian-12 | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/multipass) |
+| multipass | rocky-9 | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/multipass) |
+| multipass | fedora | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/multipass) |
+| multipass | alpine | vendor | in no system's repositories; a snap from Canonical (snapcraft.io/multipass) |
 | nerdctl | ubuntu-24.04 | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
 | nerdctl | debian-12 | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
 | nerdctl | rocky-9 | vendor | not packaged here; nerdctl comes from the containerd project's GitHub releases |
@@ -1994,6 +2034,16 @@
 | pvesm | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pvesm | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pvesm | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pvesubscription | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pvesubscription | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pvesubscription | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pvesubscription | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pvesubscription | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pveum | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pveum | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pveum | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pveum | fedora | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
+| pveum | alpine | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pveversion | ubuntu-24.04 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pveversion | debian-12 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
 | pveversion | rocky-9 | vendor | in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository |
@@ -2013,6 +2063,11 @@
 | sops | debian-12 | vendor | not packaged here; sops comes from the project's GitHub releases |
 | sops | rocky-9 | vendor | not packaged here; sops comes from the project's GitHub releases |
 | sops | fedora | vendor | not packaged here; sops comes from the project's GitHub releases |
+| sqlcmd | ubuntu-24.04 | vendor | in no system's repositories; sqlcmd comes from Microsoft's own package repository |
+| sqlcmd | debian-12 | vendor | in no system's repositories; sqlcmd comes from Microsoft's own package repository |
+| sqlcmd | rocky-9 | vendor | in no system's repositories; sqlcmd comes from Microsoft's own package repository |
+| sqlcmd | fedora | vendor | in no system's repositories; sqlcmd comes from Microsoft's own package repository |
+| sqlcmd | alpine | vendor | in no system's repositories; sqlcmd comes from Microsoft's own package repository |
 | syft | ubuntu-24.04 | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
 | syft | debian-12 | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
 | syft | rocky-9 | vendor | not packaged here; Syft comes from Anchore's own installer or releases |
@@ -2102,4 +2157,4 @@
 
 - Probed: `ubuntu-24.04`, `debian-12`, `rocky-9`, `fedora`, `alpine`
 - Kept from an earlier run: none
-- Run time: 3 min 29 s
+- Run time: 3 min 36 s
