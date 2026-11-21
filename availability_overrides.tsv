@@ -3,11 +3,13 @@
 # One row per correction, four tab-separated columns:
 #   name     the command name, as in availability.tsv
 #   system   a system id from availability.tsv, or * for every system
-#   status   other (belongs to another distribution family), vendor (comes from its vendor's own repository)
-#            or pkg:NAME (package NAME from the default repositories)
+#   status   other (belongs to another distribution family), vendor (comes from its vendor's own repository),
+#            - (not packaged: the only package answer is an unrelated program), pkg:NAME (package NAME from the
+#            default repositories) or extra:REPO:NAME (package NAME from the system's own extra repository)
 #   reason   why, in at most 110 characters; never empty
 # Rules: no override ever changes a cell that is y, root, bb, sh or ?.
-#   vendor and pkg:NAME change only a cell that is -, pkg:... or extra:...
+#   vendor, -, pkg:NAME and extra:REPO:NAME change only a cell that is -, pkg:... or extra:...
+#   extra:REPO:NAME names one system (never *), and REPO is that system's extra_repo id in labs/vm/systems.json.
 #   other changes any other cell (bash, vendor, other, -, pkg:..., extra:...).
 # Example (remove the leading "# " to use it):
 # kubectl	*	vendor	installed from the Kubernetes project's own repository
@@ -74,6 +76,7 @@ apachectl	rocky-9	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd 
 apachectl	fedora	pkg:httpd	httpd-core ships the binaries and httpd.conf; httpd brings httpd.service and requires httpd-core
 zfs	ubuntu-24.04	pkg:zfsutils-linux	zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool
 zpool	ubuntu-24.04	pkg:zfsutils-linux	zfs-fuse (universe) is ZFS on FUSE 0.7.0; zfsutils-linux (main) ships the OpenZFS 2.2 zfs and zpool
+smem	alpine	-	only cfitsio, an unrelated FITS data library, ships a program named smem here; smem itself is not packaged
 # --- apt: commands made by update-alternatives, which the Contents files do not list (postinst checked)
 iotop	debian-12	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
 iotop	ubuntu-24.04	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives

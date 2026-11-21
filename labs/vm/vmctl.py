@@ -818,10 +818,13 @@ def read_availability(path: Path | None = None) -> tuple[list[dict], dict]:
         raise Abort(f"{rel(path)}: {exc}: fix it (or remove it) before probing")
 
 
-def read_overrides(path: Path | None = None) -> list[dict]:
+def read_overrides(systems: list[dict], path: Path | None = None) -> list[dict]:
+    """availability_overrides.tsv, checked; `systems` (load_systems) give each system's own extra repository,
+    the only one an extra:REPO:NAME row may name."""
     path = Path(path or OVERRIDES)
+    repos = {s["id"]: (s.get("extra_repo") or {}).get("id") for s in systems}
     try:
-        return P.parse_overrides(path.read_text(encoding="utf-8")) if path.exists() else []
+        return P.parse_overrides(path.read_text(encoding="utf-8"), extra_repos=repos) if path.exists() else []
     except ValueError as exc:
         raise Abort(f"{rel(path)}: {exc}")
 
@@ -1380,7 +1383,7 @@ def cmd_probe(args):
     all_systems = load_systems()
     systems = select_systems(all_systems, args.systems)
     if not args.fetch_only:                  # a broken data or overrides file stops the run before anything boots
-        old, overrides = read_availability(), read_overrides()
+        old, overrides = read_availability(), read_overrides(all_systems)
     check_space()
     ensure_image()
     start_container(network=True)            # networked: the publishers' files; probe VMs boot with restrict=False

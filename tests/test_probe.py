@@ -249,6 +249,7 @@ class StatusRulings(unittest.TestCase):
     def test_which_cells_each_override_may_change(self):           # ruling 2
         cells = ("y", "root", "bb", "sh", "?", "bash", "-", "pkg:a", "extra:epel:a", "vendor", "other")
         allowed = {"vendor": {"-", "pkg:a", "extra:epel:a"}, "pkg:z": {"-", "pkg:a", "extra:epel:a"},
+                   "-": {"-", "pkg:a", "extra:epel:a"},
                    "other": {"bash", "-", "pkg:a", "extra:epel:a", "vendor", "other"}}
         for status, ok in allowed.items():
             t = {"n": {f"s{i}": c for i, c in enumerate(cells)}}
@@ -268,11 +269,62 @@ class StatusRulings(unittest.TestCase):
         self.assertEqual(P.parse_overrides(good + "x\ta\tpkg:x-y.z\twhy\n")[1],
                          {"name": "x", "system": "a", "status": "pkg:x-y.z", "reason": "why"})
         self.assertEqual(len(P.parse_overrides(good + "x\t*\tvendor\t" + "r" * 110 + "\n")), 2)
-        for bad in ("x\t*\ty\twhy", "x\t*\t-\twhy", "x\t*\tbash\twhy", "x\t*\textra:epel:x\twhy", "x\t*\tpkg:\twhy",
+        for bad in ("x\t*\ty\twhy", "x\t*\tbash\twhy", "x\t*\textra:epel:x\twhy", "x\t*\tpkg:\twhy",
                     "x\t*\tvendor\t", "x\t*\tvendor\t   ", "x\t*\tvendor", "x\t*\tvendor\twhy\textra",
                     "x\t*\tvendor\t" + "r" * 111):
             with self.assertRaisesRegex(ValueError, r"\bline 4\b", msg=repr(bad)):
                 P.parse_overrides(good + bad + "\n")
+
+    def test_dash_override_is_applied_over_a_package_answer(self):   # owner decisions, 21 Nov
+        t = {"smem": {"alp": "pkg:cfitsio", "deb": "pkg:smem"}}
+        applied = P.apply_overrides(t, P.parse_overrides("smem\talp\t-\tcfitsio is an unrelated library\n"))
+        self.assertEqual(t["smem"], {"alp": "-", "deb": "pkg:smem"})
+        self.assertEqual(applied, [{"name": "smem", "system": "alp", "status": "-",
+                                    "reason": "cfitsio is an unrelated library"}])
+
+    def test_dash_override_never_touches_a_present_or_builtin_cell(self):
+        for cell in ("y", "root", "bb", "sh", "bash", "?"):
+            t = {"n": {"a": cell}}
+            for system in ("a", "*"):
+                self.assertEqual(P.apply_overrides(t, P.parse_overrides(f"n\t{system}\t-\twhy\n")), [], cell)
+                self.assertEqual(t["n"]["a"], cell)
+
+    def test_extra_override_is_refused_for_every_system(self):
+        with self.assertRaisesRegex(ValueError, r"line 2\b.*single system"):
+            P.parse_overrides("# c\nzfs\t*\textra:contrib:zfsutils-linux\twhy\n",
+                              extra_repos={"deb": "contrib"})
+
+    def test_extra_override_must_name_the_systems_own_repo(self):
+        repos = {"deb": "contrib", "rocky": "epel", "fed": None}
+        for row, why in (("zfs\tdeb\textra:epel:zfsutils-linux\twhy", r"line 2\b.*epel.*deb.*contrib"),
+                         ("zfs\tfed\textra:epel:zfs\twhy", r"line 2\b.*fed.*no extra repository"),
+                         ("zfs\tzz\textra:epel:zfs\twhy", r"line 2\b.*zz.*no extra repository")):
+            with self.assertRaisesRegex(ValueError, why, msg=row):
+                P.parse_overrides("# c\n" + row + "\n", extra_repos=repos)
+        with self.assertRaisesRegex(ValueError, r"line 1\b.*systems"):   # no silent pass without the systems
+            P.parse_overrides("zfs\tdeb\textra:contrib:zfsutils-linux\twhy\n")
+
+    def test_extra_override_for_the_systems_own_repo_is_applied_where_absent(self):
+        ov = P.parse_overrides("zfs\tdeb\textra:contrib:zfsutils-linux\tzfs-fuse is ZFS on FUSE\n",
+                               extra_repos={"deb": "contrib", "rocky": "epel"})
+        self.assertEqual(ov, [{"name": "zfs", "system": "deb", "status": "extra:contrib:zfsutils-linux",
+                               "reason": "zfs-fuse is ZFS on FUSE"}])
+        for cell, want in (("pkg:zfs-fuse", "extra:contrib:zfsutils-linux"), ("-", "extra:contrib:zfsutils-linux"),
+                           ("y", "y"), ("root", "root"), ("bb", "bb"), ("sh", "sh"), ("bash", "bash"), ("?", "?")):
+            t = {"zfs": {"deb": cell}}
+            P.apply_overrides(t, ov)
+            self.assertEqual(t["zfs"]["deb"], want, cell)
+
+    def test_vmctl_checks_extra_overrides_against_systems_json(self):
+        X = vmctl()
+        systems = [{"id": "deb", "extra_repo": {"id": "contrib", "enable": "x"}}, {"id": "alp", "extra_repo": None}]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "availability_overrides.tsv"
+            path.write_text("zfs\tdeb\textra:contrib:zfsutils-linux\twhy\n", encoding="utf-8")
+            self.assertEqual(X.read_overrides(systems, path)[0]["status"], "extra:contrib:zfsutils-linux")
+            path.write_text("zfs\talp\textra:contrib:zfsutils-linux\twhy\n", encoding="utf-8")
+            with self.assertRaisesRegex(X.Abort, "alp.*no extra repository"):
+                X.read_overrides(systems, path)
 
     def test_tsv_layout(self):                                      # ruling 4
         systems = [{"id": i, "label": i.upper(), "image": f"{i}.qcow2", "sha256": "b" * 64, "check": "https-sums",
@@ -411,9 +463,15 @@ class StatusRulings(unittest.TestCase):
             self.assertEqual(table["psql"][i], "pkg:postgresql-client")
             self.assertEqual(table["pgbench"][i], "pkg:postgresql")
 
+    # Override rows added since the last run that probed their system: availability.tsv is only ever written by
+    # the probe, so they are applied by the next full run (owner decisions, Task 3), which removes them from here.
+    # Until then each must be one the probe WILL apply to the committed cell, and must not be applied already.
+    NOT_YET_RUN = {("smem", "alpine")}
+
     def test_committed_overrides_are_valid_and_applied(self):         # ruling 7, now with the seeded rows
         text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
-        rows = P.parse_overrides(text)                              # valid statuses, reasons of <= 110 characters
+        repos = {s["id"]: (s["extra_repo"] or {}).get("id") for s in vmctl().load_systems()}
+        rows = P.parse_overrides(text, extra_repos=repos)           # valid statuses, reasons of <= 110 characters
         self.assertTrue(rows)
         systems, table = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
         ids = [s["id"] for s in systems]
@@ -421,7 +479,13 @@ class StatusRulings(unittest.TestCase):
             self.assertIn(ov["name"], table, ov)
             self.assertIn(ov["system"], ids + ["*"], ov)
             cells = [table[ov["name"]][i] for i in (ids if ov["system"] == "*" else [ov["system"]])]
+            if (ov["name"], ov["system"]) in self.NOT_YET_RUN:
+                self.assertNotIn(ov["status"], cells, ov)           # applied now: drop it from NOT_YET_RUN
+                self.assertEqual(P.apply_overrides({ov["name"]: dict(table[ov["name"]])}, [ov])[0]["status"],
+                                 ov["status"], ov)
+                continue
             self.assertIn(ov["status"], cells, ov)                  # the probe applied it to the committed data
+        self.assertLessEqual(self.NOT_YET_RUN, {(ov["name"], ov["system"]) for ov in rows})
         example = [ln[1:].strip() for ln in text.splitlines() if ln.startswith("#") and ln.count("\t") == 3]
         self.assertEqual(len(example), 1)                           # the commented-out example row stays
         self.assertEqual(len(P.parse_overrides(example[0] + "\n")), 1)

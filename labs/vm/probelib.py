@@ -31,7 +31,7 @@ EXCLUDED_FAMILIES = ("windows-and-macos.md",)
 GUEST_SCRIPT = Path(__file__).with_name("probe_guest.sh")   # runs inside each VM: is each command here?
 PRESENCE_CODES = ("y", "root", "bb", "sh", "missing")
 STATUS_RE = re.compile(r"(y|root|bb|sh|bash|other|vendor|-|\?|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*|extra:[a-z0-9-]+:[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
-OVERRIDE_RE = re.compile(r"(other|vendor|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
+OVERRIDE_RE = re.compile(r"(other|vendor|-|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*|extra:([a-z0-9-]+):[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
 OVERRIDE_REASON_MAX = 110
 PRESENT = ("y", "root", "bb", "sh")                # what the guest saw: no override changes these, nor "?"
 PACKAGE_REPO_RE = re.compile(r"(default|[a-z0-9-]+)\Z")
@@ -184,11 +184,14 @@ def _missing(cell: str) -> bool:
     return cell == "-" or cell.startswith(("pkg:", "extra:"))
 
 
-def parse_overrides(text: str) -> list[dict]:
+def parse_overrides(text: str, extra_repos: dict[str, str | None] | None = None) -> list[dict]:
     """Rows of availability_overrides.tsv: name, system (an id or "*"), status, reason. Raises ValueError
-    naming the line for a row that is not four fields, a status other than other/vendor/pkg:NAME, or an
-    empty or too long reason, and for a second row with the same name and system ("*" counts as its own
-    system value). Comment lines (#) and empty lines are skipped."""
+    naming the line for a row that is not four fields, a status other than other/vendor/-/pkg:NAME/
+    extra:REPO:NAME, or an empty or too long reason, and for a second row with the same name and system ("*"
+    counts as its own system value). An extra:REPO:NAME row must name one system, never "*", and REPO must be
+    that system's own extra repository: `extra_repos` maps each system id to its extra_repo id (None when it
+    has none), as systems.json gives them (see own_repo_error). Without `extra_repos` an extra: row is refused,
+    so it is never let through unchecked. Comment lines (#) and empty lines are skipped."""
     out, seen = [], {}
     for n, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.startswith("#"):
@@ -199,8 +202,20 @@ def parse_overrides(text: str) -> list[dict]:
         name, system, status, reason = fields
         if not name or not system:
             raise ValueError(f"overrides line {n}: empty name or system")
-        if not OVERRIDE_RE.match(status):
-            raise ValueError(f"overrides line {n}: status {status!r} is not other, vendor or pkg:NAME")
+        m = OVERRIDE_RE.match(status)
+        if not m:
+            raise ValueError(f"overrides line {n}: status {status!r} is not other, vendor, -, pkg:NAME "
+                             "or extra:REPO:NAME")
+        if m.group(2) is not None:
+            if system == "*":
+                raise ValueError(f"overrides line {n}: {status} needs a single system, not *: "
+                                 "each system has its own extra repository")
+            if extra_repos is None:
+                raise ValueError(f"overrides line {n}: {status} can only be checked against the systems "
+                                 "(systems.json); none were given")
+            why = own_repo_error(system, m.group(2), extra_repos)
+            if why:
+                raise ValueError(f"overrides line {n}: {why}")
         if not reason.strip():
             raise ValueError(f"overrides line {n}: empty reason")
         if len(reason) > OVERRIDE_REASON_MAX:
@@ -212,10 +227,22 @@ def parse_overrides(text: str) -> list[dict]:
     return out
 
 
+def own_repo_error(system: str, repo: str, extra_repos: dict[str, str | None]) -> str:
+    """Why `repo` is not `system`'s own extra repository ("" when it is). `extra_repos` maps each system id
+    to its extra_repo id from systems.json, or None for a system without one."""
+    own = extra_repos.get(system)
+    if own is None:
+        known = "has" if system in extra_repos else "is not in systems.json, so it has"
+        return f"extra:{repo}: system {system} {known} no extra repository"
+    if repo != own:
+        return f"extra:{repo}: {repo} is not system {system}'s extra repository (its own is {own})"
+    return ""
+
+
 def _override_allowed(status: str, cell: str) -> bool:
     if cell in PRESENT or cell == "?":
         return False
-    return status == "other" or _missing(cell)          # vendor and pkg:NAME only replace a missing cell
+    return status == "other" or _missing(cell)          # vendor, -, pkg: and extra: only replace a missing cell
 
 
 def apply_overrides(table: dict[str, dict[str, str]], overrides: list[dict]) -> list[dict]:
