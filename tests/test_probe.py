@@ -406,7 +406,7 @@ class StatusRulings(unittest.TestCase):
         _, table = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
         shim = sorted((n, i) for n, row in table.items() for i, c in row.items() if c == "pkg:postgresql-client-common")
         self.assertEqual(shim, [])
-        for i in ("ubuntu-24.04", "debian-12"):
+        for i in ("ubuntu-24.04", "debian-12", "ubuntu-26.04"):
             self.assertEqual(table["psql"][i], "pkg:postgresql-client")
             self.assertEqual(table["pgbench"][i], "pkg:postgresql")
 
@@ -961,7 +961,8 @@ class ProbeRun(unittest.TestCase):
                           "debian-12": {"ID": "debian", "VERSION_ID": "12"},
                           "rocky-9": {"ID": "rocky", "VERSION_ID": "9.9"},
                           "fedora": {"ID": "fedora", "VERSION_ID": "45"},
-                          "alpine": {"ID": "alpine", "VERSION_ID": "3.24.4"}})
+                          "alpine": {"ID": "alpine", "VERSION_ID": "3.24.4"},
+                          "ubuntu-26.04": {"ID": "ubuntu", "VERSION_ID": "26.04"}})
 
     def test_release_mismatch_aborts(self):
         X = vmctl()
@@ -1150,8 +1151,18 @@ class Outputs(unittest.TestCase):
     def test_committed_data_is_valid_and_covers_key_commands(self):
         systems, table = P.parse_tsv((ROOT / "availability.tsv").read_text())
         self.assertGreaterEqual(len(systems), 1)
+        # Spec 6.4: the data may ship with a system that was never probed. Its #system line then has "?" for the
+        # sha256, the date and the shell, and its whole column is "?". A system with a probe date must name its
+        # image's full sha256.
+        probed = [s for s in systems if s["date"] != "?"]
+        self.assertGreaterEqual(len(probed), 1)
         for s in systems:
-            self.assertRegex(s["sha256"], r"[0-9a-f]{64}\Z")
+            if s["date"] == "?":
+                self.assertEqual((s["sha256"], s["shell"]), ("?", "?"), s["id"])
+                self.assertEqual({row[s["id"]] for row in table.values()}, {"?"}, s["id"])
+            else:
+                self.assertRegex(s["date"], r"\d{4}-\d{2}-\d{2}\Z", s["id"])
+                self.assertRegex(s["sha256"], r"[0-9a-f]{64}\Z", s["id"])
         roadmap = json.loads((ROOT / "roadmap.json").read_text(encoding="utf-8-sig"))
         import command_decoder as C
         # Deviation from the plan's text (spec section 5 is binding): a name that only the Windows / macOS cards

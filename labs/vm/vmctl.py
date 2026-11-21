@@ -185,9 +185,10 @@ def container_exists():
 
 
 def container_args(network: bool):
-    """`docker run` for the runner. Only `prepare` gets a network (the default bridge, outbound, for the cloud
-    image and the Ubuntu archive); during `verify` the container has none, so the guest stays offline even if
-    QEMU's restrict=on were bypassed. The guest's SSH forward is on the container's loopback either way."""
+    """`docker run` for the runner. Only `prepare` and `probe` get a network (the default bridge, outbound, for
+    the cloud images and the package archives); during `verify` the container has none, so the guest stays
+    offline even if QEMU's restrict=on were bypassed. The guest's SSH forward is on the container's loopback
+    either way."""
     return ["docker", "run", "-d", "--name", CONTAINER, "--label", f"{LABEL_K}={LABEL_V}",
             "--device", "/dev/kvm", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
             "--read-only", "--tmpfs", "/tmp:rw,size=64m", "--init", "--memory", "3g", "--pids-limit", "512",

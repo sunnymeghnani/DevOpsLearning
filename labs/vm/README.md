@@ -19,8 +19,12 @@ python3 labs/vm/vmctl.py clean [--runs]                  # remove the volume and
 
 | File | What it is |
 |---|---|
-| `Dockerfile` | the runner image `devops-handbook-vm:local`: ubuntu:24.04 + qemu-system-x86, qemu-utils, genisoimage, openssh-client, gpgv, ubuntu-keyring, curl, python3. First step `RUN : devops-handbook-vm`, label `devops-handbook.project="vm"` (the janitor recognises both) |
+| `Dockerfile` | the runner image `devops-handbook-vm:local`: ubuntu:24.04 + qemu-system-x86, qemu-utils, genisoimage, openssh-client, gpgv, ubuntu-keyring, curl, python3, plus the probe's pinned publisher keys (Rocky, Fedora, Alpine; one key per keyring, the build fails on any other fingerprint). First step `RUN : devops-handbook-vm`, label `devops-handbook.project="vm"` (the janitor recognises both) |
 | `vmctl.py` | the host orchestrator (Python stdlib + the docker CLI) |
+| `systems.json` | the probe's systems: one entry per system (see "Command availability probe") |
+| `probelib.py` | pure probe rules: the probe list, status codes, overrides, the `availability.tsv` format, the report text. Tested by `tests/test_probe.py` |
+| `probe_guest.sh` | the presence check that runs inside each probe VM (POSIX sh, read-only) |
+| `probe_pkg_apt.sh`, `probe_pkg_dnf.sh`, `probe_pkg_apk.sh` | the package lookup per family, inside the probe VM (refreshes the package index, installs nothing) |
 | `verifylib.py` | pure rules: block extraction, statement splitter, placeholders, denylist, classifier, package-list parser. Tested by `tests/test_vm_verify.py` |
 | `provision.sh` | the single source of truth for the prepared image (runs once, inside the VM) |
 | `guest_runner.py` | runs the statements inside the guest (never on the host) |
@@ -32,8 +36,8 @@ python3 labs/vm/vmctl.py clean [--runs]                  # remove the volume and
   or `devops-handbook.project=vm`), reading files, and `bash -n` (parse only) to split statements.
 - **Runner container** `devops-handbook-vm`: `docker run --device /dev/kvm --cap-drop ALL
   --security-opt no-new-privileges:true --read-only --tmpfs /tmp --init --memory 3g --pids-limit 512`, the
-  volume on `/vm`, **no published ports**, not privileged. Only `prepare` runs it on the default bridge
-  (outbound, for the cloud image and the Ubuntu archive); during `verify` it runs with `--network none`, so the
+  volume on `/vm`, **no published ports**, not privileged. Only `prepare` and `probe` run it on the default
+  bridge (outbound, for the cloud images and the package archives); during `verify` it runs with `--network none`, so the
   container has nothing but loopback. It runs as root so it can open `/dev/kvm` (660 root:kvm on the host) as its owner.
   QEMU needs **no** capabilities: `check` proves it with KVM's API ioctl and a QEMU `query-kvm` in a
   container with every capability dropped and no network.
@@ -135,6 +139,95 @@ For every room in `labs/rooms`, on a fresh VM: `labs/test_rooms.py`'s `validate_
 passes, answer hashes match. Scripts are piped to `sudo bash -s` over SSH as `lab`. Rooms were written for
 the container lab; a step that behaves differently on a real VM is reported as **DIFFERS** with the failing
 step, not patched (for example room 14 uses a stand-in for systemd-resolved's stub, which a real VM runs).
+
+## Command availability probe
+
+**What it does.** For every command name the handbook uses (the Command Decoder's Linux cards plus the
+roadmap's key commands and their wrappers such as `sudo`: 566 names at the last run), it records whether the
+command is there on a fresh install of each system in `systems.json`, and which package provides it where it
+is not. For each system, one after another, it:
+
+1. downloads the system's official generic cloud image into the volume and checks it (below); a failed check
+   means that system is not booted;
+2. boots it on a throwaway overlay with a seed that only adds the SSH key to the image's own default user (no
+   new user, no shell change);
+3. sends `probe_guest.sh` over SSH and runs it through that user's own login shell (`exec "$SHELL" -il`), so
+   the PATH, builtins and aliases are the ones a person gets after logging in: each name is `y`, `root` (only
+   on root's PATH), `bb` (BusyBox applet), `sh` (shell builtin) or missing;
+4. for the missing names only, runs the family's `probe_pkg_*.sh`: one batched query of the package index
+   (apt's Contents files, `dnf repoquery --file`, apk's `cmd:` provides), then the extra repository if the
+   entry names one (EPEL on Rocky). Nothing is installed;
+5. powers the VM off and deletes its overlay.
+
+No handbook command runs, in the VM or on the host.
+
+```bash
+python3 labs/vm/vmctl.py probe --fetch-only [--systems ID,ID]   # download + check the images only, boot nothing
+python3 labs/vm/vmctl.py probe [--systems ID,ID]                # the whole probe (all systems: about 5 minutes)
+python3 labs/vm/vmctl.py probe --check                          # no Docker, no VM: names without a result
+```
+
+**Where the outputs go.**
+
+| Output | What it holds |
+|---|---|
+| `availability.tsv` (repository root, committed) | one `#system` line per system (label, image, sha256, check method, probe date, login shell, install command), then one row per name with one status code per system. Codes are listed in the file's header |
+| `reports/availability/availability-YYYY-MM-DD.md` (committed) | totals per system, the names that are not on every system grouped by module, every override applied with its reason, and the run's time |
+| `labs/vm/runs/probe-STAMP/<id>/` (git-ignored) | the scrubbed raw answers (`presence.txt`, `packages.txt`) and the serial console |
+| `availability_overrides.tsv` (repository root, hand-kept) | corrections applied on every run: `other` (another family's tool), `vendor` (from its vendor's repository) or a checked `pkg:NAME`. An override can never turn a missing command into a present one |
+
+A run with `--systems` rewrites only those columns; the others keep their cells and their `#system` line. A
+system that has never been probed has `?` in its `#system` line and in its whole column. A system that fails
+(bad image check, no SSH, wrong `/etc/os-release`, a failed query) is listed as not probed with the reason,
+and its column is left as it was. A status is never written from memory.
+
+**Image checks** (the strongest each publisher offers; the method is recorded in `availability.tsv` and the
+report):
+
+| Kind | What is checked | Used by |
+|---|---|---|
+| `gpg-detached` | the checksum file's detached signature, against a keyring in the runner image, then the image's checksum | Ubuntu (Ubuntu's cloud-image keyring), Rocky |
+| `gpg-clearsign` | the clear-signed checksum file; only the signed text is read | Fedora |
+| `gpg-image` | a detached signature over the image itself, then the publisher's checksum file | Alpine |
+| `https-sums` | a checksum file fetched over HTTPS from the publisher's own domain (no signature is published) | Debian |
+
+**The probe VM is online.** Unlike `verify`, the runner container is on the default bridge and the guest
+uses QEMU user networking without `restrict=on`, because the package pass has to download the package index.
+That is acceptable because no handbook command runs in a probe VM. The container keeps every other
+restriction (`--cap-drop ALL`, read-only, no published ports, 3 GB of memory, one VM at a time).
+
+**Adding a system** is one entry in `systems.json` (and a key in the `Dockerfile` if its publisher signs
+with a key the runner image does not have yet):
+
+| Field | Meaning |
+|---|---|
+| `id`, `label` | the column name and the name shown to readers |
+| `os_release` | `{"ID": ..., "VERSION_ID": ...}`: the guest's `/etc/os-release` must match both, or the system is refused |
+| `family` | `apt`, `dnf` or `apk` (the package script to use) |
+| `image_url`, `image_name` | the official cloud image (pin a dated release directory, not a moving `latest`) |
+| `check` | `kind` (above), `sums_url`, `sig_url`, `keyring`, `algo` |
+| `user`, `seed` | the image's default login user; `cloud-init` or `tiny-cloud` |
+| `install` | the install command shown to readers, with `{pkg}` |
+| `extra_repo` | `null`, or `{"id", "enable"}` for an extra repository the package pass also asks |
+| `source` | the publisher page the check method was taken from |
+
+Then run `probe --fetch-only --systems ID` (the check must say `ok`), then `probe --systems ID`, then read
+the new column. Overrides written for one system do not carry over to another: Ubuntu 26.04 needed its own
+rows in `availability_overrides.tsv` for the `psql` shim and the `update-alternatives` names (each checked in
+a throwaway VM from package metadata) and for the vendor tools. A new family (zypper, pacman) needs its own `probe_pkg_*.sh`, and a new extra repository needs a `case` branch in
+`probe_pkg_dnf.sh` (only `epel` is known).
+
+**Known limits.**
+
+- apt's file index (Contents) lists only the real file, so a command made by `update-alternatives` (for
+  example `nc`, `php`, `java` on Debian) is not found by the query. The ones found so far are fixed with
+  checked `pkg:` overrides; others may remain among the `-` cells.
+- `packer` on Rocky is `y` because cracklib ships `/usr/sbin/packer`: that is not HashiCorp Packer, and an
+  override cannot change a present cell.
+- On Rocky, EPEL is queried; CRB (disabled by default) is not, so a package only in CRB shows as `-`.
+- Alpine packages built with `!tracedeps` have no `cmd:` provides, so their commands show as `-`.
+- Hand-evidenced `pkg:` overrides are re-applied on every run without checking that the package still
+  exists.
 
 ## Cleanup
 

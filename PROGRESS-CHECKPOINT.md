@@ -1,8 +1,27 @@
-# Progress checkpoint, 20 November 2026
+# Progress checkpoint, 21 November 2026
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 20 November (later): read this before the sections below
+## Update, 21 November: read this first
+
+**Cross-platform command notes, part 1 (the probe): DONE, committed locally, not pushed**
+
+- `python3 labs/vm/vmctl.py probe` boots each system's official cloud image in a throwaway VM inside the runner container and records, for the 566 command names the handbook uses, whether each is there on a fresh install and which package provides it where it is not. Nothing is installed and no handbook command runs. How to run it, add a system and the known limits: `labs/vm/README.md` "Command availability probe". Summary and counts: `recent_updated.md` §34.
+- Six systems are probed: Ubuntu 24.04, Debian 12, Rocky 9.9, Fedora 45, Alpine 3.24.4, and Ubuntu 26.04 (the sixth, added with one `systems.json` entry; its column needed its own override rows).
+- Outputs, committed: `availability.tsv`, `reports/availability/availability-2026-11-21.md` (from one full run of all six, 4 min 14 s), `availability_overrides.tsv`.
+- Plan tasks 1 to 7 are done and reviewed; task 8 (Ubuntu 26.04, this documentation, the full gate) is done and waits for its review. Ledger: `.superpowers/sdd/2026-11-20-command-availability-part1-probe/progress.md`.
+
+**Next: part 2, the site** (spec section 7: `avail_site.py`, the "Available" lines on Decoder cards, the decode-box count, the key-command badge, within 80 KB). It needs a plan first; part 1's data is ready for it. Then part 3 (alternatives) and part 4 (the content pass).
+
+**Still open from before (not done by part 1):**
+
+1. The verify-VM re-run of the changed modules (Next steps, item 1 below).
+2. An independent QA of the "Next topic" end card (A below) and of the VM content fixes (B below).
+3. Republishing the claude.ai artifact.
+
+**Git:** local `main` is ahead of GitHub (20 commits before this one, more now). Nothing is pushed; push only when the owner asks. `reports/verify/verify-2026-11-17-partial.*` is still not to be committed.
+
+## Update, 20 November (later): kept for history; the part-1 status in it is superseded by the section above
 
 **Done and pushed**
 
