@@ -7,7 +7,8 @@
 # nothing but the "command -v" builtin, readlink and sed.
 #
 # Input: one command name per line (empty lines are ignored). Output, tab-separated:
-#   S shell|path|os VALUE     facts about the running shell and system, first
+#   S shell|path|os|id|version_id VALUE   facts about the running shell and system, first
+#                             (id and version_id: /etc/os-release ID and VERSION_ID, quotes removed)
 #   P NAME CODE               one per name; CODE is
 #     bb       a path whose fully resolved target is named "busybox"
 #     y        any other path
@@ -21,10 +22,13 @@ root_path=${PROBE_ROOT_PATH:-/usr/local/sbin:/usr/sbin:/sbin}
 
 shell_exe=$(readlink "/proc/$$/exe" 2>/dev/null)
 [ -n "$shell_exe" ] || shell_exe=${SHELL:-unknown}   # no readlink or no /proc: the login shell's name
-os_name=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | sed 's/^"//; s/"$//')
+# /etc/os-release fields without their quotes (no shell function: it would answer "command -v" for its name)
+unq="s/^[\"']//; s/[\"']\$//"
 printf 'S\tshell\t%s\n' "${shell_exe##*/}"
 printf 'S\tpath\t%s\n' "$PATH"
-printf 'S\tos\t%s\n' "$os_name"
+printf 'S\tos\t%s\n' "$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | sed "$unq")"
+printf 'S\tid\t%s\n' "$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | sed "$unq")"
+printf 'S\tversion_id\t%s\n' "$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | sed "$unq")"
 
 while IFS= read -r name || [ -n "$name" ]; do
   [ -n "$name" ] || continue

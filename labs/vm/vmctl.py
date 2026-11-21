@@ -10,6 +10,7 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
     python3 labs/vm/vmctl.py report [--run STAMP]        rewrite the report from a run's saved raw results
     python3 labs/vm/vmctl.py clean [--runs]              remove the volume and the image (and local run logs)
     python3 labs/vm/vmctl.py probe --fetch-only [--systems ID,ID]   fetch + check each system's cloud image
+    python3 labs/vm/vmctl.py probe [--systems ID,ID]                boot each checked image, record which commands are there
 
 Nothing the handbook says to run ever runs on this machine. On the host this script only uses the docker
 CLI (for its own objects, selected by name and label), reads files, and parses statements with `bash -n`.
@@ -41,6 +42,7 @@ RUNS = VMDIR / "runs"                          # local run logs (git-ignored)
 REPORTS = ROOT / "reports" / "verify"
 sys.path.insert(0, str(VMDIR))
 import verifylib as V  # noqa: E402
+import probelib as P  # noqa: E402
 
 IMAGE = "devops-handbook-vm:local"
 CONTAINER = "devops-handbook-vm"
@@ -418,18 +420,18 @@ def fetch_image(system: dict, download: bool) -> str:
 
 
 # --------------------------------------------------------------------------- the VM
-def ssh_cmd(boot_id: str, extra: str = "") -> str:
+def ssh_cmd(boot_id: str, extra: str = "", user: str = "lab") -> str:
     return (f"ssh -i {KEY} -p {SSH_PORT} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
             f"-o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "
             f"-o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=/tmp/cm-{boot_id} -o ControlPersist=900 "
-            f"{extra} lab@127.0.0.1")
+            f"{extra} {user}@127.0.0.1")
 
 
 class VM:
     """One QEMU process inside the runner container, on its own qcow2 overlay."""
 
     def __init__(self, run_dir: str, name: str, backing: str, restrict: bool = True, seed: str | None = None,
-                 cache: str = "unsafe"):
+                 cache: str = "unsafe", user: str = "lab", vga: str = "none"):
         self.dir, self.name = run_dir, name
         self.overlay = f"{run_dir}/{name}.qcow2"
         self.pidfile = f"{run_dir}/{name}.pid"
@@ -437,6 +439,8 @@ class VM:
         self.results = f"{run_dir}/{name}.results.jsonl"
         self.boot_id = f"{name}-{os.getpid()}-{int(time.time())}"
         self.backing, self.restrict, self.seed, self.cache = backing, restrict, seed, cache
+        self.user = user                         # the guest account SSH logs in as
+        self.vga = vga                           # "std" for stock images whose boot loader needs a display device
 
     def start(self):
         q = shlex.quote
@@ -451,7 +455,7 @@ class VM:
     def qemu_args(self):
         net = f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22" + (",restrict=on" if self.restrict else "")
         args = ["qemu-system-x86_64", "-name", self.name, "-machine", "q35,accel=kvm", "-cpu", "host",
-                "-smp", str(CPUS), "-m", str(MEM_MB), "-nodefaults", "-display", "none", "-vga", "none",
+                "-smp", str(CPUS), "-m", str(MEM_MB), "-nodefaults", "-display", "none", "-vga", self.vga,
                 "-drive", f"file={self.overlay},if=virtio,format=qcow2,discard=unmap,cache={self.cache}",
                 "-netdev", net, "-device", "virtio-net-pci,netdev=n0,romfile=",
                 "-device", "virtio-rng-pci",
@@ -467,7 +471,7 @@ class VM:
         return dx(f"kill -0 $(cat {self.pidfile} 2>/dev/null) 2>/dev/null").returncode == 0
 
     def ssh(self, remote: str, input=None, timeout=300):
-        return dx(f"{ssh_cmd(self.boot_id)} {shlex.quote(remote)}", input=input, timeout=timeout)
+        return dx(f"{ssh_cmd(self.boot_id, user=self.user)} {shlex.quote(remote)}", input=input, timeout=timeout)
 
     def wait_ssh(self, timeout=BOOT_TIMEOUT):
         deadline = time.monotonic() + timeout
@@ -595,6 +599,119 @@ def prepare(force=False) -> str:
         if run_dir in _state["runs"]:
             _state["runs"].remove(run_dir)
     return base_sha
+
+
+# --------------------------------------------------------------------------- probe: boot each system, presence pass
+PROBE_BOOT_TIMEOUT = 420                         # first boot of a stock cloud image (cloud-init, key setup)
+PROBE_RUN = 'exec "$SHELL" -il /tmp/probe_guest.sh < /tmp/probe_names'   # the login user's own shell, as after SSH
+
+
+def probe_seed(system: dict, pubkey: str) -> dict[str, str]:
+    """The NoCloud first-boot seed (file name -> text, volume label cidata): it adds `pubkey` to the image's own
+    default user and does nothing else (no user, no shell, no package, no command). cloud-init takes the key from
+    user-data. For Alpine's Tiny Cloud, meta-data public-keys carries the same key as well; Tiny Cloud 3.4.1 ran
+    its ssh_authorized_keys step and the alpine user ended up with exactly one key."""
+    key = json.dumps(pubkey)                     # a YAML double-quoted scalar
+    meta = f"instance-id: probe-{system['id']}\n"
+    if system["seed"] == "tiny-cloud":
+        meta += f"public-keys:\n  - {key}\n"
+    return {"meta-data": meta, "user-data": f"#cloud-config\nssh_authorized_keys:\n  - {key}\n"}
+
+
+def release_of(label: str) -> str | None:
+    """The release number in a systems.json label ("Rocky Linux 9.9" -> "9.9"), None when it has none."""
+    m = re.search(r"\b\d+(?:\.\d+)*\b", label)
+    return m.group(0) if m else None
+
+
+def check_release(system: dict, facts: dict) -> None:
+    """The guest's /etc/os-release VERSION_ID must be the release in the system's label: a system that booted
+    some other release (a moved image, a wrong entry) is not recorded under that label."""
+    sid, want = system["id"], release_of(system["label"])
+    have = facts.get("version_id") or ""
+    if want is None:
+        raise Abort(f"{sid}: the label {system['label']!r} has no release number to check VERSION_ID against")
+    if have != want:
+        raise Abort(f"{sid}: the guest's /etc/os-release has VERSION_ID {have or '(none)'!r} (ID "
+                    f"{facts.get('id') or '?'}), but the label {system['label']!r} says {want}: not recorded")
+
+
+def probe_system(system: dict, names: list[str], host_dir: Path | None) -> dict:
+    """Check the image, boot it on a throwaway overlay (online: Task 7's package pass needs it; only the probe
+    scripts run there), log in as the image's default user and run probe_guest.sh through that user's login
+    shell. Returns {"sha256", "facts", "presence", "packages"}; raises Abort naming the system when anything
+    fails. The VM is stopped and its overlay deleted either way; serial log and raw output go to host_dir."""
+    q = shlex.quote
+    sid = system["id"]
+    sha = fetch_image(system, download=True)    # an Abort here: nothing is booted
+    pub = ensure_key()
+    run_dir = f"/vm/runs/probe-{sid}"
+    _state["runs"].append(run_dir)
+    vm = None
+    try:
+        seed = probe_seed(system, pub)
+        dx(f"rm -rf {q(run_dir)} && mkdir -p {q(run_dir)}/seed", check=True)
+        for fname, text in seed.items():
+            dx(f"cat > {q(run_dir)}/seed/{fname}", input=text, check=True)
+        dx(f"cd {q(run_dir)}/seed && genisoimage -quiet -output ../seed.iso -volid cidata -joliet -rock "
+           + " ".join(seed), check=True)
+        vm = VM(run_dir, sid, f"/vm/cache/{sid}/{system['image_name']}", restrict=False,
+                seed=f"{run_dir}/seed.iso", user=system["user"], vga="std")   # Rocky's GRUB hangs with none
+        log(f"{sid}: booting {system['image_name']} as {system['user']}")
+        vm.start()
+        vm.wait_ssh(timeout=PROBE_BOOT_TIMEOUT)
+        for path, text in (("/tmp/probe_guest.sh", P.GUEST_SCRIPT.read_text()),
+                           ("/tmp/probe_names", "".join(n + "\n" for n in names))):
+            p = vm.ssh(f"cat > {path}", input=text, timeout=60)
+            if p.returncode != 0:
+                raise Abort(f"{sid}: could not copy {path} into the guest: {(p.stderr or p.stdout).strip()[-300:]}")
+        p = vm.ssh(PROBE_RUN, timeout=600)
+        if host_dir is not None:
+            host_dir.mkdir(parents=True, exist_ok=True)
+            (host_dir / "presence.txt").write_text(scrub(f"$ {PROBE_RUN}\n# exit {p.returncode}\n{p.stdout}"
+                                                         f"--- stderr ---\n{p.stderr}"))
+        if p.returncode != 0:                    # bash's job-control warnings on stderr alone are not a failure
+            raise Abort(f"{sid}: the presence script exited {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}")
+        facts, presence = P.parse_presence(p.stdout)
+        check_release(system, facts)
+        unanswered = [n for n in names if n not in presence]
+        if unanswered:
+            raise Abort(f"{sid}: the guest answered {len(names) - len(unanswered)} of {len(names)} names "
+                        f"(first unanswered: {', '.join(unanswered[:5])})")
+        return {"sha256": sha, "facts": facts, "presence": {n: presence[n] for n in names}, "packages": {}}
+    finally:
+        if vm is not None:
+            if host_dir is not None:
+                vm.copy_logs(host_dir, results=False)
+            vm.stop()
+        dx(f"rm -rf {q(run_dir)}", timeout=120)
+        if run_dir in _state["runs"]:
+            _state["runs"].remove(run_dir)
+
+
+def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
+              host_dir: Path | None = None) -> tuple[dict, dict]:
+    """Probe each system in order, one VM at a time: (results by id, not_probed by id -> reason). A system that
+    fails (Abort, or a command that timed out) is skipped with its reason and the others still run."""
+    results, not_probed = {}, {}
+    for s in systems:
+        sid = s["id"]
+        try:
+            results[sid] = probe_one(s, names, host_dir / sid if host_dir is not None else None)
+        except Abort as exc:
+            not_probed[sid] = scrub(str(exc))
+        except subprocess.TimeoutExpired as exc:
+            not_probed[sid] = scrub(f"{sid}: timed out after {exc.timeout:.0f}s: {' '.join(str(exc.cmd).split())[-200:]}")
+        if sid in not_probed:
+            log(f"{sid}: NOT probed: {' '.join(not_probed[sid].split())[:600]}")
+    return results, not_probed
+
+
+def counts_line(sid: str, result: dict) -> str:
+    """`ID: y N root N bb N sh N missing N (shell, os)` for one probed system."""
+    pres, facts = result["presence"].values(), result["facts"]
+    counts = " ".join(f"{c} {sum(v == c for v in pres)}" for c in P.PRESENCE_CODES)
+    return f"{sid}: {counts} (shell {facts.get('shell') or '?'}, {facts.get('os') or '?'})"
 
 
 # --------------------------------------------------------------------------- statements
@@ -1063,11 +1180,26 @@ def cmd_prepare(args):
 
 def cmd_probe(args):
     systems = select_systems(load_systems(), args.systems)
-    if args.check or not args.fetch_only:
-        raise Abort("probe: only --fetch-only is implemented so far; booting the systems comes with the next task")
+    if args.check:
+        raise Abort("probe --check is not implemented yet (it comes with the package pass)")
     check_space()
     ensure_image()
-    start_container(network=True)            # networked: the publishers' checksum files and images only
+    start_container(network=True)            # networked: the publishers' files; probe VMs boot with restrict=False
+    if not args.fetch_only:
+        names = P.probe_list(str(ROOT))["names"]
+        host_dir = RUNS / f"probe-{time.strftime('%Y%m%d-%H%M%S')}"
+        log(f"presence pass: {len(names)} names on {len(systems)} system(s), one VM at a time")
+        results, not_probed = run_probe(systems, names, host_dir=host_dir)
+        # Task 7 builds the table from these: merge_columns(probed ids = list(results)), derive_bash(shells of
+        # every probed system), then one write_atomic per run. Nothing is written from a system in not_probed.
+        for s in systems:
+            sid = s["id"]
+            if sid in results:
+                print(counts_line(sid, results[sid]), flush=True)
+            else:
+                print(f"{sid}: NOT probed: {' '.join(not_probed[sid].split())[:600]}", flush=True)
+        log(f"kept logs: {rel(host_dir)}")
+        return 1 if not_probed else 0
     failed = 0
     for s in systems:
         try:
@@ -1218,7 +1350,8 @@ def main(argv=None):
     pv.add_argument("--keep-going", action="store_true", help="continue after a VM fails to boot")
     pr = sub.add_parser("report", help="rewrite the report from a finished run's raw results")
     pr.add_argument("--run", help="run directory name in labs/vm/runs/ (default: the latest)")
-    pb = sub.add_parser("probe", help="command availability: fetch and check each system's cloud image (systems.json)")
+    pb = sub.add_parser("probe", help="command availability: check each system's cloud image (systems.json), boot it, "
+                                      "record which commands are there")
     pb.add_argument("--systems", help="only these system ids, e.g. debian-12,alpine (default: all)")
     pb.add_argument("--fetch-only", action="store_true", help="download and check the images, boot nothing")
     pb.add_argument("--check", action="store_true", help="(next task) check the probe's results")

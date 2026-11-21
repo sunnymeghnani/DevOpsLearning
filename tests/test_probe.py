@@ -851,5 +851,196 @@ class FetchImageChecks(unittest.TestCase):
         self.assertIn("sys: download of image failed", str(cm.exception))
         self.assertIn("404", str(cm.exception))
 
+
+GUEST_OUT = "S\tshell\tbash\nS\tpath\t/usr/bin:/bin\nS\tos\tDebian GNU/Linux 12 (bookworm)\nS\tid\tdebian\n" \
+            "S\tversion_id\t{ver}\n{rows}"
+
+
+class FakeVM:
+    """Stands in for vmctl.VM: records how it was made and what it was asked; answers the presence run."""
+    made = []
+
+    def __init__(self, run_dir, name, backing, restrict=True, seed=None, cache="unsafe", user="lab", vga="none"):
+        self.kw = dict(run_dir=run_dir, name=name, backing=backing, restrict=restrict, seed=seed, user=user, vga=vga)
+        self.calls, self.stopped, self.started = [], False, False
+        FakeVM.made.append(self)
+
+    def start(self):
+        self.started = True
+
+    def wait_ssh(self, timeout=0):
+        pass
+
+    def ssh(self, remote, input=None, timeout=300):
+        self.calls.append((remote, input))
+        out = FakeVM.answer(remote) if "probe_guest.sh <" in remote else ""
+        return subprocess.CompletedProcess(remote, 0, out, "bash: no job control in this shell\n")
+
+    def copy_logs(self, host_dir, results=True):
+        pass
+
+    def stop(self, delete=True):
+        self.stopped = True
+
+
+class ProbeRun(unittest.TestCase):
+    def test_seed_adds_only_the_key(self):
+        X = vmctl()
+        seed = X.probe_seed({"id": "debian-12", "seed": "cloud-init", "user": "debian"}, "ssh-ed25519 AAAA test")
+        text = "\n".join(seed.values())
+        self.assertIn("ssh-ed25519 AAAA test", text)
+        for banned in ("users:", "shell:", "packages:", "runcmd:", "sudo:"):
+            self.assertNotIn(banned, text)
+
+    def test_one_failing_system_does_not_stop_the_rest(self):
+        X = vmctl()
+        def fake(system, names, host_dir=None):
+            if system["id"] == "alpine":
+                raise X.Abort("alpine: image check failed")
+            return {"sha256": "0" * 64, "facts": {"shell": "bash"}, "presence": {n: "y" for n in names}, "packages": {}}
+        results, not_probed = X.run_probe([{"id": "debian-12"}, {"id": "alpine"}, {"id": "fedora"}], ["ss"], probe_one=fake)
+        self.assertEqual(sorted(results), ["debian-12", "fedora"])
+        self.assertEqual(not_probed, {"alpine": "alpine: image check failed"})
+
+    def test_tiny_cloud_seed_adds_only_the_key(self):
+        X = vmctl()
+        seed = X.probe_seed({"id": "alpine", "seed": "tiny-cloud", "user": "alpine"}, "ssh-ed25519 AAAA test")
+        self.assertEqual(set(seed), {"meta-data", "user-data"})          # the NoCloud seed's two files
+        self.assertIn("ssh-ed25519 AAAA test", seed["meta-data"])
+        for banned in ("users:", "shell:", "packages:", "runcmd:", "sudo:", "doas", "write_files:"):
+            self.assertNotIn(banned, "\n".join(seed.values()))
+
+    def test_release_comes_from_the_label(self):
+        X = vmctl()
+        self.assertEqual({s["id"]: X.release_of(s["label"]) for s in X.load_systems()},
+                         {"ubuntu-24.04": "24.04", "debian-12": "12", "rocky-9": "9.9", "fedora": "45",
+                          "alpine": "3.24.4"})
+        self.assertIsNone(X.release_of("Arch Linux"))
+
+    def test_release_mismatch_aborts(self):
+        X = vmctl()
+        system = {"id": "fedora", "label": "Fedora 45 Cloud"}
+        X.check_release(system, {"id": "fedora", "version_id": "45"})            # matches: no error
+        for facts in ({"id": "fedora", "version_id": "44"}, {"id": "fedora", "version_id": "45.1"},
+                      {"id": "fedora", "version_id": ""}, {"id": "fedora"}):
+            with self.assertRaises(X.Abort, msg=facts) as cm:
+                X.check_release(system, facts)
+            msg = str(cm.exception)
+            self.assertTrue(msg.startswith("fedora: "), msg)
+            self.assertIn("VERSION_ID", msg)
+            self.assertIn("45", msg)
+        with self.assertRaises(X.Abort):
+            X.check_release({"id": "arch", "label": "Arch Linux"}, {"version_id": "rolling"})
+
+    def test_ssh_logs_in_as_the_vms_user(self):
+        X = vmctl()
+        self.assertTrue(X.ssh_cmd("b").endswith(" lab@127.0.0.1"))                 # verify / prepare: unchanged
+        self.assertTrue(X.ssh_cmd("b", user="debian").endswith(" debian@127.0.0.1"))
+        cmds = fake_dx(X)
+        X.VM("/vm/runs/p", "alpine", "/vm/cache/alpine/a.qcow2", restrict=False, user="alpine").ssh("true")
+        self.assertIn(" alpine@127.0.0.1 ", cmds[-1])
+        self.assertEqual(X.VM("/vm/runs/x", "m01-1", X.PREPARED).user, "lab")
+
+    def test_vga_device_only_where_asked(self):
+        X = vmctl()
+        def vga(vm):
+            a = vm.qemu_args()
+            return a[a.index("-vga") + 1]
+        self.assertEqual(vga(X.VM("/vm/runs/x", "m01-1", X.PREPARED)), "none")          # verify VMs: unchanged
+        self.assertEqual(vga(X.VM("/vm/runs/p", "rocky-9", "/b", restrict=False, vga="std")), "std")
+        self.assertIn("-display none", " ".join(X.VM("/vm/runs/p", "rocky-9", "/b", vga="std").qemu_args()))
+
+    def fake_probe(self, X, ver="12", rows=None, fetch=None):
+        names = ["lsb_release", "ss", "cd"]
+        rows = rows if rows is not None else "P\tlsb_release\tmissing\nP\tss\ty\nP\tcd\tsh\n"
+        FakeVM.made = []
+        FakeVM.answer = staticmethod(lambda remote: GUEST_OUT.format(ver=ver, rows=rows))
+        cmds = fake_dx(X)
+        X.VM, X.ensure_key = FakeVM, lambda: "ssh-ed25519 AAAA test"
+        X.fetch_image = fetch or (lambda system, download: "a" * 64)
+        system = {"id": "debian-12", "label": "Debian 12 (bookworm)", "seed": "cloud-init", "user": "debian",
+                  "image_name": "d.qcow2"}
+        return system, names, cmds
+
+    def test_probe_system_runs_the_guest_script_in_the_login_shell(self):
+        X = vmctl()
+        system, names, cmds = self.fake_probe(X)
+        with tempfile.TemporaryDirectory() as d:
+            got = X.probe_system(system, names, Path(d) / "debian-12")
+            raw = (Path(d) / "debian-12" / "presence.txt").read_text()
+        self.assertEqual(got["sha256"], "a" * 64)
+        self.assertEqual(got["presence"], {"lsb_release": "missing", "ss": "y", "cd": "sh"})
+        self.assertEqual((got["facts"]["shell"], got["facts"]["version_id"]), ("bash", "12"))
+        self.assertEqual(got["packages"], {})
+        self.assertIn("P\tss\ty", raw)
+        (vm,) = FakeVM.made
+        self.assertEqual((vm.kw["user"], vm.kw["restrict"], vm.kw["backing"], vm.kw["vga"]),
+                         ("debian", False, "/vm/cache/debian-12/d.qcow2", "std"))   # Rocky's GRUB hangs without one
+        self.assertTrue(vm.kw["seed"].endswith("seed.iso"))
+        self.assertTrue(vm.started and vm.stopped)
+        remotes = [r for r, _ in vm.calls]
+        self.assertIn('exec "$SHELL" -il /tmp/probe_guest.sh < /tmp/probe_names', remotes)
+        sent = dict(vm.calls)
+        self.assertEqual(sent["cat > /tmp/probe_guest.sh"], P.GUEST_SCRIPT.read_text())
+        self.assertEqual(sent["cat > /tmp/probe_names"], "lsb_release\nss\ncd\n")
+        self.assertTrue(any("genisoimage" in c and "cidata" in c for c in cmds))
+        self.assertTrue(any(c.startswith("rm -rf /vm/runs/probe-") for c in cmds[-2:]))   # run dir removed
+
+    def test_a_wrong_release_or_a_short_answer_records_nothing(self):
+        X = vmctl()
+        for ver, rows, want in (("11", None, "VERSION_ID"),
+                                ("12", "P\tss\ty\n", "answered 1 of 3")):
+            system, names, _ = self.fake_probe(X, ver=ver, rows=rows)
+            results, not_probed = X.run_probe([system], names)
+            self.assertEqual(results, {})
+            self.assertIn(want, not_probed["debian-12"])
+            self.assertTrue(FakeVM.made[0].stopped)                         # powered off and deleted anyway
+
+    def test_a_failed_image_check_boots_nothing(self):
+        X = vmctl()
+        def bad(system, download):
+            raise X.Abort("debian-12: downloaded image sha512 aaaa... != the checked checksum file's bbbb...")
+        system, names, _ = self.fake_probe(X, fetch=bad)
+        results, not_probed = X.run_probe([system, dict(system, id="other")], names)
+        self.assertEqual(FakeVM.made, [])
+        self.assertEqual((results, sorted(not_probed)), ({}, ["debian-12", "other"]))
+        self.assertIn("checksum file", not_probed["debian-12"])
+
+    def test_run_probe_gives_each_system_its_own_log_dir_and_survives_a_timeout(self):
+        X = vmctl()
+        seen = []
+        def fake(system, names, host_dir=None):
+            seen.append(host_dir)
+            if system["id"] == "b":
+                raise subprocess.TimeoutExpired("ssh", 600)
+            return {"sha256": "0" * 64, "facts": {}, "presence": {}, "packages": {}}
+        results, not_probed = X.run_probe([{"id": "a"}, {"id": "b"}, {"id": "c"}], [], probe_one=fake,
+                                          host_dir=Path("/x/probe-1"))
+        self.assertEqual(seen, [Path("/x/probe-1/a"), Path("/x/probe-1/b"), Path("/x/probe-1/c")])
+        self.assertEqual(sorted(results), ["a", "c"])
+        self.assertTrue(not_probed["b"].startswith("b: "))
+        self.assertIn("timed out", not_probed["b"])
+
+    def test_counts_line(self):
+        X = vmctl()
+        line = X.counts_line("debian-12", {"facts": {"shell": "bash"}, "presence": {"a": "y", "b": "y", "c": "missing"}})
+        self.assertTrue(line.startswith("debian-12: y 2 root 0 bb 0 sh 0 missing 1"), line)
+
+
+class GuestReleaseFacts(unittest.TestCase):
+    def test_reports_os_release_id_and_version_id(self):
+        p = subprocess.run(["sh", str(P.GUEST_SCRIPT)], input="", capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        facts = P.parse_presence(p.stdout)[0]
+        self.assertIn("id", facts)
+        self.assertIn("version_id", facts)
+        if os.path.exists("/etc/os-release"):
+            want = {}
+            for ln in Path("/etc/os-release").read_text().splitlines():
+                k, _, v = ln.partition("=")
+                want[k] = v.strip().strip('"').strip("'")
+            self.assertEqual((facts["id"], facts["version_id"]), (want.get("ID", ""), want.get("VERSION_ID", "")))
+
+
 if __name__ == "__main__":
     unittest.main()
