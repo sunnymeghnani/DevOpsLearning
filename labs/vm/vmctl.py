@@ -335,7 +335,14 @@ def fetch_image(system: dict, download: bool) -> str:
     sid, c, name = system["id"], system["check"], system["image_name"]
     d = f"/vm/cache/{sid}"
     kind, algo, kr = c["kind"], c["algo"], c.get("keyring")
-    get = "curl -fsSL --proto =https --tlsv1.2 --retry 3"
+    # -S: curl's own error reaches stderr; a mirror slower than 10 KB/s for 2 minutes is given up on by curl itself
+    get = "curl -fsSL --proto =https --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 10240 --speed-time 120"
+    sums_desc = "the publisher's checksum file" if kind == "gpg-image" else "the checked checksum file"  # unsigned
+
+    def fetch(what: str, cmd: str, timeout: int):
+        p = dx(cmd, timeout=timeout)
+        if p.returncode != 0:
+            raise Abort(f"{sid}: download of {what} failed: {scrub(' '.join((p.stderr or p.stdout).split()))[-400:]}")
     has_sig = kind in ("gpg-detached", "gpg-image")
 
     def image_sig(path: str):
@@ -369,9 +376,9 @@ def fetch_image(system: dict, download: bool) -> str:
     dx(f"mkdir -p {d}", check=True)
     if download:
         log(f"{sid}: fetching the checksum file ({kind})")
-        dx(f"cd {d} && rm -f SUMS.new SUMS.sig.new && {get} -o SUMS.new {q(c['sums_url'])}"
-           + (f" && {get} -o SUMS.sig.new {q(c['sig_url'])}" if has_sig else ""),
-           check=True, timeout=300)
+        fetch("checksum file", f"cd {d} && rm -f SUMS.new SUMS.sig.new && {get} -o SUMS.new {q(c['sums_url'])}", 300)
+        if has_sig:
+            fetch("signature", f"cd {d} && {get} -o SUMS.sig.new {q(c['sig_url'])}", 300)
         verify(".new")
         dx(f"cd {d} && mv SUMS.new SUMS" + (" && mv SUMS.sig.new SUMS.sig" if has_sig else ""),
            check=True)
@@ -388,10 +395,9 @@ def fetch_image(system: dict, download: bool) -> str:
         image_sig(img)                           # the cached copy, every time
     if have != want:
         if not download:
-            raise Abort(f"{sid}: the cached image does not match the checked checksum file (run probe --fetch-only)")
+            raise Abort(f"{sid}: the cached image does not match {sums_desc} (run probe --fetch-only)")
         log(f"{sid}: downloading {name} into the volume")
-        dx(f"cd {d} && rm -f {q(name)}.part && curl -fL --proto =https --tlsv1.2 --retry 3 -s -o {q(name)}.part "
-           f"{q(system['image_url'])}", check=True, timeout=3600)
+        fetch("image", f"cd {d} && rm -f {q(name)}.part && {get} -o {q(name)}.part {q(system['image_url'])}", 3600)
         if kind == "gpg-image":
             try:
                 image_sig(f"{img}.part")
@@ -401,7 +407,8 @@ def fetch_image(system: dict, download: bool) -> str:
         have = digest(f"{img}.part")
         if have != want:
             dx(f"rm -f {img}.part")
-            raise Abort(f"{sid}: downloaded image {algo} {have[:16]}... != checked {want[:16]}...: deleted, not used")
+            raise Abort(f"{sid}: downloaded image {algo} {have[:16]}... != {sums_desc}'s {want[:16]}...: "
+                        "deleted, not used")
         dx(f"mv {img}.part {img}", check=True)
     sha = have if algo == "sha256" else dx(f"sha256sum {img} | cut -d' ' -f1", timeout=600).stdout.strip()
     if not re.fullmatch(r"[0-9a-f]{64}", sha):

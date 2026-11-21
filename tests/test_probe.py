@@ -690,45 +690,59 @@ class Systems(unittest.TestCase):
         self.assertEqual(X.sums_lookup(f"{h256.upper()}  x.img\n", "x.img", "sha256"), h256)
 
 
+def fake_dx(X, *, gpg_ok=True, files=None, digests=None, fail=None):
+    """Replace vmctl's `dx` (a command in the runner container) with a recorder. `files`: file basename -> text
+    for `cat`; `digests`: (algo, path) -> hex for `<algo>sum PATH`; `fail`: a substring -> stderr, making a
+    command containing it exit 22 like a failed curl. Returns the list the commands are recorded in."""
+    cmds, files, digests, fail = [], files or {}, digests or {}, fail or {}
+
+    def dx(cmd, input=None, timeout=600, check=False):
+        cmds.append(cmd)
+        out, err, rc = "", "", 0
+        hit = next((v for k, v in fail.items() if k in cmd), None)
+        if hit is not None:
+            rc, err = 22, hit
+        elif cmd.startswith("gpgv") or " gpgv " in cmd:
+            rc, out = (0, "Good signature") if gpg_ok else (1, "BAD signature")
+        elif re.search(r"(sha256|sha512)sum (\S+)", cmd):
+            m = re.search(r"(sha256|sha512)sum (\S+)", cmd)
+            out = digests.get((m.group(1), m.group(2)), "")
+        elif re.search(r"\bcat (\S+)", cmd):
+            out = files.get(re.search(r"\bcat (\S+)", cmd).group(1).rsplit("/", 1)[-1], "")
+        if check and rc:
+            raise X.Abort(f"failed: {cmd}")
+        return subprocess.CompletedProcess(cmd, rc, out, err)
+    X.dx, X.log = dx, lambda *a, **k: None
+    return cmds
+
+
+def first(cmds, *needles):
+    return next(i for i, c in enumerate(cmds) if all(n in c for n in needles))
+
+
 class FetchImageGpgImage(unittest.TestCase):
     """fetch_image for check.kind gpg-image, with the runner container replaced by a fake `dx` that records
     every command: the image's own detached signature gates its use, then its sha256 is computed locally."""
     H512, H256 = "b" * 128, "c" * 64
+    IMG = "/vm/cache/alpine/a.qcow2"
     SYS = {"id": "alpine", "image_name": "a.qcow2", "image_url": "https://example.org/a.qcow2",
            "check": {"kind": "gpg-image", "sums_url": "https://example.org/a.qcow2.sha512",
                      "sig_url": "https://example.org/a.qcow2.asc", "keyring": "/k/alpine.gpg", "algo": "sha512"}}
 
     def fake(self, X, cached: bool, sig_ok: bool):
-        cmds = []
-
-        def dx(cmd, input=None, timeout=600, check=False):
-            cmds.append(cmd)
-            out, rc = "", 0
-            if cmd.startswith("gpgv") or " gpgv " in cmd:
-                rc, out = (0, "Good signature") if sig_ok else (1, "BAD signature")
-            elif "sha512sum" in cmd:
-                out = self.H512 if (cached or ".part" in cmd) else ""
-            elif "sha256sum" in cmd:
-                out = self.H256
-            elif "cat SUMS" in cmd or "cat /vm/cache/alpine/SUMS" in cmd:
-                out = self.H512 + "\n"
-            if check and rc:
-                raise X.Abort(f"failed: {cmd}")
-            return subprocess.CompletedProcess(cmd, rc, out, "")
-        X.dx, X.log = dx, lambda *a, **k: None
-        return cmds
-
-    @staticmethod
-    def index(cmds, *needles):
-        return next(i for i, c in enumerate(cmds) if all(n in c for n in needles))
+        digests = {("sha512", self.IMG + ".part"): self.H512, ("sha256", self.IMG): self.H256}
+        if cached:
+            digests[("sha512", self.IMG)] = self.H512
+        sums = self.H512 + "\n"
+        return fake_dx(X, gpg_ok=sig_ok, files={"SUMS": sums, "SUMS.new": sums}, digests=digests)
 
     def test_download_is_signature_checked_before_use(self):
         X = vmctl()
         cmds = self.fake(X, cached=False, sig_ok=True)
         self.assertEqual(X.fetch_image(self.SYS, download=True), self.H256)
-        get_sig = self.index(cmds, "curl", "SUMS.sig.new", "a.qcow2.asc")
-        gpg = self.index(cmds, "gpgv", "--keyring /k/alpine.gpg", "SUMS.sig", "a.qcow2.part")
-        use = self.index(cmds, "mv /vm/cache/alpine/a.qcow2.part /vm/cache/alpine/a.qcow2")
+        get_sig = first(cmds, "curl", "SUMS.sig.new", "a.qcow2.asc")
+        gpg = first(cmds, "gpgv", "--keyring /k/alpine.gpg", "SUMS.sig", "a.qcow2.part")
+        use = first(cmds, "mv /vm/cache/alpine/a.qcow2.part /vm/cache/alpine/a.qcow2")
         self.assertLess(get_sig, gpg)
         self.assertLess(gpg, use)
         self.assertTrue(any("sha256sum" in c for c in cmds[use:]), "the sha256 is computed locally")
@@ -747,12 +761,95 @@ class FetchImageGpgImage(unittest.TestCase):
         X = vmctl()
         cmds = self.fake(X, cached=True, sig_ok=True)
         self.assertEqual(X.fetch_image(self.SYS, download=False), self.H256)
-        self.assertTrue(any("gpgv" in c and "/vm/cache/alpine/a.qcow2" in c and ".part" not in c for c in cmds))
+        self.assertTrue(any("gpgv" in c and self.IMG in c and ".part" not in c for c in cmds))
         self.assertFalse(any("curl" in c for c in cmds))
-        cmds = self.fake(X, cached=True, sig_ok=False)
-        with self.assertRaises(X.Abort):
+        self.fake(X, cached=True, sig_ok=False)
+        with self.assertRaises(X.Abort) as cm:
             X.fetch_image(self.SYS, download=False)
+        self.assertIn("gpg-image", str(cm.exception))
 
+    def test_mismatch_names_the_publishers_unsigned_checksum_file(self):
+        X = vmctl()
+        self.fake(X, cached=False, sig_ok=True)
+        with self.assertRaises(X.Abort) as cm:
+            X.fetch_image(self.SYS, download=False)
+        self.assertIn("the publisher's checksum file", str(cm.exception))
+        self.assertNotIn("checked checksum file", str(cm.exception))
+
+
+class FetchImageChecks(unittest.TestCase):
+    """fetch_image's negative paths for the other kinds, and its downloads, with the same fake `dx`."""
+    D, H, BAD = "/vm/cache/sys", "a" * 64, "d" * 64
+
+    def system(self, kind, sig=True):
+        return {"id": "sys", "image_name": "x.img", "image_url": "https://example.org/x.img",
+                "check": {"kind": kind, "sums_url": "https://example.org/SUMS",
+                          "sig_url": "https://example.org/SUMS.gpg" if sig else None,
+                          "keyring": None if kind == "https-sums" else "/k/x.gpg", "algo": "sha256"}}
+
+    def test_detached_bad_signature_stops_before_anything_is_used(self):
+        X = vmctl()
+        cmds = fake_dx(X, gpg_ok=False, files={"SUMS.new": f"{self.H}  x.img\n"})
+        with self.assertRaises(X.Abort) as cm:
+            X.fetch_image(self.system("gpg-detached"), download=True)
+        self.assertIn("sys", str(cm.exception))
+        self.assertIn("gpg-detached", str(cm.exception))
+        self.assertFalse(any("mv SUMS.new" in c for c in cmds))
+        self.assertFalse(any("x.img.part" in c for c in cmds), "no image download")
+        self.assertFalse(any("example.org/x.img" in c for c in cmds))
+
+    def test_clearsign_digest_comes_only_from_the_signed_text(self):
+        X = vmctl()
+        raw = ("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n"
+               f"SHA256 (x.img) = {self.H}\n-----BEGIN PGP SIGNATURE-----\nAAAA\n-----END PGP SIGNATURE-----\n"
+               f"{self.BAD}  x.img\n")                                      # unsigned, outside the signature
+        files = {"SUMS": raw, "SUMS.new": raw, "SUMS.signed": f"SHA256 (x.img) = {self.H}\n"}
+        cmds = fake_dx(X, files=files, digests={("sha256", f"{self.D}/x.img"): self.H})
+        self.assertEqual(X.fetch_image(self.system("gpg-clearsign", sig=False), download=False), self.H)
+        self.assertTrue(any("gpgv" in c and "--output SUMS.signed" in c for c in cmds))
+        self.assertFalse(any(re.search(r"\bcat \S*SUMS(\s|$)", c) for c in cmds), "never reads the raw file")
+        fake_dx(X, files=files, digests={("sha256", f"{self.D}/x.img"): self.BAD})
+        with self.assertRaises(X.Abort) as cm:                              # the unsigned line is ignored
+            X.fetch_image(self.system("gpg-clearsign", sig=False), download=False)
+        self.assertIn("does not match", str(cm.exception))
+
+    def test_https_sums_mismatching_download_is_deleted(self):
+        X = vmctl()
+        sums = f"{self.H}  x.img\n"
+        cmds = fake_dx(X, files={"SUMS": sums, "SUMS.new": sums},
+                       digests={("sha256", f"{self.D}/x.img.part"): self.BAD})
+        with self.assertRaises(X.Abort) as cm:
+            X.fetch_image(self.system("https-sums", sig=False), download=True)
+        self.assertIn("deleted, not used", str(cm.exception))
+        self.assertTrue(any(c.startswith("rm -f") and "x.img.part" in c for c in cmds))
+        self.assertFalse(any(c.startswith("mv ") and "x.img.part" in c for c in cmds))
+
+    def test_both_downloads_show_errors_and_give_up_on_a_stall(self):
+        X = vmctl()
+        sums = f"{self.H}  x.img\n"
+        cmds = fake_dx(X, files={"SUMS": sums, "SUMS.new": sums},
+                       digests={("sha256", f"{self.D}/x.img.part"): self.H})          # nothing cached yet
+        X.fetch_image(self.system("https-sums", sig=False), download=True)
+        curls = [c for c in cmds if "curl" in c]
+        self.assertEqual(len(curls), 2)                                     # checksum file, image
+        for c in curls:
+            self.assertRegex(c, r"curl -fsSL ")                             # -S: curl's error reaches stderr
+            self.assertIn("--connect-timeout 30 --speed-limit 10240 --speed-time 120", c)
+
+    def test_failed_downloads_name_what_failed_with_curls_error(self):
+        X = vmctl()
+        err = "curl: (22) The requested URL returned error: 404"
+        fake_dx(X, fail={"example.org/SUMS": err})
+        with self.assertRaises(X.Abort) as cm:
+            X.fetch_image(self.system("https-sums", sig=False), download=True)
+        self.assertIn("sys: download of checksum file failed", str(cm.exception))
+        self.assertIn("404", str(cm.exception))
+        sums = f"{self.H}  x.img\n"
+        fake_dx(X, files={"SUMS": sums, "SUMS.new": sums}, fail={"example.org/x.img": err})
+        with self.assertRaises(X.Abort) as cm:
+            X.fetch_image(self.system("https-sums", sig=False), download=True)
+        self.assertIn("sys: download of image failed", str(cm.exception))
+        self.assertIn("404", str(cm.exception))
 
 if __name__ == "__main__":
     unittest.main()
