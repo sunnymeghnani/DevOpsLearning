@@ -3,6 +3,7 @@
   {
    "id": "ubuntu-24.04",
    "label": "Ubuntu 24.04 LTS",
+   "os_release": {"ID": "ubuntu", "VERSION_ID": "24.04"},
    "family": "apt",
    "image_url": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img",
    "image_name": "ubuntu-24.04-server-cloudimg-amd64.img",
@@ -22,6 +23,7 @@
   {
    "id": "debian-12",
    "label": "Debian 12 (bookworm)",
+   "os_release": {"ID": "debian", "VERSION_ID": "12"},
    "family": "apt",
    "image_url": "https://cloud.debian.org/images/cloud/bookworm/20261117-2665/debian-12-genericcloud-amd64-20261117-2665.qcow2",
    "image_name": "debian-12-genericcloud-amd64-20261117-2665.qcow2",
@@ -41,6 +43,7 @@
   {
    "id": "rocky-9",
    "label": "Rocky Linux 9.9",
+   "os_release": {"ID": "rocky", "VERSION_ID": "9.9"},
    "family": "dnf",
    "image_url": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2",
    "image_name": "Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2",
@@ -60,6 +63,7 @@
   {
    "id": "fedora",
    "label": "Fedora 45 Cloud",
+   "os_release": {"ID": "fedora", "VERSION_ID": "45"},
    "family": "dnf",
    "image_url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
    "image_name": "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
@@ -79,6 +83,7 @@
   {
    "id": "alpine",
    "label": "Alpine Linux 3.24.4",
+   "os_release": {"ID": "alpine", "VERSION_ID": "3.24.4"},
    "family": "apk",
    "image_url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/alpine-3.24.4-x86_64-tiny-r0.qcow2",
    "image_name": "alpine-3.24.4-x86_64-tiny-r0.qcow2",

@@ -606,8 +606,8 @@ class Systems(unittest.TestCase):
         systems = json.loads((ROOT / "labs/vm/systems.json").read_text())["systems"]
         self.assertEqual([s["id"] for s in systems][:5], ["ubuntu-24.04", "debian-12", "rocky-9", "fedora", "alpine"])
         for s in systems:
-            self.assertEqual(set(s), {"id", "label", "family", "image_url", "image_name", "check", "user", "seed",
-                                      "install", "extra_repo", "source"})
+            self.assertEqual(set(s), {"id", "label", "os_release", "family", "image_url", "image_name", "check",
+                                      "user", "seed", "install", "extra_repo", "source"})
             self.assertIn(s["family"], ("apt", "dnf", "apk"))
             self.assertIn(s["check"]["kind"], ("gpg-detached", "gpg-clearsign", "gpg-image", "https-sums"))
             self.assertTrue(s["image_url"].startswith("https://") and s["check"]["sums_url"].startswith("https://"))
@@ -637,7 +637,12 @@ class Systems(unittest.TestCase):
                     {"check": {**good["systems"][0]["check"], "algo": "md5"}},
                     {"image_url": "http://example.org/x.img"},
                     {"check": {**good["systems"][0]["check"], "kind": "gpg-image", "sig_url": None}},
-                    {"check": {**good["systems"][0]["check"], "kind": "gpg-image", "keyring": None}}):
+                    {"check": {**good["systems"][0]["check"], "kind": "gpg-image", "keyring": None}},
+                    {"user": "-oProxyCommand=x"}, {"user": "ubuntu x"}, {"user": "Ubuntu"}, {"user": ""},
+                    {"os_release": None}, {"os_release": {"ID": "ubuntu"}},
+                    {"os_release": {"ID": "ubuntu", "VERSION_ID": 24.04}},
+                    {"os_release": {"ID": "ubuntu", "VERSION_ID": "24.04", "NAME": "x"}},
+                    {"os_release": {"ID": "ubuntu;x", "VERSION_ID": "24.04"}}):
             data = json.loads(json.dumps(good))
             data["systems"][0].update(bad)
             with tempfile.TemporaryDirectory() as d:
@@ -856,20 +861,30 @@ GUEST_OUT = "S\tshell\tbash\nS\tpath\t/usr/bin:/bin\nS\tos\tDebian GNU/Linux 12 
             "S\tversion_id\t{ver}\n{rows}"
 
 
+def vmctl_abort(msg):
+    return FakeVM.Abort(msg)
+
+
 class FakeVM:
-    """Stands in for vmctl.VM: records how it was made and what it was asked; answers the presence run."""
+    """Stands in for vmctl.VM: records how it was made and what it was asked; answers the presence run.
+    boot_fails(name) -> True makes wait_ssh raise Abort; copy_fails makes copy_logs time out."""
     made = []
+    Abort = Exception
+    copy_fails = False
+    boot_fails = staticmethod(lambda name: False)
 
     def __init__(self, run_dir, name, backing, restrict=True, seed=None, cache="unsafe", user="lab", vga="none"):
         self.kw = dict(run_dir=run_dir, name=name, backing=backing, restrict=restrict, seed=seed, user=user, vga=vga)
-        self.calls, self.stopped, self.started = [], False, False
+        self.calls, self.stopped, self.started, self.events = [], False, False, []
         FakeVM.made.append(self)
 
     def start(self):
         self.started = True
 
     def wait_ssh(self, timeout=0):
-        pass
+        self.events.append("wait_ssh")
+        if FakeVM.boot_fails(self.kw["name"]):
+            raise vmctl_abort(f"{self.kw['name']}: no SSH after {timeout}s; serial log tail:\n(empty)")
 
     def ssh(self, remote, input=None, timeout=300):
         self.calls.append((remote, input))
@@ -877,9 +892,12 @@ class FakeVM:
         return subprocess.CompletedProcess(remote, 0, out, "bash: no job control in this shell\n")
 
     def copy_logs(self, host_dir, results=True):
-        pass
+        self.events.append("copy_logs")
+        if FakeVM.copy_fails:
+            raise subprocess.TimeoutExpired("docker exec cat", 120)
 
     def stop(self, delete=True):
+        self.events.append("stop")
         self.stopped = True
 
 
@@ -894,6 +912,7 @@ class ProbeRun(unittest.TestCase):
 
     def test_one_failing_system_does_not_stop_the_rest(self):
         X = vmctl()
+        X.log = lambda *a, **k: None
         def fake(system, names, host_dir=None):
             if system["id"] == "alpine":
                 raise X.Abort("alpine: image check failed")
@@ -910,27 +929,31 @@ class ProbeRun(unittest.TestCase):
         for banned in ("users:", "shell:", "packages:", "runcmd:", "sudo:", "doas", "write_files:"):
             self.assertNotIn(banned, "\n".join(seed.values()))
 
-    def test_release_comes_from_the_label(self):
+    def test_os_release_is_what_each_real_boot_reported(self):
         X = vmctl()
-        self.assertEqual({s["id"]: X.release_of(s["label"]) for s in X.load_systems()},
-                         {"ubuntu-24.04": "24.04", "debian-12": "12", "rocky-9": "9.9", "fedora": "45",
-                          "alpine": "3.24.4"})
-        self.assertIsNone(X.release_of("Arch Linux"))
+        self.assertEqual({s["id"]: s["os_release"] for s in X.load_systems()},
+                         {"ubuntu-24.04": {"ID": "ubuntu", "VERSION_ID": "24.04"},
+                          "debian-12": {"ID": "debian", "VERSION_ID": "12"},
+                          "rocky-9": {"ID": "rocky", "VERSION_ID": "9.9"},
+                          "fedora": {"ID": "fedora", "VERSION_ID": "45"},
+                          "alpine": {"ID": "alpine", "VERSION_ID": "3.24.4"}})
 
     def test_release_mismatch_aborts(self):
         X = vmctl()
-        system = {"id": "fedora", "label": "Fedora 45 Cloud"}
+        system = {"id": "fedora", "label": "Fedora 45 Cloud", "os_release": {"ID": "fedora", "VERSION_ID": "45"}}
         X.check_release(system, {"id": "fedora", "version_id": "45"})            # matches: no error
-        for facts in ({"id": "fedora", "version_id": "44"}, {"id": "fedora", "version_id": "45.1"},
-                      {"id": "fedora", "version_id": ""}, {"id": "fedora"}):
+        for facts, field in (({"id": "rhel", "version_id": "45"}, "ID"),        # same version, other system
+                             ({"id": "fedora", "version_id": "44"}, "VERSION_ID"),
+                             ({"id": "fedora", "version_id": "45.1"}, "VERSION_ID"),
+                             ({"id": "fedora", "version_id": ""}, "VERSION_ID"),
+                             ({"id": "", "version_id": "45"}, "ID"),
+                             ({}, "ID")):
             with self.assertRaises(X.Abort, msg=facts) as cm:
                 X.check_release(system, facts)
             msg = str(cm.exception)
             self.assertTrue(msg.startswith("fedora: "), msg)
-            self.assertIn("VERSION_ID", msg)
+            self.assertIn(field, msg)
             self.assertIn("45", msg)
-        with self.assertRaises(X.Abort):
-            X.check_release({"id": "arch", "label": "Arch Linux"}, {"version_id": "rolling"})
 
     def test_ssh_logs_in_as_the_vms_user(self):
         X = vmctl()
@@ -940,6 +963,7 @@ class ProbeRun(unittest.TestCase):
         X.VM("/vm/runs/p", "alpine", "/vm/cache/alpine/a.qcow2", restrict=False, user="alpine").ssh("true")
         self.assertIn(" alpine@127.0.0.1 ", cmds[-1])
         self.assertEqual(X.VM("/vm/runs/x", "m01-1", X.PREPARED).user, "lab")
+        self.assertTrue(X.ssh_cmd("b", user="a b").endswith(" 'a b@127.0.0.1'"))   # quoted: never two words
 
     def test_vga_device_only_where_asked(self):
         X = vmctl()
@@ -953,13 +977,14 @@ class ProbeRun(unittest.TestCase):
     def fake_probe(self, X, ver="12", rows=None, fetch=None):
         names = ["lsb_release", "ss", "cd"]
         rows = rows if rows is not None else "P\tlsb_release\tmissing\nP\tss\ty\nP\tcd\tsh\n"
-        FakeVM.made = []
+        FakeVM.made, FakeVM.Abort, FakeVM.copy_fails = [], X.Abort, False
+        FakeVM.boot_fails = staticmethod(lambda name: False)
         FakeVM.answer = staticmethod(lambda remote: GUEST_OUT.format(ver=ver, rows=rows))
         cmds = fake_dx(X)
         X.VM, X.ensure_key = FakeVM, lambda: "ssh-ed25519 AAAA test"
         X.fetch_image = fetch or (lambda system, download: "a" * 64)
         system = {"id": "debian-12", "label": "Debian 12 (bookworm)", "seed": "cloud-init", "user": "debian",
-                  "image_name": "d.qcow2"}
+                  "image_name": "d.qcow2", "os_release": {"ID": "debian", "VERSION_ID": "12"}}
         return system, names, cmds
 
     def test_probe_system_runs_the_guest_script_in_the_login_shell(self):
@@ -1008,6 +1033,7 @@ class ProbeRun(unittest.TestCase):
 
     def test_run_probe_gives_each_system_its_own_log_dir_and_survives_a_timeout(self):
         X = vmctl()
+        X.log = lambda *a, **k: None
         seen = []
         def fake(system, names, host_dir=None):
             seen.append(host_dir)
@@ -1020,6 +1046,42 @@ class ProbeRun(unittest.TestCase):
         self.assertEqual(sorted(results), ["a", "c"])
         self.assertTrue(not_probed["b"].startswith("b: "))
         self.assertIn("timed out", not_probed["b"])
+
+    def test_a_system_that_cannot_boot_is_skipped_and_the_next_still_runs(self):
+        X = vmctl()
+        system, names, cmds = self.fake_probe(X)
+        FakeVM.boot_fails = staticmethod(lambda name: name == "debian-12")
+        second = dict(system, id="debian-12b")
+        with tempfile.TemporaryDirectory() as d:
+            results, not_probed = X.run_probe([system, second], names, host_dir=Path(d))
+        self.assertEqual(list(results), ["debian-12b"])
+        self.assertIn("no SSH", not_probed["debian-12"])
+        first_vm, second_vm = FakeVM.made
+        self.assertTrue(first_vm.stopped and second_vm.stopped)
+        self.assertNotIn("copy_logs", first_vm.events[:first_vm.events.index("stop")])   # stop() comes first
+        self.assertIn("rm -rf /vm/runs/probe-debian-12", cmds)                              # its run dir removed
+        self.assertIn("rm -rf /vm/runs/probe-debian-12b", cmds)
+        self.assertEqual(X._state["runs"], [])
+
+    def test_a_failed_log_copy_still_stops_the_vm_and_removes_the_run_dir(self):
+        X = vmctl()
+        system, names, cmds = self.fake_probe(X)
+        FakeVM.copy_fails = True
+        with tempfile.TemporaryDirectory() as d:
+            got = X.probe_system(system, names, Path(d) / "debian-12")
+        self.assertEqual(got["presence"]["ss"], "y")                      # the answer is kept: only a log is lost
+        (vm,) = FakeVM.made
+        self.assertEqual(vm.events[-2:], ["stop", "copy_logs"])
+        self.assertEqual(cmds[-1], "rm -rf /vm/runs/probe-debian-12")
+        self.assertEqual(X._state["runs"], [])
+
+    def test_guest_facts_lose_control_characters_on_the_terminal(self):
+        X = vmctl()
+        line = X.counts_line("alpine", {"facts": {"shell": "bu\x1b]0;x\x07sybox", "os": "Alpine\x1b[2J\r\nLinux"},
+                                        "presence": {}})
+        self.assertNotRegex(line, r"[\x00-\x1f\x7f-\x9f]")
+        self.assertIn("Alpine[2JLinux", line)
+        self.assertEqual(X.clean_text("a\tb\x00c\u009bd"), "abcd")
 
     def test_counts_line(self):
         X = vmctl()

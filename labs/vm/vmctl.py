@@ -248,7 +248,7 @@ def verify_base(download: bool) -> str:
 
 # --------------------------------------------------------------------------- probe: systems and their images
 SYSTEMS = VMDIR / "systems.json"
-SYSTEM_KEYS = {"id", "label", "family", "image_url", "image_name", "check", "user", "seed", "install",
+SYSTEM_KEYS = {"id", "label", "os_release", "family", "image_url", "image_name", "check", "user", "seed", "install",
                "extra_repo", "source"}
 CHECK_KINDS = ("gpg-detached", "gpg-clearsign", "gpg-image", "https-sums")   # gpg-image: sig_url signs the image
 HEX_LEN = {"sha256": 64, "sha512": 128}
@@ -272,6 +272,14 @@ def load_systems(path: Path = SYSTEMS) -> list[dict]:
             bad("id must match [a-z0-9][a-z0-9.-]* and be unique")
         seen.add(sid)
         c = s["check"]
+        if not isinstance(s["user"], str) or not re.fullmatch(r"[a-z_][a-z0-9_-]*", s["user"]):
+            bad("user must match [a-z_][a-z0-9_-]* (a login name, never an ssh option)")
+        o = s["os_release"]
+        if not (isinstance(o, dict) and set(o) == {"ID", "VERSION_ID"}
+                and all(isinstance(v, str) for v in o.values())
+                and re.fullmatch(r"[a-z0-9][a-z0-9._-]*", o["ID"])
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._~-]*", o["VERSION_ID"])):
+            bad("os_release must be {ID, VERSION_ID} as /etc/os-release of the booted image gives them")
         if s["family"] not in ("apt", "dnf", "apk") or s["seed"] not in ("cloud-init", "tiny-cloud"):
             bad("family must be apt/dnf/apk and seed cloud-init/tiny-cloud")
         if not SAFE_NAME.fullmatch(s["image_name"]) or s["image_name"].endswith(".part"):
@@ -424,7 +432,7 @@ def ssh_cmd(boot_id: str, extra: str = "", user: str = "lab") -> str:
     return (f"ssh -i {KEY} -p {SSH_PORT} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
             f"-o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "
             f"-o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=/tmp/cm-{boot_id} -o ControlPersist=900 "
-            f"{extra} {user}@127.0.0.1")
+            f"{extra} {shlex.quote(user + '@127.0.0.1')}")
 
 
 class VM:
@@ -618,22 +626,17 @@ def probe_seed(system: dict, pubkey: str) -> dict[str, str]:
     return {"meta-data": meta, "user-data": f"#cloud-config\nssh_authorized_keys:\n  - {key}\n"}
 
 
-def release_of(label: str) -> str | None:
-    """The release number in a systems.json label ("Rocky Linux 9.9" -> "9.9"), None when it has none."""
-    m = re.search(r"\b\d+(?:\.\d+)*\b", label)
-    return m.group(0) if m else None
-
-
 def check_release(system: dict, facts: dict) -> None:
-    """The guest's /etc/os-release VERSION_ID must be the release in the system's label: a system that booted
-    some other release (a moved image, a wrong entry) is not recorded under that label."""
-    sid, want = system["id"], release_of(system["label"])
-    have = facts.get("version_id") or ""
-    if want is None:
-        raise Abort(f"{sid}: the label {system['label']!r} has no release number to check VERSION_ID against")
-    if have != want:
-        raise Abort(f"{sid}: the guest's /etc/os-release has VERSION_ID {have or '(none)'!r} (ID "
-                    f"{facts.get('id') or '?'}), but the label {system['label']!r} says {want}: not recorded")
+    """The guest's /etc/os-release ID and VERSION_ID must be the system's os_release in systems.json: a system
+    that booted something else (a moved image, a wrong entry) is not recorded under that entry."""
+    sid, want = system["id"], system["os_release"]
+    have = {"ID": facts.get("id") or "", "VERSION_ID": facts.get("version_id") or ""}
+    wrong = [k for k in ("ID", "VERSION_ID") if have[k] != want[k]]
+    if wrong:
+        raise Abort(f"{sid}: the guest's /etc/os-release has " +
+                    ", ".join(f"{k} {have[k] or '(none)'!r}" for k in ("ID", "VERSION_ID")) +
+                    f", but systems.json says ID {want['ID']!r}, VERSION_ID {want['VERSION_ID']!r} "
+                    f"({' and '.join(wrong)} differ): not recorded")
 
 
 def probe_system(system: dict, names: list[str], host_dir: Path | None) -> dict:
@@ -680,13 +683,18 @@ def probe_system(system: dict, names: list[str], host_dir: Path | None) -> dict:
                         f"(first unanswered: {', '.join(unanswered[:5])})")
         return {"sha256": sha, "facts": facts, "presence": {n: presence[n] for n in names}, "packages": {}}
     finally:
-        if vm is not None:
-            if host_dir is not None:
-                vm.copy_logs(host_dir, results=False)
-            vm.stop()
-        dx(f"rm -rf {q(run_dir)}", timeout=120)
-        if run_dir in _state["runs"]:
-            _state["runs"].remove(run_dir)
+        try:
+            if vm is not None:
+                vm.stop()                        # first: frees 127.0.0.1:SSH_PORT; deletes only the overlay
+                if host_dir is not None:
+                    try:                         # the serial log is still in run_dir
+                        vm.copy_logs(host_dir, results=False)
+                    except Exception as exc:     # noqa: BLE001  a lost log must not cost the next system its port
+                        log(f"{sid}: could not keep the serial log: {clean_text(str(exc))[:200]}")
+        finally:
+            dx(f"rm -rf {q(run_dir)}", timeout=120)
+            if run_dir in _state["runs"]:
+                _state["runs"].remove(run_dir)
 
 
 def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
@@ -703,15 +711,24 @@ def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
         except subprocess.TimeoutExpired as exc:
             not_probed[sid] = scrub(f"{sid}: timed out after {exc.timeout:.0f}s: {' '.join(str(exc.cmd).split())[-200:]}")
         if sid in not_probed:
-            log(f"{sid}: NOT probed: {' '.join(not_probed[sid].split())[:600]}")
+            log(f"{sid}: NOT probed: {clean_text(' '.join(not_probed[sid].split()))[:600]}")
     return results, not_probed
 
 
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")     # C0, DEL, C1: never sent to the terminal from the guest
+
+
+def clean_text(text: str) -> str:
+    """`text` without control characters (terminal escapes, line breaks, tabs): for guest-controlled values."""
+    return CONTROL.sub("", text)
+
+
 def counts_line(sid: str, result: dict) -> str:
-    """`ID: y N root N bb N sh N missing N (shell, os)` for one probed system."""
+    """`ID: y N root N bb N sh N missing N (shell, os)` for one probed system; the guest's facts are cleaned."""
     pres, facts = result["presence"].values(), result["facts"]
     counts = " ".join(f"{c} {sum(v == c for v in pres)}" for c in P.PRESENCE_CODES)
-    return f"{sid}: {counts} (shell {facts.get('shell') or '?'}, {facts.get('os') or '?'})"
+    shell, os_name = (clean_text(facts.get(k) or "") or "?" for k in ("shell", "os"))
+    return f"{sid}: {counts} (shell {shell}, {os_name})"
 
 
 # --------------------------------------------------------------------------- statements
@@ -1193,11 +1210,10 @@ def cmd_probe(args):
         # Task 7 builds the table from these: merge_columns(probed ids = list(results)), derive_bash(shells of
         # every probed system), then one write_atomic per run. Nothing is written from a system in not_probed.
         for s in systems:
-            sid = s["id"]
-            if sid in results:
-                print(counts_line(sid, results[sid]), flush=True)
-            else:
-                print(f"{sid}: NOT probed: {' '.join(not_probed[sid].split())[:600]}", flush=True)
+            if s["id"] in results:
+                print(counts_line(s["id"], results[s["id"]]), flush=True)
+        if not_probed:                           # each reason was logged once, when its system failed
+            print(f"not probed: {', '.join(not_probed)}", flush=True)
         log(f"kept logs: {rel(host_dir)}")
         return 1 if not_probed else 0
     failed = 0
