@@ -35,6 +35,7 @@ OVERRIDE_RE = re.compile(r"(other|vendor|pkg:[A-Za-z0-9][A-Za-z0-9.+_-]*)\Z")
 OVERRIDE_REASON_MAX = 110
 PRESENT = ("y", "root", "bb", "sh")                # what the guest saw: no override changes these, nor "?"
 PACKAGE_REPO_RE = re.compile(r"(default|[a-z0-9-]+)\Z")
+SHELL_RE = re.compile(r"[a-z0-9._+-]+\Z")          # a login shell's name as the guest reports it ("bash", "busybox")
 PACKAGE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]*\Z")
 # the report's totals: (column heading, status codes, or a prefix ending in ":")
 TOTALS = (("present", PRESENT), ("needs install", ("pkg:",)), ("extra repository", ("extra:",)),
@@ -307,6 +308,30 @@ def merge_columns(old: dict, new: dict, probed_ids: list[str], all_ids: list[str
     keeps its cell from `old` (an interrupted run keeps the previous column); a cell neither has is "?"."""
     probed = set(probed_ids)
     return {name: {i: (new if i in probed else old).get(name, {}).get(i, "?") for i in all_ids} for name in names}
+
+
+def assemble(old: dict, new: dict, probed_ids: list[str], all_ids: list[str], names: list[str],
+             shells: dict[str, str], overrides: list[dict]) -> tuple[dict, list[dict]]:
+    """The table to write and the overrides applied this run. `new` holds this run's resolved cells (probed
+    systems only), `old` the table already on disk. In this order: apply_overrides to `new` (only this run's
+    columns change); merge_columns (a system not probed this run keeps its column); derive_bash on the MERGED
+    table, so a partial run (`--systems alpine`) still sees the bash systems' "sh" cells it kept; `shells` holds
+    every system's login shell, this run's and the kept #system lines'. Overrides stay authoritative: a cell an
+    override set, this run or (still holding its status) in a kept column, is not changed by derive_bash."""
+    applied = apply_overrides(new, overrides)
+    table = merge_columns(old, new, probed_ids, all_ids, names)
+    probed = set(probed_ids)
+    keep = {(a["name"], a["system"]) for a in applied}
+    for ov in overrides:
+        row = table.get(ov["name"], {})
+        for i in (all_ids if ov["system"] == "*" else [ov["system"]]):
+            if i not in probed and row.get(i) == ov["status"]:
+                keep.add((ov["name"], i))
+    held = {(n, i): table[n][i] for n, i in keep if i in table.get(n, {})}
+    derive_bash(table, shells)
+    for (n, i), cell in held.items():
+        table[n][i] = cell
+    return table, applied
 
 
 def write_atomic(path: Path, text: str) -> None:

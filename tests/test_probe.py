@@ -1,6 +1,8 @@
 """Command availability probe (labs/vm/probelib.py): which command names are probed. Pure tests: no Docker,
 no VM, no network, nothing from the handbook is executed."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -399,12 +401,19 @@ class StatusRulings(unittest.TestCase):
         P.derive_bash(t, {"deb": "bash", "alp": "busybox"})
         self.assertEqual(t["shopt"], {"deb": "sh", "alp": "bash", "new": "-", "new2": "pkg:bash"})
 
-    def test_overrides_file_holds_comments_only(self):             # ruling 7
+    def test_committed_overrides_are_valid_and_applied(self):         # ruling 7, now with the seeded rows
         text = (ROOT / "availability_overrides.tsv").read_text(encoding="utf-8")
-        self.assertEqual(P.parse_overrides(text), [])
-        self.assertTrue(all(ln.startswith("#") for ln in text.splitlines() if ln))
+        rows = P.parse_overrides(text)                              # valid statuses, reasons of <= 110 characters
+        self.assertTrue(rows)
+        systems, table = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
+        ids = [s["id"] for s in systems]
+        for ov in rows:
+            self.assertIn(ov["name"], table, ov)
+            self.assertIn(ov["system"], ids + ["*"], ov)
+            cells = [table[ov["name"]][i] for i in (ids if ov["system"] == "*" else [ov["system"]])]
+            self.assertIn(ov["status"], cells, ov)                  # the probe applied it to the committed data
         example = [ln[1:].strip() for ln in text.splitlines() if ln.startswith("#") and ln.count("\t") == 3]
-        self.assertEqual(len(example), 1)                           # one commented-out example row
+        self.assertEqual(len(example), 1)                           # the commented-out example row stays
         self.assertEqual(len(P.parse_overrides(example[0] + "\n")), 1)
 
 
@@ -870,6 +879,8 @@ class FakeVM:
     boot_fails(name) -> True makes wait_ssh raise Abort; copy_fails makes copy_logs time out."""
     made = []
     Abort = Exception
+    missing = ""
+    pkg = staticmethod(lambda vm, remote: (0, f"D\tdone\t{len(vm.missing.split())}\n"))   # no package found
     copy_fails = False
     boot_fails = staticmethod(lambda name: False)
 
@@ -888,6 +899,11 @@ class FakeVM:
 
     def ssh(self, remote, input=None, timeout=300):
         self.calls.append((remote, input))
+        if remote == "cat > /tmp/probe_missing":
+            self.missing = input
+        if remote.startswith("sh /tmp/probe_pkg.sh "):
+            rc, out = FakeVM.pkg(self, remote)
+            return subprocess.CompletedProcess(remote, rc, out, "")
         out = FakeVM.answer(remote) if "probe_guest.sh <" in remote else ""
         return subprocess.CompletedProcess(remote, 0, out, "bash: no job control in this shell\n")
 
@@ -980,11 +996,13 @@ class ProbeRun(unittest.TestCase):
         FakeVM.made, FakeVM.Abort, FakeVM.copy_fails = [], X.Abort, False
         FakeVM.boot_fails = staticmethod(lambda name: False)
         FakeVM.answer = staticmethod(lambda remote: GUEST_OUT.format(ver=ver, rows=rows))
+        FakeVM.pkg = staticmethod(lambda vm, remote: (0, f"D\tdone\t{len(vm.missing.split())}\n"))
         cmds = fake_dx(X)
         X.VM, X.ensure_key = FakeVM, lambda: "ssh-ed25519 AAAA test"
         X.fetch_image = fetch or (lambda system, download: "a" * 64)
         system = {"id": "debian-12", "label": "Debian 12 (bookworm)", "seed": "cloud-init", "user": "debian",
-                  "image_name": "d.qcow2", "os_release": {"ID": "debian", "VERSION_ID": "12"}}
+                  "image_name": "d.qcow2", "os_release": {"ID": "debian", "VERSION_ID": "12"},
+                  "family": "apt", "extra_repo": None}
         return system, names, cmds
 
     def test_probe_system_runs_the_guest_script_in_the_login_shell(self):
@@ -1102,6 +1120,398 @@ class GuestReleaseFacts(unittest.TestCase):
                 k, _, v = ln.partition("=")
                 want[k] = v.strip().strip('"').strip("'")
             self.assertEqual((facts["id"], facts["version_id"]), (want.get("ID", ""), want.get("VERSION_ID", "")))
+
+
+
+class Outputs(unittest.TestCase):
+    def test_guest_package_scripts_are_posix_and_literal(self):
+        for fam in ("apt", "dnf", "apk"):
+            path = ROOT / f"labs/vm/probe_pkg_{fam}.sh"
+            self.assertEqual(subprocess.run(["sh", "-n", str(path)]).returncode, 0, fam)
+
+    def test_recorded_package_output_parses(self):
+        for f in sorted((ROOT / "tests/fixtures/probe").glob("packages-*.txt")):
+            got = P.parse_packages(f.read_text())
+            self.assertTrue(got, f.name)
+            for name, answers in got.items():
+                self.assertRegex(name, P.PLAIN_NAME)
+                for repo, pkg in answers:
+                    self.assertRegex(P.resolve("missing", [(repo, pkg)], name), P.STATUS_RE)
+
+    def test_committed_data_is_valid_and_covers_key_commands(self):
+        systems, table = P.parse_tsv((ROOT / "availability.tsv").read_text())
+        self.assertGreaterEqual(len(systems), 1)
+        for s in systems:
+            self.assertRegex(s["sha256"], r"[0-9a-f]{64}\Z")
+        roadmap = json.loads((ROOT / "roadmap.json").read_text(encoding="utf-8-sig"))
+        import command_decoder as C
+        # Deviation from the plan's text (spec section 5 is binding): a name that only the Windows / macOS cards
+        # carry is deliberately not probed (Get-Service, Sort-Object, macOS "log show"), so it has no row.
+        _, cards = C.load_cards(str(ROOT))
+        heads = lambda cs: {k.split()[0] for c in cs for k in c["keys"]}
+        excluded_only = (heads(c for c in cards if c["file"] in P.EXCLUDED_FAMILIES)
+                         - heads(c for c in cards if c["file"] not in P.EXCLUDED_FAMILIES))
+        self.assertIn("get-service", excluded_only)
+        for node in roadmap["nodes"]:
+            for cmd in node.get("commands") or []:
+                for words in C.segments(cmd):
+                    w = words[0].lower()
+                    if P.PLAIN_NAME.match(w) and w not in excluded_only:
+                        self.assertIn(w, table, cmd)
+                for w in P.wrappers_used(cmd):
+                    if P.PLAIN_NAME.match(w) and w not in excluded_only:
+                        self.assertIn(w, table, cmd)
+
+
+def shim(d, name, body):
+    """An executable stand-in named `name` in directory `d` (a fake sudo, dnf, apk ... for the guest scripts)."""
+    path = Path(d) / name
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+    return path
+
+
+SUDO = '[ "$1" = -n ] && shift\nexec "$@"\n'           # sudo -n / doas -n: run the command as it is
+
+
+class PackageScripts(unittest.TestCase):
+    """The three guest package scripts, run here with stand-ins for sudo/doas and the package manager: what they
+    look up and how they read the answer. Nothing is installed or downloaded; the stand-ins print canned text."""
+    NAMES = "g++\nld.so\nwith\nnosuch\nBad;Name\n"           # the last one is not a plain name: never looked up
+
+    def run_pkg(self, fam, bindir, extra="", env=None):
+        e = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", **(env or {}))
+        p = subprocess.run(["sh", str(ROOT / f"labs/vm/probe_pkg_{fam}.sh"), extra], input=self.NAMES,
+                           capture_output=True, text=True, env=e, timeout=60)
+        return p
+
+    def done_line(self, p, count=4):
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.rstrip("\n").split("\n")[-1], f"D\tdone\t{count}")
+
+    def test_apt_reads_contents_literally(self):
+        with tempfile.TemporaryDirectory() as d:
+            contents = Path(d) / "Contents-amd64"
+            contents.write_text("usr/bin/g++\t\t\tdevel/g++,universe/devel/pentium-builder\n"
+                                "usr/bin/gxx\t\t\tdevel/decoy-regex\n"        # "g++" as a regex matches "gxx"? no: "g+" does
+                                "usr/bin/ggg\t\t\tdevel/decoy-plus\n"
+                                "usr/lib/ldXso\t\t\tlibs/decoy-dot\n"
+                                "usr/bin/ldXso\t\t\tlibs/decoy-dot2\n"
+                                "sbin/ld.so\t\t\tlibs/libc-bin\n"
+                                "usr/bin/with space\t\t\tdevel/spacey\n"      # another file: not /usr/bin/with
+                                "usr/bin/nosuch-extra\t\t\tdevel/prefix\n")
+            log = Path(d) / "log"
+            shim(d, "sudo", SUDO)
+            shim(d, "apt-get", f'echo "apt-get $*" >> {log}\ncase "$*" in *indextargets*) echo {contents} ;; esac\n')
+            helper = shim(d, "apt-helper", 'cat "$2"\n')
+            p = self.run_pkg("apt", d, env={"PROBE_APT_HELPER": str(helper)})
+            calls = log.read_text()
+        self.done_line(p)
+        self.assertEqual(P.parse_packages(p.stdout), {"g++": [("default", "g++"), ("default", "pentium-builder")],
+                                                      "ld.so": [("default", "libc-bin")]})
+        self.assertIn(" update", calls)
+        self.assertIn("Identifier: Contents-probe", calls)
+
+    def test_apt_fails_without_contents_or_update(self):
+        with tempfile.TemporaryDirectory() as d:
+            shim(d, "sudo", SUDO)
+            shim(d, "apt-get", 'case "$*" in *update*) exit 0 ;; esac\n')     # no Contents file offered
+            p = self.run_pkg("apt", d, env={"PROBE_APT_HELPER": "/bin/false"})
+            self.assertEqual(p.returncode, 1)
+            self.assertNotIn("D\t", p.stdout)
+            shim(d, "apt-get", 'case "$*" in *update*) exit 100 ;; esac\n')
+            self.assertEqual(self.run_pkg("apt", d).returncode, 1)
+            self.assertEqual(self.run_pkg("apt", d, extra="epel").returncode, 1)    # no extra repo for apt
+
+    ANSWER = ("gcc-c++\n/usr/bin/c++\n/usr/bin/g++\n/usr/share/man/man1/g++.1.gz\n\n"
+              "decoy-regex\n/usr/bin/gxx\n/usr/bin/ggg\n\ndecoy-dot\n/usr/bin/ldXso\n\n"
+              "glibc\n/sbin/ld.so\n/usr/sbin/ld.so\n\nspacey\n/usr/bin/with space\n\n")
+
+    def dnf_shims(self, d, version):
+        log = Path(d) / "log"
+        shim(d, "sudo", SUDO)
+        shim(d, "dnf", f'case "$*" in --version*) echo "{version}" ;; *makecache*) exit 0 ;;\n'
+                       f'*repoquery*) printf "%s\\n" "$*" >> {log}; printf "%s" "$DNF_ANSWER" ;; esac\n')
+        return log
+
+    def test_dnf5_and_dnf4_query_every_path_in_one_process_and_match_literally(self):
+        for version, want in (("dnf5 version 5.4.6.0", "--file=/usr/bin/g++,/bin/g++,/usr/sbin/g++,/sbin/g++,"),
+                              ("4.14.0", "--file /usr/bin/g++ /bin/g++ /usr/sbin/g++ /sbin/g++ /usr/bin/ld.so")):
+            with tempfile.TemporaryDirectory() as d:
+                log = self.dnf_shims(d, version)
+                p = self.run_pkg("dnf", d, env={"DNF_ANSWER": self.ANSWER})
+                calls = log.read_text().splitlines()
+            self.done_line(p)
+            self.assertEqual(P.parse_packages(p.stdout), {"g++": [("default", "gcc-c++")],
+                                                          "ld.so": [("default", "glibc")]}, version)
+            self.assertEqual(len(calls), 1, version)                   # one repoquery for all names
+            self.assertIn(want, calls[0], version)
+            self.assertNotIn("Bad;Name", calls[0])
+
+    @unittest.skipUnless(os.path.exists("/etc/os-release"), "the script reads the release from /etc/os-release")
+    def test_dnf_asks_the_extra_repository_in_a_second_query(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = self.dnf_shims(d, "dnf5 version 5.4.6.0")
+            p = self.run_pkg("dnf", d, extra="epel", env={"DNF_ANSWER": self.ANSWER})
+            calls = log.read_text().splitlines()
+        self.done_line(p)
+        self.assertEqual(P.parse_packages(p.stdout)["g++"], [("default", "gcc-c++"), ("epel", "gcc-c++")])
+        self.assertEqual(len(calls), 2)
+        self.assertRegex(calls[1], r"--repofrompath=epel,https://dl\.fedoraproject\.org/pub/epel/\d+/Everything/")
+        self.assertIn("--repo=epel", calls[1])
+        self.assertNotIn("--repo", calls[0])
+
+    def test_dnf_failures_give_no_done_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            shim(d, "sudo", SUDO)
+            shim(d, "dnf", 'case "$*" in *makecache*) exit 1 ;; esac\n')
+            p = self.run_pkg("dnf", d)
+            self.assertEqual((p.returncode, "D\t" in p.stdout), (1, False))
+            shim(d, "dnf", 'case "$*" in *repoquery*) exit 1 ;; esac\n')
+            self.assertEqual(self.run_pkg("dnf", d).returncode, 1)
+            self.assertEqual(self.run_pkg("dnf", d, extra="rpmfusion").returncode, 1)   # an unknown extra repo
+
+    def test_apk_queries_cmd_provides_and_matches_literally(self):
+        answer = ("# 4 items\n- name: g++\n  provides: # 2 items\n    - cmd:c++=15.2.0-r5\n    - cmd:g++=15.2.0-r5\n"
+                  "- name: decoy-regex\n  provides: # 1 items\n    - cmd:gxx=1.0-r0\n"
+                  "- name: decoy-dot\n  provides: # 1 items\n    - cmd:ldXso=1.0-r0\n"
+                  "- name: musl-utils\n  provides: # 1 items\n    - cmd:ld.so\n")
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "log"
+            shim(d, "doas", SUDO)
+            shim(d, "apk", f'case "$1" in update) exit 0 ;; query) printf "%s\\n" "$*" >> {log}; printf "%s" "$APK_ANSWER" ;; esac\n')
+            p = self.run_pkg("apk", d, env={"APK_ANSWER": answer})
+            calls = log.read_text().splitlines()
+            self.done_line(p)
+            self.assertEqual(P.parse_packages(p.stdout), {"g++": [("default", "g++")], "ld.so": [("default", "musl-utils")]})
+            self.assertEqual(len(calls), 1)
+            self.assertIn("--match provides", calls[0])
+            self.assertTrue(calls[0].endswith("cmd:g++ cmd:ld.so cmd:with cmd:nosuch"), calls[0])
+            shim(d, "apk", 'case "$1" in update) exit 1 ;; esac\n')
+            self.assertEqual(self.run_pkg("apk", d).returncode, 1)
+            self.assertEqual(self.run_pkg("apk", d, extra="testing").returncode, 1)
+
+    def test_scripts_look_in_the_same_four_places_as_file_paths(self):
+        for fam in ("apt", "dnf", "apk"):
+            src = (ROOT / f"labs/vm/probe_pkg_{fam}.sh").read_text()
+            for path in P.file_paths("NAME"):
+                d = path[:-len("NAME")]                                # "/usr/bin/", "/bin/", ...
+                want = {"apt": f'"{d[1:]}" $0', "dnf": f'"{d}" $0', "apk": f" {d[1:]}"}[fam]   # apk: cmd: provides
+                self.assertIn(want, src, fam)
+            self.assertNotRegex(src, r"\b(apt-get|apt|dnf|apk) (-\S+ )*(install|add)\b", fam)   # nothing installed
+
+
+class PackagePass(unittest.TestCase):
+    """probe_system's package pass with a fake VM: what is sent, and how the guest's answer is trusted."""
+
+    def setUp(self):
+        self.X = vmctl()
+
+    def probe(self, rows, pkg_answer, system=None, shell="bash"):
+        X = self.X
+        FakeVM.made, FakeVM.Abort, FakeVM.copy_fails = [], X.Abort, False
+        FakeVM.boot_fails = staticmethod(lambda name: False)
+        out = GUEST_OUT.replace("S\tshell\tbash", f"S\tshell\t{shell}")
+        FakeVM.answer = staticmethod(lambda remote: out.format(ver="12", rows=rows))
+        FakeVM.pkg = staticmethod(pkg_answer)
+        fake_dx(X)
+        X.VM, X.ensure_key = FakeVM, lambda: "ssh-ed25519 AAAA test"
+        X.fetch_image = lambda system, download: "a" * 64
+        system = dict({"id": "debian-12", "label": "Debian 12", "seed": "cloud-init", "user": "debian",
+                       "image_name": "d.qcow2", "os_release": {"ID": "debian", "VERSION_ID": "12"},
+                       "family": "apt", "extra_repo": None}, **(system or {}))
+        names = [ln.split("\t")[1] for ln in rows.splitlines()]
+        return system, names
+
+    ROWS = "P\tlsb_release\tmissing\nP\tss\ty\nP\tg++\tmissing\nP\tcd\tsh\n"
+
+    def test_only_missing_names_are_asked_and_answers_become_statuses(self):
+        system, names = self.probe(self.ROWS, lambda vm, remote: (0, "K\tlsb_release\tdefault\tlsb-release\n"
+                                                                     "D\tdone\t2\n"))
+        with tempfile.TemporaryDirectory() as d:
+            got = self.X.probe_system(system, names, Path(d) / "debian-12")
+            kept = (Path(d) / "debian-12" / "packages.txt").read_text()
+        (vm,) = FakeVM.made
+        sent = dict(vm.calls)
+        self.assertEqual(sent["cat > /tmp/probe_missing"], "lsb_release\ng++\n")
+        self.assertEqual(sent["cat > /tmp/probe_pkg.sh"], (ROOT / "labs/vm/probe_pkg_apt.sh").read_text())
+        self.assertIn("sh /tmp/probe_pkg.sh '' < /tmp/probe_missing", [r for r, _ in vm.calls])
+        self.assertEqual(got["packages"], {"lsb_release": [("default", "lsb-release")]})
+        self.assertEqual(got["status"], {"lsb_release": "pkg:lsb-release", "ss": "y", "g++": "-", "cd": "sh"})
+        self.assertIn("K\tlsb_release\tdefault\tlsb-release", kept)
+
+    def test_the_extra_repository_id_is_passed_and_its_answers_kept(self):
+        system, names = self.probe(self.ROWS, lambda vm, remote: (0, "K\tg++\tepel\tgcc-c++\nD\tdone\t2\n"),
+                                   system={"family": "dnf", "extra_repo": {"id": "epel", "enable": "x"}})
+        got = self.X.probe_system(system, names, None)
+        (vm,) = FakeVM.made
+        self.assertIn("sh /tmp/probe_pkg.sh epel < /tmp/probe_missing", [r for r, _ in vm.calls])
+        self.assertEqual(dict(vm.calls)["cat > /tmp/probe_pkg.sh"], (ROOT / "labs/vm/probe_pkg_dnf.sh").read_text())
+        self.assertEqual(got["status"]["g++"], "extra:epel:gcc-c++")
+
+    def test_guest_answers_are_validated_before_use(self):
+        answer = ("K\tlsb_release\tevil\tlsb-release\n"            # a repository this system does not have
+                  "K\tss\tdefault\tiproute2\n"                     # a name that was not asked (present)
+                  "K\tnot-asked\tdefault\tx\n"
+                  "K\tg++\tdefault\t$(reboot)\n"                   # not a package name
+                  "K\tg++\tdefault\tg++\textra\n"                  # five fields
+                  "K\tg++\tdefault\tg++\n"
+                  "D\tdone\t2\n")
+        system, names = self.probe(self.ROWS, lambda vm, remote: (0, answer))
+        got = self.X.probe_system(system, names, None)
+        self.assertEqual(got["packages"], {"g++": [("default", "g++")]})
+        self.assertEqual(got["status"], {"lsb_release": "-", "ss": "y", "g++": "pkg:g++", "cd": "sh"})
+
+    def test_an_unfinished_package_pass_records_nothing(self):
+        many = "".join(f"P\tn{i}\tmissing\n" for i in range(25))
+        for rows, answer, want in (
+                (self.ROWS, (1, "K\tg++\tdefault\tg++\n"), "package pass exited 1"),
+                (self.ROWS, (0, "K\tg++\tdefault\tg++\n"), "did not finish"),            # no D line
+                (self.ROWS, (0, "D\tdone\t1\n"), "did not finish"),                     # answered 1 of 2
+                (self.ROWS, (0, "D\tdone\t2\nK\tg++\tdefault\tg++\n"), "did not finish"),  # D is not last
+                (many, (0, "D\tdone\t25\n"), "no package for any")):                   # an empty answer for 25
+            system, names = self.probe(rows, lambda vm, remote, a=answer: a)
+            results, not_probed = self.X.run_probe([system], names)
+            self.assertEqual(results, {}, want)
+            self.assertIn(want, not_probed["debian-12"])
+            self.assertTrue(FakeVM.made[0].stopped)
+
+    def test_no_missing_name_skips_the_package_pass(self):
+        system, names = self.probe("P\tss\ty\nP\tcd\tsh\n", lambda vm, remote: self.fail("asked"))
+        got = self.X.probe_system(system, names, None)
+        self.assertEqual((got["packages"], got["status"]), ({}, {"ss": "y", "cd": "sh"}))
+        self.assertFalse(any("probe_pkg" in r for r, _ in FakeVM.made[0].calls))
+
+    def test_a_shell_name_that_is_not_plain_is_not_recorded(self):
+        for shell in ("ba sh", "bash;x", "/bin/bash", "", "BASH"):
+            system, names = self.probe(self.ROWS, lambda vm, remote: (0, "D\tdone\t2\n"), shell=shell)
+            results, not_probed = self.X.run_probe([system], names)
+            self.assertEqual(results, {}, shell)
+            self.assertIn("shell", not_probed["debian-12"], shell)
+        self.assertTrue(P.SHELL_RE.match("busybox") and P.SHELL_RE.match("bash") and P.SHELL_RE.match("ksh93+x"))
+        for bad in ("ba\tsh", "a b", "", "/bin/sh", "Bash"):
+            self.assertIsNone(P.SHELL_RE.match(bad), bad)
+
+
+def header(i, shell="bash", sha="a"):
+    return {"id": i, "label": i.upper(), "image": f"{i}.img", "sha256": sha * 64, "check": "https-sums",
+            "date": "2026-11-20", "shell": shell, "install": "x {pkg}"}
+
+
+class Assemble(unittest.TestCase):
+    """Building the table: resolve -> apply_overrides -> merge_columns -> derive_bash (on the merged table)."""
+    IDS = ["deb", "alp"]
+
+    def test_a_partial_run_derives_bash_from_the_kept_columns(self):
+        old = {"shopt": {"deb": "sh", "alp": "bash"}, "ss": {"deb": "y", "alp": "bb"}}
+        new = {"shopt": {"alp": "pkg:bash"}, "ss": {"alp": "bb"}}             # only Alpine probed this run
+        table, applied = P.assemble(old, new, ["alp"], self.IDS, ["shopt", "ss"], {"deb": "bash", "alp": "busybox"}, [])
+        self.assertEqual(table["shopt"], {"deb": "sh", "alp": "bash"})      # Debian's kept "sh" is the evidence
+        self.assertEqual(applied, [])
+        alone = {"shopt": {"alp": "pkg:bash"}}
+        P.derive_bash(alone, {"alp": "busybox"})                            # deriving on this run's table alone
+        self.assertEqual(alone["shopt"]["alp"], "pkg:bash")                 # would leave the wrong note
+
+    def test_a_system_not_probed_keeps_its_column(self):
+        old = {"ss": {"deb": "y", "alp": "bb"}, "htop": {"deb": "pkg:htop", "alp": "pkg:htop"}}
+        new = {"ss": {"deb": "root"}, "htop": {"deb": "y"}, "new": {"deb": "y"}}
+        table, _ = P.assemble(old, new, ["deb"], self.IDS, ["htop", "new", "ss"], {"deb": "bash", "alp": "busybox"}, [])
+        self.assertEqual(table, {"ss": {"deb": "root", "alp": "bb"}, "htop": {"deb": "y", "alp": "pkg:htop"},
+                                 "new": {"deb": "y", "alp": "?"}})
+
+    def test_overrides_stay_authoritative_after_derive_bash(self):
+        ov = P.parse_overrides("shopt\talp\tpkg:bash\tthe bash package gives shopt\n"
+                               "kubectl\t*\tvendor\tfrom the Kubernetes repository\n"
+                               "apt\talp\tother\tDebian-family package manager\n")
+        old = {"shopt": {"deb": "sh", "alp": "-"}, "kubectl": {"deb": "-", "alp": "-"}, "apt": {"deb": "y", "alp": "-"}}
+        new = {"shopt": {"alp": "-"}, "kubectl": {"alp": "pkg:kubectl"}, "apt": {"alp": "pkg:apt"}}
+        table, applied = P.assemble(old, new, ["alp"], self.IDS, ["apt", "kubectl", "shopt"],
+                                    {"deb": "bash", "alp": "busybox"}, ov)
+        self.assertEqual(table["shopt"]["alp"], "pkg:bash")                 # derive_bash did not clobber it
+        self.assertEqual(table["kubectl"], {"deb": "-", "alp": "vendor"})   # this run's column only
+        self.assertEqual(table["apt"], {"deb": "y", "alp": "other"})
+        self.assertEqual(sorted((a["name"], a["system"], a["status"]) for a in applied),
+                         [("apt", "alp", "other"), ("kubectl", "alp", "vendor"), ("shopt", "alp", "pkg:bash")])
+
+    def test_an_earlier_override_in_a_kept_column_is_not_clobbered(self):
+        ov = P.parse_overrides("shopt\talp\tpkg:bash\tthe bash package gives shopt\n")
+        old = {"shopt": {"deb": "-", "alp": "pkg:bash"}}
+        new = {"shopt": {"deb": "sh"}}                                      # Debian probed: shopt is a builtin
+        table, applied = P.assemble(old, new, ["deb"], self.IDS, ["shopt"], {"deb": "bash", "alp": "busybox"}, ov)
+        self.assertEqual(table["shopt"], {"deb": "sh", "alp": "pkg:bash"})
+        self.assertEqual(applied, [])
+        table, _ = P.assemble(old, new, ["deb"], self.IDS, ["shopt"], {"deb": "bash", "alp": "busybox"}, [])
+        self.assertEqual(table["shopt"]["alp"], "bash")                     # without the override: derived
+
+
+class WriteOutputs(unittest.TestCase):
+    """cmd_probe's last step: one atomic write of availability.tsv and a scrubbed report."""
+
+    def setUp(self):
+        self.X = vmctl()
+        self.X.log = lambda *a, **k: None
+        self.systems = [{"id": i, "label": i.upper(), "image_name": f"{i}.img", "check": {"kind": "https-sums"},
+                         "install": "x {pkg}"} for i in ("deb", "alp", "new")]
+        self.pl = {"names": ["shopt", "ss"], "skipped": [], "excluded_cards": []}
+
+    def result(self, shell, status):
+        return {"sha256": "b" * 64, "facts": {"shell": shell}, "presence": {}, "packages": {}, "status": status}
+
+    def write(self, old, results, not_probed, overrides=()):
+        with tempfile.TemporaryDirectory() as d:
+            avail = Path(d) / "availability.tsv"
+            writes = []
+            real = P.write_atomic
+            P.write_atomic = lambda path, text: (writes.append(path), real(path, text))
+            try:
+                rep = self.X.write_outputs(self.systems, results, not_probed, self.pl, old, list(overrides),
+                                           "2026-11-21", 125.0, uses={}, avail=avail, reports=Path(d) / "reports")
+            finally:
+                P.write_atomic = real
+            return writes, P.parse_tsv(avail.read_text()), rep.name, rep.read_text()
+
+    def test_one_write_and_kept_columns(self):
+        old = ([header("deb", sha="c"), header("alp", shell="busybox", sha="c")],
+               {"shopt": {"deb": "sh", "alp": "bash"}, "ss": {"deb": "y", "alp": "bb"}, "gone": {"deb": "y", "alp": "y"}})
+        home = str(Path.home())
+        writes, (systems, table), name, text = self.write(
+            old, {"alp": self.result("busybox", {"shopt": "pkg:bash", "ss": "-"})},
+            {"deb": f"deb: timed out in {home}/x"})
+        self.assertEqual(len(writes), 1)
+        self.assertEqual([s["id"] for s in systems], ["deb", "alp", "new"])
+        self.assertEqual(systems[0], header("deb", sha="c"))               # not probed this run: header kept
+        self.assertEqual((systems[1]["sha256"], systems[1]["date"], systems[1]["shell"]), ("b" * 64, "2026-11-21", "busybox"))
+        self.assertEqual((systems[2]["sha256"], systems[2]["shell"]), ("?", "?"))   # never probed: column of ?
+        self.assertEqual(table, {"shopt": {"deb": "sh", "alp": "bash", "new": "?"},
+                                 "ss": {"deb": "y", "alp": "-", "new": "?"}})     # "gone" left the probe list
+        self.assertEqual(name, "availability-2026-11-21.md")
+        self.assertNotIn(home, text)
+        self.assertIn("timed out in ~/x", text)
+        self.assertIn("2 min 5 s", text)
+
+    def test_probe_check_lists_names_without_a_result_and_needs_no_docker(self):
+        X = self.X
+        X.run = lambda *a, **k: self.fail("docker was called")
+        X.P = P
+        names = P.probe_list(str(ROOT))["names"]
+        with tempfile.TemporaryDirectory() as d:
+            avail = Path(d) / "availability.tsv"
+            table = {n: {"deb": "y"} for n in names}
+            avail.write_text(P.render_tsv([header("deb")], table))
+            X.AVAILABILITY = avail
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(X.main(["probe", "--check"]), 0)
+            table[names[0]] = {"deb": "?"}
+            del table[names[1]]
+            avail.write_text(P.render_tsv([header("deb")], table))
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(X.main(["probe", "--check"]), 1)
+            self.assertIn(f"{names[0]}: not probed on any system", buf.getvalue())
+            self.assertIn(f"{names[1]}: no row", buf.getvalue())
+            avail.unlink()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(X.main(["probe", "--check"]), 1)
 
 
 if __name__ == "__main__":

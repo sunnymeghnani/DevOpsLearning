@@ -10,7 +10,9 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
     python3 labs/vm/vmctl.py report [--run STAMP]        rewrite the report from a run's saved raw results
     python3 labs/vm/vmctl.py clean [--runs]              remove the volume and the image (and local run logs)
     python3 labs/vm/vmctl.py probe --fetch-only [--systems ID,ID]   fetch + check each system's cloud image
-    python3 labs/vm/vmctl.py probe [--systems ID,ID]                boot each checked image, record which commands are there
+    python3 labs/vm/vmctl.py probe [--systems ID,ID]                boot each checked image, record which commands are
+                                                                    there and which package ships the rest: availability.tsv
+    python3 labs/vm/vmctl.py probe --check                          no VM: probe-list names without a result
 
 Nothing the handbook says to run ever runs on this machine. On the host this script only uses the docker
 CLI (for its own objects, selected by name and label), reads files, and parses statements with `bash -n`.
@@ -612,6 +614,12 @@ def prepare(force=False) -> str:
 # --------------------------------------------------------------------------- probe: boot each system, presence pass
 PROBE_BOOT_TIMEOUT = 420                         # first boot of a stock cloud image (cloud-init, key setup)
 PROBE_RUN = 'exec "$SHELL" -il /tmp/probe_guest.sh < /tmp/probe_names'   # the login user's own shell, as after SSH
+PKG_SCRIPTS = {fam: VMDIR / f"probe_pkg_{fam}.sh" for fam in ("apt", "dnf", "apk")}   # package pass, per family
+PKG_TIMEOUT = 1800                               # metadata download (Ubuntu's Contents files: ~260 MB) + the query
+PKG_EMPTY_MIN = 20                               # this many missing names and not one package found: not trusted
+AVAILABILITY = ROOT / "availability.tsv"
+OVERRIDES = ROOT / "availability_overrides.tsv"
+AVAIL_REPORTS = ROOT / "reports" / "availability"
 
 
 def probe_seed(system: dict, pubkey: str) -> dict[str, str]:
@@ -681,7 +689,16 @@ def probe_system(system: dict, names: list[str], host_dir: Path | None) -> dict:
         if unanswered:
             raise Abort(f"{sid}: the guest answered {len(names) - len(unanswered)} of {len(names)} names "
                         f"(first unanswered: {', '.join(unanswered[:5])})")
-        return {"sha256": sha, "facts": facts, "presence": {n: presence[n] for n in names}, "packages": {}}
+        if not P.SHELL_RE.match(facts.get("shell") or ""):     # it goes into the committed #system line
+            raise Abort(f"{sid}: the guest's login shell name {clean_text(facts.get('shell') or '')[:60]!r} is not "
+                        "a plain name ([a-z0-9._+-]+): not recorded")
+        presence = {n: presence[n] for n in names}
+        packages = package_pass(vm, system, [n for n in names if presence[n] == "missing"], host_dir)
+        try:
+            status = {n: P.resolve(presence[n], packages.get(n, []), n) for n in names}
+        except ValueError as exc:
+            raise Abort(f"{sid}: {exc}")
+        return {"sha256": sha, "facts": facts, "presence": presence, "packages": packages, "status": status}
     finally:
         try:
             if vm is not None:
@@ -695,6 +712,47 @@ def probe_system(system: dict, names: list[str], host_dir: Path | None) -> dict:
             dx(f"rm -rf {q(run_dir)}", timeout=120)
             if run_dir in _state["runs"]:
                 _state["runs"].remove(run_dir)
+
+
+def package_pass(vm, system: dict, missing: list[str], host_dir: Path | None) -> dict:
+    """Ask the guest's package manager which package ships each missing name (probe_pkg_<family>.sh, online,
+    one query for all names; nothing is installed). Returns name -> [(repo, package)] for the names that got an
+    answer. The guest's output is untrusted: only well-formed K lines (parse_packages) for a name that was asked
+    and a repository this system has ("default" or its extra_repo id) are kept. Raises Abort when the script
+    failed, did not finish with `D done COUNT` for every name, or found nothing for PKG_EMPTY_MIN or more names."""
+    sid = system["id"]
+    if not missing:
+        return {}
+    extra = (system.get("extra_repo") or {}).get("id") or ""
+    for path, text in (("/tmp/probe_pkg.sh", PKG_SCRIPTS[system["family"]].read_text()),
+                       ("/tmp/probe_missing", "".join(n + "\n" for n in missing))):
+        p = vm.ssh(f"cat > {path}", input=text, timeout=60)
+        if p.returncode != 0:
+            raise Abort(f"{sid}: could not copy {path} into the guest: {(p.stderr or p.stdout).strip()[-300:]}")
+    cmd = f"sh /tmp/probe_pkg.sh {shlex.quote(extra)} < /tmp/probe_missing"
+    log(f"{sid}: package pass: {len(missing)} missing names ({system['family']}"
+        + (f", extra repository {extra}" if extra else "") + ")")
+    p = vm.ssh(cmd, timeout=PKG_TIMEOUT)
+    if host_dir is not None:
+        host_dir.mkdir(parents=True, exist_ok=True)
+        (host_dir / "packages.txt").write_text(scrub(f"$ {cmd}\n# exit {p.returncode}\n{p.stdout}"
+                                                     f"--- stderr ---\n{p.stderr[-20000:]}"))
+    if p.returncode != 0:
+        raise Abort(f"{sid}: the package pass exited {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}")
+    lines = [ln for ln in p.stdout.split("\n") if ln.strip()]
+    if not lines or lines[-1] != f"D\tdone\t{len(missing)}" or sum(ln.startswith("D\t") for ln in lines) != 1:
+        raise Abort(f"{sid}: the package pass did not finish for all {len(missing)} names "
+                    f"(last line {clean_text(lines[-1] if lines else '(none)')[:80]!r})")
+    allowed = {"default"} | ({extra} if extra else set())
+    asked = set(missing)
+    got = {}
+    for name, answers in P.parse_packages(p.stdout).items():
+        kept = [(r, k) for r, k in answers if r in allowed]
+        if name in asked and kept:
+            got[name] = kept
+    if len(missing) >= PKG_EMPTY_MIN and not got:
+        raise Abort(f"{sid}: the package pass found no package for any of {len(missing)} names: not trusted")
+    return got
 
 
 def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
@@ -724,11 +782,106 @@ def clean_text(text: str) -> str:
 
 
 def counts_line(sid: str, result: dict) -> str:
-    """`ID: y N root N bb N sh N missing N (shell, os)` for one probed system; the guest's facts are cleaned."""
+    """`ID: y N root N bb N sh N missing N (shell, os)` for one probed system; the guest's facts are cleaned.
+    With the package pass done: `, packaged N` (missing names that got a package answer)."""
     pres, facts = result["presence"].values(), result["facts"]
     counts = " ".join(f"{c} {sum(v == c for v in pres)}" for c in P.PRESENCE_CODES)
+    if "status" in result:
+        counts += f", packaged {sum(1 for v in result['status'].values() if v.startswith(('pkg:', 'extra:')))}"
     shell, os_name = (clean_text(facts.get(k) or "") or "?" for k in ("shell", "os"))
     return f"{sid}: {counts} (shell {shell}, {os_name})"
+
+
+# --------------------------------------------------------------------------- probe: availability.tsv and the report
+def read_availability(path: Path | None = None) -> tuple[list[dict], dict]:
+    """(systems, table) of availability.tsv, or ([], {}) when there is none yet. Abort when it does not parse."""
+    path = Path(path or AVAILABILITY)
+    if not path.exists():
+        return [], {}
+    try:
+        return P.parse_tsv(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise Abort(f"{rel(path)}: {exc}: fix it (or remove it) before probing")
+
+
+def read_overrides(path: Path | None = None) -> list[dict]:
+    path = Path(path or OVERRIDES)
+    try:
+        return P.parse_overrides(path.read_text(encoding="utf-8")) if path.exists() else []
+    except ValueError as exc:
+        raise Abort(f"{rel(path)}: {exc}")
+
+
+def table_headers(all_systems: list[dict], old_systems: list[dict], results: dict, today: str) -> list[dict]:
+    """One #system entry per systems.json entry, in that order: a system probed this run gets this run's image
+    sha256, date and login shell; any other keeps its line from availability.tsv; a system never probed gets
+    "?" for what only a probe can tell (its column is all "?"). A line for a system no longer in systems.json
+    is dropped."""
+    old = {s["id"]: s for s in old_systems}
+    out = []
+    for s in all_systems:
+        sid = s["id"]
+        if sid in results:
+            out.append({"id": sid, "label": s["label"], "image": s["image_name"], "sha256": results[sid]["sha256"],
+                        "check": s["check"]["kind"], "date": today, "shell": results[sid]["facts"]["shell"],
+                        "install": s["install"]})
+        elif sid in old:
+            out.append(dict(old[sid]))
+        else:
+            out.append({"id": sid, "label": s["label"], "image": s["image_name"], "sha256": "?",
+                        "check": s["check"]["kind"], "date": "?", "shell": "?", "install": s["install"]})
+    gone = sorted(set(old) - {s["id"] for s in all_systems})
+    if gone:
+        log(f"dropping column(s) of systems no longer in systems.json: {', '.join(gone)}")
+    return out
+
+
+def duration(seconds: float) -> str:
+    m, s = divmod(int(round(seconds)), 60)
+    return f"{m} min {s} s"
+
+
+def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: dict, old: tuple, overrides: list,
+                  today: str, seconds: float, uses: dict | None = None, avail: Path | None = None,
+                  reports: Path | None = None) -> Path:
+    """Build the table (probelib.assemble), replace availability.tsv in ONE atomic write and write the report
+    (through scrub()). Only systems in `results` (they finished this run) change their column. Returns the
+    report's path."""
+    avail, reports = Path(avail or AVAILABILITY), Path(reports or AVAIL_REPORTS)
+    old_systems, old_table = old
+    headers = table_headers(all_systems, old_systems, results, today)
+    ids = [h["id"] for h in headers]
+    names = pl["names"]
+    new = {n: {sid: r["status"][n] for sid, r in results.items()} for n in names}
+    shells = {h["id"]: h["shell"] for h in headers if P.SHELL_RE.match(h["shell"])}
+    table, applied = P.assemble(old_table, new, list(results), ids, names, shells, overrides)
+    P.write_atomic(avail, P.render_tsv(headers, table))
+    if uses is None:
+        uses = P.modules_using(str(ROOT))
+    kept = [i for i in ids if i not in results and any(table[n][i] != "?" for n in names)]
+    text = P.render_report(today, headers, table, uses, pl, applied, not_probed)
+    text += ("\n## This run\n\n"
+             f"- Probed: {', '.join(f'`{i}`' for i in ids if i in results) or 'none'}\n"
+             f"- Kept from an earlier run: {', '.join(f'`{i}`' for i in kept) or 'none'}\n"
+             f"- Run time: {duration(seconds)}\n")
+    reports.mkdir(parents=True, exist_ok=True)
+    path = reports / f"availability-{today}.md"
+    path.write_text(scrub(text), encoding="utf-8")
+    return path
+
+
+def probe_check(path: Path | None = None) -> int:
+    """`probe --check`: no container, no VM, no Docker. Prints each probe-list name that has no row in
+    availability.tsv, or whose row is "?" on every system; exit status 1 when there is any."""
+    names = P.probe_list(str(ROOT))["names"]
+    systems, table = read_availability(path)
+    gaps = [(n, "no row" if n not in table else "not probed on any system") for n in names
+            if n not in table or all(c == "?" for c in table[n].values())]
+    for n, why in gaps:
+        print(f"{n}: {why}")
+    print(f"probe --check: {len(names)} names in the probe list, {len(systems)} systems in "
+          f"{rel(Path(path or AVAILABILITY))}, {len(gaps)} without a result")
+    return 1 if gaps else 0
 
 
 # --------------------------------------------------------------------------- statements
@@ -1196,24 +1349,34 @@ def cmd_prepare(args):
 
 
 def cmd_probe(args):
-    systems = select_systems(load_systems(), args.systems)
     if args.check:
-        raise Abort("probe --check is not implemented yet (it comes with the package pass)")
+        return probe_check()
+    all_systems = load_systems()
+    systems = select_systems(all_systems, args.systems)
+    if not args.fetch_only:                  # a broken data or overrides file stops the run before anything boots
+        old, overrides = read_availability(), read_overrides()
     check_space()
     ensure_image()
     start_container(network=True)            # networked: the publishers' files; probe VMs boot with restrict=False
     if not args.fetch_only:
-        names = P.probe_list(str(ROOT))["names"]
+        t0 = time.monotonic()
+        pl = P.probe_list(str(ROOT))
+        names = pl["names"]
         host_dir = RUNS / f"probe-{time.strftime('%Y%m%d-%H%M%S')}"
-        log(f"presence pass: {len(names)} names on {len(systems)} system(s), one VM at a time")
+        log(f"presence and package pass: {len(names)} names on {len(systems)} system(s), one VM at a time")
         results, not_probed = run_probe(systems, names, host_dir=host_dir)
-        # Task 7 builds the table from these: merge_columns(probed ids = list(results)), derive_bash(shells of
-        # every probed system), then one write_atomic per run. Nothing is written from a system in not_probed.
+        seconds = time.monotonic() - t0
         for s in systems:
             if s["id"] in results:
                 print(counts_line(s["id"], results[s["id"]]), flush=True)
         if not_probed:                           # each reason was logged once, when its system failed
             print(f"not probed: {', '.join(not_probed)}", flush=True)
+        if results:                              # only the systems that finished change their column
+            report = write_outputs(all_systems, results, not_probed, pl, old, overrides,
+                                   dt.date.today().isoformat(), seconds)
+            log(f"wrote {rel(AVAILABILITY)} and {rel(report)} ({duration(seconds)})")
+        else:
+            log(f"no system finished: {rel(AVAILABILITY)} is unchanged")
         log(f"kept logs: {rel(host_dir)}")
         return 1 if not_probed else 0
     failed = 0
@@ -1370,10 +1533,17 @@ def main(argv=None):
                                       "record which commands are there")
     pb.add_argument("--systems", help="only these system ids, e.g. debian-12,alpine (default: all)")
     pb.add_argument("--fetch-only", action="store_true", help="download and check the images, boot nothing")
-    pb.add_argument("--check", action="store_true", help="(next task) check the probe's results")
+    pb.add_argument("--check", action="store_true", help="no VM: list probe-list names without a result in "
+                                                          "availability.tsv (exit 1 if any)")
     pc = sub.add_parser("clean", help="remove the volume and the image")
     pc.add_argument("--runs", action="store_true", help="also delete local run logs in labs/vm/runs/")
     args = ap.parse_args(argv)
+    if args.cmd == "probe" and args.check:      # offline: reads files only; no lock, no container, no docker
+        try:
+            return probe_check()
+        except Abort as exc:
+            log(f"ERROR: {exc}")
+            return 1
 
     def on_signal(signum, _frame):
         raise KeyboardInterrupt(f"signal {signum}")
