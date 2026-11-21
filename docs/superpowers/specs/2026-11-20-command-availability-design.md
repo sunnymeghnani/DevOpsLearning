@@ -142,9 +142,11 @@ on key commands. Rejected: a note under every code block (about 18,000 command u
   | `pkg:NAME` | not there; package `NAME` from the default repositories provides it | package manager query |
   | `extra:REPO:NAME` | not there; provided by `NAME` in an extra repository (EPEL on Rocky, `community` on Alpine if not enabled by default) | package manager query with that repository enabled |
   | `-` | not there and no package found | both queries empty |
+  | `clash:HOW` | a program **is** there under this name, but it is a different tool from the one the handbook means (`packer` on Rocky 9 is cracklib's, not HashiCorp Packer). `HOW` says how to get the intended tool and is one of `vendor`, `pkg:NAME`, `extra:REPO:NAME`, `-` | override file only, see 6.3 (owner decision, 21 Nov) |
   | `?` | not probed yet on this system (a name added after the last probe, or a run that did not finish for this system) | no result recorded; the site shows nothing for it |
 
 - **Universal.** A name is universal when its status is `y`, `sh` or `bb` on every probed system.
+  A `clash:` cell is never universal: the intended tool is not there.
   `vendor` and `other` names are never universal, but they are not "may need installing" either:
   they get their own wording (7.1) and are left out of the decode-box count (7.2).
   `root` counts as present but is still shown, because "command not found" as a normal user is the
@@ -220,6 +222,20 @@ or `*`, the status to use (`other`, `vendor`, or a specific `pkg:NAME`), and a r
 110 characters. The probe applies it when writing `availability.tsv` and the report lists every
 override applied with its reason. Rules: an override may never turn a missing command into `y`,
 `root`, `bb` or `sh`; `vendor` may only be applied where the probe itself found the name absent.
+
+Added by the owner's decisions of 21 November:
+- An override may set `-` (not packaged) where the probe found the name absent. It never claims
+  presence, so it is safe; use it when the only package answer is an unrelated program (`smem` on
+  Alpine, whose only answer is `cfitsio`).
+- An override may set `extra:REPO:NAME` where the probe found the name absent, but only on a single
+  system (never `*`) and only with that system's own extra repository id from `systems.json`. Use
+  it when the default archive's package is the wrong implementation and the right one lives in the
+  extra repository (`zfs` on Debian 12: `zfsutils-linux` from `contrib`, not `zfs-fuse`).
+- `clash:HOW` is the one override allowed on a **present** cell (`y`, `root`, `bb`): only on a single
+  system, never `*`, and only with a reason naming the program that is really there. It keeps the
+  fact that something answers to the name and tells the reader how to get the intended tool.
+- Debian 12 gets `contrib` as its extra repository in `systems.json`, so the probe asks it with the
+  same evidence rule as EPEL on Rocky.
 Seed for the `vendor` list: the tools `labs/vm/verifylib.py` already classes as EXTERNAL.
 
 ### 6.4 If a system cannot be probed
