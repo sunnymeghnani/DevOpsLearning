@@ -16,9 +16,7 @@ apt	*	other	Debian/Ubuntu's package tools; this family installs software with it
 apt-cache	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
 apt-config	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
 apt-get	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
-apt-key	rocky-9	other	Debian/Ubuntu's package tools; this family installs software with its own manager
-apt-key	fedora	other	Debian/Ubuntu's package tools; this family installs software with its own manager
-apt-key	alpine	other	Debian/Ubuntu's package tools; this family installs software with its own manager
+apt-key	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
 apt-mark	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
 dpkg	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
 dpkg-query	*	other	Debian/Ubuntu's package tools; this family installs software with its own manager
@@ -33,7 +31,6 @@ dockerd	rocky-9	vendor	not in Rocky's repositories; Docker CE comes from Docker'
 vault	rocky-9	vendor	only openbao-vault-compat (OpenBao's vault shim) ships vault; Vault comes from HashiCorp
 vault	fedora	vendor	only openbao-vault-compat (OpenBao's vault shim) ships vault; Vault comes from HashiCorp
 tofu	ubuntu-24.04	vendor	python3-ufo-tofu ships an unrelated /usr/bin/tofu; OpenTofu comes from its own repository
-tofu	ubuntu-26.04	vendor	python3-ufo-tofu ships an unrelated /usr/bin/tofu; OpenTofu comes from its own repository
 kubectl	debian-12	vendor	kubernetes-client is kubectl 1.20 (2021); a current kubectl comes from pkgs.k8s.io
 kubectl	fedora	vendor	one package per Kubernetes minor (kubernetes1.33-client to 1.37); match the cluster: pkgs.k8s.io
 kubeadm	fedora	vendor	one package per Kubernetes minor (kubernetes1.33-kubeadm to 1.37); match the cluster: pkgs.k8s.io
@@ -41,66 +38,47 @@ packer	debian-12	vendor	Debian's packer is 1.6.6 (2020); a current Packer comes 
 java	alpine	pkg:openjdk21-jre-headless	java-common only manages the java link (depends on /bin/sh alone); openjdk21-jre-headless brings a JRE
 createdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 createdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-createdb	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 dropdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 dropdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-dropdb	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 pg_basebackup	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 pg_basebackup	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-pg_basebackup	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 pg_dump	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 pg_dump	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-pg_dump	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 pg_dumpall	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 pg_dumpall	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-pg_dumpall	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 pg_isready	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 pg_isready	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-pg_isready	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 pg_restore	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 pg_restore	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-pg_restore	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 pgbench	debian-12	pkg:postgresql	postgresql-client-common only links it to pg_wrapper; the program is in postgresql-15 (via postgresql)
 pgbench	ubuntu-24.04	pkg:postgresql	postgresql-client-common only links it to pg_wrapper; the program is in postgresql-16 (via postgresql)
-pgbench	ubuntu-26.04	pkg:postgresql	postgresql-client-common only links it to pg_wrapper; the program is in postgresql-18 (via postgresql)
 psql	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 psql	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-psql	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 vacuumdb	debian-12	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-15
 vacuumdb	ubuntu-24.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-16
-vacuumdb	ubuntu-26.04	pkg:postgresql-client	postgresql-client-common only links it to pg_wrapper; postgresql-client brings postgresql-client-18
 # --- apt: commands made by update-alternatives, which the Contents files do not list (postinst checked)
 iotop	debian-12	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
 iotop	ubuntu-24.04	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
-iotop	ubuntu-26.04	pkg:iotop-c	ships /usr/sbin/iotop-c; its postinst links /usr/sbin/iotop with update-alternatives
 java	debian-12	pkg:openjdk-17-jre-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/java with update-alternatives
 java	ubuntu-24.04	pkg:openjdk-21-jre-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/java with update-alternatives
-java	ubuntu-26.04	pkg:openjdk-25-jre-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/java with update-alternatives
 jcmd	debian-12	pkg:openjdk-17-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jcmd with update-alternatives
 jcmd	ubuntu-24.04	pkg:openjdk-21-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jcmd with update-alternatives
-jcmd	ubuntu-26.04	pkg:openjdk-25-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jcmd with update-alternatives
 jstack	debian-12	pkg:openjdk-17-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jstack with update-alternatives
 jstack	ubuntu-24.04	pkg:openjdk-21-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jstack with update-alternatives
-jstack	ubuntu-26.04	pkg:openjdk-25-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jstack with update-alternatives
 jstat	debian-12	pkg:openjdk-17-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jstat with update-alternatives
 jstat	ubuntu-24.04	pkg:openjdk-21-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jstat with update-alternatives
-jstat	ubuntu-26.04	pkg:openjdk-25-jdk-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/jstat with update-alternatives
 keytool	debian-12	pkg:openjdk-17-jre-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/keytool with update-alternatives
 keytool	ubuntu-24.04	pkg:openjdk-21-jre-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/keytool with update-alternatives
-keytool	ubuntu-26.04	pkg:openjdk-25-jre-headless	ships it in /usr/lib/jvm; its postinst links /usr/bin/keytool with update-alternatives
 nc	debian-12	pkg:netcat-openbsd	ships /bin/nc.openbsd; its postinst links /bin/nc with update-alternatives
 php	debian-12	pkg:php8.2-cli	ships /usr/bin/php8.2; its postinst links /usr/bin/php with update-alternatives
 php	ubuntu-24.04	pkg:php8.3-cli	ships /usr/bin/php8.3; its postinst links /usr/bin/php with update-alternatives
-php	ubuntu-26.04	pkg:php8.5-cli	php-cli depends on it; its postinst links /usr/bin/php with update-alternatives
 sar	debian-12	pkg:sysstat	ships /usr/bin/sar.sysstat; its postinst links /usr/bin/sar with update-alternatives
 telnet	debian-12	pkg:inetutils-telnet	ships /usr/bin/inetutils-telnet; its postinst links /usr/bin/telnet with update-alternatives
 traceroute	ubuntu-24.04	pkg:traceroute	ships /usr/bin/traceroute.db; its postinst links /usr/bin/traceroute with update-alternatives
-traceroute	ubuntu-26.04	pkg:traceroute	ships /usr/bin/traceroute.db; its postinst links /usr/bin/traceroute with update-alternatives
 # --- tools from their vendor's own repository or releases (verifylib.EXTERNAL) where the probe found no package
 argocd	*	vendor	in no system's repositories; Argo CD's CLI comes from the project's GitHub releases
 aws	ubuntu-24.04	vendor	not packaged here; AWS CLI v2 comes from AWS's own installer
 bao	ubuntu-24.04	vendor	not packaged here; OpenBao comes from the project's own packages
-bao	ubuntu-26.04	vendor	not packaged here; OpenBao comes from the project's own packages
 bao	debian-12	vendor	not packaged here; OpenBao comes from the project's own packages
 cilium	*	vendor	in no system's repositories; the Cilium CLI comes from the project's GitHub releases
 cosign	ubuntu-24.04	vendor	not packaged here; cosign comes from Sigstore's own release packages
@@ -108,7 +86,6 @@ cosign	debian-12	vendor	not packaged here; cosign comes from Sigstore's own rele
 cosign	rocky-9	vendor	not packaged here; cosign comes from Sigstore's own release packages
 cosign	fedora	vendor	not packaged here; cosign comes from Sigstore's own release packages
 crictl	ubuntu-24.04	vendor	not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io)
-crictl	ubuntu-26.04	vendor	not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io)
 crictl	debian-12	vendor	not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io)
 crictl	rocky-9	vendor	not packaged here; crictl (cri-tools) comes from the Kubernetes project's repository (pkgs.k8s.io)
 cscli	rocky-9	vendor	not packaged here; CrowdSec (cscli) comes from CrowdSec's own repository
@@ -116,12 +93,10 @@ cscli	fedora	vendor	not packaged here; CrowdSec (cscli) comes from CrowdSec's ow
 cscli	alpine	vendor	not packaged here; CrowdSec (cscli) comes from CrowdSec's own repository
 filebeat	*	vendor	in no system's repositories; Filebeat comes from Elastic's own repository
 flux	ubuntu-24.04	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
-flux	ubuntu-26.04	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
 flux	debian-12	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
 flux	rocky-9	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
 flux	fedora	vendor	not packaged here; the Flux CLI comes from the Flux project's installer or GitHub releases
 gitlab-runner	ubuntu-24.04	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
-gitlab-runner	ubuntu-26.04	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
 gitlab-runner	debian-12	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
 gitlab-runner	rocky-9	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
 gitlab-runner	fedora	vendor	not packaged here; GitLab Runner comes from GitLab's own repository
@@ -129,39 +104,31 @@ gitleaks	debian-12	vendor	not packaged here; gitleaks comes from the project's G
 gitleaks	rocky-9	vendor	not packaged here; gitleaks comes from the project's GitHub releases
 gitleaks	alpine	vendor	not packaged here; gitleaks comes from the project's GitHub releases
 helm	ubuntu-24.04	vendor	not packaged here; Helm comes from the Helm project's installer or repository
-helm	ubuntu-26.04	vendor	not packaged here; Helm comes from the Helm project's installer or repository
 helm	debian-12	vendor	not packaged here; Helm comes from the Helm project's installer or repository
 k3s	ubuntu-24.04	vendor	not packaged here; k3s is installed with the project's own installer (get.k3s.io)
-k3s	ubuntu-26.04	vendor	not packaged here; k3s is installed with the project's own installer (get.k3s.io)
 k3s	debian-12	vendor	not packaged here; k3s is installed with the project's own installer (get.k3s.io)
 k3s	rocky-9	vendor	not packaged here; k3s is installed with the project's own installer (get.k3s.io)
 k3s	fedora	vendor	not packaged here; k3s is installed with the project's own installer (get.k3s.io)
 k6	*	vendor	in no system's repositories; k6 comes from Grafana's own repository
 kubeadm	ubuntu-24.04	vendor	not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io)
-kubeadm	ubuntu-26.04	vendor	not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io)
 kubeadm	debian-12	vendor	not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io)
 kubeadm	rocky-9	vendor	not packaged here; kubeadm comes from the Kubernetes project's repository (pkgs.k8s.io)
 kubectl	ubuntu-24.04	vendor	not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io)
-kubectl	ubuntu-26.04	vendor	not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io)
 kubectl	rocky-9	vendor	not packaged here; kubectl comes from the Kubernetes project's repository (pkgs.k8s.io)
 logcli	ubuntu-24.04	vendor	not packaged here; logcli comes with Grafana Loki's own releases
-logcli	ubuntu-26.04	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 logcli	debian-12	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 logcli	rocky-9	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 logcli	fedora	vendor	not packaged here; logcli comes with Grafana Loki's own releases
 mongosh	*	vendor	in no system's repositories; mongosh comes from MongoDB's own repository
 nerdctl	ubuntu-24.04	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
-nerdctl	ubuntu-26.04	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
 nerdctl	debian-12	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
 nerdctl	rocky-9	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
 nerdctl	fedora	vendor	not packaged here; nerdctl comes from the containerd project's GitHub releases
 netbird	ubuntu-24.04	vendor	not packaged here; NetBird comes from its vendor's own repository or installer
-netbird	ubuntu-26.04	vendor	not packaged here; NetBird comes from its vendor's own repository or installer
 netbird	debian-12	vendor	not packaged here; NetBird comes from its vendor's own repository or installer
 netbird	rocky-9	vendor	not packaged here; NetBird comes from its vendor's own repository or installer
 netbird	fedora	vendor	not packaged here; NetBird comes from its vendor's own repository or installer
 packer	ubuntu-24.04	vendor	not packaged here; Packer comes from HashiCorp's own repository
-packer	ubuntu-26.04	vendor	not packaged here; Packer comes from HashiCorp's own repository
 packer	fedora	vendor	not packaged here; Packer comes from HashiCorp's own repository
 packer	alpine	vendor	not packaged here; Packer comes from HashiCorp's own repository
 pct	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
@@ -172,32 +139,26 @@ pveversion	*	vendor	in no system's repositories; part of Proxmox VE, installed f
 py-spy	*	vendor	in no system's repositories; py-spy is installed with pip from PyPI
 qm	*	vendor	in no system's repositories; part of Proxmox VE, installed from Proxmox's own repository
 sops	ubuntu-24.04	vendor	not packaged here; sops comes from the project's GitHub releases
-sops	ubuntu-26.04	vendor	not packaged here; sops comes from the project's GitHub releases
 sops	debian-12	vendor	not packaged here; sops comes from the project's GitHub releases
 sops	rocky-9	vendor	not packaged here; sops comes from the project's GitHub releases
 sops	fedora	vendor	not packaged here; sops comes from the project's GitHub releases
 syft	ubuntu-24.04	vendor	not packaged here; Syft comes from Anchore's own installer or releases
-syft	ubuntu-26.04	vendor	not packaged here; Syft comes from Anchore's own installer or releases
 syft	debian-12	vendor	not packaged here; Syft comes from Anchore's own installer or releases
 syft	rocky-9	vendor	not packaged here; Syft comes from Anchore's own installer or releases
 syft	fedora	vendor	not packaged here; Syft comes from Anchore's own installer or releases
 tailscale	ubuntu-24.04	vendor	not packaged here; Tailscale comes from Tailscale's own repository
-tailscale	ubuntu-26.04	vendor	not packaged here; Tailscale comes from Tailscale's own repository
 tailscale	debian-12	vendor	not packaged here; Tailscale comes from Tailscale's own repository
 tailscale	rocky-9	vendor	not packaged here; Tailscale comes from Tailscale's own repository
 terraform	*	vendor	in no system's repositories; Terraform comes from HashiCorp's own repository
 tofu	debian-12	vendor	not packaged here; OpenTofu comes from its own repository or installer
 traefik	ubuntu-24.04	vendor	not packaged here; Traefik comes from the project's releases or container image
-traefik	ubuntu-26.04	vendor	not packaged here; Traefik comes from the project's releases or container image
 traefik	debian-12	vendor	not packaged here; Traefik comes from the project's releases or container image
 traefik	rocky-9	vendor	not packaged here; Traefik comes from the project's releases or container image
 traefik	fedora	vendor	not packaged here; Traefik comes from the project's releases or container image
 trivy	ubuntu-24.04	vendor	not packaged here; Trivy comes from Aqua Security's own repository
-trivy	ubuntu-26.04	vendor	not packaged here; Trivy comes from Aqua Security's own repository
 trivy	debian-12	vendor	not packaged here; Trivy comes from Aqua Security's own repository
 trivy	alpine	vendor	not packaged here; Trivy comes from Aqua Security's own repository
 vault	ubuntu-24.04	vendor	not packaged here; Vault comes from HashiCorp's own repository
-vault	ubuntu-26.04	vendor	not packaged here; Vault comes from HashiCorp's own repository
 vault	debian-12	vendor	not packaged here; Vault comes from HashiCorp's own repository
 vault	alpine	vendor	not packaged here; Vault comes from HashiCorp's own repository
 velero	*	vendor	in no system's repositories; Velero's CLI comes from the project's GitHub releases

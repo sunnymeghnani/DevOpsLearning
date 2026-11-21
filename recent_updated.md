@@ -919,7 +919,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 ## 34. Command availability, part 1: the probe (20–21 November 2026)
 
 - **What it is:** `python3 labs/vm/vmctl.py probe` boots each system's official cloud image in a throwaway VM (inside the runner container, one VM at a time), records which of the handbook's 566 command names are there on a fresh install, and asks the package manager which package provides the rest. Nothing is installed and no handbook command runs. Design: `docs/superpowers/specs/2026-11-20-command-availability-design.md`; how to run it and add a system: `labs/vm/README.md` "Command availability probe".
-- **Outputs:** `availability.tsv` (566 names × 6 systems, committed), `reports/availability/availability-2026-11-21.md` (totals, names by module, every override applied: 283 cells from 186 rows), and `availability_overrides.tsv` (hand-kept corrections, each with a reason).
+- **Outputs:** `availability.tsv` (566 names × 5 systems, committed), `reports/availability/availability-2026-11-21.md` (totals, names by module, every override applied: 228 cells from 147 rows), and `availability_overrides.tsv` (hand-kept corrections, each with a reason).
 - **Systems probed and the image check used** (the strongest each publisher offers):
 
   | System | Image | Check |
@@ -929,7 +929,6 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   | Rocky Linux 9.9 | `Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2` | `gpg-detached`: CHECKSUM.asc against the pinned Rocky 9 key |
   | Fedora 45 Cloud | `Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2` | `gpg-clearsign`: the clear-signed CHECKSUM against the pinned Fedora 45 key |
   | Alpine 3.24.4 | `alpine-3.24.4-x86_64-tiny-r0.qcow2` | `gpg-image`: the image's own signature against the pinned Alpine cloud key |
-  | Ubuntu 26.04 LTS (new, the sixth) | `ubuntu-26.04-server-cloudimg-amd64.img` (release-20261108) | `gpg-detached`, as Ubuntu 24.04 |
 
 - **Counts** (after overrides):
 
@@ -940,10 +939,9 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   | Rocky 9.9 | 276 | 131 | 50 (EPEL) | 0 | 43 | 66 |
   | Fedora 45 | 268 | 196 | 0 | 0 | 38 | 64 |
   | Alpine 3.24.4 | 184 | 258 | 0 | 5 | 30 | 89 |
-  | Ubuntu 26.04 | 318 | 180 | 0 | 0 | 37 | 31 |
 
-- **Run time:** 4 min 14 s for all six systems (images already in the cache; the first download of all six is about 3 GB).
-- **Ubuntu 26.04** was added with one `systems.json` entry and no code change; its key was already in the runner image. Its column needed 37 override rows of its own (the Ubuntu 24.04 rows are per system): 19 `pkg:`/shim rows checked in a throwaway 26.04 VM from package metadata only (the `psql` family, where `postgresql-client-common` only links to `pg_wrapper`; the `update-alternatives` commands `java`, `php`, `traceroute`, ...; `tofu`), and 18 `vendor` rows for the vendor tools the probe found unpackaged. `apt-key` is gone in 26.04 (apt 3.2), so its `other` override now names the three non-apt systems instead of `*`.
+- **Run time:** 3 min 29 s for all five systems (images already in the cache; the first download of all five is about 2.2 GB).
+- **Ubuntu 26.04 was tried and left out by the owner's choice** (21 November): the probe keeps these 5 systems. The trial worked: one `systems.json` entry, no code change (its key was already in the runner image), the image passed `gpg-detached` (release-20261108), and the VM booted and answered. But its column needed 37 override rows of its own, because the Ubuntu 24.04 rows are per system (the `psql` shim, the `update-alternatives` names, the vendor tools), and `apt-key` (removed in apt 3.2) did not fit the `*` "other" row. Its entry, column, override rows and cached image were removed; adding it again later is the same one entry plus those rows.
 - **Known limits** (also in `labs/vm/README.md`): apt's file index misses `update-alternatives` names (covered by overrides so far); `packer` on Rocky is cracklib's program, not HashiCorp Packer; EPEL is queried, CRB is not; Alpine packages built with `!tracedeps` have no `cmd:` provides; hand-evidenced `pkg:` overrides are not re-checked on each run.
 - **Tests:** 341 pass on the host (`tests/test_probe.py` covers the probe rules, the guest scripts and the committed data).
 - **Next:** part 2, the site (`avail_site.py`): the availability lines on the Decoder cards, the decode-box count and the key-command badge.

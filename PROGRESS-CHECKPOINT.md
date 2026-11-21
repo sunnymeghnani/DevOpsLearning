@@ -7,9 +7,9 @@ Read this first when continuing on another machine. Everything listed below is c
 **Cross-platform command notes, part 1 (the probe): DONE, committed locally, not pushed**
 
 - `python3 labs/vm/vmctl.py probe` boots each system's official cloud image in a throwaway VM inside the runner container and records, for the 566 command names the handbook uses, whether each is there on a fresh install and which package provides it where it is not. Nothing is installed and no handbook command runs. How to run it, add a system and the known limits: `labs/vm/README.md` "Command availability probe". Summary and counts: `recent_updated.md` §34.
-- Six systems are probed: Ubuntu 24.04, Debian 12, Rocky 9.9, Fedora 45, Alpine 3.24.4, and Ubuntu 26.04 (the sixth, added with one `systems.json` entry; its column needed its own override rows).
-- Outputs, committed: `availability.tsv`, `reports/availability/availability-2026-11-21.md` (from one full run of all six, 4 min 14 s), `availability_overrides.tsv`.
-- Plan tasks 1 to 7 are done and reviewed; task 8 (Ubuntu 26.04, this documentation, the full gate) is done and waits for its review. Ledger: `.superpowers/sdd/2026-11-20-command-availability-part1-probe/progress.md`.
+- Five systems are probed: Ubuntu 24.04, Debian 12, Rocky 9.9, Fedora 45, Alpine 3.24.4. Ubuntu 26.04 was tried as a sixth and worked (one `systems.json` entry, no code change, but 37 override rows of its own); the owner chose to keep only Ubuntu 24.04, so it was removed (`recent_updated.md` §34).
+- Outputs, committed: `availability.tsv`, `reports/availability/availability-2026-11-21.md` (from one full run of all five, 3 min 29 s), `availability_overrides.tsv`.
+- Plan tasks 1 to 7 are done and reviewed; task 8 (the documentation, the full gate, the Ubuntu 26.04 trial) is done and reviewed; its fix round removes 26.04 by the owner's ruling. Ledger: `.superpowers/sdd/2026-11-20-command-availability-part1-probe/progress.md`.
 
 **Next: part 2, the site** (spec section 7: `avail_site.py`, the "Available" lines on Decoder cards, the decode-box count, the key-command badge, within 80 KB). It needs a plan first; part 1's data is ready for it. Then part 3 (alternatives) and part 4 (the content pass).
 

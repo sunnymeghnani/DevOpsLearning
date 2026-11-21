@@ -99,26 +99,6 @@
    "install": "doas apk add {pkg}",
    "extra_repo": null,
    "source": "https://alpinelinux.org/cloud/"
-  },
-  {
-   "id": "ubuntu-26.04",
-   "label": "Ubuntu 26.04 LTS",
-   "os_release": {"ID": "ubuntu", "VERSION_ID": "26.04"},
-   "family": "apt",
-   "image_url": "https://cloud-images.ubuntu.com/releases/resolute/release-20261108/ubuntu-26.04-server-cloudimg-amd64.img",
-   "image_name": "ubuntu-26.04-server-cloudimg-amd64.img",
-   "check": {
-    "kind": "gpg-detached",
-    "sums_url": "https://cloud-images.ubuntu.com/releases/resolute/release-20261108/SHA256SUMS",
-    "sig_url": "https://cloud-images.ubuntu.com/releases/resolute/release-20261108/SHA256SUMS.gpg",
-    "keyring": "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg",
-    "algo": "sha256"
-   },
-   "user": "ubuntu",
-   "seed": "cloud-init",
-   "install": "sudo apt install {pkg}",
-   "extra_repo": null,
-   "source": "https://ubuntu.com/docs/public-images/public-images-how-to/verify-image-checksum/"
   }
  ]
 }

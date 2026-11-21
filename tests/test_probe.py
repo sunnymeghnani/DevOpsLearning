@@ -406,7 +406,7 @@ class StatusRulings(unittest.TestCase):
         _, table = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
         shim = sorted((n, i) for n, row in table.items() for i, c in row.items() if c == "pkg:postgresql-client-common")
         self.assertEqual(shim, [])
-        for i in ("ubuntu-24.04", "debian-12", "ubuntu-26.04"):
+        for i in ("ubuntu-24.04", "debian-12"):
             self.assertEqual(table["psql"][i], "pkg:postgresql-client")
             self.assertEqual(table["pgbench"][i], "pkg:postgresql")
 
@@ -961,8 +961,7 @@ class ProbeRun(unittest.TestCase):
                           "debian-12": {"ID": "debian", "VERSION_ID": "12"},
                           "rocky-9": {"ID": "rocky", "VERSION_ID": "9.9"},
                           "fedora": {"ID": "fedora", "VERSION_ID": "45"},
-                          "alpine": {"ID": "alpine", "VERSION_ID": "3.24.4"},
-                          "ubuntu-26.04": {"ID": "ubuntu", "VERSION_ID": "26.04"}})
+                          "alpine": {"ID": "alpine", "VERSION_ID": "3.24.4"}})
 
     def test_release_mismatch_aborts(self):
         X = vmctl()

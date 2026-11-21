@@ -37,8 +37,9 @@ python3 labs/vm/vmctl.py clean [--runs]                  # remove the volume and
 - **Runner container** `devops-handbook-vm`: `docker run --device /dev/kvm --cap-drop ALL
   --security-opt no-new-privileges:true --read-only --tmpfs /tmp --init --memory 3g --pids-limit 512`, the
   volume on `/vm`, **no published ports**, not privileged. Only `prepare` and `probe` run it on the default
-  bridge (outbound, for the cloud images and the package archives); during `verify` it runs with `--network none`, so the
-  container has nothing but loopback. It runs as root so it can open `/dev/kvm` (660 root:kvm on the host) as its owner.
+  bridge (outbound, for the cloud images and the package archives); during `verify` it runs with
+  `--network none`, so the container has nothing but loopback. It runs as root so it can open `/dev/kvm`
+  (660 root:kvm on the host) as its owner.
   QEMU needs **no** capabilities: `check` proves it with KVM's API ioctl and a QEMU `query-kvm` in a
   container with every capability dropped and no network.
 - **Guest:** QEMU/KVM, q35, 2 vCPU, 2 GB RAM, virtio disk and NIC, `-display none -serial file:...`
@@ -47,7 +48,7 @@ python3 labs/vm/vmctl.py clean [--runs]                  # remove the volume and
   vmctl reaches the guest with `docker exec devops-handbook-vm ssh -p 2222 lab@127.0.0.1`.
   During `verify` the guest is **offline** twice over: `restrict=on` (slirp drops or resets everything that is
   not the SSH forward, even when a statement adds a default route) inside a container with no network. Only
-  `prepare` lets it reach the Ubuntu archive.
+  `prepare` (the Ubuntu archive) and `probe` (each system's package index) let the guest reach the network.
 
 ## Disks (one named volume `devops-handbook-vm`, label `devops-handbook.vm=1`)
 
@@ -212,10 +213,15 @@ with a key the runner image does not have yet):
 | `source` | the publisher page the check method was taken from |
 
 Then run `probe --fetch-only --systems ID` (the check must say `ok`), then `probe --systems ID`, then read
-the new column. Overrides written for one system do not carry over to another: Ubuntu 26.04 needed its own
-rows in `availability_overrides.tsv` for the `psql` shim and the `update-alternatives` names (each checked in
-a throwaway VM from package metadata) and for the vendor tools. A new family (zypper, pacman) needs its own `probe_pkg_*.sh`, and a new extra repository needs a `case` branch in
-`probe_pkg_dnf.sh` (only `epel` is known).
+the new column. Overrides written for one system do not carry over to another, even to the next release of
+the same distribution: a trial run of Ubuntu 26.04 needed its own rows in `availability_overrides.tsv` for the
+`psql` shim, the `update-alternatives` names and the vendor tools (each `pkg:` row checked in a throwaway VM
+from package metadata). A new family (zypper, pacman) needs its own `probe_pkg_*.sh`, and a new extra
+repository needs a `case` branch in `probe_pkg_dnf.sh` (only `epel` is known).
+
+Removing a system is deleting its entry: the next run drops its column and `#system` line from
+`availability.tsv`. Its rows in `availability_overrides.tsv` must be removed by hand: the probe silently skips a
+row for an unknown system, and only `tests/test_probe.py` (committed overrides) reports it.
 
 **Known limits.**
 

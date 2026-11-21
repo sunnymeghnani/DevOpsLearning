@@ -18,571 +18,570 @@
 #system	rocky-9	Rocky Linux 9.9	Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2	4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e	gpg-detached	2026-11-21	bash	sudo dnf install {pkg}
 #system	fedora	Fedora 45 Cloud	Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2	50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0	gpg-clearsign	2026-11-21	bash	sudo dnf install {pkg}
 #system	alpine	Alpine Linux 3.24.4	alpine-3.24.4-x86_64-tiny-r0.qcow2	511499c4f3336028563ef0b8477a663df839674e90e7c10987314488026095ac	gpg-image	2026-11-21	busybox	doas apk add {pkg}
-#system	ubuntu-26.04	Ubuntu 26.04 LTS	ubuntu-26.04-server-cloudimg-amd64.img	7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9	gpg-detached	2026-11-21	bash	sudo apt install {pkg}
-name	ubuntu-24.04	debian-12	rocky-9	fedora	alpine	ubuntu-26.04
-a2disconf	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-a2dismod	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-a2dissite	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-a2enconf	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-a2enmod	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-a2ensite	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-a2query	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-aa-complain	pkg:apparmor-utils	pkg:apparmor-utils	-	-	pkg:apparmor-utils	pkg:apparmor-utils
-aa-status	y	root	-	-	pkg:apparmor-utils	y
-ab	pkg:apache2-utils	pkg:apache2-utils	pkg:httpd-tools	pkg:httpd-tools	pkg:apache2-utils	pkg:apache2-utils
-adduser	y	root	y	y	bb	y
-age	pkg:age	pkg:age	extra:epel:age	pkg:age	pkg:age	pkg:age
-age-keygen	pkg:age	pkg:age	extra:epel:age	pkg:age	pkg:age	pkg:age
-alias	sh	sh	sh	sh	sh	sh
-alloy	-	-	-	-	pkg:alloy	-
-amtool	pkg:prometheus-alertmanager	pkg:prometheus-alertmanager	extra:epel:alertmanager	pkg:alertmanager	pkg:alertmanager	pkg:prometheus-alertmanager
-ansible	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
-ansible-config	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
-ansible-inventory	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
-ansible-lint	pkg:ansible-lint	pkg:ansible-lint	extra:epel:python3-ansible-lint	pkg:python3-ansible-lint	pkg:ansible-lint	pkg:ansible-lint
-ansible-playbook	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
-ansible-vault	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
-apache2	pkg:apache2-bin	pkg:apache2-bin	-	-	-	pkg:apache2-bin
-apache2ctl	pkg:apache2	pkg:apache2	-	-	-	pkg:apache2
-apachectl	pkg:apache2	pkg:apache2	pkg:httpd-core	pkg:httpd-core	pkg:apache2-ctl	pkg:apache2
-apk	other	other	other	other	y	other
-apropos	y	y	y	y	pkg:man-db	y
-apt	y	y	other	other	other	y
-apt-cache	y	y	other	other	other	y
-apt-config	y	y	other	other	other	y
-apt-get	y	y	other	other	other	y
-apt-key	y	y	other	other	other	-
-apt-mark	y	y	other	other	other	y
-argocd	vendor	vendor	vendor	vendor	vendor	vendor
-arp	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb	pkg:net-tools
-arping	pkg:arping	pkg:arping	y	y	bb	pkg:arping
-at	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at
-atop	pkg:atop	pkg:atop	extra:epel:atop	pkg:atop	pkg:atop	pkg:atop
-atopsar	pkg:atop	pkg:atop	extra:epel:atop	pkg:atop	pkg:atop	pkg:atop
-atq	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at
-atrm	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at
-audit2why	pkg:policycoreutils-python-utils	pkg:policycoreutils-python-utils	y	pkg:policycoreutils-python-utils	-	pkg:policycoreutils-python-utils
-auditctl	pkg:auditd	pkg:auditd	y	y	pkg:audit	pkg:auditd
-augenrules	pkg:auditd	pkg:auditd	y	y	pkg:audit	pkg:auditd
-aureport	pkg:auditd	pkg:auditd	y	y	pkg:audit	pkg:auditd
-ausearch	pkg:auditd	pkg:auditd	y	y	pkg:audit	pkg:auditd
-awk	y	y	y	y	bb	y
-aws	vendor	pkg:awscli	pkg:awscli2	pkg:awscli2	pkg:aws-cli	pkg:awscli
-bao	vendor	vendor	extra:epel:openbao	pkg:openbao	pkg:openbao	vendor
-base64	y	y	y	y	bb	y
-basename	y	y	y	y	bb	y
-bash	y	y	y	y	pkg:bash	y
-biolatency-bpfcc	y	pkg:bpfcc-tools	-	-	-	y
-biosnoop-bpfcc	y	pkg:bpfcc-tools	-	-	-	y
-blkid	y	root	y	y	bb	y
-borg	pkg:borgbackup	pkg:borgbackup	extra:epel:borgbackup	pkg:borgbackup	pkg:borgbackup	pkg:borgbackup
-break	sh	sh	sh	sh	sh	sh
-bridge	y	root	y	y	pkg:iproute2	y
-buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah
-caddy	pkg:caddy	pkg:caddy	extra:epel:caddy	pkg:caddy	pkg:caddy	pkg:caddy
-canonical-livepatch	-	-	-	-	-	-
-capsh	y	root	y	y	pkg:libcap-utils	y
-case	sh	sh	sh	sh	sh	sh
-cat	y	y	y	y	bb	y
-cd	sh	sh	sh	sh	sh	sh
-ceph	pkg:ceph-common	pkg:ceph-common	-	pkg:ceph-common	pkg:ceph18-common	pkg:ceph-common
-certbot	pkg:certbot	pkg:certbot	extra:epel:certbot	pkg:certbot	pkg:certbot	pkg:certbot
-chage	y	y	y	y	pkg:shadow	y
-chattr	y	y	y	y	y	y
-chcon	y	y	y	y	-	y
-checkrestart	pkg:debian-goodies	pkg:debian-goodies	-	-	-	pkg:debian-goodies
-chgrp	y	y	y	y	bb	y
-chkconfig	-	-	pkg:chkconfig	pkg:chkconfig	-	-
-chmod	y	y	y	y	bb	y
-chown	y	y	y	y	bb	y
-chronyc	pkg:chrony	pkg:chrony	y	y	y	y
-chronyd	pkg:chrony	pkg:chrony	y	y	y	y
-cilium	vendor	vendor	vendor	vendor	vendor	vendor
-cilium-dbg	-	-	-	-	-	-
-cloud-init	y	y	y	y	pkg:cloud-init	y
-column	y	y	y	y	pkg:util-linux-misc	y
-conntrack	pkg:conntrack	pkg:conntrack	pkg:conntrack-tools	pkg:conntrack-tools	pkg:conntrack-tools	pkg:conntrack
-containerd	pkg:containerd	pkg:containerd	extra:epel:containerd	pkg:containerd	pkg:containerd	pkg:containerd
-continue	sh	sh	sh	sh	sh	sh
-coredumpctl	pkg:systemd-coredump	pkg:systemd-coredump	y	y	-	pkg:systemd-coredump
-corosync-cfgtool	pkg:corosync	pkg:corosync	extra:epel:corosync	pkg:corosync	-	pkg:corosync
-cosign	vendor	vendor	vendor	vendor	pkg:cosign	pkg:cosign
-cp	y	y	y	y	bb	y
-cpupower	y	pkg:linux-cpupower	y	pkg:kernel-tools	pkg:cpupower	y
-createdb	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-crictl	vendor	vendor	vendor	pkg:cri-tools	pkg:cri-tools	vendor
-crontab	y	pkg:cron	y	pkg:cronie	y	y
-cscli	pkg:crowdsec	pkg:crowdsec	vendor	vendor	vendor	pkg:crowdsec
-ctr	pkg:containerd	pkg:containerd	extra:epel:containerd	pkg:containerd	pkg:containerd-ctr	pkg:containerd
-curl	y	y	y	y	pkg:curl	y
-cut	y	y	y	y	bb	y
-date	y	y	y	y	bb	y
-dd	y	y	y	y	bb	y
-debsums	pkg:debsums	pkg:debsums	-	-	-	pkg:debsums
-declare	sh	sh	sh	sh	bash	sh
-df	y	y	y	y	bb	y
-diff	y	y	y	y	bb	y
-dig	y	pkg:bind9-dnsutils	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools	y
-disown	sh	sh	sh	sh	bash	sh
-dmesg	y	y	y	y	bb	y
-dmidecode	y	pkg:dmidecode	pkg:dmidecode	pkg:dmidecode	pkg:dmidecode	y
-dnf	other	other	y	y	other	other
-docker	pkg:docker.io	pkg:docker.io	vendor	pkg:docker-cli	pkg:docker-cli	pkg:docker.io
-docker-compose	pkg:docker-compose	pkg:docker-compose	vendor	pkg:docker-compose-switch	pkg:docker-cli-compose	-
-dockerd	pkg:docker.io	pkg:docker.io	vendor	pkg:moby-engine	pkg:docker-engine	pkg:docker.io
-dockerd-rootless-setuptool.sh	-	-	-	pkg:moby-engine-rootless-extras	-	-
-done	sh	sh	sh	sh	sh	sh
-dpkg	y	y	other	other	other	y
-dpkg-query	y	y	other	other	other	y
-dropdb	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-du	y	y	y	y	bb	y
-dumpe2fs	y	root	y	y	y	y
-e2fsck	y	root	y	y	y	y
-e4defrag	y	root	y	y	y	y
-echo	sh	sh	sh	sh	sh	sh
-egrep	y	y	y	y	bb	y
-esac	sh	sh	sh	sh	sh	sh
-etcdctl	pkg:etcd-client	pkg:etcd-client	-	-	pkg:etcd-ctl	pkg:etcd-client
-etcdutl	-	-	-	-	-	pkg:etcd-server
-ethtool	y	root	y	pkg:ethtool	pkg:ethtool	y
-eval	sh	sh	sh	sh	sh	sh
-execsnoop-bpfcc	y	pkg:bpfcc-tools	-	-	-	y
-exit	sh	sh	sh	sh	sh	sh
-export	sh	sh	sh	sh	sh	sh
-exportfs	pkg:nfs-kernel-server	pkg:nfs-kernel-server	y	pkg:nfs-utils	pkg:nfs-utils	pkg:nfs-kernel-server
-fail2ban-client	pkg:fail2ban	pkg:fail2ban	extra:epel:fail2ban-server	pkg:fail2ban-server	pkg:fail2ban	pkg:fail2ban
-fail2ban-regex	pkg:fail2ban	pkg:fail2ban	extra:epel:fail2ban-server	pkg:fail2ban-server	pkg:fail2ban	pkg:fail2ban
-faillock	y	root	y	y	pkg:linux-pam	y
-fallocate	y	y	y	y	bb	y
-false	sh	sh	sh	sh	sh	sh
-fdisk	y	root	y	y	bb	y
-fi	sh	sh	sh	sh	sh	sh
-file	y	y	y	y	pkg:file	y
-filebeat	vendor	vendor	vendor	vendor	vendor	vendor
-fincore	pkg:util-linux-extra	y	y	y	pkg:util-linux-misc	y
-find	y	y	y	y	bb	y
-findmnt	y	y	y	y	pkg:findmnt	y
-fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio
-firewall-cmd	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld
-flock	y	y	y	y	bb	y
-flux	vendor	vendor	vendor	vendor	pkg:flux	vendor
-flyway	-	-	-	-	-	-
-fold	y	y	y	y	bb	y
-for	sh	sh	sh	sh	sh	sh
-free	y	y	y	y	bb	y
-fsck	y	root	y	y	bb	y
-fsck.ext4	y	root	y	y	y	y
-fuser	y	y	y	y	bb	y
-gdb	pkg:gdb	pkg:gdb	pkg:gdb	pkg:gdb	pkg:gdb	pkg:gdb
-getcap	y	root	y	y	pkg:libcap-getcap	y
-getenforce	pkg:selinux-utils	pkg:selinux-utils	y	y	pkg:libselinux-utils	pkg:selinux-utils
-getent	y	y	y	y	y	y
-getfacl	pkg:acl	pkg:acl	y	pkg:acl	pkg:acl	pkg:acl
-getopts	sh	sh	sh	sh	sh	sh
-getsebool	pkg:selinux-utils	pkg:selinux-utils	y	y	pkg:libselinux-utils	pkg:selinux-utils
-gh	pkg:gh	pkg:gh	extra:epel:gh	pkg:gh	pkg:github-cli	pkg:gh
-git	y	pkg:git	pkg:git-core	pkg:git-core	pkg:git	y
-gitlab-runner	vendor	vendor	vendor	vendor	pkg:gitlab-runner	vendor
-gitleaks	pkg:gitleaks	vendor	vendor	pkg:gitleaks	vendor	pkg:gitleaks
-glab	pkg:glab	pkg:glab	extra:epel:glab	pkg:glab	pkg:glab	pkg:glab
-gpasswd	y	y	y	y	pkg:shadow	y
-gpg	y	pkg:gpg	y	y	pkg:gpg	y
-grafana	-	-	pkg:grafana	pkg:grafana	pkg:grafana	-
-grep	y	y	y	y	bb	y
-groupadd	y	root	y	y	pkg:shadow	y
-groups	y	y	y	y	bb	y
-growpart	y	y	y	y	pkg:cloud-utils-growpart	y
-grub-install	y	root	-	-	pkg:grub	y
-grub-mkconfig	y	root	-	-	pkg:grub	y
-grub2-mkconfig	-	-	y	y	-	-
-grubby	-	-	y	y	-	-
-gunicorn	pkg:gunicorn	pkg:gunicorn	extra:epel:python3-gunicorn	pkg:python3-gunicorn	pkg:py3-gunicorn	pkg:gunicorn
-gunzip	y	y	y	y	bb	y
-gzip	y	y	y	y	bb	y
-haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy
-hdparm	y	pkg:hdparm	pkg:hdparm	pkg:hdparm	pkg:hdparm	y
-head	y	y	y	y	bb	y
-helm	vendor	vendor	extra:epel:helm	pkg:helm	pkg:helm	vendor
-hexdump	y	y	y	y	bb	y
-hey	pkg:hey	pkg:hey	-	-	pkg:hey	pkg:hey
-history	sh	sh	sh	sh	sh	sh
-host	y	y	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools	y
-hostname	y	y	y	y	bb	y
-hostnamectl	y	y	y	y	-	y
-htop	y	pkg:htop	extra:epel:htop	pkg:htop	pkg:htop	y
-httpd	pkg:merecat	pkg:merecat	pkg:httpd-core	pkg:httpd-core	pkg:apache2	-
-hwclock	pkg:util-linux-extra	root	y	y	bb	y
-id	y	y	y	y	bb	y
-ifconfig	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb	pkg:net-tools
-ifreload	-	pkg:ifupdown2	-	-	-	-
-iftop	pkg:iftop	pkg:iftop	extra:epel:iftop	pkg:iftop	pkg:iftop	pkg:iftop
-install	y	y	y	y	bb	y
-iostat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	bb	y
-iotop	pkg:iotop-c	pkg:iotop-c	pkg:iotop	pkg:iotop-c	pkg:iotop	pkg:iotop-c
-iotop-c	pkg:iotop-c	pkg:iotop-c	-	-	-	pkg:iotop-c
-ip	y	y	y	y	bb	y
-ip6tables	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables	y
-ipcalc	pkg:ipcalc	pkg:ipcalc	y	pkg:ipcalc	bb	pkg:ipcalc
-iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3
-ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool
-iptables	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables	y
-iptables-legacy	y	root	extra:epel:iptables-legacy	pkg:iptables-legacy	pkg:iptables-legacy	y
-iptables-nft	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables	y
-iptables-save	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables	y
-ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm
-iw	pkg:iw	pkg:iw	pkg:iw	pkg:iw	pkg:iw	pkg:iw
-java	pkg:openjdk-21-jre-headless	pkg:openjdk-17-jre-headless	pkg:java-17-openjdk-headless	pkg:java-25-openjdk-headless	pkg:openjdk21-jre-headless	pkg:openjdk-25-jre-headless
-jcmd	pkg:openjdk-21-jdk-headless	pkg:openjdk-17-jdk-headless	pkg:java-17-openjdk-headless	pkg:java-25-openjdk-devel	-	pkg:openjdk-25-jdk-headless
-jobs	sh	sh	sh	sh	sh	sh
-journalctl	y	y	y	y	-	y
-jq	y	pkg:jq	y	y	pkg:jq	y
-jstack	pkg:openjdk-21-jdk-headless	pkg:openjdk-17-jdk-headless	pkg:java-17-openjdk-devel	pkg:java-25-openjdk-devel	-	pkg:openjdk-25-jdk-headless
-jstat	pkg:openjdk-21-jdk-headless	pkg:openjdk-17-jdk-headless	pkg:java-17-openjdk-devel	pkg:java-25-openjdk-devel	-	pkg:openjdk-25-jdk-headless
-k3s	vendor	vendor	vendor	vendor	pkg:k3s	vendor
-k6	vendor	vendor	vendor	vendor	vendor	vendor
-keytool	pkg:openjdk-21-jre-headless	pkg:openjdk-17-jre-headless	pkg:java-17-openjdk-headless	pkg:java-25-openjdk-headless	-	pkg:openjdk-25-jre-headless
-kill	sh	sh	sh	sh	sh	sh
-killall	y	y	y	y	bb	y
-kubeadm	vendor	vendor	vendor	vendor	pkg:kubeadm	vendor
-kubectl	vendor	vendor	vendor	vendor	pkg:kubectl	vendor
-last	y	y	y	y	bb	pkg:wtmpdb
-lastb	y	y	y	y	pkg:util-linux-login	-
-lastlog	y	y	y	-	pkg:shadow-login	-
-ldconfig	y	root	y	y	y	y
-ldd	y	y	y	y	y	y
-less	y	y	y	y	bb	y
-liquibase	-	-	-	-	-	-
-ln	y	y	y	y	bb	y
-local	sh	sh	sh	sh	sh	sh
-logcli	vendor	vendor	vendor	vendor	pkg:loki-logcli	vendor
-logger	y	y	y	y	bb	y
-loginctl	y	y	y	y	pkg:elogind	y
-logrotate	y	pkg:logrotate	y	y	pkg:logrotate	y
-losetup	y	root	y	y	bb	y
-ls	y	y	y	y	bb	y
-lsattr	y	y	y	y	y	y
-lsb_release	y	y	extra:epel:lsb_release	pkg:lsb_release	pkg:lsb-release-minimal	y
-lsblk	y	y	y	y	pkg:lsblk	y
-lscpu	y	y	y	y	pkg:lscpu	y
-lshw	y	pkg:lshw	y	pkg:lshw	pkg:lshw	y
-lsinitramfs	y	y	-	-	-	y
-lslocks	y	y	y	y	pkg:util-linux-misc	y
-lsmod	y	y	y	y	y	y
-lsns	y	y	y	y	pkg:util-linux-misc	y
-lsof	y	pkg:lsof	pkg:lsof	pkg:lsof	bb	y
-lspci	y	y	pkg:pciutils	pkg:pciutils	pkg:pciutils	y
-lsusb	y	pkg:usbutils	pkg:usbutils	pkg:usbutils	bb	y
-ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace
-lvcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-lvdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-lvextend	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-lvs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-lynis	pkg:lynis	pkg:lynis	extra:epel:lynis	pkg:lynis	-	pkg:lynis
-machinectl	pkg:systemd-container	pkg:systemd-container	pkg:systemd-container	pkg:systemd-container	-	pkg:systemd-container
-man	y	y	y	y	pkg:man-db	y
-mapfile	sh	sh	sh	sh	bash	sh
-mariadb-dump	pkg:mariadb-client	pkg:mariadb-client	pkg:mariadb	pkg:mariadb	pkg:mariadb-client	pkg:mariadb-client
-mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc
-mcelog	-	-	pkg:mcelog	pkg:mcelog	-	-
-md5sum	y	y	y	y	bb	y
-mdadm	y	pkg:mdadm	y	pkg:mdadm	pkg:mdadm	y
-mkdir	y	y	y	y	bb	y
-mkfs.ext4	y	root	y	y	y	y
-mkfs.xfs	y	pkg:xfsprogs	y	y	pkg:xfsprogs	y
-mkswap	y	root	y	y	bb	y
-mktemp	y	y	y	y	bb	y
-modinfo	y	root	y	y	y	y
-modprobe	y	root	y	y	y	y
-mongosh	vendor	vendor	vendor	vendor	vendor	vendor
-mount	y	y	y	y	y	y
-mpstat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	bb	y
-mtr	y	pkg:mtr	pkg:mtr	pkg:mtr	pkg:mtr	y
-multipass	-	-	-	-	-	-
-multipath	y	pkg:multipath-tools	pkg:device-mapper-multipath	pkg:device-mapper-multipath	pkg:multipath-tools	y
-multitail	pkg:multitail	pkg:multitail	extra:epel:multitail	pkg:multitail	pkg:multitail	pkg:multitail
-mv	y	y	y	y	bb	y
-mysql	pkg:mariadb-client-core	pkg:mariadb-client-core	pkg:mysql	pkg:mysql	pkg:mariadb-client	pkg:mysql-client-core
-mysqladmin	pkg:mariadb-client	pkg:mariadb-client	pkg:mysql	pkg:mysql	pkg:mariadb-client	pkg:mariadb-client
-mysqlbinlog	pkg:mariadb-server	pkg:mariadb-server	pkg:mysql	pkg:mysql	pkg:mariadb	pkg:mysql-server-core
-mysqldump	pkg:mariadb-client	pkg:mariadb-client	pkg:mysql	pkg:mysql	pkg:mariadb-client	pkg:mariadb-client
-mysqldumpslow	pkg:mariadb-client	pkg:mariadb-client	pkg:mysql-server	pkg:mysql-server	pkg:mariadb-client-perl	pkg:mysql-server-core
-named-checkconf	pkg:bind9-utils	pkg:bind9-utils	pkg:bind	pkg:bind	pkg:bind	pkg:bind9-utils
-named-checkzone	pkg:bind9-utils	pkg:bind9-utils	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools	pkg:bind9-utils
-namei	y	y	y	y	pkg:util-linux-misc	y
-nano	y	y	pkg:nano	y	pkg:nano	y
-nc	y	pkg:netcat-openbsd	pkg:nmap-ncat	y	bb	y
-ncat	pkg:ncat	pkg:ncat	pkg:nmap-ncat	pkg:nmap-ncat	pkg:nmap-ncat	pkg:ncat
-ncdu	pkg:ncdu	pkg:ncdu	extra:epel:ncdu	pkg:ncdu	pkg:ncdu	pkg:ncdu
-needrestart	y	pkg:needrestart	extra:epel:needrestart	pkg:needrestart	-	y
-needs-restarting	pkg:zypper	pkg:zypper	y	pkg:dnf-utils	-	pkg:zypper
-nerdctl	vendor	vendor	vendor	vendor	pkg:nerdctl	vendor
-netbird	vendor	vendor	vendor	vendor	pkg:netbird	vendor
-nethogs	pkg:nethogs	pkg:nethogs	extra:epel:nethogs	pkg:nethogs	pkg:nethogs	pkg:nethogs
-netplan	y	root	extra:epel:netplan	pkg:netplan	-	y
-netstat	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb	pkg:net-tools
-networkctl	y	y	extra:epel:systemd-networkd	y	-	y
-nfsstat	pkg:nfs-common	pkg:nfs-common	y	pkg:nfs-common-utils	pkg:nfs-utils	pkg:nfs-common
-nft	y	pkg:nftables	pkg:nftables	y	pkg:nftables	y
-nginx	pkg:nginx	pkg:nginx	pkg:nginx-core	pkg:nginx-core	pkg:nginx	pkg:nginx
-nixpacks	-	-	-	-	-	-
-nload	pkg:nload	pkg:nload	extra:epel:nload	pkg:nload	pkg:nload	pkg:nload
-nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap
-nmcli	pkg:network-manager	pkg:network-manager	y	y	pkg:networkmanager-cli	pkg:network-manager
-node	pkg:nodejs	pkg:nodejs	pkg:nodejs	pkg:nodejs	pkg:nodejs	pkg:nodejs
-npm	pkg:npm	pkg:npm	pkg:npm	pkg:nodejs-npm	pkg:npm	pkg:npm
-nproc	y	y	y	y	bb	y
-nsenter	y	y	y	y	bb	y
-nslookup	y	pkg:bind9-dnsutils	pkg:bind-utils	pkg:bind-utils	bb	y
-nstat	y	y	y	y	pkg:iproute2	y
-ntpdate	pkg:ntpsec-ntpdate	pkg:ntpsec-ntpdate	extra:epel:ntpsec	pkg:ntpsec	-	pkg:ntpsec-ntpdate
-ntpq	pkg:ntpsec	pkg:ntpsec	extra:epel:ntpsec	pkg:ntpsec	pkg:ntpsec	pkg:ntpsec
-ntpstat	pkg:ntpstat	pkg:ntpstat	pkg:ntpstat	pkg:ntpstat	-	pkg:ntpstat
-numactl	y	pkg:numactl	pkg:numactl	pkg:numactl	pkg:numactl-tools	y
-numastat	y	pkg:numactl	pkg:numactl	pkg:numactl	pkg:numactl-tools	y
-numfmt	y	y	y	y	pkg:coreutils	y
-nvme	pkg:nvme-cli	pkg:nvme-cli	pkg:nvme-cli	pkg:nvme-cli	y	pkg:nvme-cli
-od	y	y	y	y	bb	y
-offcputime-bpfcc	y	pkg:bpfcc-tools	-	-	-	y
-openssl	y	y	y	y	pkg:openssl	y
-opentelemetry-bootstrap	-	-	-	-	-	-
-opentelemetry-instrument	-	-	-	-	-	-
-package-cleanup	-	-	y	pkg:dnf-utils	-	-
-packer	vendor	vendor	y	vendor	vendor	vendor
-pam_tally2	-	-	-	-	-	-
-parted	y	pkg:parted	y	y	pkg:parted	y
-passwd	y	y	y	y	y	y
-paste	y	y	y	y	bb	y
-patronictl	pkg:patroni	pkg:patroni	-	-	-	pkg:patroni
-pct	vendor	vendor	vendor	vendor	vendor	vendor
-perf	y	pkg:linux-perf	pkg:perf	pkg:perf	pkg:perf	y
-pg_basebackup	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql-server	pkg:postgresql-server	pkg:postgresql16-client	pkg:postgresql-client
-pg_createcluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-	pkg:postgresql-common
-pg_ctlcluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-	pkg:postgresql-common
-pg_dropcluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-	pkg:postgresql-common
-pg_dump	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-pg_dumpall	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-pg_isready	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-pg_lsclusters	pkg:postgresql-common	pkg:postgresql-common	-	-	-	pkg:postgresql-common
-pg_restore	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-pg_upgradecluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-	pkg:postgresql-common
-pgbackrest	pkg:pgbackrest	pkg:pgbackrest	-	-	pkg:pgbackrest	pkg:pgbackrest
-pgbench	pkg:postgresql	pkg:postgresql	pkg:postgresql-contrib	pkg:postgresql-contrib	pkg:postgresql16-client	pkg:postgresql
-pgrep	y	y	y	y	bb	y
-php	pkg:php8.3-cli	pkg:php8.2-cli	pkg:php-cli	pkg:php-cli	pkg:php85	pkg:php8.5-cli
-php-fpm8.3	pkg:php8.3-fpm	-	-	-	-	-
-pidof	y	y	y	y	bb	y
-pidstat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	pkg:sysstat	y
-ping	y	y	y	y	bb	y
-ping6	y	y	y	y	bb	y
-pip	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:py3-pip	pkg:python3-pip
-pip-audit	-	-	-	-	-	-
-pip3	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:py3-pip	pkg:python3-pip
-pkexec	pkg:pkexec	pkg:pkexec	y	pkg:polkit	pkg:polkit-common	pkg:pkexec
-pkill	y	y	y	y	bb	y
-pm2	-	-	-	-	-	-
-pmap	y	y	y	y	bb	y
-podman	pkg:podman	pkg:podman	pkg:podman	y	pkg:podman	pkg:podman
-postconf	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix
-postmap	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix
-poweroff	y	root	y	y	bb	y
-printenv	y	y	y	y	bb	y
-printf	sh	sh	sh	sh	sh	sh
-pro	y	-	-	-	-	y
-promtool	pkg:prometheus	pkg:prometheus	extra:epel:prometheus	pkg:prometheus	pkg:prometheus	pkg:promtool
-proxmox-backup-manager	vendor	vendor	vendor	vendor	vendor	vendor
-ps	y	y	y	y	bb	y
-psql	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-pstree	y	y	y	y	bb	y
-pt-query-digest	pkg:percona-toolkit	pkg:percona-toolkit	-	-	-	pkg:percona-toolkit
-pt-show-grants	pkg:percona-toolkit	pkg:percona-toolkit	-	-	-	pkg:percona-toolkit
-pvcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-pvdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-pvecm	vendor	vendor	vendor	vendor	vendor	vendor
-pvesm	vendor	vendor	vendor	vendor	vendor	vendor
-pvesubscription	-	-	-	-	-	-
-pveum	-	-	-	-	-	-
-pveversion	vendor	vendor	vendor	vendor	vendor	vendor
-pvresize	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-pvs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-pwd	sh	sh	sh	sh	sh	sh
-pwgen	pkg:pwgen	pkg:pwgen	extra:epel:pwgen	pkg:pwgen	pkg:pwgen	pkg:pwgen
-py-spy	vendor	vendor	vendor	vendor	vendor	vendor
-pytest	pkg:python3-pytest	pkg:python3-pytest	pkg:python3-pytest	pkg:python3-pytest	pkg:py3-pytest	pkg:python3-pytest
-python3	y	y	y	y	pkg:python3	y
-qm	vendor	vendor	vendor	vendor	vendor	vendor
-rabbitmqctl	pkg:rabbitmq-server	pkg:rabbitmq-server	-	pkg:rabbitmq-server	pkg:rabbitmq-server	pkg:rabbitmq-server
-rclone	pkg:rclone	pkg:rclone	extra:epel:rclone	pkg:rclone	pkg:rclone	pkg:rclone
-read	sh	sh	sh	sh	sh	sh
-readarray	sh	sh	sh	sh	bash	sh
-readlink	y	y	y	y	bb	y
-reboot	y	root	y	y	bb	y
-redis-benchmark	pkg:redis-tools	pkg:redis-tools	pkg:redis	pkg:valkey-compat-redis	pkg:redis	pkg:redis-tools
-redis-cli	pkg:redis-tools	pkg:redis-tools	pkg:redis	pkg:valkey-compat-redis	pkg:redis	pkg:redis-tools
-redis-server	pkg:redis-server	pkg:redis-server	pkg:redis	pkg:valkey-compat-redis	pkg:redis	pkg:redis-server
-renice	y	y	y	y	bb	y
-resize2fs	y	root	y	y	y	y
-resolvectl	y	y	pkg:systemd-resolved	y	-	y
-restic	pkg:restic	pkg:restic	extra:epel:restic	pkg:restic	pkg:restic	pkg:restic
-restorecon	pkg:policycoreutils	pkg:policycoreutils	y	y	-	pkg:policycoreutils
-return	sh	sh	sh	sh	sh	sh
-rm	y	y	y	y	bb	y
-rmdir	y	y	y	y	bb	y
-rndc	pkg:bind9-utils	pkg:bind9-utils	pkg:bind	pkg:bind	pkg:bind	pkg:bind9-utils
-route	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb	pkg:net-tools
-rpm	other	other	y	y	other	other
-rsync	y	pkg:rsync	y	y	pkg:rsync	y
-run-parts	y	y	y	pkg:crontabs	bb	y
-runqlat-bpfcc	y	pkg:bpfcc-tools	-	-	-	y
-runuser	y	root	y	y	pkg:runuser	y
-sar	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	pkg:sysstat	y
-scp	y	y	y	y	y	y
-screen	y	y	extra:epel:screen	pkg:screen	pkg:screen	y
-script	y	y	y	pkg:util-linux-script	pkg:util-linux-misc	y
-sealert	-	-	y	pkg:setroubleshoot-server	-	-
-sed	y	y	y	y	bb	y
-semanage	pkg:policycoreutils-python-utils	pkg:policycoreutils-python-utils	y	pkg:policycoreutils-python-utils	-	pkg:policycoreutils-python-utils
-sensors	pkg:lm-sensors	pkg:lm-sensors	pkg:lm_sensors	pkg:lm_sensors	pkg:lm-sensors	pkg:lm-sensors
-seq	y	y	y	y	bb	y
-service	y	root	y	y	y	y
-sestatus	pkg:policycoreutils	pkg:policycoreutils	y	y	-	pkg:policycoreutils
-set	sh	sh	sh	sh	sh	sh
-setcap	y	root	y	y	pkg:libcap-setcap	y
-setenforce	pkg:selinux-utils	pkg:selinux-utils	y	y	pkg:libselinux-utils	pkg:selinux-utils
-setfacl	pkg:acl	pkg:acl	y	pkg:acl	pkg:acl	pkg:acl
-setsebool	pkg:policycoreutils	pkg:policycoreutils	y	y	-	pkg:policycoreutils
-setsid	y	y	y	y	bb	y
-sftp	y	y	y	y	y	y
-sgdisk	y	root	y	pkg:gdisk	y	y
-sh	y	y	y	y	bb	y
-sha256sum	y	y	y	y	bb	y
-shellcheck	pkg:shellcheck	pkg:shellcheck	extra:epel:ShellCheck	pkg:ShellCheck	pkg:shellcheck	pkg:shellcheck
-shift	sh	sh	sh	sh	sh	sh
-shopt	sh	sh	sh	sh	bash	sh
-showmount	pkg:nfs-common	pkg:nfs-common	y	pkg:nfs-common-utils	pkg:nfs-utils	pkg:nfs-common
-shuf	y	y	y	y	bb	y
-shutdown	y	root	y	y	-	y
-slabtop	y	y	y	y	pkg:procps-ng	y
-sleep	y	y	y	y	bb	y
-smartctl	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools
-smem	pkg:smem	pkg:smem	extra:epel:smem	pkg:smem	pkg:cfitsio	pkg:smem
-snap	y	pkg:snapd	extra:epel:snapd	pkg:snapd	-	y
-socat	pkg:socat	y	pkg:socat	pkg:socat	pkg:socat	pkg:socat
-sops	vendor	vendor	vendor	vendor	pkg:sops	vendor
-sort	y	y	y	y	bb	y
-source	sh	sh	sh	sh	sh	sh
-sqlcmd	-	-	-	-	-	-
-sqlite3	pkg:sqlite3	pkg:sqlite3	pkg:sqlite	pkg:sqlite	pkg:sqlite	pkg:sqlite3
-ss	y	y	y	y	pkg:iproute2-ss	y
-ssh	y	y	y	y	y	y
-ssh-add	y	y	y	y	y	y
-ssh-agent	y	y	y	y	y	y
-ssh-copy-id	y	y	y	y	y	y
-ssh-keygen	y	y	y	y	y	y
-ssh-keyscan	y	y	y	y	y	y
-sshd	y	root	y	y	y	y
-stat	y	y	y	y	bb	y
-strace	y	pkg:strace	pkg:strace	pkg:strace	pkg:strace	y
-stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng
-strings	pkg:binutils	pkg:binutils	y	pkg:binutils	bb	y
-sudo	y	y	y	y	pkg:sudo	y
-sudoedit	y	y	y	y	pkg:sudo	y
-swanctl	pkg:strongswan-swanctl	pkg:strongswan-swanctl	extra:epel:strongswan	pkg:strongswan	pkg:strongswan	pkg:strongswan-swanctl
-swapoff	y	root	y	y	bb	y
-swapon	y	root	y	y	bb	y
-syft	vendor	vendor	vendor	vendor	pkg:syft	vendor
-sync	y	y	y	y	bb	y
-sysbench	pkg:sysbench	pkg:sysbench	extra:epel:sysbench	pkg:sysbench	pkg:sysbench	pkg:sysbench
-sysctl	y	root	y	y	bb	y
-systemctl	y	y	y	y	-	y
-systemd-analyze	y	y	y	y	-	y
-systemd-cgls	y	y	y	y	-	y
-systemd-cgtop	y	y	y	y	-	y
-systemd-delta	y	y	y	y	-	y
-systemd-detect-virt	y	y	y	y	-	y
-systemd-run	y	y	y	y	-	y
-tail	y	y	y	y	bb	y
-tailscale	vendor	vendor	vendor	pkg:tailscale	pkg:tailscale	vendor
-tar	y	y	y	y	bb	y
-taskset	y	y	y	y	pkg:util-linux-misc	y
-tc	y	root	y	pkg:iproute-tc	pkg:iproute2-tc	y
-tcpdump	y	y	pkg:tcpdump	pkg:tcpdump	pkg:tcpdump	y
-tcpretrans-bpfcc	y	pkg:bpfcc-tools	-	-	-	y
-tee	y	y	y	y	bb	y
-telnet	y	pkg:inetutils-telnet	pkg:telnet	pkg:telnet	pkg:inetutils-telnet	y
-terraform	vendor	vendor	vendor	vendor	vendor	vendor
-test	sh	sh	sh	sh	sh	sh
-time	sh	sh	sh	sh	bb	sh
-timedatectl	y	y	y	y	-	y
-tmux	y	pkg:tmux	pkg:tmux	pkg:tmux	pkg:tmux	y
-tofu	vendor	vendor	extra:epel:opentofu	pkg:opentofu	pkg:opentofu	vendor
-top	y	y	y	y	bb	y
-touch	y	y	y	y	bb	y
-tr	y	y	y	y	bb	y
-tracepath	y	pkg:iputils-tracepath	y	y	pkg:iputils-tracepath	y
-traceroute	pkg:traceroute	y	pkg:traceroute	pkg:traceroute	y	pkg:traceroute
-traefik	vendor	vendor	vendor	vendor	pkg:traefik	vendor
-trap	sh	sh	sh	sh	sh	sh
-trivy	vendor	vendor	extra:epel:trivy	pkg:trivy	vendor	vendor
-true	sh	sh	sh	sh	sh	sh
-truncate	y	y	y	y	bb	y
-tshark	pkg:tshark	pkg:tshark	pkg:wireshark-cli	pkg:wireshark-cli	pkg:tshark	pkg:tshark
-tune2fs	y	root	y	y	y	y
-tuned-adm	pkg:tuned	pkg:tuned	pkg:tuned	pkg:tuned	pkg:tuned	pkg:tuned
-turbostat	y	pkg:linux-cpupower	y	pkg:kernel-tools	pkg:cpupower	y
-type	sh	sh	sh	sh	sh	sh
-ufw	y	pkg:ufw	extra:epel:ufw	pkg:ufw	pkg:ufw	y
-ulimit	sh	sh	sh	sh	sh	sh
-umask	sh	sh	sh	sh	sh	sh
-umount	y	y	y	y	y	y
-uname	y	y	y	y	bb	y
-unattended-upgrade	y	y	-	-	-	y
-unattended-upgrades	y	y	-	-	-	y
-unbound-checkconf	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound
-unbound-control	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound
-uniq	y	y	y	y	bb	y
-unset	sh	sh	sh	sh	sh	sh
-unshare	y	y	y	y	bb	y
-update-alternatives	y	y	y	y	pkg:dpkg	y
-update-ca-certificates	y	root	-	-	pkg:ca-certificates	y
-update-grub	y	root	-	-	pkg:grub	y
-update-initramfs	y	root	-	-	-	y
-uptime	y	y	y	y	bb	y
-useradd	y	root	y	y	pkg:shadow	y
-usermod	y	root	y	y	pkg:shadow	y
-vacuumdb	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client	pkg:postgresql-client
-vault	vendor	vendor	vendor	vendor	vendor	vendor
-velero	vendor	vendor	vendor	vendor	vendor	vendor
-vgcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-vgdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-vgextend	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-vgs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2	y
-vim	y	y	pkg:vim-enhanced	pkg:vim-enhanced	pkg:vim	y
-visudo	y	root	y	y	pkg:sudo	y
-vmstat	y	y	y	y	pkg:procps-ng	y
-vnstat	pkg:vnstat	pkg:vnstat	extra:epel:vnstat	pkg:vnstat	pkg:vnstat	pkg:vnstat
-w	y	y	y	y	pkg:procps-ng	y
-wait	sh	sh	sh	sh	sh	sh
-wc	y	y	y	y	bb	y
-websocat	-	-	-	-	pkg:websocat	-
-wg	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools-wg	pkg:wireguard-tools
-wg-quick	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools-wg-quick	pkg:wireguard-tools
-wget	y	y	pkg:wget	pkg:wget1-wget	bb	y
-which	y	y	sh	pkg:which	bb	y
-who	y	y	y	y	bb	y
-whoami	y	y	y	y	bb	y
-whois	pkg:whois	pkg:whois	pkg:whois	pkg:whois	bb	pkg:whois
-wrk	pkg:wrk	pkg:wrk	-	-	pkg:wrk	pkg:wrk
-xfs_db	y	pkg:xfsprogs	y	y	pkg:xfsprogs-extra	y
-xfs_growfs	y	pkg:xfsprogs	y	y	pkg:xfsprogs-extra	y
-xfs_repair	y	pkg:xfsprogs	y	y	pkg:xfsprogs	y
-xtrabackup	pkg:percona-xtrabackup	-	-	-	-	pkg:percona-xtrabackup
-yamllint	pkg:yamllint	pkg:yamllint	extra:epel:yamllint	pkg:yamllint	pkg:yamllint	pkg:yamllint
-yes	y	y	y	y	bb	y
-yq	pkg:yq	pkg:yq	extra:epel:yq	pkg:yq	pkg:yq-go	pkg:yq
-yum	other	other	y	y	other	other
-zabbix_get	-	pkg:zabbix-proxy-mysql	extra:epel:zabbix	pkg:zabbix	pkg:zabbix-utils	pkg:zabbix-proxy-mysql
-zcat	y	y	y	y	bb	y
-zfs	pkg:zfs-fuse	pkg:zfs-fuse	-	-	pkg:zfs	pkg:zfs-fuse
-zgrep	y	y	y	y	pkg:gzip	y
-zless	y	y	y	y	pkg:gzip	y
-zpool	pkg:zfs-fuse	pkg:zfs-fuse	-	-	pkg:zfs	pkg:zfs-fuse
+name	ubuntu-24.04	debian-12	rocky-9	fedora	alpine
+a2disconf	pkg:apache2	pkg:apache2	-	-	-
+a2dismod	pkg:apache2	pkg:apache2	-	-	-
+a2dissite	pkg:apache2	pkg:apache2	-	-	-
+a2enconf	pkg:apache2	pkg:apache2	-	-	-
+a2enmod	pkg:apache2	pkg:apache2	-	-	-
+a2ensite	pkg:apache2	pkg:apache2	-	-	-
+a2query	pkg:apache2	pkg:apache2	-	-	-
+aa-complain	pkg:apparmor-utils	pkg:apparmor-utils	-	-	pkg:apparmor-utils
+aa-status	y	root	-	-	pkg:apparmor-utils
+ab	pkg:apache2-utils	pkg:apache2-utils	pkg:httpd-tools	pkg:httpd-tools	pkg:apache2-utils
+adduser	y	root	y	y	bb
+age	pkg:age	pkg:age	extra:epel:age	pkg:age	pkg:age
+age-keygen	pkg:age	pkg:age	extra:epel:age	pkg:age	pkg:age
+alias	sh	sh	sh	sh	sh
+alloy	-	-	-	-	pkg:alloy
+amtool	pkg:prometheus-alertmanager	pkg:prometheus-alertmanager	extra:epel:alertmanager	pkg:alertmanager	pkg:alertmanager
+ansible	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
+ansible-config	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
+ansible-inventory	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
+ansible-lint	pkg:ansible-lint	pkg:ansible-lint	extra:epel:python3-ansible-lint	pkg:python3-ansible-lint	pkg:ansible-lint
+ansible-playbook	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
+ansible-vault	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core	pkg:ansible-core
+apache2	pkg:apache2-bin	pkg:apache2-bin	-	-	-
+apache2ctl	pkg:apache2	pkg:apache2	-	-	-
+apachectl	pkg:apache2	pkg:apache2	pkg:httpd-core	pkg:httpd-core	pkg:apache2-ctl
+apk	other	other	other	other	y
+apropos	y	y	y	y	pkg:man-db
+apt	y	y	other	other	other
+apt-cache	y	y	other	other	other
+apt-config	y	y	other	other	other
+apt-get	y	y	other	other	other
+apt-key	y	y	other	other	other
+apt-mark	y	y	other	other	other
+argocd	vendor	vendor	vendor	vendor	vendor
+arp	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb
+arping	pkg:arping	pkg:arping	y	y	bb
+at	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at
+atop	pkg:atop	pkg:atop	extra:epel:atop	pkg:atop	pkg:atop
+atopsar	pkg:atop	pkg:atop	extra:epel:atop	pkg:atop	pkg:atop
+atq	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at
+atrm	pkg:at	pkg:at	pkg:at	pkg:at	pkg:at
+audit2why	pkg:policycoreutils-python-utils	pkg:policycoreutils-python-utils	y	pkg:policycoreutils-python-utils	-
+auditctl	pkg:auditd	pkg:auditd	y	y	pkg:audit
+augenrules	pkg:auditd	pkg:auditd	y	y	pkg:audit
+aureport	pkg:auditd	pkg:auditd	y	y	pkg:audit
+ausearch	pkg:auditd	pkg:auditd	y	y	pkg:audit
+awk	y	y	y	y	bb
+aws	vendor	pkg:awscli	pkg:awscli2	pkg:awscli2	pkg:aws-cli
+bao	vendor	vendor	extra:epel:openbao	pkg:openbao	pkg:openbao
+base64	y	y	y	y	bb
+basename	y	y	y	y	bb
+bash	y	y	y	y	pkg:bash
+biolatency-bpfcc	y	pkg:bpfcc-tools	-	-	-
+biosnoop-bpfcc	y	pkg:bpfcc-tools	-	-	-
+blkid	y	root	y	y	bb
+borg	pkg:borgbackup	pkg:borgbackup	extra:epel:borgbackup	pkg:borgbackup	pkg:borgbackup
+break	sh	sh	sh	sh	sh
+bridge	y	root	y	y	pkg:iproute2
+buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah	pkg:buildah
+caddy	pkg:caddy	pkg:caddy	extra:epel:caddy	pkg:caddy	pkg:caddy
+canonical-livepatch	-	-	-	-	-
+capsh	y	root	y	y	pkg:libcap-utils
+case	sh	sh	sh	sh	sh
+cat	y	y	y	y	bb
+cd	sh	sh	sh	sh	sh
+ceph	pkg:ceph-common	pkg:ceph-common	-	pkg:ceph-common	pkg:ceph18-common
+certbot	pkg:certbot	pkg:certbot	extra:epel:certbot	pkg:certbot	pkg:certbot
+chage	y	y	y	y	pkg:shadow
+chattr	y	y	y	y	y
+chcon	y	y	y	y	-
+checkrestart	pkg:debian-goodies	pkg:debian-goodies	-	-	-
+chgrp	y	y	y	y	bb
+chkconfig	-	-	pkg:chkconfig	pkg:chkconfig	-
+chmod	y	y	y	y	bb
+chown	y	y	y	y	bb
+chronyc	pkg:chrony	pkg:chrony	y	y	y
+chronyd	pkg:chrony	pkg:chrony	y	y	y
+cilium	vendor	vendor	vendor	vendor	vendor
+cilium-dbg	-	-	-	-	-
+cloud-init	y	y	y	y	pkg:cloud-init
+column	y	y	y	y	pkg:util-linux-misc
+conntrack	pkg:conntrack	pkg:conntrack	pkg:conntrack-tools	pkg:conntrack-tools	pkg:conntrack-tools
+containerd	pkg:containerd	pkg:containerd	extra:epel:containerd	pkg:containerd	pkg:containerd
+continue	sh	sh	sh	sh	sh
+coredumpctl	pkg:systemd-coredump	pkg:systemd-coredump	y	y	-
+corosync-cfgtool	pkg:corosync	pkg:corosync	extra:epel:corosync	pkg:corosync	-
+cosign	vendor	vendor	vendor	vendor	pkg:cosign
+cp	y	y	y	y	bb
+cpupower	y	pkg:linux-cpupower	y	pkg:kernel-tools	pkg:cpupower
+createdb	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+crictl	vendor	vendor	vendor	pkg:cri-tools	pkg:cri-tools
+crontab	y	pkg:cron	y	pkg:cronie	y
+cscli	pkg:crowdsec	pkg:crowdsec	vendor	vendor	vendor
+ctr	pkg:containerd	pkg:containerd	extra:epel:containerd	pkg:containerd	pkg:containerd-ctr
+curl	y	y	y	y	pkg:curl
+cut	y	y	y	y	bb
+date	y	y	y	y	bb
+dd	y	y	y	y	bb
+debsums	pkg:debsums	pkg:debsums	-	-	-
+declare	sh	sh	sh	sh	bash
+df	y	y	y	y	bb
+diff	y	y	y	y	bb
+dig	y	pkg:bind9-dnsutils	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools
+disown	sh	sh	sh	sh	bash
+dmesg	y	y	y	y	bb
+dmidecode	y	pkg:dmidecode	pkg:dmidecode	pkg:dmidecode	pkg:dmidecode
+dnf	other	other	y	y	other
+docker	pkg:docker.io	pkg:docker.io	vendor	pkg:docker-cli	pkg:docker-cli
+docker-compose	pkg:docker-compose	pkg:docker-compose	vendor	pkg:docker-compose-switch	pkg:docker-cli-compose
+dockerd	pkg:docker.io	pkg:docker.io	vendor	pkg:moby-engine	pkg:docker-engine
+dockerd-rootless-setuptool.sh	-	-	-	pkg:moby-engine-rootless-extras	-
+done	sh	sh	sh	sh	sh
+dpkg	y	y	other	other	other
+dpkg-query	y	y	other	other	other
+dropdb	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+du	y	y	y	y	bb
+dumpe2fs	y	root	y	y	y
+e2fsck	y	root	y	y	y
+e4defrag	y	root	y	y	y
+echo	sh	sh	sh	sh	sh
+egrep	y	y	y	y	bb
+esac	sh	sh	sh	sh	sh
+etcdctl	pkg:etcd-client	pkg:etcd-client	-	-	pkg:etcd-ctl
+etcdutl	-	-	-	-	-
+ethtool	y	root	y	pkg:ethtool	pkg:ethtool
+eval	sh	sh	sh	sh	sh
+execsnoop-bpfcc	y	pkg:bpfcc-tools	-	-	-
+exit	sh	sh	sh	sh	sh
+export	sh	sh	sh	sh	sh
+exportfs	pkg:nfs-kernel-server	pkg:nfs-kernel-server	y	pkg:nfs-utils	pkg:nfs-utils
+fail2ban-client	pkg:fail2ban	pkg:fail2ban	extra:epel:fail2ban-server	pkg:fail2ban-server	pkg:fail2ban
+fail2ban-regex	pkg:fail2ban	pkg:fail2ban	extra:epel:fail2ban-server	pkg:fail2ban-server	pkg:fail2ban
+faillock	y	root	y	y	pkg:linux-pam
+fallocate	y	y	y	y	bb
+false	sh	sh	sh	sh	sh
+fdisk	y	root	y	y	bb
+fi	sh	sh	sh	sh	sh
+file	y	y	y	y	pkg:file
+filebeat	vendor	vendor	vendor	vendor	vendor
+fincore	pkg:util-linux-extra	y	y	y	pkg:util-linux-misc
+find	y	y	y	y	bb
+findmnt	y	y	y	y	pkg:findmnt
+fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio	pkg:fio
+firewall-cmd	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld	pkg:firewalld
+flock	y	y	y	y	bb
+flux	vendor	vendor	vendor	vendor	pkg:flux
+flyway	-	-	-	-	-
+fold	y	y	y	y	bb
+for	sh	sh	sh	sh	sh
+free	y	y	y	y	bb
+fsck	y	root	y	y	bb
+fsck.ext4	y	root	y	y	y
+fuser	y	y	y	y	bb
+gdb	pkg:gdb	pkg:gdb	pkg:gdb	pkg:gdb	pkg:gdb
+getcap	y	root	y	y	pkg:libcap-getcap
+getenforce	pkg:selinux-utils	pkg:selinux-utils	y	y	pkg:libselinux-utils
+getent	y	y	y	y	y
+getfacl	pkg:acl	pkg:acl	y	pkg:acl	pkg:acl
+getopts	sh	sh	sh	sh	sh
+getsebool	pkg:selinux-utils	pkg:selinux-utils	y	y	pkg:libselinux-utils
+gh	pkg:gh	pkg:gh	extra:epel:gh	pkg:gh	pkg:github-cli
+git	y	pkg:git	pkg:git-core	pkg:git-core	pkg:git
+gitlab-runner	vendor	vendor	vendor	vendor	pkg:gitlab-runner
+gitleaks	pkg:gitleaks	vendor	vendor	pkg:gitleaks	vendor
+glab	pkg:glab	pkg:glab	extra:epel:glab	pkg:glab	pkg:glab
+gpasswd	y	y	y	y	pkg:shadow
+gpg	y	pkg:gpg	y	y	pkg:gpg
+grafana	-	-	pkg:grafana	pkg:grafana	pkg:grafana
+grep	y	y	y	y	bb
+groupadd	y	root	y	y	pkg:shadow
+groups	y	y	y	y	bb
+growpart	y	y	y	y	pkg:cloud-utils-growpart
+grub-install	y	root	-	-	pkg:grub
+grub-mkconfig	y	root	-	-	pkg:grub
+grub2-mkconfig	-	-	y	y	-
+grubby	-	-	y	y	-
+gunicorn	pkg:gunicorn	pkg:gunicorn	extra:epel:python3-gunicorn	pkg:python3-gunicorn	pkg:py3-gunicorn
+gunzip	y	y	y	y	bb
+gzip	y	y	y	y	bb
+haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy	pkg:haproxy
+hdparm	y	pkg:hdparm	pkg:hdparm	pkg:hdparm	pkg:hdparm
+head	y	y	y	y	bb
+helm	vendor	vendor	extra:epel:helm	pkg:helm	pkg:helm
+hexdump	y	y	y	y	bb
+hey	pkg:hey	pkg:hey	-	-	pkg:hey
+history	sh	sh	sh	sh	sh
+host	y	y	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools
+hostname	y	y	y	y	bb
+hostnamectl	y	y	y	y	-
+htop	y	pkg:htop	extra:epel:htop	pkg:htop	pkg:htop
+httpd	pkg:merecat	pkg:merecat	pkg:httpd-core	pkg:httpd-core	pkg:apache2
+hwclock	pkg:util-linux-extra	root	y	y	bb
+id	y	y	y	y	bb
+ifconfig	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb
+ifreload	-	pkg:ifupdown2	-	-	-
+iftop	pkg:iftop	pkg:iftop	extra:epel:iftop	pkg:iftop	pkg:iftop
+install	y	y	y	y	bb
+iostat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	bb
+iotop	pkg:iotop-c	pkg:iotop-c	pkg:iotop	pkg:iotop-c	pkg:iotop
+iotop-c	pkg:iotop-c	pkg:iotop-c	-	-	-
+ip	y	y	y	y	bb
+ip6tables	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables
+ipcalc	pkg:ipcalc	pkg:ipcalc	y	pkg:ipcalc	bb
+iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3	pkg:iperf3
+ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool	pkg:ipmitool
+iptables	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables
+iptables-legacy	y	root	extra:epel:iptables-legacy	pkg:iptables-legacy	pkg:iptables-legacy
+iptables-nft	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables
+iptables-save	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables
+ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm	pkg:ipvsadm
+iw	pkg:iw	pkg:iw	pkg:iw	pkg:iw	pkg:iw
+java	pkg:openjdk-21-jre-headless	pkg:openjdk-17-jre-headless	pkg:java-17-openjdk-headless	pkg:java-25-openjdk-headless	pkg:openjdk21-jre-headless
+jcmd	pkg:openjdk-21-jdk-headless	pkg:openjdk-17-jdk-headless	pkg:java-17-openjdk-headless	pkg:java-25-openjdk-devel	-
+jobs	sh	sh	sh	sh	sh
+journalctl	y	y	y	y	-
+jq	y	pkg:jq	y	y	pkg:jq
+jstack	pkg:openjdk-21-jdk-headless	pkg:openjdk-17-jdk-headless	pkg:java-17-openjdk-devel	pkg:java-25-openjdk-devel	-
+jstat	pkg:openjdk-21-jdk-headless	pkg:openjdk-17-jdk-headless	pkg:java-17-openjdk-devel	pkg:java-25-openjdk-devel	-
+k3s	vendor	vendor	vendor	vendor	pkg:k3s
+k6	vendor	vendor	vendor	vendor	vendor
+keytool	pkg:openjdk-21-jre-headless	pkg:openjdk-17-jre-headless	pkg:java-17-openjdk-headless	pkg:java-25-openjdk-headless	-
+kill	sh	sh	sh	sh	sh
+killall	y	y	y	y	bb
+kubeadm	vendor	vendor	vendor	vendor	pkg:kubeadm
+kubectl	vendor	vendor	vendor	vendor	pkg:kubectl
+last	y	y	y	y	bb
+lastb	y	y	y	y	pkg:util-linux-login
+lastlog	y	y	y	-	pkg:shadow-login
+ldconfig	y	root	y	y	y
+ldd	y	y	y	y	y
+less	y	y	y	y	bb
+liquibase	-	-	-	-	-
+ln	y	y	y	y	bb
+local	sh	sh	sh	sh	sh
+logcli	vendor	vendor	vendor	vendor	pkg:loki-logcli
+logger	y	y	y	y	bb
+loginctl	y	y	y	y	pkg:elogind
+logrotate	y	pkg:logrotate	y	y	pkg:logrotate
+losetup	y	root	y	y	bb
+ls	y	y	y	y	bb
+lsattr	y	y	y	y	y
+lsb_release	y	y	extra:epel:lsb_release	pkg:lsb_release	pkg:lsb-release-minimal
+lsblk	y	y	y	y	pkg:lsblk
+lscpu	y	y	y	y	pkg:lscpu
+lshw	y	pkg:lshw	y	pkg:lshw	pkg:lshw
+lsinitramfs	y	y	-	-	-
+lslocks	y	y	y	y	pkg:util-linux-misc
+lsmod	y	y	y	y	y
+lsns	y	y	y	y	pkg:util-linux-misc
+lsof	y	pkg:lsof	pkg:lsof	pkg:lsof	bb
+lspci	y	y	pkg:pciutils	pkg:pciutils	pkg:pciutils
+lsusb	y	pkg:usbutils	pkg:usbutils	pkg:usbutils	bb
+ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace	pkg:ltrace
+lvcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+lvdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+lvextend	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+lvs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+lynis	pkg:lynis	pkg:lynis	extra:epel:lynis	pkg:lynis	-
+machinectl	pkg:systemd-container	pkg:systemd-container	pkg:systemd-container	pkg:systemd-container	-
+man	y	y	y	y	pkg:man-db
+mapfile	sh	sh	sh	sh	bash
+mariadb-dump	pkg:mariadb-client	pkg:mariadb-client	pkg:mariadb	pkg:mariadb	pkg:mariadb-client
+mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc	pkg:mc
+mcelog	-	-	pkg:mcelog	pkg:mcelog	-
+md5sum	y	y	y	y	bb
+mdadm	y	pkg:mdadm	y	pkg:mdadm	pkg:mdadm
+mkdir	y	y	y	y	bb
+mkfs.ext4	y	root	y	y	y
+mkfs.xfs	y	pkg:xfsprogs	y	y	pkg:xfsprogs
+mkswap	y	root	y	y	bb
+mktemp	y	y	y	y	bb
+modinfo	y	root	y	y	y
+modprobe	y	root	y	y	y
+mongosh	vendor	vendor	vendor	vendor	vendor
+mount	y	y	y	y	y
+mpstat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	bb
+mtr	y	pkg:mtr	pkg:mtr	pkg:mtr	pkg:mtr
+multipass	-	-	-	-	-
+multipath	y	pkg:multipath-tools	pkg:device-mapper-multipath	pkg:device-mapper-multipath	pkg:multipath-tools
+multitail	pkg:multitail	pkg:multitail	extra:epel:multitail	pkg:multitail	pkg:multitail
+mv	y	y	y	y	bb
+mysql	pkg:mariadb-client-core	pkg:mariadb-client-core	pkg:mysql	pkg:mysql	pkg:mariadb-client
+mysqladmin	pkg:mariadb-client	pkg:mariadb-client	pkg:mysql	pkg:mysql	pkg:mariadb-client
+mysqlbinlog	pkg:mariadb-server	pkg:mariadb-server	pkg:mysql	pkg:mysql	pkg:mariadb
+mysqldump	pkg:mariadb-client	pkg:mariadb-client	pkg:mysql	pkg:mysql	pkg:mariadb-client
+mysqldumpslow	pkg:mariadb-client	pkg:mariadb-client	pkg:mysql-server	pkg:mysql-server	pkg:mariadb-client-perl
+named-checkconf	pkg:bind9-utils	pkg:bind9-utils	pkg:bind	pkg:bind	pkg:bind
+named-checkzone	pkg:bind9-utils	pkg:bind9-utils	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools
+namei	y	y	y	y	pkg:util-linux-misc
+nano	y	y	pkg:nano	y	pkg:nano
+nc	y	pkg:netcat-openbsd	pkg:nmap-ncat	y	bb
+ncat	pkg:ncat	pkg:ncat	pkg:nmap-ncat	pkg:nmap-ncat	pkg:nmap-ncat
+ncdu	pkg:ncdu	pkg:ncdu	extra:epel:ncdu	pkg:ncdu	pkg:ncdu
+needrestart	y	pkg:needrestart	extra:epel:needrestart	pkg:needrestart	-
+needs-restarting	pkg:zypper	pkg:zypper	y	pkg:dnf-utils	-
+nerdctl	vendor	vendor	vendor	vendor	pkg:nerdctl
+netbird	vendor	vendor	vendor	vendor	pkg:netbird
+nethogs	pkg:nethogs	pkg:nethogs	extra:epel:nethogs	pkg:nethogs	pkg:nethogs
+netplan	y	root	extra:epel:netplan	pkg:netplan	-
+netstat	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb
+networkctl	y	y	extra:epel:systemd-networkd	y	-
+nfsstat	pkg:nfs-common	pkg:nfs-common	y	pkg:nfs-common-utils	pkg:nfs-utils
+nft	y	pkg:nftables	pkg:nftables	y	pkg:nftables
+nginx	pkg:nginx	pkg:nginx	pkg:nginx-core	pkg:nginx-core	pkg:nginx
+nixpacks	-	-	-	-	-
+nload	pkg:nload	pkg:nload	extra:epel:nload	pkg:nload	pkg:nload
+nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap	pkg:nmap
+nmcli	pkg:network-manager	pkg:network-manager	y	y	pkg:networkmanager-cli
+node	pkg:nodejs	pkg:nodejs	pkg:nodejs	pkg:nodejs	pkg:nodejs
+npm	pkg:npm	pkg:npm	pkg:npm	pkg:nodejs-npm	pkg:npm
+nproc	y	y	y	y	bb
+nsenter	y	y	y	y	bb
+nslookup	y	pkg:bind9-dnsutils	pkg:bind-utils	pkg:bind-utils	bb
+nstat	y	y	y	y	pkg:iproute2
+ntpdate	pkg:ntpsec-ntpdate	pkg:ntpsec-ntpdate	extra:epel:ntpsec	pkg:ntpsec	-
+ntpq	pkg:ntpsec	pkg:ntpsec	extra:epel:ntpsec	pkg:ntpsec	pkg:ntpsec
+ntpstat	pkg:ntpstat	pkg:ntpstat	pkg:ntpstat	pkg:ntpstat	-
+numactl	y	pkg:numactl	pkg:numactl	pkg:numactl	pkg:numactl-tools
+numastat	y	pkg:numactl	pkg:numactl	pkg:numactl	pkg:numactl-tools
+numfmt	y	y	y	y	pkg:coreutils
+nvme	pkg:nvme-cli	pkg:nvme-cli	pkg:nvme-cli	pkg:nvme-cli	y
+od	y	y	y	y	bb
+offcputime-bpfcc	y	pkg:bpfcc-tools	-	-	-
+openssl	y	y	y	y	pkg:openssl
+opentelemetry-bootstrap	-	-	-	-	-
+opentelemetry-instrument	-	-	-	-	-
+package-cleanup	-	-	y	pkg:dnf-utils	-
+packer	vendor	vendor	y	vendor	vendor
+pam_tally2	-	-	-	-	-
+parted	y	pkg:parted	y	y	pkg:parted
+passwd	y	y	y	y	y
+paste	y	y	y	y	bb
+patronictl	pkg:patroni	pkg:patroni	-	-	-
+pct	vendor	vendor	vendor	vendor	vendor
+perf	y	pkg:linux-perf	pkg:perf	pkg:perf	pkg:perf
+pg_basebackup	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql-server	pkg:postgresql-server	pkg:postgresql16-client
+pg_createcluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-
+pg_ctlcluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-
+pg_dropcluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-
+pg_dump	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+pg_dumpall	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+pg_isready	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+pg_lsclusters	pkg:postgresql-common	pkg:postgresql-common	-	-	-
+pg_restore	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+pg_upgradecluster	pkg:postgresql-common	pkg:postgresql-common	-	-	-
+pgbackrest	pkg:pgbackrest	pkg:pgbackrest	-	-	pkg:pgbackrest
+pgbench	pkg:postgresql	pkg:postgresql	pkg:postgresql-contrib	pkg:postgresql-contrib	pkg:postgresql16-client
+pgrep	y	y	y	y	bb
+php	pkg:php8.3-cli	pkg:php8.2-cli	pkg:php-cli	pkg:php-cli	pkg:php85
+php-fpm8.3	pkg:php8.3-fpm	-	-	-	-
+pidof	y	y	y	y	bb
+pidstat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	pkg:sysstat
+ping	y	y	y	y	bb
+ping6	y	y	y	y	bb
+pip	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:py3-pip
+pip-audit	-	-	-	-	-
+pip3	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:python3-pip	pkg:py3-pip
+pkexec	pkg:pkexec	pkg:pkexec	y	pkg:polkit	pkg:polkit-common
+pkill	y	y	y	y	bb
+pm2	-	-	-	-	-
+pmap	y	y	y	y	bb
+podman	pkg:podman	pkg:podman	pkg:podman	y	pkg:podman
+postconf	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix
+postmap	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix	pkg:postfix
+poweroff	y	root	y	y	bb
+printenv	y	y	y	y	bb
+printf	sh	sh	sh	sh	sh
+pro	y	-	-	-	-
+promtool	pkg:prometheus	pkg:prometheus	extra:epel:prometheus	pkg:prometheus	pkg:prometheus
+proxmox-backup-manager	vendor	vendor	vendor	vendor	vendor
+ps	y	y	y	y	bb
+psql	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+pstree	y	y	y	y	bb
+pt-query-digest	pkg:percona-toolkit	pkg:percona-toolkit	-	-	-
+pt-show-grants	pkg:percona-toolkit	pkg:percona-toolkit	-	-	-
+pvcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+pvdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+pvecm	vendor	vendor	vendor	vendor	vendor
+pvesm	vendor	vendor	vendor	vendor	vendor
+pvesubscription	-	-	-	-	-
+pveum	-	-	-	-	-
+pveversion	vendor	vendor	vendor	vendor	vendor
+pvresize	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+pvs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+pwd	sh	sh	sh	sh	sh
+pwgen	pkg:pwgen	pkg:pwgen	extra:epel:pwgen	pkg:pwgen	pkg:pwgen
+py-spy	vendor	vendor	vendor	vendor	vendor
+pytest	pkg:python3-pytest	pkg:python3-pytest	pkg:python3-pytest	pkg:python3-pytest	pkg:py3-pytest
+python3	y	y	y	y	pkg:python3
+qm	vendor	vendor	vendor	vendor	vendor
+rabbitmqctl	pkg:rabbitmq-server	pkg:rabbitmq-server	-	pkg:rabbitmq-server	pkg:rabbitmq-server
+rclone	pkg:rclone	pkg:rclone	extra:epel:rclone	pkg:rclone	pkg:rclone
+read	sh	sh	sh	sh	sh
+readarray	sh	sh	sh	sh	bash
+readlink	y	y	y	y	bb
+reboot	y	root	y	y	bb
+redis-benchmark	pkg:redis-tools	pkg:redis-tools	pkg:redis	pkg:valkey-compat-redis	pkg:redis
+redis-cli	pkg:redis-tools	pkg:redis-tools	pkg:redis	pkg:valkey-compat-redis	pkg:redis
+redis-server	pkg:redis-server	pkg:redis-server	pkg:redis	pkg:valkey-compat-redis	pkg:redis
+renice	y	y	y	y	bb
+resize2fs	y	root	y	y	y
+resolvectl	y	y	pkg:systemd-resolved	y	-
+restic	pkg:restic	pkg:restic	extra:epel:restic	pkg:restic	pkg:restic
+restorecon	pkg:policycoreutils	pkg:policycoreutils	y	y	-
+return	sh	sh	sh	sh	sh
+rm	y	y	y	y	bb
+rmdir	y	y	y	y	bb
+rndc	pkg:bind9-utils	pkg:bind9-utils	pkg:bind	pkg:bind	pkg:bind
+route	pkg:net-tools	pkg:net-tools	pkg:net-tools	pkg:net-tools	bb
+rpm	other	other	y	y	other
+rsync	y	pkg:rsync	y	y	pkg:rsync
+run-parts	y	y	y	pkg:crontabs	bb
+runqlat-bpfcc	y	pkg:bpfcc-tools	-	-	-
+runuser	y	root	y	y	pkg:runuser
+sar	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	pkg:sysstat
+scp	y	y	y	y	y
+screen	y	y	extra:epel:screen	pkg:screen	pkg:screen
+script	y	y	y	pkg:util-linux-script	pkg:util-linux-misc
+sealert	-	-	y	pkg:setroubleshoot-server	-
+sed	y	y	y	y	bb
+semanage	pkg:policycoreutils-python-utils	pkg:policycoreutils-python-utils	y	pkg:policycoreutils-python-utils	-
+sensors	pkg:lm-sensors	pkg:lm-sensors	pkg:lm_sensors	pkg:lm_sensors	pkg:lm-sensors
+seq	y	y	y	y	bb
+service	y	root	y	y	y
+sestatus	pkg:policycoreutils	pkg:policycoreutils	y	y	-
+set	sh	sh	sh	sh	sh
+setcap	y	root	y	y	pkg:libcap-setcap
+setenforce	pkg:selinux-utils	pkg:selinux-utils	y	y	pkg:libselinux-utils
+setfacl	pkg:acl	pkg:acl	y	pkg:acl	pkg:acl
+setsebool	pkg:policycoreutils	pkg:policycoreutils	y	y	-
+setsid	y	y	y	y	bb
+sftp	y	y	y	y	y
+sgdisk	y	root	y	pkg:gdisk	y
+sh	y	y	y	y	bb
+sha256sum	y	y	y	y	bb
+shellcheck	pkg:shellcheck	pkg:shellcheck	extra:epel:ShellCheck	pkg:ShellCheck	pkg:shellcheck
+shift	sh	sh	sh	sh	sh
+shopt	sh	sh	sh	sh	bash
+showmount	pkg:nfs-common	pkg:nfs-common	y	pkg:nfs-common-utils	pkg:nfs-utils
+shuf	y	y	y	y	bb
+shutdown	y	root	y	y	-
+slabtop	y	y	y	y	pkg:procps-ng
+sleep	y	y	y	y	bb
+smartctl	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools	pkg:smartmontools
+smem	pkg:smem	pkg:smem	extra:epel:smem	pkg:smem	pkg:cfitsio
+snap	y	pkg:snapd	extra:epel:snapd	pkg:snapd	-
+socat	pkg:socat	y	pkg:socat	pkg:socat	pkg:socat
+sops	vendor	vendor	vendor	vendor	pkg:sops
+sort	y	y	y	y	bb
+source	sh	sh	sh	sh	sh
+sqlcmd	-	-	-	-	-
+sqlite3	pkg:sqlite3	pkg:sqlite3	pkg:sqlite	pkg:sqlite	pkg:sqlite
+ss	y	y	y	y	pkg:iproute2-ss
+ssh	y	y	y	y	y
+ssh-add	y	y	y	y	y
+ssh-agent	y	y	y	y	y
+ssh-copy-id	y	y	y	y	y
+ssh-keygen	y	y	y	y	y
+ssh-keyscan	y	y	y	y	y
+sshd	y	root	y	y	y
+stat	y	y	y	y	bb
+strace	y	pkg:strace	pkg:strace	pkg:strace	pkg:strace
+stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng	pkg:stress-ng
+strings	pkg:binutils	pkg:binutils	y	pkg:binutils	bb
+sudo	y	y	y	y	pkg:sudo
+sudoedit	y	y	y	y	pkg:sudo
+swanctl	pkg:strongswan-swanctl	pkg:strongswan-swanctl	extra:epel:strongswan	pkg:strongswan	pkg:strongswan
+swapoff	y	root	y	y	bb
+swapon	y	root	y	y	bb
+syft	vendor	vendor	vendor	vendor	pkg:syft
+sync	y	y	y	y	bb
+sysbench	pkg:sysbench	pkg:sysbench	extra:epel:sysbench	pkg:sysbench	pkg:sysbench
+sysctl	y	root	y	y	bb
+systemctl	y	y	y	y	-
+systemd-analyze	y	y	y	y	-
+systemd-cgls	y	y	y	y	-
+systemd-cgtop	y	y	y	y	-
+systemd-delta	y	y	y	y	-
+systemd-detect-virt	y	y	y	y	-
+systemd-run	y	y	y	y	-
+tail	y	y	y	y	bb
+tailscale	vendor	vendor	vendor	pkg:tailscale	pkg:tailscale
+tar	y	y	y	y	bb
+taskset	y	y	y	y	pkg:util-linux-misc
+tc	y	root	y	pkg:iproute-tc	pkg:iproute2-tc
+tcpdump	y	y	pkg:tcpdump	pkg:tcpdump	pkg:tcpdump
+tcpretrans-bpfcc	y	pkg:bpfcc-tools	-	-	-
+tee	y	y	y	y	bb
+telnet	y	pkg:inetutils-telnet	pkg:telnet	pkg:telnet	pkg:inetutils-telnet
+terraform	vendor	vendor	vendor	vendor	vendor
+test	sh	sh	sh	sh	sh
+time	sh	sh	sh	sh	bb
+timedatectl	y	y	y	y	-
+tmux	y	pkg:tmux	pkg:tmux	pkg:tmux	pkg:tmux
+tofu	vendor	vendor	extra:epel:opentofu	pkg:opentofu	pkg:opentofu
+top	y	y	y	y	bb
+touch	y	y	y	y	bb
+tr	y	y	y	y	bb
+tracepath	y	pkg:iputils-tracepath	y	y	pkg:iputils-tracepath
+traceroute	pkg:traceroute	y	pkg:traceroute	pkg:traceroute	y
+traefik	vendor	vendor	vendor	vendor	pkg:traefik
+trap	sh	sh	sh	sh	sh
+trivy	vendor	vendor	extra:epel:trivy	pkg:trivy	vendor
+true	sh	sh	sh	sh	sh
+truncate	y	y	y	y	bb
+tshark	pkg:tshark	pkg:tshark	pkg:wireshark-cli	pkg:wireshark-cli	pkg:tshark
+tune2fs	y	root	y	y	y
+tuned-adm	pkg:tuned	pkg:tuned	pkg:tuned	pkg:tuned	pkg:tuned
+turbostat	y	pkg:linux-cpupower	y	pkg:kernel-tools	pkg:cpupower
+type	sh	sh	sh	sh	sh
+ufw	y	pkg:ufw	extra:epel:ufw	pkg:ufw	pkg:ufw
+ulimit	sh	sh	sh	sh	sh
+umask	sh	sh	sh	sh	sh
+umount	y	y	y	y	y
+uname	y	y	y	y	bb
+unattended-upgrade	y	y	-	-	-
+unattended-upgrades	y	y	-	-	-
+unbound-checkconf	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound
+unbound-control	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound	pkg:unbound
+uniq	y	y	y	y	bb
+unset	sh	sh	sh	sh	sh
+unshare	y	y	y	y	bb
+update-alternatives	y	y	y	y	pkg:dpkg
+update-ca-certificates	y	root	-	-	pkg:ca-certificates
+update-grub	y	root	-	-	pkg:grub
+update-initramfs	y	root	-	-	-
+uptime	y	y	y	y	bb
+useradd	y	root	y	y	pkg:shadow
+usermod	y	root	y	y	pkg:shadow
+vacuumdb	pkg:postgresql-client	pkg:postgresql-client	pkg:postgresql	pkg:postgresql	pkg:postgresql16-client
+vault	vendor	vendor	vendor	vendor	vendor
+velero	vendor	vendor	vendor	vendor	vendor
+vgcreate	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+vgdisplay	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+vgextend	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+vgs	y	pkg:lvm2	pkg:lvm2	y	pkg:lvm2
+vim	y	y	pkg:vim-enhanced	pkg:vim-enhanced	pkg:vim
+visudo	y	root	y	y	pkg:sudo
+vmstat	y	y	y	y	pkg:procps-ng
+vnstat	pkg:vnstat	pkg:vnstat	extra:epel:vnstat	pkg:vnstat	pkg:vnstat
+w	y	y	y	y	pkg:procps-ng
+wait	sh	sh	sh	sh	sh
+wc	y	y	y	y	bb
+websocat	-	-	-	-	pkg:websocat
+wg	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools-wg
+wg-quick	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools	pkg:wireguard-tools-wg-quick
+wget	y	y	pkg:wget	pkg:wget1-wget	bb
+which	y	y	sh	pkg:which	bb
+who	y	y	y	y	bb
+whoami	y	y	y	y	bb
+whois	pkg:whois	pkg:whois	pkg:whois	pkg:whois	bb
+wrk	pkg:wrk	pkg:wrk	-	-	pkg:wrk
+xfs_db	y	pkg:xfsprogs	y	y	pkg:xfsprogs-extra
+xfs_growfs	y	pkg:xfsprogs	y	y	pkg:xfsprogs-extra
+xfs_repair	y	pkg:xfsprogs	y	y	pkg:xfsprogs
+xtrabackup	pkg:percona-xtrabackup	-	-	-	-
+yamllint	pkg:yamllint	pkg:yamllint	extra:epel:yamllint	pkg:yamllint	pkg:yamllint
+yes	y	y	y	y	bb
+yq	pkg:yq	pkg:yq	extra:epel:yq	pkg:yq	pkg:yq-go
+yum	other	other	y	y	other
+zabbix_get	-	pkg:zabbix-proxy-mysql	extra:epel:zabbix	pkg:zabbix	pkg:zabbix-utils
+zcat	y	y	y	y	bb
+zfs	pkg:zfs-fuse	pkg:zfs-fuse	-	-	pkg:zfs
+zgrep	y	y	y	y	pkg:gzip
+zless	y	y	y	y	pkg:gzip
+zpool	pkg:zfs-fuse	pkg:zfs-fuse	-	-	pkg:zfs
