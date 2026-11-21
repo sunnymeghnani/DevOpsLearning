@@ -175,7 +175,7 @@ python3 labs/vm/vmctl.py probe --check                          # no Docker, no 
 | `availability.tsv` (repository root, committed) | one `#system` line per system (label, image, sha256, check method, probe date, login shell, install command), then one row per name with one status code per system. Codes are listed in the file's header |
 | `reports/availability/availability-YYYY-MM-DD.md` (committed) | totals per system, the names that are not on every system grouped by module, every override applied with its reason, and the run's time |
 | `labs/vm/runs/probe-STAMP/<id>/` (git-ignored) | the scrubbed raw answers (`presence.txt`, `packages.txt`) and the serial console |
-| `availability_overrides.tsv` (repository root, hand-kept) | corrections applied on every run: `other` (another family's tool), `vendor` (from its vendor's repository) or a checked `pkg:NAME`. An override can never turn a missing command into a present one |
+| `availability_overrides.tsv` (repository root, hand-kept) | corrections applied to the columns a run probes (a column kept from an earlier run keeps the effects it had then): `other` (another family's tool), `vendor` (from its vendor's repository) or a checked `pkg:NAME`. An override can never turn a missing command into a present one |
 
 A run with `--systems` rewrites only those columns; the others keep their cells and their `#system` line. A
 system that has never been probed has `?` in its `#system` line and in its whole column. A system that fails
@@ -190,7 +190,7 @@ report):
 | `gpg-detached` | the checksum file's detached signature, against a keyring in the runner image, then the image's checksum | Ubuntu (Ubuntu's cloud-image keyring), Rocky |
 | `gpg-clearsign` | the clear-signed checksum file; only the signed text is read | Fedora |
 | `gpg-image` | a detached signature over the image itself, then the publisher's checksum file | Alpine |
-| `https-sums` | a checksum file fetched over HTTPS from the publisher's own domain (no signature is published) | Debian |
+| `https-sums` | a checksum file fetched over HTTPS from the publisher's own domain, without following a redirect (no signature is published) | Debian |
 
 **The probe VM is online.** Unlike `verify`, the runner container is on the default bridge and the guest
 uses QEMU user networking without `restrict=on`, because the package pass has to download the package index.
@@ -232,8 +232,14 @@ row for an unknown system, and only `tests/test_probe.py` (committed overrides) 
   override cannot change a present cell.
 - On Rocky, EPEL is queried; CRB (disabled by default) is not, so a package only in CRB shows as `-`.
 - Alpine packages built with `!tracedeps` have no `cmd:` provides, so their commands show as `-`.
-- Hand-evidenced `pkg:` overrides are re-applied on every run without checking that the package still
-  exists.
+- Hand-evidenced `pkg:` overrides are re-applied on every run that probes their system, without checking
+  that the package still exists.
+- Changing `availability_overrides.tsv` changes nothing until the affected systems are probed again
+  (`probe --systems ID,ID`): a run applies the file only to the columns it probes, and a kept column keeps
+  the effects it had. A partial run's report lists only the overrides applied in that run; a full run lists
+  them all.
+- `bash` (a bash builtin, missing on a non-bash system) is derived only from a name that is `sh` on every
+  probed bash system: Rocky's `which` is an exported shell function there, a program elsewhere.
 
 ## Cleanup
 

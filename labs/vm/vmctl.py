@@ -124,7 +124,10 @@ def log(msg: str) -> None:
 
 # --------------------------------------------------------------------------- docker helpers (our objects only)
 def run(args, input=None, timeout=None, check=False):
-    p = subprocess.run(args, input=input, capture_output=True, text=True, timeout=timeout)
+    # UTF-8 whatever the host's locale, and a byte that is not UTF-8 (a guest's serial console) becomes U+FFFD
+    # instead of an exception that would cost a probe run every system it had already finished
+    p = subprocess.run(args, input=input, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=timeout)
     if check and p.returncode != 0:
         raise Abort(f"{' '.join(args[:4])}... failed: {(p.stderr or p.stdout).strip()[-500:]}")
     return p
@@ -275,6 +278,9 @@ def load_systems(path: Path = SYSTEMS) -> list[dict]:
             bad("id must match [a-z0-9][a-z0-9.-]* and be unique")
         seen.add(sid)
         c = s["check"]
+        for k in ("label", "install"):          # both go into availability.tsv's #system line, tab-separated
+            if not isinstance(s[k], str) or not s[k].strip() or re.search(r"[\t\n\r]", s[k]):
+                bad(f"{k} must be a non-empty string without tabs or line breaks")
         if not isinstance(s["user"], str) or not re.fullmatch(r"[a-z_][a-z0-9_-]*", s["user"]):
             bad("user must match [a-z_][a-z0-9_-]* (a login name, never an ssh option)")
         o = s["os_release"]
@@ -350,6 +356,9 @@ def fetch_image(system: dict, download: bool) -> str:
     kind, algo, kr = c["kind"], c["algo"], c.get("keyring")
     # -S: curl's own error reaches stderr; a mirror slower than 10 KB/s for 2 minutes is given up on by curl itself
     get = "curl -fsSL --proto =https --tlsv1.2 --retry 3 --connect-timeout 30 --speed-limit 10240 --speed-time 120"
+    # https-sums has no signature: the trust is the publisher's own domain, so its checksum file is fetched
+    # without following a redirect (no -L) and must come from the sums_url host itself
+    get_sums = get.replace("curl -fsSL ", "curl -fsS ") if kind == "https-sums" else get
     sums_desc = "the publisher's checksum file" if kind == "gpg-image" else "the checked checksum file"  # unsigned
 
     def fetch(what: str, cmd: str, timeout: int):
@@ -389,7 +398,8 @@ def fetch_image(system: dict, download: bool) -> str:
     dx(f"mkdir -p {d}", check=True)
     if download:
         log(f"{sid}: fetching the checksum file ({kind})")
-        fetch("checksum file", f"cd {d} && rm -f SUMS.new SUMS.sig.new && {get} -o SUMS.new {q(c['sums_url'])}", 300)
+        fetch("checksum file", f"cd {d} && rm -f SUMS.new SUMS.sig.new && {get_sums} -o SUMS.new {q(c['sums_url'])}",
+              300)
         if has_sig:
             fetch("signature", f"cd {d} && {get} -o SUMS.sig.new {q(c['sig_url'])}", 300)
         verify(".new")
@@ -759,7 +769,8 @@ def package_pass(vm, system: dict, missing: list[str], host_dir: Path | None) ->
 def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
               host_dir: Path | None = None) -> tuple[dict, dict]:
     """Probe each system in order, one VM at a time: (results by id, not_probed by id -> reason). A system that
-    fails (Abort, or a command that timed out) is skipped with its reason and the others still run."""
+    fails (Abort, a command that timed out, or any other error) is skipped with its reason and the others still
+    run; only KeyboardInterrupt (Ctrl-C, SIGTERM) stops the run."""
     results, not_probed = {}, {}
     for s in systems:
         sid = s["id"]
@@ -769,6 +780,8 @@ def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
             not_probed[sid] = scrub(str(exc))
         except subprocess.TimeoutExpired as exc:
             not_probed[sid] = scrub(f"{sid}: timed out after {exc.timeout:.0f}s: {' '.join(str(exc.cmd).split())[-200:]}")
+        except Exception as exc:                 # noqa: BLE001  anything else: this system only (Review Focus 5)
+            not_probed[sid] = scrub(f"{sid}: unexpected {type(exc).__name__}: {str(exc)[-400:]}")
         if sid in not_probed:
             log(f"{sid}: NOT probed: {clean_text(' '.join(not_probed[sid].split()))[:600]}")
     return results, not_probed
@@ -845,9 +858,11 @@ def duration(seconds: float) -> str:
 def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: dict, old: tuple, overrides: list,
                   today: str, seconds: float, uses: dict | None = None, avail: Path | None = None,
                   reports: Path | None = None) -> Path:
-    """Build the table (probelib.assemble), replace availability.tsv in ONE atomic write and write the report
-    (through scrub()). Only systems in `results` (they finished this run) change their column. Returns the
-    report's path."""
+    """Build the table (probelib.assemble), replace availability.tsv in ONE atomic write, then write the report,
+    atomically too. Only systems in `results` (they finished this run) change their column. Returns the report's
+    path. scrub(): the free-text reasons get the whole scrub (home path, host user name, tokens); the rest of the
+    report only scrub(user=False), so a host user named like a system ("ubuntu") never rewrites ids, image names
+    or rows. Raises Abort, before anything is written, when the table cannot be rendered."""
     avail, reports = Path(avail or AVAILABILITY), Path(reports or AVAIL_REPORTS)
     old_systems, old_table = old
     headers = table_headers(all_systems, old_systems, results, today)
@@ -856,10 +871,16 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
     new = {n: {sid: r["status"][n] for sid, r in results.items()} for n in names}
     shells = {h["id"]: h["shell"] for h in headers if P.SHELL_RE.match(h["shell"])}
     table, applied = P.assemble(old_table, new, list(results), ids, names, shells, overrides)
-    P.write_atomic(avail, P.render_tsv(headers, table))
+    try:
+        tsv = P.render_tsv(headers, table)
+    except ValueError as exc:
+        raise Abort(f"{rel(avail)} not written: {exc}")
+    P.write_atomic(avail, tsv)
     if uses is None:
         uses = P.modules_using(str(ROOT))
     kept = [i for i in ids if i not in results and any(table[n][i] != "?" for n in names)]
+    applied = [dict(a, reason=scrub(a["reason"])) for a in applied]
+    not_probed = {i: scrub(why) for i, why in not_probed.items()}
     text = P.render_report(today, headers, table, uses, pl, applied, not_probed)
     text += ("\n## This run\n\n"
              f"- Probed: {', '.join(f'`{i}`' for i in ids if i in results) or 'none'}\n"
@@ -867,7 +888,7 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
              f"- Run time: {duration(seconds)}\n")
     reports.mkdir(parents=True, exist_ok=True)
     path = reports / f"availability-{today}.md"
-    path.write_text(scrub(text), encoding="utf-8")
+    P.write_atomic(path, scrub(text, user=False))
     return path
 
 
@@ -1132,19 +1153,23 @@ def rooms_pass(run_dir, filter_nums, host_dir, keep_going, out):
 SWARM_TOKEN = re.compile(r"SWMTKN-1-[0-9a-z]{8,}(?:-[0-9a-z]+)?")
 
 
-def scrub(text: str) -> str:
-    """Never let the host's home path or user name, or a secret the guest printed, into a report or a kept log."""
+def scrub(text: str, user: bool = True) -> str:
+    """Never let the host's home path or user name, or a secret the guest printed, into a report or a kept log.
+    user=False leaves bare words alone (the home path and tokens still go): for the probe report's table data,
+    where a host user named "ubuntu" or "fedora" would otherwise rewrite system ids, image names and rows."""
     if not text:
         return text
     text = SWARM_TOKEN.sub("SWMTKN-1-REDACTED", text)
     home = str(Path.home())
     text = text.replace(home, "~")
+    if not user:
+        return text
     try:
-        user = getpass.getuser()
+        login = getpass.getuser()
     except Exception:  # noqa: BLE001
-        user = ""
-    if user and user not in ("root", "lab"):
-        text = re.sub(rf"\b{re.escape(user)}\b", "user", text)
+        login = ""
+    if login and login not in ("root", "lab"):
+        text = re.sub(rf"\b{re.escape(login)}\b", "user", text)
     return text
 
 

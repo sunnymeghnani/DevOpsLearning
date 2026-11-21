@@ -165,12 +165,15 @@ def resolve(presence: str, answers: list[tuple[str, str]], name: str) -> str:
 
 
 def derive_bash(table: dict[str, dict[str, str]], shells: dict[str, str]) -> None:
-    """In place: a name that is "sh" on a system whose shell is exactly "bash" becomes "bash" on every
-    system whose shell is not "bash" (Alpine's "busybox" included) and where it is "-", pkg: or extra:.
+    """In place: a name that is "sh" on EVERY probed system whose shell is exactly "bash" (at least one; a
+    "?" cell is not probed and does not count) becomes "bash" on every system whose shell is not "bash"
+    (Alpine's "busybox" included) and where it is "-", pkg: or extra:. "sh" on only some bash systems is no
+    proof of a builtin: Rocky's `which` is an exported shell function there and a program elsewhere.
     A system with no entry in `shells` is left alone."""
     bash_ids = {i for i, sh in shells.items() if sh == "bash"}
     for row in table.values():
-        if not any(row.get(i) == "sh" for i in bash_ids):
+        probed = [row[i] for i in bash_ids if row.get(i, "?") != "?"]
+        if not probed or any(c != "sh" for c in probed):
             continue
         for i, cell in row.items():
             if i in shells and i not in bash_ids and _missing(cell):
@@ -401,9 +404,13 @@ def _code(s: str) -> str:
     return f"{fence} {s} {fence}"
 
 
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")      # C0, DEL, C1: terminal escapes, BEL, NUL, ...
+
+
 def _flat(s: str) -> str:
-    """One line: each run of line breaks becomes one space."""
-    return re.sub(r"[\r\n]+", " ", s)
+    """One line of plain text: each run of line breaks or tabs becomes one space, and every other control
+    character is removed (a not-probed reason can carry a guest's serial console: ESC, BEL, ...)."""
+    return CONTROL.sub("", re.sub(r"[\r\n\t]+", " ", s))
 
 
 def _cell(s: str) -> str:

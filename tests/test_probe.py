@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -856,8 +857,27 @@ class FetchImageChecks(unittest.TestCase):
         curls = [c for c in cmds if "curl" in c]
         self.assertEqual(len(curls), 2)                                     # checksum file, image
         for c in curls:
-            self.assertRegex(c, r"curl -fsSL ")                             # -S: curl's error reaches stderr
+            self.assertRegex(c, r"curl -fsSL? ")                            # -S: curl's error reaches stderr
             self.assertIn("--connect-timeout 30 --speed-limit 10240 --speed-time 120", c)
+
+    def test_https_sums_checksum_file_is_not_fetched_through_a_redirect(self):
+        # https-sums trusts the publisher's own domain: its checksum file must come from there, never from
+        # wherever a redirect points (the image itself is then checked against that file)
+        X = vmctl()
+        sums = f"{self.H}  x.img\n"
+        cmds = fake_dx(X, files={"SUMS": sums, "SUMS.new": sums},
+                       digests={("sha256", f"{self.D}/x.img.part"): self.H})
+        X.fetch_image(self.system("https-sums", sig=False), download=True)
+        (get_sums,) = [c for c in cmds if "curl" in c and "-o SUMS.new" in c]
+        self.assertIn("curl -fsS --proto =https --tlsv1.2 ", get_sums)
+        self.assertNotRegex(get_sums, r"(^|\s)-[A-Za-z]*L|--location")
+        self.assertTrue(get_sums.endswith("-o SUMS.new https://example.org/SUMS"), get_sums)
+        for kind in ("gpg-detached", "gpg-clearsign"):                     # a signature covers these: unchanged
+            cmds = fake_dx(X, files={"SUMS": sums, "SUMS.new": sums, "SUMS.signed": sums},
+                           digests={("sha256", f"{self.D}/x.img"): self.H})
+            X.fetch_image(self.system(kind, sig=kind == "gpg-detached"), download=True)
+            (get_sums,) = [c for c in cmds if "curl" in c and "-o SUMS.new" in c]
+            self.assertIn("curl -fsSL --proto =https", get_sums, kind)
 
     def test_failed_downloads_name_what_failed_with_curls_error(self):
         X = vmctl()
@@ -1267,18 +1287,29 @@ class PackageScripts(unittest.TestCase):
             self.assertIn(want, calls[0], version)
             self.assertNotIn("Bad;Name", calls[0])
 
-    @unittest.skipUnless(os.path.exists("/etc/os-release"), "the script reads the release from /etc/os-release")
+    OS_RELEASE = ROOT / "tests/fixtures/probe/os-release-rocky-9"     # never the host's own /etc/os-release
+
     def test_dnf_asks_the_extra_repository_in_a_second_query(self):
         with tempfile.TemporaryDirectory() as d:
             log = self.dnf_shims(d, "dnf5 version 5.4.6.0")
-            p = self.run_pkg("dnf", d, extra="epel", env={"DNF_ANSWER": self.ANSWER})
+            p = self.run_pkg("dnf", d, extra="epel", env={"DNF_ANSWER": self.ANSWER,
+                                                           "PROBE_OS_RELEASE": str(self.OS_RELEASE)})
             calls = log.read_text().splitlines()
         self.done_line(p)
         self.assertEqual(P.parse_packages(p.stdout)["g++"], [("default", "gcc-c++"), ("epel", "gcc-c++")])
         self.assertEqual(len(calls), 2)
-        self.assertRegex(calls[1], r"--repofrompath=epel,https://dl\.fedoraproject\.org/pub/epel/\d+/Everything/")
+        self.assertRegex(calls[1], r"--repofrompath=epel,https://dl\.fedoraproject\.org/pub/epel/9/Everything/")
         self.assertIn("--repo=epel", calls[1])
         self.assertNotIn("--repo", calls[0])
+
+    def test_dnf_extra_repository_needs_a_release_number(self):     # a host without VERSION_ID is not asked
+        with tempfile.TemporaryDirectory() as d:
+            log = self.dnf_shims(d, "dnf5 version 5.4.6.0")
+            rel = Path(d) / "os-release"
+            rel.write_text('ID="rolling"\n')
+            p = self.run_pkg("dnf", d, extra="epel", env={"DNF_ANSWER": self.ANSWER, "PROBE_OS_RELEASE": str(rel)})
+        self.assertEqual((p.returncode, "D\t" in p.stdout), (1, False))
+        self.assertIn("cannot read the release", p.stderr)
 
     def test_dnf_failures_give_no_done_line(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1496,7 +1527,7 @@ class WriteOutputs(unittest.TestCase):
         writes, (systems, table), name, text = self.write(
             old, {"alp": self.result("busybox", {"shopt": "pkg:bash", "ss": "-"})},
             {"deb": f"deb: timed out in {home}/x"})
-        self.assertEqual(len(writes), 1)
+        self.assertEqual([w.name for w in writes], ["availability.tsv", "availability-2026-11-21.md"])   # both atomic
         self.assertEqual([s["id"] for s in systems], ["deb", "alp", "new"])
         self.assertEqual(systems[0], header("deb", sha="c"))               # not probed this run: header kept
         self.assertEqual((systems[1]["sha256"], systems[1]["date"], systems[1]["shell"]), ("b" * 64, "2026-11-21", "busybox"))
@@ -1532,6 +1563,145 @@ class WriteOutputs(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(X.main(["probe", "--check"]), 1)
 
+
+CONTROL_RE = r"[\x00-\x09\x0b-\x1f\x7f-\x9f]"          # every control character except the line feed
+
+
+class FinalReviewFixes(unittest.TestCase):
+    """The final whole-branch review's fix wave (a863f09..cccbcb9)."""
+
+    def setUp(self):
+        self.X = vmctl()
+        self.X.log = lambda *a, **k: None
+
+    # I3: a guest's serial console (wait_ssh's Abort carries 25 lines of it) never reaches the public report raw
+    def test_report_reasons_lose_terminal_control_characters(self):
+        reason = "fed: no SSH after 420s; serial log tail:\n\x1b[1;31mFAILED\x1b[0m boot\x07\r\n\x00tab\there\x9b"
+        md = P.render_report("2026-11-21", PackagesAndReportRulings.SYSTEMS, {"n": {"deb": "vendor", "alp": "-"}},
+                             {}, {"names": [], "skipped": [], "excluded_cards": []},
+                             [{"name": "n", "system": "deb", "status": "vendor", "reason": "a\x1b[2Jb\x07"}],
+                             {"fed": reason})
+        self.assertNotRegex(md, CONTROL_RE)
+        self.assertIn("- `fed`: fed: no SSH after 420s; serial log tail: [1;31mFAILED[0m boot tab here", md)
+        self.assertIn("| n | deb | vendor | a[2Jb |", md)
+
+    def test_an_aborted_systems_serial_tail_is_clean_in_the_written_report(self):
+        X = self.X
+        def fake(system, names, host_dir=None):
+            if system["id"] == "deb":
+                raise X.Abort("deb: no SSH after 420s; serial log tail:\n\x1b[1;31m[FAILED]\x1b[0m sshd\x07\n")
+            return {"sha256": "b" * 64, "facts": {"shell": "busybox"}, "presence": {}, "packages": {},
+                    "status": {"shopt": "pkg:bash", "ss": "bb"}}
+        systems = [{"id": i, "label": i.upper(), "image_name": f"{i}.img", "check": {"kind": "https-sums"},
+                    "install": "x {pkg}"} for i in ("deb", "alp")]
+        results, not_probed = X.run_probe(systems, ["shopt", "ss"], probe_one=fake)
+        with tempfile.TemporaryDirectory() as d:
+            rep = X.write_outputs(systems, results, not_probed, {"names": ["shopt", "ss"], "skipped": [],
+                                  "excluded_cards": []}, ([], {}), [], "2026-11-21", 1.0, uses={},
+                                  avail=Path(d) / "availability.tsv", reports=Path(d))
+            text = rep.read_text()
+        self.assertNotRegex(text, CONTROL_RE)
+        self.assertIn("[1;31m[FAILED][0m sshd", text)
+
+    # M-host-test is in PackageScripts (PROBE_OS_RELEASE)
+
+    # cheap 1: the host user name is scrubbed from free text only, never from table data, ids or image names
+    def test_a_host_user_named_like_a_system_does_not_corrupt_the_report(self):
+        X = self.X
+        systems = [{"id": "ubuntu-24.04", "label": "Ubuntu 24.04 LTS",
+                    "image_name": "ubuntu-24.04-server-cloudimg-amd64.img", "check": {"kind": "gpg-detached"},
+                    "install": "sudo apt install {pkg}"},
+                   {"id": "debian-12", "label": "Debian 12", "image_name": "debian-12.qcow2",
+                    "check": {"kind": "https-sums"}, "install": "sudo apt install {pkg}"}]
+        results = {"ubuntu-24.04": {"sha256": "b" * 64, "facts": {"shell": "bash"}, "presence": {}, "packages": {},
+                                    "status": {"ubuntu": "-", "ss": "y"}}}
+        home = str(Path.home())
+        not_probed = {"debian-12": f"debian-12: a log in {home}/x was written by ubuntu"}
+        pl = {"names": ["ss", "ubuntu"], "skipped": [], "excluded_cards": []}
+        ov = P.parse_overrides("ubuntu\tubuntu-24.04\tvendor\tthe ubuntu word in a reason\n")
+        with mock.patch("getpass.getuser", return_value="ubuntu"), tempfile.TemporaryDirectory() as d:
+            self.assertEqual(X.scrub("ubuntu ran it"), "user ran it")            # logs: still scrubbed
+            rep = X.write_outputs(systems, results, not_probed, pl, ([], {}), ov, "2026-11-21", 1.0,
+                                  uses={"01-a.md": {"ubuntu"}}, avail=Path(d) / "availability.tsv", reports=Path(d))
+            text = rep.read_text()
+            tsv = (Path(d) / "availability.tsv").read_text()
+        for kept in ("| Ubuntu 24.04 LTS | ubuntu-24.04-server-cloudimg-amd64.img |", "- `ubuntu`: `Ubuntu 24.04 LTS`",
+                     "| ubuntu | ubuntu-24.04 | vendor |", "`ubuntu-24.04`"):
+            self.assertIn(kept, text)
+        self.assertIn("a log in ~/x was written by user", text)                  # the free-text reason
+        self.assertNotIn(home, text)
+        self.assertIn("#system\tubuntu-24.04\tUbuntu 24.04 LTS\tubuntu-24.04-server-cloudimg-amd64.img", tsv)
+
+    # cheap 2: a byte that is not UTF-8 does not end the run
+    def test_run_decodes_utf8_with_replacement(self):
+        p = self.X.run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'a\\xffb'); "
+                                              "sys.stderr.buffer.write(b'\\xfe')"])
+        self.assertEqual((p.stdout, p.stderr), ("a�b", "�"))
+
+    def test_an_unexpected_error_skips_only_that_system(self):
+        X = self.X
+        def fake(system, names, host_dir=None):
+            if system["id"] == "b":
+                raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+            return {"sha256": "0" * 64, "facts": {}, "presence": {}, "packages": {}}
+        results, not_probed = X.run_probe([{"id": "a"}, {"id": "b"}, {"id": "c"}], [], probe_one=fake)
+        self.assertEqual(sorted(results), ["a", "c"])
+        self.assertTrue(not_probed["b"].startswith("b: "), not_probed["b"])
+        self.assertIn("UnicodeDecodeError", not_probed["b"])
+        def interrupted(system, names, host_dir=None):
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):                              # Ctrl-C still stops the run
+            X.run_probe([{"id": "a"}], [], probe_one=interrupted)
+
+    # cheap 3: "sh" is evidence of a bash builtin only when it is "sh" on every probed bash system
+    def test_derive_bash_needs_sh_on_every_probed_bash_system(self):
+        shells = {"ubu": "bash", "rocky": "bash", "alp": "busybox"}
+        t = {"which": {"ubu": "y", "rocky": "sh", "alp": "-"},        # Rocky: an exported shell function
+             "shopt": {"ubu": "sh", "rocky": "sh", "alp": "pkg:bash"},
+             "late": {"ubu": "sh", "rocky": "?", "alp": "-"},          # not probed on Rocky yet: Ubuntu decides
+             "none": {"ubu": "?", "rocky": "?", "alp": "-"}}
+        P.derive_bash(t, shells)
+        self.assertEqual(t["which"]["alp"], "-")
+        self.assertEqual(t["shopt"]["alp"], "bash")
+        self.assertEqual(t["late"]["alp"], "bash")
+        self.assertEqual(t["none"]["alp"], "-")
+
+    # cheap 6: a label or install command with a tab or line break is refused before anything runs
+    def test_load_systems_refuses_tabs_and_line_breaks_in_label_and_install(self):
+        X = self.X
+        good = json.loads((ROOT / "labs/vm/systems.json").read_text())
+        for bad in ({"label": "Ubuntu\t24.04"}, {"label": "Ubuntu\n24.04"}, {"label": "Ubuntu\r"},
+                    {"install": "sudo apt install {pkg}\n"}, {"install": "sudo\tapt install {pkg}"}, {"label": 5}):
+            data = json.loads(json.dumps(good))
+            data["systems"][0].update(bad)
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "systems.json"
+                path.write_text(json.dumps(data))
+                with self.assertRaises(X.Abort, msg=bad):
+                    X.load_systems(path)
+
+    def test_a_table_that_cannot_be_rendered_is_a_clean_error(self):
+        X = self.X
+        systems = [{"id": "deb", "label": "Deb\tian", "image_name": "d.img", "check": {"kind": "https-sums"},
+                    "install": "x {pkg}"}]
+        results = {"deb": {"sha256": "b" * 64, "facts": {"shell": "bash"}, "presence": {}, "packages": {},
+                           "status": {"ss": "y"}}}
+        with tempfile.TemporaryDirectory() as d:
+            avail = Path(d) / "availability.tsv"
+            with self.assertRaises(X.Abort) as cm:
+                X.write_outputs(systems, results, {}, {"names": ["ss"], "skipped": [], "excluded_cards": []},
+                                ([], {}), [], "2026-11-21", 1.0, uses={}, avail=avail, reports=Path(d))
+            self.assertFalse(avail.exists())
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), [])
+        self.assertIn("tab", str(cm.exception))
+
+    # cheap 9: availability.tsv's systems are systems.json's, in order, with the same images
+    def test_committed_data_names_the_systems_json_entries(self):
+        systems, _ = P.parse_tsv((ROOT / "availability.tsv").read_text(encoding="utf-8"))
+        entries = self.X.load_systems()
+        self.assertEqual([(s["id"], s["image"]) for s in systems], [(s["id"], s["image_name"]) for s in entries])
+        self.assertEqual([(s["label"], s["check"], s["install"]) for s in systems],
+                         [(s["label"], s["check"]["kind"], s["install"]) for s in entries])
 
 if __name__ == "__main__":
     unittest.main()

@@ -382,7 +382,7 @@ This task needs the network and Docker. Facts about each publisher come from tha
 
 **Interfaces:**
 - Produces:
-  - `systems.json`: `{"systems": [ {entry}, ... ]}`, each entry with `id`, `label`, `family` (`apt`, `dnf` or `apk`), `image_url`, `image_name`, `check` (`{"kind": "gpg-detached" | "gpg-clearsign" | "https-sums", "sums_url": ..., "sig_url": ... or null, "keyring": ... or null, "algo": "sha256" | "sha512"}`), `user` (the image's default login user), `seed` (`"cloud-init"` or `"tiny-cloud"`), `install` (for example `"sudo apt install {pkg}"`), `extra_repo` (`null` or `{"id": ..., "enable": shell command}`), `source` (URL of the publisher page the facts came from).
+  - `systems.json`: `{"systems": [ {entry}, ... ]}`, each entry with `id`, `label`, `os_release` (`{"ID": ..., "VERSION_ID": ...}` as the booted image's `/etc/os-release` gives them), `family` (`apt`, `dnf` or `apk`), `image_url`, `image_name`, `check` (`{"kind": "gpg-detached" | "gpg-clearsign" | "gpg-image" | "https-sums", "sums_url": ..., "sig_url": ... or null, "keyring": ... or null, "algo": "sha256" | "sha512"}`; `gpg-image`: `sig_url` is a detached signature over the image itself), `user` (the image's default login user), `seed` (`"cloud-init"` or `"tiny-cloud"`), `install` (for example `"sudo apt install {pkg}"`), `extra_repo` (`null` or `{"id": ..., "enable": shell command}`), `source` (URL of the publisher page the facts came from).
   - In `vmctl.py`: `load_systems() -> list[dict]`; `fetch_image(system: dict, download: bool) -> str` (returns the image's sha256; raises `Abort` naming the system and the failed check); argparse subcommand `probe` with `--systems ID,ID`, `--fetch-only`, `--check`.
 - Entries, in this order: `ubuntu-24.04`, `debian-12`, `rocky-9`, `fedora` (current stable; put the release number in `label`), `alpine` (current stable; number in `label`).
 
@@ -394,16 +394,16 @@ class Systems(unittest.TestCase):
         systems = json.loads((ROOT / "labs/vm/systems.json").read_text())["systems"]
         self.assertEqual([s["id"] for s in systems][:5], ["ubuntu-24.04", "debian-12", "rocky-9", "fedora", "alpine"])
         for s in systems:
-            self.assertEqual(set(s), {"id", "label", "family", "image_url", "image_name", "check", "user", "seed",
-                                      "install", "extra_repo", "source"})
+            self.assertEqual(set(s), {"id", "label", "os_release", "family", "image_url", "image_name", "check",
+                                      "user", "seed", "install", "extra_repo", "source"})
             self.assertIn(s["family"], ("apt", "dnf", "apk"))
-            self.assertIn(s["check"]["kind"], ("gpg-detached", "gpg-clearsign", "https-sums"))
+            self.assertIn(s["check"]["kind"], ("gpg-detached", "gpg-clearsign", "gpg-image", "https-sums"))
             self.assertTrue(s["image_url"].startswith("https://") and s["check"]["sums_url"].startswith("https://"))
             self.assertTrue(s["source"].startswith("https://"))
             self.assertIn("{pkg}", s["install"])
-            if s["check"]["kind"] in ("gpg-detached", "gpg-clearsign"):
+            if s["check"]["kind"] in ("gpg-detached", "gpg-clearsign", "gpg-image"):
                 self.assertTrue(s["check"]["keyring"])
-            if s["check"]["kind"] == "gpg-detached":
+            if s["check"]["kind"] in ("gpg-detached", "gpg-image"):
                 self.assertTrue(s["check"]["sig_url"].startswith("https://"))
 
     def test_probe_is_wired_and_locked(self):

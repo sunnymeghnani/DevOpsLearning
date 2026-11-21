@@ -24,6 +24,7 @@
 
 set -u
 extra=${1:-}
+os_release=${PROBE_OS_RELEASE:-/etc/os-release}   # (an override for the unit tests only)
 fail() { printf 'probe_pkg_dnf: %s\n' "$*" >&2; exit 1; }
 
 tmp=$(mktemp -d /tmp/probe-pkg.XXXXXX) || fail "mktemp failed"
@@ -38,8 +39,8 @@ fi
 case $extra in
   "") ;;
   epel)   # EPEL's own primary site for this release and architecture (the URL epel-release configures as baseurl)
-    major=$(sed -n 's/^VERSION_ID=//p' /etc/os-release | tr -d '"' | cut -d. -f1)
-    case $major in *[!0-9]*|"") fail "cannot read the release from /etc/os-release" ;; esac
+    major=$(sed -n 's/^VERSION_ID=//p' "$os_release" | tr -d '"' | cut -d. -f1)
+    case $major in *[!0-9]*|"") fail "cannot read the release from $os_release" ;; esac
     extra_url="https://dl.fedoraproject.org/pub/epel/$major/Everything/$(uname -m)/" ;;
   *) fail "unknown extra repository '$extra'" ;;
 esac

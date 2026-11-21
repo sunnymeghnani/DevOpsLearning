@@ -1,6 +1,7 @@
 # Command availability across Linux systems: design
 
-Date: 20 November 2026. Status: waiting for the owner's approval. Nothing is built yet.
+Date: 20 November 2026. Status: part 1 (the probe, section 6) is built and has produced `availability.tsv`;
+parts 2 to 4 (the site, the alternatives, the content pass) are not started.
 
 ## 1. Intent and why
 
