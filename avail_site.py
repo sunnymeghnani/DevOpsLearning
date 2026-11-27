@@ -17,11 +17,18 @@ the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUD
     card_lines(card)   a card's lines, or ["On every system checked ✓"], or []
     command_badge(..)  (kind, wrapper) for one roadmap key command: "i", "n" or ""
     payload(here)      the compact object shipped to the page (data_json: the same, as script-safe JSON)
+    data_script(here)  that JSON in <script type="application/json" id="avail-data">, once per build
+    AVAIL_CSS, AVAIL_SCRIPT  the page side: build_site puts the data and the script after DECODER_SCRIPT. The
+                       script draws each Decoder card's lines (after its .cmd-meta, else its heading), the
+                       "Show all N systems" table, and each decode box's count; every element it adds carries
+                       no-index. It exposes window.__avail (data, draw, lines, rows, ..., popover for Task 3).
 
 Unit-tested in tests/test_avail.py. Design: docs/superpowers/specs/2026-11-27-availability-site-design.md.
 """
+import functools
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,6 +36,7 @@ if os.path.join(HERE, "labs", "vm") not in sys.path:
     sys.path.insert(0, os.path.join(HERE, "labs", "vm"))
 import command_decoder as cd  # noqa: E402
 import probelib as P  # noqa: E402
+from page_slim import minify_css, minify_script  # noqa: E402
 
 TSV_FILE = "availability.tsv"
 SYSTEMS_FILE = os.path.join("labs", "vm", "systems.json")
@@ -311,6 +319,208 @@ def data_json(here):
     """payload(here) as compact JSON, safe inside <script type="application/json">: every "<" is written
     "\\u003c", so no reason can close the element or open a comment."""
     return json.dumps(payload(here), separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+
+
+@functools.lru_cache(maxsize=None)
+def data_script(here):
+    """The data element the page script reads once: <script type="application/json" id="avail-data">. Built
+    once per build (index.html and artifact.html share it). build_site fills its placeholders after this text
+    is in the page, so a placeholder-shaped string in the data is refused rather than silently replaced."""
+    js = data_json(here)
+    if re.search(r"__[A-Z_]+__", js):
+        raise ValueError("availability data holds a page-template placeholder: " + re.search(r"__[A-Z_]+__", js)[0])
+    return f'<script type="application/json" id="avail-data">{js}</script>'
+
+
+# Small dim lines like .cmd-used, a compact table; theme tokens only (light and dark).
+AVAIL_CSS = minify_css("""
+.cmd-avail { font-size:12.8px; color:var(--fg-dim); margin:-4px 0 10px; padding:2px 0 2px 10px; border-left:2px solid var(--border); }
+.cmd-avail .av-line { margin:0 0 2px; line-height:1.5; }
+.cmd-avail .av-line b { color:var(--fg); font-weight:600; }
+.cmd-avail .av-all { margin:2px 0 0; }
+#main .cmd-avail .av-all > summary { cursor:pointer; color:var(--accent); font-weight:500; display:inline-block; }
+#main .cmd-avail .av-all > summary::before { display:none; }
+.cmd-avail .av-name { margin:8px 0 3px; }
+.cmd-card .cmd-avail .av-t { font-size:12.5px; border-collapse:collapse; margin:0 0 6px; width:100%; }
+.cmd-avail .av-t th, .cmd-avail .av-t td { text-align:left; vertical-align:top; padding:3px 8px; border:1px solid var(--border); color:var(--fg); }
+.cmd-avail .av-t th { background:var(--bg3); font-weight:600; width:28%; }
+.cmd-avail .av-t td { background:var(--bg2); }
+.cmd-avail .av-t code { white-space:normal; overflow-wrap:anywhere; }
+.cmd-avail .av-e { color:var(--fg-dim); font-style:italic; }
+.cmd-sec .av-sum { color:var(--fg-dim); font-weight:500; }
+""")
+
+# The page script. It draws from the data element only, with textContent; it follows payload()'s docstring
+# (tests/test_avail.py rebuild_lines / rebuild_kind pin the same algorithm, and its PageScript tests run this
+# script in node against card_lines() and card_kind() for every card).
+AVAIL_SCRIPT = minify_script(r"""<script>
+/* Command availability (avail_site.py): each Decoder card's lines and its "Show all N systems" table, and the
+   count on each decode box, drawn from the shipped data. None of this text is in the page source, and every
+   element drawn carries no-index, so the search never sees it. */
+(() => {
+  const W = window, doc = document, src = doc.getElementById("avail-data");
+  let D = null;
+  try { D = src && JSON.parse(src.textContent); } catch (e) { D = null; }
+  if (!D) return;
+  const N = new Map(Object.entries(D.n)), M = new Map(Object.entries(D.m)), X = new Set(D.x);
+  const ALL = "On every system checked ✓", SEP = " · ";
+  const WORD = new Map([["y", "yes"], ["root", "yes, as root only"], ["bb", "BusyBox version"], ["sh", "shell builtin"],
+    ["bash", "bash builtin (this system's shell is not bash)"], ["vendor", "from its vendor's repository"],
+    ["other", "another family's tool"], ["-", "not packaged"]]);
+  const row = n => (N.has(n) ? D.r[N.get(n)] : null);
+  /* a card's names: none for a card in x, m[id] split on spaces, else [id] */
+  const names = id => (X.has(id) ? [] : M.has(id) ? M.get(id).split(" ") : [id]);
+  /* [[names prefix, sentence], ...]: group by row in order of first appearance; prefix "" on the all-fine line */
+  function lines(ns) {
+    const groups = [];
+    let probed = 0;
+    for (const n of ns) {
+      const r = row(n);
+      if (!r) continue;
+      if (r[0].split(" ").some(c => c !== "?")) probed++;
+      if (!r[1]) continue;
+      const i = N.get(n), g = groups.find(x => x[0] === i);
+      if (g) g[1].push(n); else groups.push([i, [n]]);
+    }
+    if (!probed) return [];
+    if (!groups.length) return probed === ns.length ? [["", ALL]] : [];
+    return groups.map(g => [g[1].join(", ") + ":", D.r[g[0]][1]]);
+  }
+  /* "n" (not on every system) if any name's row is n, else "i" (install first) if any is, else "" */
+  function kind(ns) {
+    let k = "";
+    for (const n of ns) {
+      const r = row(n);
+      if (r && r[2] === "n") return "n";
+      if (r && r[2] === "i") k = "i";
+    }
+    return k;
+  }
+  const inst = (s, p) => (s[2].includes("{pkg}") ? s[2].split("{pkg}").join(p) : s[2] + " " + p);
+  /* a clash row's own part of the sentence for the system with this short label */
+  function clashPart(sentence, short) {
+    const head = short + ": a different program answers to ";
+    for (let at = sentence.indexOf(head); at >= 0; at = sentence.indexOf(head, at + 1)) {
+      if (at && sentence.slice(at - SEP.length, at) !== SEP) continue;
+      const get = sentence.indexOf("Get the intended tool: ", at), end = get < 0 ? -1 : sentence.indexOf(SEP, get);
+      return end < 0 ? sentence.slice(at) : sentence.slice(at, end);
+    }
+    return "";
+  }
+  /* one name's expanded table: [[full label, [[kind, text], ...]], ...] in system order, "?" left out;
+     kind "t" text, "c" a command, "e" the label in front of an enable command */
+  function rows(n) {
+    const r = row(n), out = [];
+    if (!r) return out;
+    const codes = r[0].split(" ");
+    D.s.forEach((s, i) => {
+      const c = codes[i] || "?";
+      let parts;
+      if (c === "?") return;
+      if (WORD.has(c)) parts = [["t", WORD.get(c)]];
+      else if (c.startsWith("pkg:")) parts = [["c", inst(s, c.slice(4))]];
+      else if (c.startsWith("extra:")) {
+        const rest = c.slice(6), k = rest.indexOf(":"), pkg = rest.slice(k + 1);
+        parts = s[3] ? [["e", "on the fresh cloud image:"], ["c", s[3]], ["t", "then"], ["c", inst(s, pkg)]]
+          : [["c", inst(s, pkg)], ["t", "from " + rest.slice(0, k)]];
+      } else if (c.startsWith("clash:")) parts = [["t", clashPart(r[1], s[0]) || "a different program answers to \"" + n + "\""]];
+      else parts = [["t", c]];
+      out.push([s[1], parts]);
+    });
+    return out;
+  }
+  /* a decode box's suffix: its cards counted once each by card kind, "not on every system" first in rank */
+  function suffix(ids) {
+    const seen = new Set();
+    let i = 0, n = 0;
+    for (const id of ids) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const k = kind(names(id));
+      if (k === "n") n++; else if (k === "i") i++;
+    }
+    return (i ? SEP + i + " install first" : "") + (n ? SEP + n + " not on every system" : "");
+  }
+  const mk = (tag, cls, text) => {
+    const e = doc.createElement(tag);
+    e.className = cls ? "no-index " + cls : "no-index";
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  /* the lines (and the closed "Show all" box) for these names, or null when there is nothing to say */
+  function build(ns) {
+    const ls = lines(ns);
+    if (!ls.length) return null;
+    const box = mk("div", "cmd-avail");
+    for (const [pre, text] of ls) {
+      const p = mk("p", "av-line");
+      if (pre) { p.appendChild(mk("b", "", pre)); p.appendChild(doc.createTextNode(" ")); }
+      p.appendChild(doc.createTextNode(text));
+      box.appendChild(p);
+    }
+    const ex = ns.filter(n => { const r = row(n); return r && r[1]; });
+    if (ex.length) {
+      const d = mk("details", "av-all");
+      d.setAttribute("data-names", ex.join(" "));
+      d.appendChild(mk("summary", "", "Show all " + D.s.length + " systems ›"));
+      box.appendChild(d);
+    }
+    return box;
+  }
+  /* the table inside a "Show all" box, built the first time it opens: one block per name with an exception */
+  function table(d) {
+    if (d.querySelector(".av-tables")) return;
+    const wrap = mk("div", "av-tables");
+    for (const n of (d.getAttribute("data-names") || "").split(" ")) {
+      const rs = rows(n);
+      if (!rs.length) continue;
+      const h = mk("p", "av-name"), t = mk("table", "av-t"), tb = mk("tbody");
+      h.appendChild(mk("code", "", n));
+      for (const [label, parts] of rs) {
+        const tr = mk("tr"), th = mk("th", "", label), td = mk("td");
+        th.scope = "row";
+        parts.forEach(([k, text], j) => {
+          if (j) td.appendChild(doc.createTextNode(" "));
+          td.appendChild(k === "c" ? mk("code", "", text) : k === "e" ? mk("span", "av-e", text) : doc.createTextNode(text));
+        });
+        tr.appendChild(th); tr.appendChild(td); tb.appendChild(tr);
+      }
+      t.appendChild(tb); wrap.appendChild(h); wrap.appendChild(t);
+    }
+    d.appendChild(wrap);
+  }
+  /* a Decoder card, or its copy in a decode box (no id: its "full card" link names it) */
+  function draw(card) {
+    if (!card || card.querySelector(":scope > .cmd-avail")) return null;
+    const a = card.querySelector("a.cmd-full"), id = card.id || (a ? a.getAttribute("href") : "");
+    if (!/^#?cmd-/.test(id)) return null;
+    const box = build(names(id.replace(/^#?cmd-/, "")));
+    if (!box) return null;
+    const at = card.querySelector(":scope > .cmd-meta") || card.querySelector(":scope > h3, :scope > h4");
+    if (at) at.after(box); else card.prepend(box);
+    return box;
+  }
+  function all() {
+    doc.querySelectorAll(".cmd-card[id^=\"cmd-\"], .cmd-fill > .cmd-card").forEach(draw);
+    doc.querySelectorAll("details.cmd-sec[data-cmds] > summary").forEach(s => {
+      if (s.querySelector(".av-sum")) return;
+      const t = suffix(s.parentNode.getAttribute("data-cmds").split(" "));
+      if (t) s.appendChild(mk("span", "av-sum", t));
+    });
+  }
+  /* registered after the decoder script's listener, so a box's copies exist when this runs */
+  doc.addEventListener("toggle", e => {
+    const t = e.target;
+    if (!t || !t.classList || !t.open) return;
+    if (t.classList.contains("av-all")) table(t);
+    else if (t.classList.contains("cmd-sec")) t.querySelectorAll(".cmd-fill > .cmd-card").forEach(draw);
+  }, true);
+  const idle = cb => (W.requestIdleCallback ? W.requestIdleCallback(cb) : setTimeout(cb, 200));
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", () => idle(all)); else idle(all);
+  /* popover(name, anchor): the key-command badge's popover for a wrapper with no card; Task 3 replaces it */
+  window.__avail = { data: D, names, lines, kind, rows, suffix, build, table, draw, popover: () => null };
+})();
+</script>""")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,9 @@ Run: python3 -m unittest tests.test_avail -v
 """
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +18,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "labs", "vm"))
 import avail_site as A  # noqa: E402
 import command_decoder as cd  # noqa: E402
+import page_slim  # noqa: E402
 import probelib as P  # noqa: E402
 
 SYS = ["a-1", "b-2", "c-3"]           # synthetic ids; nothing here is a real system
@@ -394,6 +398,231 @@ class CommittedData(unittest.TestCase):
     def test_payload_fits_the_budget(self):
         blob = A.data_json(ROOT).encode()
         self.assertLessEqual(len(blob), A.AVAIL_JSON_MAX)
+
+
+PAGE_LIMIT = 15_950_000                 # the hard page cap every module's tests keep
+PAGE_BASELINE = 15_504_762              # index.html before part 2 of the availability work
+PAGE_GROWTH_MAX = 81_920                # design 2: at most 80 KB added by part 2
+AVAIL_DATA_RE = r'<script type="application/json" id="avail-data">(.*?)</script>'
+
+# a tiny DOM-free sandbox: the page script runs in node with a document that has only the data element,
+# and the runner asks window.__avail for lines, kinds, table rows and box suffixes
+NODE_RUNNER = r"""
+const fs = require('fs'), vm = require('vm');
+const [, , scriptPath, dataPath, queryPath] = process.argv;
+const json = fs.readFileSync(dataPath, 'utf8'), q = JSON.parse(fs.readFileSync(queryPath, 'utf8'));
+const doc = { readyState: 'complete', getElementById: id => (id === 'avail-data' ? { textContent: json } : null),
+              querySelectorAll: () => [], addEventListener() {} };
+const ctx = { document: doc, setTimeout: () => 0 };
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(scriptPath, 'utf8'), ctx);
+const A = ctx.__avail, out = { lines: {}, kinds: {}, rows: {}, suffix: {} };
+for (const id of q.cards) {
+  const ns = A.names(id);
+  out.lines[id] = A.lines(ns).map(l => (l[0] ? l[0] + ' ' + l[1] : l[1]));
+  out.kinds[id] = A.kind(ns);
+}
+for (const n of q.rows) out.rows[n] = A.rows(n);
+for (const k of Object.keys(q.boxes)) out.suffix[k] = A.suffix(q.boxes[k]);
+out.hook = typeof A.draw === 'function' && 'popover' in A;
+out.systems = A.data.s.length;
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def script_body():
+    return A.AVAIL_SCRIPT[len("<script>"):-len("</script>")]
+
+
+def run_script(json_text, cards, rows=(), boxes=None):
+    """The page script's answers for `cards`, `rows` and `boxes` ({key: [card id, ...]}), from node."""
+    with tempfile.TemporaryDirectory() as d:
+        paths = {}
+        for name, text in (("avail.js", script_body()), ("data.json", json_text), ("run.js", NODE_RUNNER),
+                           ("q.json", json.dumps({"cards": list(cards), "rows": list(rows), "boxes": boxes or {}}))):
+            paths[name] = os.path.join(d, name)
+            Path(paths[name]).write_text(text, encoding="utf-8")
+        r = subprocess.run(["node", paths["run.js"], paths["avail.js"], paths["data.json"], paths["q.json"]],
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        return json.loads(r.stdout)
+
+
+def expected_suffix(kinds):
+    """Design 5.3: count the box's cards, a card once; "not on every system" wins when both kinds apply."""
+    parts = []
+    if kinds.count("install"):
+        parts.append(f"{kinds.count('install')} install first")
+    if kinds.count("differ"):
+        parts.append(f"{kinds.count('differ')} not on every system")
+    return "".join(" · " + p for p in parts)
+
+
+KIND_WORD = {"n": "differ", "i": "install", "": ""}
+JS_ROWS = dict(ROWS, ex2=["extra:contrib:z", "y", "y"], combo1=["pkg:t", "pkg:t", "pkg:t"])
+JS_CARDS = ("# Net\n\n" + "".join(f"### {n} — t\nMatch: {n}\n\nbody\n\n" for n in
+                                  ("r1", "r2", "r3", "packer", "fine2", "ex2", "nmap", "lsx", "ss", "unk"))
+            + "### pqr — names\nMatch: p, q, r\n\nbody\n\n### combo — both kinds\nMatch: combo1, sudo\n\nbody\n\n"
+            "### allfine — fine\nMatch: r, fine2, ss\n\nbody\n")
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class PageScript(unittest.TestCase):
+    """The page script (AVAIL_SCRIPT) run in node against a payload: its lines and kinds are card_lines() and
+    card_kind(), its table rows follow the controller's wording, its box suffix counts cards."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = cls.tmp.name
+        make_tree(d, rows=JS_ROWS)
+        os.makedirs(os.path.join(d, "commands"))
+        Path(d, "commands", "net.md").write_text(JS_CARDS, encoding="utf-8")
+        Path(d, "commands", P.EXCLUDED_FAMILIES[0]).write_text("# Other\n\n### sudo — runas\nMatch: runas\n\nbody\n",
+                                                               encoding="utf-8")
+        Path(d, "roadmap.json").write_text('{"nodes": []}', encoding="utf-8")
+        cls.data = A.load(d)
+        cls.cards = cd.load_cards(d)[1]
+        cls.out = run_script(A.data_json(d), [c["id"][4:] for c in cls.cards] + ["nosuch"],
+                             rows=["r1", "r2", "r3", "packer", "fine2", "ex2", "unk", "constructor"],
+                             boxes={"b1": ["pqr", "packer", "r", "nosuch"], "b2": ["r1"], "b3": ["nmap", "lsx", "nmap"],
+                                    "b4": ["combo"], "b5": ["allfine", "unk", "sudo"], "b6": [], "b7": ["nmap", "r2"]})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_lines_and_kinds_match_card_lines(self):
+        for c in self.cards:
+            cid = c["id"][4:]
+            with self.subTest(card=cid):
+                self.assertEqual(self.out["lines"][cid], A.card_lines(c, self.data))
+                self.assertEqual(KIND_WORD[self.out["kinds"][cid]], A.card_kind(c, self.data))
+        self.assertEqual(self.out["lines"]["sudo"], [])       # an excluded card ("x") gets nothing
+        self.assertEqual(self.out["lines"]["nosuch"], [])
+        self.assertEqual(self.out["lines"]["allfine"], ["On every system checked ✓"])
+        self.assertEqual(self.out["lines"]["pqr"], ["p, q: Not installed on Beta, Gamma (install p)"])
+        self.assertEqual(self.out["systems"], 3)
+        self.assertTrue(self.out["hook"])                     # draw() and the popover hook for Task 3
+
+    def test_table_rows_wording(self):
+        rows = self.out["rows"]
+        self.assertEqual(rows["r1"], [["Alpha Linux 1", [["t", "yes, as root only"]]],
+                                      ["Beta 2", [["t", "BusyBox version"]]],
+                                      ["Gamma 3", [["t", "bash builtin (this system's shell is not bash)"]]]])
+        self.assertEqual(rows["r2"], [["Alpha Linux 1", [["c", "pm-a-1 install x"]]],
+                                      ["Beta 2", [["c", "pm-b-2 install x"]]],
+                                      ["Gamma 3", [["e", "on the fresh cloud image:"], ["c", "enable-contrib-now"],
+                                                   ["t", "then"], ["c", "pm-c-3 install x"]]]])
+        self.assertEqual(rows["r3"], [["Alpha Linux 1", [["t", "from its vendor's repository"]]],
+                                      ["Beta 2", [["t", "another family's tool"]]],
+                                      ["Gamma 3", [["t", "not packaged"]]]])
+        # the clash row shows the whole clash part of the sentence, reason verbatim; the others their own words
+        self.assertEqual(rows["packer"], [
+            ["Alpha Linux 1", [["t", 'Alpha: a different program answers to "packer". cracklib <owns> /usr/sbin/packer'
+                                     ' & "more"[31m. Get the intended tool: from its vendor\'s repository']]],
+            ["Beta 2", [["t", "from its vendor's repository"]]], ["Gamma 3", [["t", "from its vendor's repository"]]]])
+        # "?" leaves the row out; y and sh read yes / shell builtin
+        self.assertEqual(rows["fine2"], [["Alpha Linux 1", [["t", "yes"]]], ["Beta 2", [["t", "yes"]]]])
+        self.assertEqual(rows["unk"], [])
+        # an extra: cell on a system with no enable command: no "fresh cloud image" label, the repository in words
+        self.assertEqual(rows["ex2"][0], ["Alpha Linux 1", [["c", "pm-a-1 install z"], ["t", "from contrib"]]])
+        self.assertEqual(rows["ex2"][1:], [["Beta 2", [["t", "yes"]]], ["Gamma 3", [["t", "yes"]]]])
+        # a prototype name is not a row
+        self.assertEqual(rows["constructor"], [])
+
+    def test_enable_command_only_on_its_own_extra_cell(self):
+        for name, rws in self.out["rows"].items():
+            for label, parts in rws:
+                if ["c", "enable-contrib-now"] in parts:
+                    self.assertEqual((name, label), ("r2", "Gamma 3"))
+
+    def test_box_suffix_counts_cards(self):
+        s = self.out["suffix"]
+        self.assertEqual(s["b1"], " · 1 install first · 1 not on every system")
+        self.assertEqual(s["b2"], "")
+        self.assertEqual(s["b3"], " · 1 install first · 1 not on every system")   # nmap counted once
+        self.assertEqual(s["b4"], " · 1 not on every system")                     # both kinds: counts as "not on every"
+        self.assertEqual(s["b5"], "")
+        self.assertEqual(s["b6"], "")
+        self.assertEqual(s["b7"], " · 2 install first")                         # r2 is nowhere present
+        self.assertEqual(expected_suffix(["install", "differ", ""]), " · 1 install first · 1 not on every system")
+
+
+class Page(unittest.TestCase):
+    """The built index.html (run python3 build_site.py first)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = Path(ROOT, "index.html").read_text(encoding="utf-8")
+
+    def test_page_carries_the_data_and_script_once(self):
+        for name in ("index.html", "artifact.html"):
+            page = Path(ROOT, name).read_text(encoding="utf-8")
+            with self.subTest(page=name):
+                self.assertEqual(page.count('id="avail-data"'), 1)
+                self.assertEqual(page.count(A.AVAIL_SCRIPT), 1)
+                self.assertIn(A.AVAIL_CSS, page)
+                self.assertIn("window.__avail", page)
+                # the data comes after the decoder script (whose box-filling listener must run first)
+                self.assertLess(page.index(cd.DECODER_SCRIPT), page.index('id="avail-data"'))
+                self.assertLess(page.index('id="avail-data"'), page.index(A.AVAIL_SCRIPT))
+                blob = re.search(AVAIL_DATA_RE, page, re.S).group(1)
+                self.assertEqual(json.loads(blob), A.payload(ROOT))
+                self.assertNotIn("<", blob)
+
+    def test_no_slots_in_the_decoder_markdown(self):
+        self.assertNotIn("cmd-avail", cd.decoder_markdown(ROOT))
+
+    def test_availability_text_is_not_in_the_page_source(self):
+        rest = re.sub(AVAIL_DATA_RE, "", self.page, flags=re.S).replace(A.AVAIL_SCRIPT, "")
+        for text in ("Not installed on", "not on a normal user's PATH", "a different program answers to",
+                     "On every system checked", "BusyBox version (fewer options)", "this system's shell is not bash", "install first",
+                     "not on every system", "on the fresh cloud image"):
+            self.assertFalse(text in rest, text)
+
+    def test_script_and_css_rules(self):
+        js, css = A.AVAIL_SCRIPT, A.AVAIL_CSS
+        self.assertNotIn("innerHTML", js)                    # data strings go in with textContent only
+        self.assertNotIn("insertAdjacentHTML", js)
+        self.assertEqual(js, page_slim.minify_script(js))    # minified as the project does
+        self.assertEqual(css, page_slim.minify_css(css))
+        self.assertIn("no-index", js)
+        self.assertIn('getElementById("avail-data")', js)
+        allowed = {"--fg", "--fg-dim", "--border", "--accent", "--accent2", "--danger", "--mark", "--bg2", "--bg3"}
+        self.assertTrue(set(re.findall(r"var\((--[\w-]+)", css)) <= allowed, css)
+        self.assertNotRegex(css, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
+        print(f"\n  AVAIL_SCRIPT {len(js.encode())} bytes, AVAIL_CSS {len(css.encode())} bytes, "
+              f"data {len(A.data_script(ROOT).encode())} bytes")
+
+    def test_size_budget(self):
+        size = os.path.getsize(os.path.join(ROOT, "index.html"))
+        self.assertLessEqual(size, PAGE_LIMIT)
+        self.assertLessEqual(size, PAGE_BASELINE + PAGE_GROWTH_MAX)      # 15,586,682
+        self.assertLess(os.path.getsize(os.path.join(ROOT, "artifact.html")), PAGE_LIMIT)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_committed_cards_and_boxes_from_the_page_script(self):
+        data = A.load(ROOT)
+        cards = cd.load_cards(ROOT)[1]
+        by_id = {c["id"][4:]: c for c in cards}
+        boxes = {}
+        for i, ids in enumerate(re.findall(r'<details class="cmd-sec no-index" data-cmds="([^"]*)"', self.page)):
+            boxes[str(i)] = ids.split(" ")
+        self.assertGreater(len(boxes), 300)
+        blob = re.search(AVAIL_DATA_RE, self.page, re.S).group(1)
+        out = run_script(blob, list(by_id), boxes=boxes)
+        for cid, c in by_id.items():
+            with self.subTest(card=cid):
+                self.assertEqual(out["lines"][cid], A.card_lines(c, data))
+                self.assertEqual(KIND_WORD[out["kinds"][cid]], A.card_kind(c, data))
+        for k, ids in boxes.items():
+            kinds = [A.card_kind(by_id[i], data) if i in by_id else "" for i in dict.fromkeys(ids)]
+            with self.subTest(box=k):
+                self.assertEqual(out["suffix"][k], expected_suffix(kinds))
+        self.assertTrue(any(out["suffix"].values()))
 
 
 if __name__ == "__main__":

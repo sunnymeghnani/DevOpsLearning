@@ -46,6 +46,7 @@ from drills_site import DRILLS_FILE, DRILLS_CSS, DRILLS_SCRIPT, drills_markdown,
 from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
 from backnav_site import BACKNAV_CSS, BACKNAV_HTML, BACKNAV_SCRIPT
 from focus_site import FOCUS_CSS, FOCUS_SCRIPT
+from avail_site import AVAIL_CSS, AVAIL_SCRIPT, data_script as avail_data_script
 from keycmd_site import KEYCMD_CSS, annotate as annotate_key_commands
 from page_slim import EXTERNAL_LINKS_JS, compact_html, minify_css, minify_js
 
@@ -3147,8 +3148,9 @@ def render_page(variant, nav, content, legacy, roadmap, has_map, prove_data=None
         ("__DOC_START__", v["doc_start"]),
         ("__BODY_OPEN__", v["body_open"]),
         ("__DOC_END__", v["doc_end"]),
-        ("__SOURCE_CSS__", SOURCE_CSS + INTERVIEW_CSS + DECODER_CSS + LABS_CSS + DRILLS_CSS + PROVE_CSS + BACKNAV_CSS + FOCUS_CSS + KEYCMD_CSS),
-        ("__SOURCE_SCRIPT__", SOURCE_SCRIPT + DECODER_SCRIPT + LABS_SCRIPT + DRILLS_SCRIPT + FOCUS_SCRIPT + BACKNAV_SCRIPT),
+        ("__SOURCE_CSS__", SOURCE_CSS + INTERVIEW_CSS + DECODER_CSS + LABS_CSS + DRILLS_CSS + PROVE_CSS + BACKNAV_CSS + FOCUS_CSS + KEYCMD_CSS + AVAIL_CSS),
+        ("__SOURCE_SCRIPT__", SOURCE_SCRIPT + DECODER_SCRIPT + avail_data_script(HERE) + AVAIL_SCRIPT
+                              + LABS_SCRIPT + DRILLS_SCRIPT + FOCUS_SCRIPT + BACKNAV_SCRIPT),
         ("__BACKNAV_HTML__", BACKNAV_HTML),
         ("__EXTERNAL_LINKS_JS__", EXTERNAL_LINKS_JS),
         ("__UI_CSS__", UI_CSS),
