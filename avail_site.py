@@ -21,7 +21,8 @@ the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUD
     AVAIL_CSS, AVAIL_SCRIPT  the page side: build_site puts the data and the script after DECODER_SCRIPT. The
                        script draws each Decoder card's lines (after its .cmd-meta, else its heading), the
                        "Show all N systems" table, and each decode box's count; every element it adds carries
-                       no-index. It exposes window.__avail (data, draw, lines, rows, ..., popover for Task 3).
+                       no-index. It exposes window.__avail (data, draw, lines, rows, ..., popover): popover(name,
+                       button) is the key-command badge's box for a name with no card (keycmd_site, build_site).
 
 Unit-tested in tests/test_avail.py. Design: docs/superpowers/specs/2026-11-27-availability-site-design.md.
 """
@@ -222,7 +223,7 @@ def effective_word(cmd, index, sub_tools):
     """The command word of a key command that decides its badge: the word whose card keycmd_site puts first
     (the one its Decode link opens), else the first command word segments() finds; "" when there is none.
     Wrappers are already stripped (command_decoder.command_words)."""
-    import keycmd_site                               # imported here: keycmd_site imports this module
+    import keycmd_site                               # imported here: keycmd_site imports this module at its top
     segs = list(cd.segments(cmd))
     if not segs:
         return ""
@@ -348,6 +349,15 @@ AVAIL_CSS = minify_css("""
 .cmd-avail .av-t code { white-space:normal; overflow-wrap:anywhere; }
 .cmd-avail .av-e { color:var(--fg-dim); font-style:italic; }
 .cmd-sec .av-sum { color:var(--fg-dim); font-weight:500; }
+.av-b { font:inherit; font-size:11px; font-weight:600; line-height:17px; margin:0 6px 0 0; padding:0 7px; border-radius:999px; white-space:nowrap; vertical-align:1px; cursor:pointer; border:1px dashed var(--border); background:var(--bg3); color:var(--fg-dim); }
+.av-n { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 50%, transparent); }
+.av-b:hover { border-style:solid; }
+.av-b:focus-visible, .av-x:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.cmd-avail.av-pop { position:fixed; z-index:120; margin:0; width:max-content; max-width:min(440px, calc(100vw - 16px)); max-height:calc(100vh - 16px); overflow:auto; box-sizing:border-box; padding:8px 30px 6px 12px; background:var(--bg2); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 20px color-mix(in srgb, var(--fg) 22%, transparent); text-align:left; white-space:normal; }
+.av-pop:focus { outline:none; }
+.av-pop .av-name { display:none; }
+.av-pop .av-t { font-size:12.5px; border-collapse:collapse; margin:6px 0 4px; width:100%; }
+.av-x { position:absolute; top:4px; right:4px; font:inherit; font-size:15px; line-height:1; padding:2px 6px; border:0; border-radius:4px; background:none; color:var(--fg-dim); cursor:pointer; }
 """)
 
 # The page script. It draws from the data element only, with textContent; it follows payload()'s docstring
@@ -462,11 +472,12 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     if (text != null) e.textContent = text;
     return e;
   };
-  /* the lines (and the closed "Show all" box) for these names, or null when there is nothing to say */
-  function build(ns) {
+  /* the lines and the closed "Show all" box for these names (or, for the popover, the lines and the open
+     table), or null when there is nothing to say */
+  function build(ns, pop) {
     const ls = lines(ns);
     if (!ls.length) return null;
-    const box = mk("div", "cmd-avail");
+    const box = mk("div", pop ? "cmd-avail av-pop" : "cmd-avail");
     for (const [pre, text] of ls) {
       const p = mk("p", "av-line");
       if (pre) { p.appendChild(mk("b", "", pre)); p.appendChild(doc.createTextNode(" ")); }
@@ -474,7 +485,8 @@ AVAIL_SCRIPT = minify_script(r"""<script>
       box.appendChild(p);
     }
     const ex = ns.filter(n => { const r = row(n); return r && r[1]; });
-    if (ex.length) {
+    if (pop) box.appendChild(tables(ex));
+    else if (ex.length) {
       const d = mk("details", "av-all");
       d.setAttribute("data-names", ex.join(" "));
       d.appendChild(mk("summary", "", "Show all " + D.s.length + " systems ›"));
@@ -482,12 +494,10 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     }
     return box;
   }
-  /* the table inside a "Show all" box, built the first time it opens: one block per group of names that
-     share a row, headed by those names */
-  function table(d) {
-    if (d.querySelector(".av-tables")) return;
+  /* the all-systems tables for these names: one block per group of names that share a row, headed by them */
+  function tables(ns) {
     const wrap = mk("div", "av-tables");
-    for (const g of groups((d.getAttribute("data-names") || "").split(" "))) {
+    for (const g of groups(ns)) {
       const rs = rows(g[0]);
       if (!rs.length) continue;
       const h = mk("p", "av-name"), t = mk("table", "av-t"), tb = mk("tbody");
@@ -503,7 +513,11 @@ AVAIL_SCRIPT = minify_script(r"""<script>
       }
       t.appendChild(tb); wrap.appendChild(h); wrap.appendChild(t);
     }
-    d.appendChild(wrap);
+    return wrap;
+  }
+  /* the table inside a "Show all" box, built the first time it opens */
+  function table(d) {
+    if (!d.querySelector(".av-tables")) d.appendChild(tables((d.getAttribute("data-names") || "").split(" ")));
   }
   /* a Decoder card, or its copy in a decode box (no id: its "full card" link names it) */
   function draw(card) {
@@ -538,8 +552,49 @@ AVAIL_SCRIPT = minify_script(r"""<script>
   } catch (e) { /* a malformed address: the idle pass draws it */ }
   const idle = cb => (W.requestIdleCallback ? W.requestIdleCallback(cb, { timeout: 1000 }) : setTimeout(cb, 200));
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", () => idle(all)); else idle(all);
-  /* popover(name, anchor): the key-command badge's popover for a wrapper with no card; Task 3 replaces it */
-  window.__avail = { data: D, names, lines, kind, rows, groups, suffix, build, table, draw, popover: () => null };
+  /* popover(name, button): a key-command badge's box for a name with no card to open (a wrapper such as sudo,
+     or a word the Decoder has no card for): its card line and the all-systems table. One at a time, inside the
+     viewport (below the button, else above it); Escape, a click outside or a second click on the button close
+     it and focus goes back to the button. Returns the box, or null when it closed or has nothing to show. */
+  let pop = null;
+  function shut(back) {
+    const p = pop;
+    if (!p) return;
+    pop = null;
+    p.box.remove();
+    for (const [t, f] of p.on) W.removeEventListener(t, f, true);
+    p.at.setAttribute("aria-expanded", "false");
+    if (back) p.at.focus({ preventScroll: true });
+  }
+  function popover(n, at) {
+    const again = pop && pop.at === at;
+    shut(again);
+    const box = !again && at && row(n) && build([n], 1);
+    if (!box) return null;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Where " + n + " is installed");
+    box.tabIndex = -1;
+    const x = mk("button", "av-x", "×");
+    x.type = "button";
+    x.setAttribute("aria-label", "Close");
+    x.addEventListener("click", () => shut(1));
+    box.appendChild(x);
+    (at.closest("[aria-modal]") || doc.body).appendChild(box);
+    const r = at.getBoundingClientRect(), w = box.offsetWidth, hh = box.offsetHeight, vw = W.innerWidth, vh = W.innerHeight;
+    let top = r.bottom + 6;
+    if (top + hh > vh - 8 && r.top - hh - 6 >= 8) top = r.top - hh - 6;
+    box.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + "px";
+    box.style.top = Math.max(8, Math.min(top, vh - hh - 8)) + "px";
+    const on = [["keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(1); } }],
+      ["pointerdown", e => { if (!box.contains(e.target) && !at.contains(e.target)) shut(1); }],
+      ["scroll", e => { if (!box.contains(e.target)) shut(0); }], ["resize", () => shut(0)]];
+    for (const [t, f] of on) W.addEventListener(t, f, true);
+    pop = { box, at, on };
+    at.setAttribute("aria-expanded", "true");
+    box.focus({ preventScroll: true });
+    return box;
+  }
+  window.__avail = { data: D, names, lines, kind, rows, groups, suffix, build, table, draw, popover };
 })();
 </script>""")
 

@@ -4,6 +4,7 @@ both pages carry the data and the rendering.
 
 Run after building: python3 -m unittest tests.test_keycmd -v
 """
+import copy
 import json
 import re
 import sys
@@ -14,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import avail_site as av  # noqa: E402
 import command_decoder as cd  # noqa: E402
 import keycmd_site as kc  # noqa: E402
 
@@ -124,7 +126,7 @@ class KeyCommands(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / kc.NOTES_FILE).write_text("ls -l\tro\tlong listing of the current directory\n", encoding="utf-8")
             (Path(d) / "commands").mkdir()
-            missing, unused = kc.annotate({"nodes": [{"id": "x", "commands": ["ls -l", "df -h"]}]}, d)
+            missing, unused = kc.annotate({"nodes": [{"id": "x", "commands": ["ls -l", "df -h"]}]}, d, avail={"table": {}})
             self.assertEqual(missing, [("x", "df -h")])
             (Path(d) / kc.NOTES_FILE).write_text("ls -l\tsafe\tlong listing\n", encoding="utf-8")
             with self.assertRaises(ValueError):
@@ -143,7 +145,7 @@ class KeyCommands(unittest.TestCase):
                     if not cmds:
                         continue
                     self.assertEqual(len(node["cmdx"]), len(cmds), node["id"])
-                    for c, (summary, level, ids) in zip(cmds, node["cmdx"]):
+                    for c, (summary, level, ids, badge, word) in zip(cmds, node["cmdx"]):
                         n_cmd += 1
                         self.assertEqual((level, summary), self.notes[c])
                         for i in ids.split():
@@ -152,11 +154,59 @@ class KeyCommands(unittest.TestCase):
                 self.assertIn(kc.KEYCMD_CSS, t)
                 for needle in ('function cmdList(n)', 'class: "kc-b kc-" + x[1]', '"Decode ›"', 'jumpTo("cmd-" + id)',
                                'section("Key commands", cmdList(n))', "homeView, cmdList,", '"read-only"', '"changes state"',
-                               '"dangerous"', '"adds load"'):
+                               '"dangerous"', '"adds load"', 'class: "av-b av-" + x[3]', '"install first"',
+                               '"not on every system"', "window.__avail.popover(x[4], "):
                     self.assertIn(needle, t, needle)
         css = kc.KEYCMD_CSS
         self.assertNotRegex(css, r"#[0-9a-fA-F]{3,6}\b")        # theme tokens only: both themes
         self.assertIn("@media print", css)
+
+    def test_cmdx_rows_carry_the_badge(self):
+        """cmdx = [summary, safety, ids, kind, word]: kind from avail_site.command_badge; word is the name the
+        badge's popover shows when the click cannot open a card (a wrapper, or a word with no Decoder card),
+        else "" and the click opens the first card, as Decode does."""
+        roadmap = copy.deepcopy(self.raw)
+        kc.annotate(roadmap, str(ROOT))
+        data = av.load(str(ROOT))
+        names = av.payload(str(ROOT))["n"]
+        kinds, sudo = {"": 0, "i": 0, "n": 0}, 0
+        for node in roadmap["nodes"]:
+            for c, row in zip(node.get("commands") or [], node.get("cmdx") or []):
+                with self.subTest(cmd=c):
+                    self.assertEqual(len(row), 5)
+                    summary, level, ids, kind, word = row
+                    self.assertIn(kind, ("", "i", "n"))
+                    want, wrapper = av.command_badge(c, self.index, self.sub, data)
+                    self.assertEqual(kind, want)
+                    kinds[kind] += 1
+                    if not kind:
+                        self.assertEqual(word, "")
+                        continue
+                    eff = av.effective_word(c, self.index, self.sub)
+                    if wrapper:
+                        self.assertEqual(word, wrapper)
+                        self.assertNotEqual(av.kind(data["table"].get(eff)), "differ")
+                        self.assertNotEqual(av.kind(data["table"].get(eff)), "install")
+                    elif ids:
+                        self.assertEqual(word, "")       # the click opens ids' first card: the effective word's
+                        first = kc.command_cards(c, self.index, self.sub)[0]["id"]
+                        self.assertEqual("cmd-" + ids.split()[0], first)
+                    else:
+                        self.assertEqual(word, eff)      # no card to open: the popover shows the word itself
+                    if word:
+                        self.assertIn(word, names)
+                    if word == "sudo":
+                        sudo += 1
+        self.assertGreater(kinds["i"], 50)
+        self.assertGreater(kinds["n"], 100)
+        self.assertGreater(sudo, 10)
+        rows = {c: r for n in roadmap["nodes"] for c, r in zip(n.get("commands") or [], n.get("cmdx") or [])}
+        self.assertEqual(rows["pvesm status"][2:], ["", rows["pvesm status"][3], "pvesm"])
+        self.assertIn(rows["pvesm status"][3], ("i", "n"))
+        self.assertEqual(rows["yamllint .gitlab-ci.yml"][4], "yamllint")
+        self.assertEqual(rows["sudo du -xah /var | sort -h | tail -5"][3:], ["n", "sudo"])
+        print(f"\n  key-command badges: {kinds['i']} install first, {kinds['n']} not on every system, "
+              f"{kinds['']} none; {sudo} open the sudo popover")
 
 
 if __name__ == "__main__":

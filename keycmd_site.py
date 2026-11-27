@@ -6,16 +6,20 @@ string from roadmap.json, so they can be reviewed on their own. The cards come f
 command_decoder's own matcher (the same one that fills the submodule decode boxes), so nothing is
 executed. annotate() stores per topic
 
-    node["cmdx"] = [[summary, safety, "card-id card-id"], ...]     # parallel to node["commands"]
+    node["cmdx"] = [[summary, safety, "card-id card-id", kind, word], ...]   # parallel to node["commands"]
 
-(card ids without their "cmd-" prefix, the main command first). The map's cmdList() renders them in
-the topic panel and, through window.__map.cmdList, on focus_site.py's end card.
+(card ids without their "cmd-" prefix, the main command first). kind is the availability badge from
+avail_site.command_badge: "i" (install first), "n" (not on every system) or "". word is "" when the badge
+opens the first card, as Decode does; else the name whose popover it opens: the wrapper that decided the
+badge (sudo, ...), or the deciding word when it has no Decoder card (pvesm). The map's cmdList() renders them
+in the topic panel and, through window.__map.cmdList, on focus_site.py's end card.
 
     python3 keycmd_site.py            # lists key commands without a line, and lines nobody uses
 """
 import os
 import sys
 
+import avail_site
 import command_decoder as cd
 from page_slim import minify_css
 
@@ -58,11 +62,23 @@ def command_cards(cmd, index, sub_tools):
     return main + [c for c in cards if c["id"] in HELPER_CARDS]
 
 
-def annotate(roadmap, here):
-    """Add node["cmdx"] to every topic with key commands. Returns (missing commands, unused note lines)."""
+def badge(cmd, ids, index, sub_tools, avail):
+    """[kind, word] for one key command: avail_site.command_badge's kind; word "" when the click opens the
+    first card in ids, else the wrapper that decided, or the deciding word when it has no card."""
+    kind, wrapper = avail_site.command_badge(cmd, index, sub_tools, avail)
+    if not kind:
+        return ["", ""]
+    return [kind, wrapper or ("" if ids else avail_site.effective_word(cmd, index, sub_tools))]
+
+
+def annotate(roadmap, here, avail=None):
+    """Add node["cmdx"] to every topic with key commands. Returns (missing commands, unused note lines).
+    avail: avail_site.load(here) (the default), or a stand-in with a "table" for tests."""
     notes = load_notes(here)
     _, cards = cd.load_cards(here)
     index, sub_tools = cd.key_index(cards)
+    if avail is None:
+        avail = avail_site.load(here)
     missing, used = [], set()
     for n in roadmap.get("nodes") or []:
         cmds = n.get("commands") or []
@@ -77,7 +93,7 @@ def annotate(roadmap, here):
                 continue
             used.add(c)
             ids = " ".join(x["id"][len("cmd-"):] for x in command_cards(c, index, sub_tools))
-            rows.append([note[1], note[0], ids])
+            rows.append([note[1], note[0], ids] + badge(c, ids, index, sub_tools, avail))
         if len(rows) == len(cmds):
             n["cmdx"] = rows
     return missing, sorted(set(notes) - used)

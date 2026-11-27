@@ -387,6 +387,32 @@ class CommittedData(unittest.TestCase):
             self.assertIn(cmd, cmds)
             self.assertIn(A.effective_word(cmd, index, sub), pl["n"])
 
+    def test_badge_counts_match_the_rule(self):
+        """Every cmdx row's badge (row[3]) is the design 5.2/5.4 rule recomputed here from availability.tsv with
+        kind(): the effective word decides when it is install or differ, else its wrappers, "n" over "i"."""
+        import keycmd_site as kc
+        with open(os.path.join(ROOT, "availability.tsv"), encoding="utf-8") as f:
+            _, table = P.parse_tsv(f.read())
+        with open(os.path.join(ROOT, "roadmap.json"), encoding="utf-8-sig") as f:
+            roadmap = json.load(f)
+        kc.annotate(roadmap, ROOT)
+        index, sub = cd.key_index(self.cards)
+        badge = lambda n: {"install": "i", "differ": "n"}.get(A.kind(table.get(n)), "")  # noqa: E731
+        count = {"i": 0, "n": 0, "": 0}
+        for node in roadmap["nodes"]:
+            for cmd, row in zip(node.get("commands") or [], node.get("cmdx") or []):
+                want = badge(A.effective_word(cmd, index, sub))
+                if not want:
+                    ws = [badge(w) for w in P.wrappers_used(cmd)]
+                    want = "n" if "n" in ws else "i" if "i" in ws else ""
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(row[3], want)
+                    self.assertEqual(row[3], A.command_badge(cmd, index, sub, self.data)[0])
+                count[row[3]] += 1
+        self.assertGreater(count["i"], 0)
+        self.assertGreater(count["n"], 0)
+        print(f"\n  badges: {count['i']} install first, {count['n']} not on every system, {count['']} none")
+
     def test_wrapper_decides_when_the_word_is_only_a_note(self):
         index, sub = cd.key_index(self.cards)
         cmd = "sudo du -xah /var | sort -h | tail -5"
@@ -566,6 +592,142 @@ class PageScript(unittest.TestCase):
         self.assertEqual(s["b6"], "")
         self.assertEqual(s["b7"], " · 2 install first")                         # r2 is nowhere present
         self.assertEqual(expected_suffix(["install", "differ", ""]), " · 1 install first · 1 not on every system")
+
+
+# a tiny fake DOM for the popover: elements with children, attributes, listeners on window, a fixed box size
+POPOVER_RUNNER = r"""
+const fs = require('fs'), vm = require('vm');
+const [, , scriptPath, dataPath] = process.argv;
+const json = fs.readFileSync(dataPath, 'utf8'), made = [];
+class El {
+  constructor(tag, fake) { this.tagName = tag.toUpperCase(); this.children = []; this.parentNode = null; this.attrs = {};
+    this.style = {}; this.className = ''; this._t = null; this.ls = {}; if (!fake) made.push(this); }
+  set textContent(t) { this._t = String(t); this.children = []; }
+  get textContent() { return this._t != null ? this._t : this.children.map(c => c.textContent).join(''); }
+  appendChild(c) { if (c.parentNode && c.remove) c.remove(); c.parentNode = this; this.children.push(c); return c; }
+  remove() { const p = this.parentNode; if (p) { p.children = p.children.filter(x => x !== this); this.parentNode = null; } }
+  contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  closest() { return null; }
+  focus() { doc.activeElement = this; }
+  getBoundingClientRect() { return this.rect || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+  get offsetWidth() { return 300; }
+  get offsetHeight() { return 200; }
+}
+const doc = { readyState: 'complete', activeElement: null, body: new El('body', 1),
+  getElementById: id => (id === 'avail-data' ? { textContent: json } : null), querySelectorAll: () => [],
+  addEventListener() {}, createElement: t => new El(t), createTextNode: t => ({ textContent: String(t), nodeType: 3 }) };
+const ls = {};
+const ctx = { document: doc, setTimeout: () => 0, innerWidth: 800, innerHeight: 600,
+  addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); },
+  removeEventListener: (t, f) => { ls[t] = (ls[t] || []).filter(x => x !== f); } };
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(scriptPath, 'utf8'), ctx);
+const fire = (t, ev) => (ls[t] || []).slice().forEach(f => f(ev));
+const btn = rect => { const b = new El('button', 1); b.rect = rect; doc.body.appendChild(b); return b; };
+const A = ctx.__avail, body = doc.body, out = {};
+const at = btn({ left: 700, top: 500, right: 760, bottom: 518, width: 60, height: 18 });
+const at2 = btn({ left: 10, top: 40, right: 70, bottom: 58, width: 60, height: 18 });
+const p1 = A.popover('sudo', at);
+out.open = { body: p1.parentNode === body, role: p1.getAttribute('role'), label: p1.getAttribute('aria-label'),
+  text: p1.textContent, focus: doc.activeElement === p1, expanded: at.getAttribute('aria-expanded'),
+  left: parseFloat(p1.style.left), top: parseFloat(p1.style.top) };
+out.noIndex = made.every(e => / ?no-index( |$)/.test(e.className) && e.className.startsWith('no-index'));
+out.made = made.length;
+const p2 = A.popover('nmap', at2);
+out.single = !p1.parentNode && p2.parentNode === body && at.getAttribute('aria-expanded') === 'false';
+out.p2 = { left: parseFloat(p2.style.left), top: parseFloat(p2.style.top) };
+const k = { key: 'a', preventDefault() { this.d = 1; }, stopPropagation() { this.s = 1; } };
+fire('keydown', k);
+out.otherKey = !!p2.parentNode && !k.s;
+const esc = { key: 'Escape', preventDefault() { this.d = 1; }, stopPropagation() { this.s = 1; } };
+fire('keydown', esc);
+out.escape = { closed: !p2.parentNode, focus: doc.activeElement === at2, stopped: !!esc.s && !!esc.d };
+const p3 = A.popover('sudo', at);
+fire('pointerdown', { target: p3.children[0] });
+out.insideKeeps = !!p3.parentNode;
+fire('pointerdown', { target: at });
+out.anchorKeeps = !!p3.parentNode;
+doc.activeElement = null;
+fire('pointerdown', { target: body });
+out.outside = { closed: !p3.parentNode, focus: doc.activeElement === at };
+const p4 = A.popover('sudo', at);
+doc.activeElement = p4;
+const again = A.popover('sudo', at);
+out.toggle = { closed: !p4.parentNode, ret: again, focus: doc.activeElement === at };
+out.listeners = Object.values(ls).reduce((n, a) => n + a.length, 0);
+out.unknown = A.popover('nosuch', at);
+out.left = Object.values(ls).reduce((n, a) => n + a.length, 0) + body.children.length;
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class Popover(unittest.TestCase):
+    """window.__avail.popover(name, button), run in node with a tiny fake DOM: the name's card line and the
+    all-systems table in a role="dialog" box, one at a time, kept in the viewport, closed by Escape, an outside
+    click or a second click on its button, focus back on the button."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as d:
+            make_tree(d, rows=JS_ROWS)
+            os.makedirs(os.path.join(d, "commands"))
+            Path(d, "commands", "net.md").write_text(JS_CARDS, encoding="utf-8")
+            Path(d, "roadmap.json").write_text(json.dumps({"nodes": [{"id": "t", "commands": ["sudo ss -ltn"]}]}),
+                                               encoding="utf-8")
+            cls.data = A.load(d)
+            paths = {}
+            for name, text in (("avail.js", script_body()), ("data.json", A.data_json(d)), ("run.js", POPOVER_RUNNER)):
+                paths[name] = os.path.join(d, name)
+                Path(paths[name]).write_text(text, encoding="utf-8")
+            r = subprocess.run(["node", paths["run.js"], paths["avail.js"], paths["data.json"]],
+                               capture_output=True, text=True, timeout=120)
+            if r.returncode:
+                raise AssertionError(r.stderr)
+            cls.out = json.loads(r.stdout)
+
+    def test_content_is_the_card_line_and_the_table(self):
+        o = self.out["open"]
+        self.assertTrue(o["body"])
+        self.assertEqual(o["role"], "dialog")
+        self.assertIn("sudo", o["label"])
+        self.assertIn("sudo: " + A.sentence("sudo", self.data), o["text"])
+        self.assertEqual(A.sentence("sudo", self.data), "Not installed on Gamma (install sudo)")
+        for label in LABELS.values():                       # the all-systems table: every probed system, full label
+            self.assertIn(label, o["text"])
+        self.assertIn("pm-c-3 install sudo", o["text"])
+        self.assertTrue(o["focus"])
+        self.assertEqual(o["expanded"], "true")
+        self.assertTrue(self.out["noIndex"])
+        self.assertGreater(self.out["made"], 5)
+
+    def test_kept_inside_the_viewport(self):
+        o, p2 = self.out["open"], self.out["p2"]
+        self.assertGreaterEqual(o["left"], 8)
+        self.assertLessEqual(o["left"] + 300, 800 - 8)
+        self.assertGreaterEqual(o["top"], 8)
+        self.assertLessEqual(o["top"] + 200, 600 - 8)
+        self.assertLess(o["top"], 500)                      # no room below the button: above it
+        self.assertEqual((p2["left"], p2["top"]), (10, 58 + 6))  # room below: under the button, aligned to it
+
+    def test_one_at_a_time_and_how_it_closes(self):
+        o = self.out
+        self.assertTrue(o["single"])
+        self.assertTrue(o["otherKey"])
+        self.assertEqual(o["escape"], {"closed": True, "focus": True, "stopped": True})
+        self.assertTrue(o["insideKeeps"])
+        self.assertTrue(o["anchorKeeps"])
+        self.assertEqual(o["outside"], {"closed": True, "focus": True})
+        self.assertEqual(o["toggle"], {"closed": True, "ret": None, "focus": True})
+        self.assertEqual(o["listeners"], 0)                 # every window listener removed on close
+        self.assertIsNone(o["unknown"])
+        self.assertEqual(o["left"], 2)                      # only the two buttons are left in the body
 
 
 class Page(unittest.TestCase):

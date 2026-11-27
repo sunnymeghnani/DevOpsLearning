@@ -1,8 +1,25 @@
-# Progress checkpoint, 21 November 2026
+# Progress checkpoint, 27 November 2026
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 21 November: read this first
+## Update, 27 November: read this first
+
+**Cross-platform command notes, part 2 (the site): DONE, committed locally, not pushed**
+
+- `avail_site.py` turns `availability.tsv` into lines on the Command Decoder cards ("Show all 5 systems" opens a table with each install command), a count on each decode box, and an `install first` / `not on every system` badge on each roadmap key command (the map panel and focus mode's end card). A badge decided by a wrapper (`sudo`) or by a word with no card (`pvesm`) opens a small popover. Summary and counts: `recent_updated.md` §37; where the data shows on the site: `labs/vm/README.md` "Where the site shows it".
+- Plan tasks 1 to 3 are done; ledger: `.superpowers/sdd/2026-11-27-availability-site/progress.md`. `index.html` is 15,580,192 bytes, inside the part-2 cap of 15,586,682.
+
+**Next: part 3, works-everywhere alternatives** (spec `docs/superpowers/specs/2026-11-20-command-availability-design.md`), then part 4 (the content pass). Part 3 needs a design and a plan first.
+
+**Still open:**
+
+1. The verify-VM re-run of the changed modules (Next steps, item 1 below).
+2. An independent QA of the "Next topic" end card (A below) and of the VM content fixes (B below).
+3. Republishing the claude.ai artifact.
+
+**Git:** local `main` is ahead of GitHub. Nothing is pushed; push only when the owner asks. `reports/verify/verify-2026-11-17-partial.*` is still not to be committed.
+
+## Update, 21 November: kept for history; the "Next" in it is superseded by the section above
 
 **Cross-platform command notes, part 1 (the probe): DONE, committed locally, not pushed**
 

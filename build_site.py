@@ -2629,9 +2629,10 @@ __EXTERNAL_LINKS_JS__
     return h("li", null, h("span", { class: "ts-sym" }, s.slice(0, m.index)), h("span", { class: "ts-arrow", "aria-hidden": "true" }, "→"),
       h("code", null, s.slice(m.index + m[0].length)));
   }
-  /* key commands explained (keycmd_site.py): x = [what it does, safety, "card ids"]. Decode links are plain
-     "#cmd-…" links: in the panel they go through jumpTo (Back reopens the topic); on focus_site.py's end card,
-     in #main, the page's own link handling leaves focused reading and Back returns to it */
+  /* key commands explained (keycmd_site.py): x = [what it does, safety, "card ids", badge, word]. Decode links are
+     plain "#cmd-…" links: in the panel they go through jumpTo (Back reopens the topic); on focus_site.py's end card,
+     in #main, the page's own link handling leaves focused reading and Back returns to it. The availability badge
+     (avail_site.py) clicks the first Decode link when word is "", else opens window.__avail's popover for word */
   const KC = { ro: ["read-only", "Only reads or prints: it changes nothing on the system"],
     load: ["adds load", "Only reads, but loads the network or disk while it runs: not at peak time"],
     ch: ["changes state", "Changes files, settings or running services"],
@@ -2649,8 +2650,12 @@ __EXTERNAL_LINKS_JS__
       return h("a", { href: "#cmd-" + id, class: "kc-d", title: "Command Decoder: " + (hd ? hd.textContent : name),
         onclick: e => { if (panel.contains(e.currentTarget)) { e.preventDefault(); jumpTo("cmd-" + id); } } }, i ? name + " ›" : "Decode ›");
     });
+    const w = x[4], av = x[3] && (w || dec[0]) && h("button", { class: "av-b av-" + x[3], type: "button",
+      "aria-label": (x[3] === "i" ? "Install first" : "Not on every system") + (w ? ": where " + w + " is installed" : ": open " + dec[0].title),
+      "aria-haspopup": w ? "dialog" : null, onclick: e => { if (!w) dec[0].click(); else if (window.__avail) window.__avail.popover(x[4], e.currentTarget); } },
+      x[3] === "i" ? "install first" : "not on every system");
     return h("div", { class: "kc" }, row, h("div", { class: "kc-meta" }, String(x[0]),
-      h("span", { class: "kc-b kc-" + x[1], title: k[1] }, k[0]), ...dec));
+      h("span", { class: "kc-b kc-" + x[1], title: k[1] }, k[0]), av, ...dec));
   }
   function cmdList(n) { return h("div", { class: "mp-cmds" }, arr(n.commands).map((c, i) => cmdRow(c, arr(n.cmdx)[i]))); }
   const isHttp = u => /^https?:\/\//i.test(String(u || ""));

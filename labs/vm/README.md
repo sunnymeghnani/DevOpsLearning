@@ -195,6 +195,17 @@ system that has never been probed has `?` in its `#system` line and in its whole
 (bad image check, no SSH, wrong `/etc/os-release`, a failed query) is listed as not probed with the reason,
 and its column is left as it was. A status is never written from memory.
 
+**Where the site shows it.** `avail_site.py` reads `availability.tsv`, `systems.json` (enable commands) and
+the `clash:` reasons in `availability_overrides.tsv` at build time and ships one compact copy in the page. The
+page script draws, from that copy only: on each Linux Command Decoder card, one line per name that is not
+fine everywhere (or "On every system checked ✓"), with "Show all N systems" opening a table of every system's
+status or exact install command; on each "Decode the commands used here" box, a count of its cards that need
+installing first or are not on every system; and on each roadmap key command (the map panel and focus mode's
+end card), an `install first` or `not on every system` badge. The badge opens the command's card, or, for a
+wrapper such as `sudo` or a word with no card (`pvesm`), a small popover with the same line and table. The
+systems, their order and labels come from the TSV header, so a new probe run changes the site on the next
+build with no code change. Design: `docs/superpowers/specs/2026-11-27-availability-site-design.md`.
+
 **Image checks** (the strongest each publisher offers; the method is recorded in `availability.tsv` and the
 report):
 
