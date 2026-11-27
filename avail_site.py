@@ -255,48 +255,62 @@ def _key_commands(here):
 def payload(here):
     """The object shipped to the page, one copy of the data, rows deduplicated:
     {"s": [[short, label, install, enable], ...],      systems in TSV order
-     "r": [[status per system ..., sentence], ...],     one entry per unique row; sentence() without the names
-                                                        prefix ("" for a fine row); a clash row's sentence
-                                                        names its name and carries its reason
-     "n": {name: index into r},                         every card name and every wrapper of a key command
-     "m": {card id without "cmd-": [names]},           Linux cards with something to show, all their names
-     "k": {card id without "cmd-": "i" | "n"}}          only cards with a kind
-    The page draws a card's lines from "m", "n" and "r" alone: it groups the card's names by row index in name
-    order and writes "p, q: " + sentence per group with a sentence, or "On every system checked ✓" when every
-    name has a probed row and none has a sentence (tests/test_avail.py pins this to card_lines())."""
+     "r": [["code code ...", sentence, kind], ...],     one entry per unique row: the status per system, space-
+                                                        joined in system order; sentence() without the names
+                                                        prefix ("" when nothing is an exception; a clash row's
+                                                        sentence names its name and carries its reason); the
+                                                        row's badge kind "i", "n" or ""
+     "n": {name: index into r},                         every card name, and every key command's effective
+                                                        word and wrappers
+     "m": {card id without "cmd-": "name name ..."},   a card's names, space-joined, left out when they are
+                                                        exactly the card's id
+     "x": [card id without "cmd-", ...]}                cards that get nothing although their id is in "n"
+                                                        (normally empty)
+    How the page draws a card (tests/test_avail.py pins this to card_lines() and card_kind() for every card):
+    the card's names are m[id] split on spaces, or [id] when the id has no "m" entry; a card in "x" gets
+    nothing. Group the names by row index IN ORDER OF FIRST APPEARANCE among the names (keep the groups in an
+    array or a Map, never in an object keyed by row index: numeric keys iterate in ascending order), and write
+    "p, q: " + sentence for each group with a sentence. When no group has a sentence, write "On every system
+    checked ✓" only if every name has a row with a probed cell (not "?"), else nothing. The card's kind is "n"
+    if any of its names' rows is "n", else "i" if any is "i", else none."""
     data = load(here)
     table = data["table"]
     ids = [s["id"] for s in data["systems"]]
     _, cards = cd.load_cards(here)
-    names, cmap, kinds = [], {}, {}
+    index, sub_tools = cd.key_index(cards)
+    names = []
     for c in cards:
-        cid = c["id"][len("cmd-"):]
-        ns = _linux_names(c)
-        names += ns
-        if card_lines(c, data):
-            cmap[cid] = ns
-        k = BADGE.get(card_kind(c, data))
-        if k:
-            kinds[cid] = k
+        names += _linux_names(c)
     for cmd in _key_commands(here):
+        names.append(effective_word(cmd, index, sub_tools))
         names += P.wrappers_used(cmd)
     rows, at, nmap = [], {}, {}
     for n in sorted(set(names)):
         if n not in table:
             continue
-        entry = [table[n][i] for i in ids] + [sentence(n, data)]
+        entry = [" ".join(table[n][i] for i in ids), sentence(n, data), BADGE.get(kind(table[n]), "")]
         key = tuple(entry)
         if key not in at:
             at[key] = len(rows)
             rows.append(entry)
         nmap[n] = at[key]
+    cmap, skip = {}, []
+    for c in cards:
+        cid = c["id"][len("cmd-"):]
+        ns = _linux_names(c)
+        if card_lines(c, data) or card_kind(c, data):
+            if ns != [cid]:
+                cmap[cid] = " ".join(ns)
+        elif cid in nmap and ns != [cid]:          # the page's fallback [cid] would draw a line it must not
+            skip.append(cid)
     return {"s": [[s["short"], s["label"], s["install"], s["enable"]] for s in data["systems"]],
-            "r": rows, "n": nmap, "m": cmap, "k": kinds}
+            "r": rows, "n": nmap, "m": cmap, "x": skip}
 
 
 def data_json(here):
-    """payload(here) as compact JSON, safe inside <script type="application/json">: "</" is written "<\\/"."""
-    return json.dumps(payload(here), separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    """payload(here) as compact JSON, safe inside <script type="application/json">: every "<" is written
+    "\\u003c", so no reason can close the element or open a comment."""
+    return json.dumps(payload(here), separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
 
 
 if __name__ == "__main__":

@@ -55,24 +55,41 @@ def make_tree(d, labels=LABELS, rows=ROWS, overrides=None):
     Path(d, "availability_overrides.tsv").write_text(overrides, encoding="utf-8")
 
 
+def _page_names(pl, card_id):
+    """A card's names as the page finds them: none for a card in "x", m[id] split on spaces, else [id]."""
+    if card_id in pl["x"]:
+        return []
+    return pl["m"][card_id].split(" ") if card_id in pl["m"] else [card_id]
+
+
 def rebuild_lines(pl, card_id):
-    """A card's lines from the payload alone, the way the page script must draw them: group the card's names
-    (pl["m"]) by row index (pl["n"]) in name order and write "p, q: " + the row's sentence for each group with
-    a sentence; "On every system checked ✓" when every name has a probed row and none has a sentence;
-    nothing when the card is not in "m" or no name is probed."""
-    names = pl["m"].get(card_id) or []
-    nsys = len(pl["s"])
+    """A card's lines from the payload alone, the way the page script must draw them (see payload()): group the
+    card's names by row index in order of first appearance, kept in a list (as the JS must keep them in an
+    array or a Map, not an object keyed by row index); write "p, q: " + the row's sentence for each group with
+    a sentence; else "On every system checked ✓" when every name has a probed row; else nothing."""
+    names = _page_names(pl, card_id)
     rows = {n: pl["r"][pl["n"][n]] for n in names if n in pl["n"]}
-    probed = [n for n in names if n in rows and any(c != "?" for c in rows[n][:nsys])]
+    probed = [n for n in names if n in rows and any(c != "?" for c in rows[n][0].split(" "))]
     if not probed:
         return []
-    groups = {}
+    groups = []                                       # [[row index, [names]], ...] in first-appearance order
     for n in names:
-        if n in rows and rows[n][nsys]:
-            groups.setdefault(pl["n"][n], []).append(n)
+        if n in rows and rows[n][1]:
+            g = next((g for g in groups if g[0] == pl["n"][n]), None)
+            if g is None:
+                groups.append([pl["n"][n], [n]])
+            else:
+                g[1].append(n)
     if not groups:
         return ["On every system checked \u2713"] if len(probed) == len(names) else []
-    return [", ".join(ns) + ": " + pl["r"][i][nsys] for i, ns in groups.items()]
+    return [", ".join(ns) + ": " + pl["r"][i][1] for i, ns in groups]
+
+
+def rebuild_kind(pl, card_id):
+    """A card's kind from the payload alone, as the page computes it: "differ" if any of its names' rows is
+    "n", else "install" if any is "i", else ""."""
+    kinds = {pl["r"][pl["n"][n]][2] for n in _page_names(pl, card_id) if n in pl["n"]}
+    return "differ" if "n" in kinds else "install" if "i" in kinds else ""
 
 
 def card(cid, keys, file="linux.md"):
@@ -243,31 +260,50 @@ class Synthetic(unittest.TestCase):
         os.makedirs(os.path.join(here, "commands"), exist_ok=True)
         Path(here, "commands", "net.md").write_text(
             "# Net\n\n### ss — sockets\nMatch: ss\n\nbody\n\n### packer — images\nMatch: packer\n\nbody\n\n"
-            "### pqr — names\nMatch: p, q, r\n\nbody\n\n### unk — not probed\nMatch: unk\n\nbody\n", encoding="utf-8")
+            "### pqr — names\nMatch: p, q, r\n\nbody\n\n### unk — not probed\nMatch: unk\n\nbody\n\n"
+            "### q — not probed either\nMatch: nosuch\n\nbody\n", encoding="utf-8")
         Path(here, "commands", P.EXCLUDED_FAMILIES[0]).write_text(
-            "# Other\n\n### nmapw — win\nMatch: nmap\n\nbody\n", encoding="utf-8")
+            "# Other\n\n### nmapw — win\nMatch: nmap\n\nbody\n\n### sudo — runas\nMatch: runas\n\nbody\n",
+            encoding="utf-8")
         Path(here, "roadmap.json").write_text(json.dumps({"nodes": [{"id": "t", "commands": ["sudo ss -ltnp"]}]}),
                                               encoding="utf-8")
         pl = A.payload(here)
-        self.assertEqual(sorted(pl), ["k", "m", "n", "r", "s"])
+        self.assertEqual(sorted(pl), ["m", "n", "r", "s", "x"])
         self.assertEqual(pl["s"], [["Alpha", "Alpha Linux 1", "pm-a-1 install {pkg}", ""],
                                    ["Beta", "Beta 2", "pm-b-2 install {pkg}", ""],
                                    ["Gamma", "Gamma 3", "pm-c-3 install {pkg}", "enable-contrib-now"]])
         data = A.load(here)
-        self.assertEqual(pl["r"], [["y", "pkg:p", "pkg:p", "Not installed on Beta, Gamma (install p)"],
-                                   ["clash:vendor", "vendor", "vendor", A.sentence("packer", data)],
-                                   ["y", "sh", "y", ""], ["y", "y", "y", ""],
-                                   ["y", "y", "pkg:sudo", "Not installed on Gamma (install sudo)"],
-                                   ["?", "?", "?", ""]])
-        # card names and the wrappers of key commands (sudo); nmap is only on an excluded card
+        self.assertEqual(pl["r"], [["y pkg:p pkg:p", "Not installed on Beta, Gamma (install p)", "n"],
+                                   ["clash:vendor vendor vendor", A.sentence("packer", data), "i"],
+                                   ["y sh y", "", ""], ["y y y", "", ""],
+                                   ["y y pkg:sudo", "Not installed on Gamma (install sudo)", "n"],
+                                   ["? ? ?", "", ""]])
+        # card names, key commands' effective words and wrappers (sudo); nmap is only on an excluded card
         self.assertEqual(pl["n"], {"p": 0, "packer": 1, "q": 0, "r": 2, "ss": 3, "sudo": 4, "unk": 5})
-        self.assertIn('cracklib <owns> /usr/sbin/packer & "more"[31m.', pl["r"][1][3])
-        self.assertEqual(pl["m"], {"ss": ["ss"], "packer": ["packer"], "pqr": ["p", "q", "r"]})
-        self.assertEqual(pl["k"], {"packer": "i", "pqr": "n"})
-        for cid, keys in (("ss", ["ss"]), ("packer", ["packer"]), ("pqr", ["p", "q", "r"]), ("unk", ["unk"])):
-            self.assertEqual(rebuild_lines(pl, cid), A.card_lines(card(cid, keys), data), cid)
-        # the JSON is safe inside a script element
-        self.assertNotIn("</", A.data_json(here))
+        self.assertIn('cracklib <owns> /usr/sbin/packer & "more"[31m.', pl["r"][1][1])
+        # ss and packer are their own single name: no "m" entry, the page falls back to [id]
+        self.assertEqual(pl["m"], {"pqr": "p q r"})
+        # an excluded card whose id is a shipped name, and a Linux card with nothing to show whose id is one
+        self.assertEqual(sorted(pl["x"]), ["q", "sudo"])
+        for c in cd.load_cards(here)[1]:
+            cid = c["id"][len("cmd-"):]
+            with self.subTest(card=cid):
+                self.assertEqual(rebuild_lines(pl, cid), A.card_lines(c, data))
+                self.assertEqual(rebuild_kind(pl, cid), A.card_kind(c, data))
+        self.assertEqual(rebuild_lines(pl, "pqr"), ["p, q: Not installed on Beta, Gamma (install p)"])
+        self.assertEqual(rebuild_lines(pl, "sudo"), [])
+        self.assertEqual(rebuild_kind(pl, "packer"), "install")
+        # the JSON is safe inside a script element: no "<" at all, and it still parses to the payload
+        with tempfile.TemporaryDirectory() as d:
+            make_tree(d, overrides="packer\ta-1\tclash:vendor\tx <!--<script></script> y\n")
+            os.makedirs(os.path.join(d, "commands"))
+            Path(d, "commands", "net.md").write_text("# Net\n\n### packer — images\nMatch: packer\n\nbody\n",
+                                                     encoding="utf-8")
+            Path(d, "roadmap.json").write_text('{"nodes": []}', encoding="utf-8")
+            js = A.data_json(d)
+            self.assertIn("\\u003c!--\\u003cscript>\\u003c/script>", js)
+            self.assertNotIn("<", js)
+            self.assertEqual(json.loads(js), A.payload(d))
         json.dumps(pl)
 
 
@@ -285,8 +321,10 @@ class CommittedData(unittest.TestCase):
             self.assertEqual(A.card_kind(c, self.data), "", c["id"])
         pl = A.payload(ROOT)
         for c in mac:
-            self.assertNotIn(c["id"][len("cmd-"):], pl["m"])
-            self.assertNotIn(c["id"][len("cmd-"):], pl["k"])
+            cid = c["id"][len("cmd-"):]
+            self.assertNotIn(cid, pl["m"])
+            self.assertEqual(rebuild_lines(pl, cid), [])
+            self.assertEqual(rebuild_kind(pl, cid), "")
 
     def test_systems_come_from_the_tsv_header(self):
         with open(os.path.join(ROOT, "availability.tsv"), encoding="utf-8") as f:
@@ -300,16 +338,50 @@ class CommittedData(unittest.TestCase):
         for key in cells:
             self.assertIn(key, self.data["clash"])
 
-    def test_page_rebuilds_every_card_line_from_the_payload(self):
+    def test_page_rebuilds_every_card_line_and_kind_from_the_payload(self):
         pl = A.payload(ROOT)
         for c in self.cards:
+            cid = c["id"][len("cmd-"):]
             with self.subTest(card=c["id"]):
-                self.assertEqual(rebuild_lines(pl, c["id"][len("cmd-"):]), A.card_lines(c, self.data))
-        self.assertEqual(sum(1 for c in self.cards if A.card_lines(c, self.data)), len(pl["m"]))
+                self.assertEqual(rebuild_lines(pl, cid), A.card_lines(c, self.data))
+                self.assertEqual(rebuild_kind(pl, cid), A.card_kind(c, self.data))
         # every wrapper a key command uses has a row, so the popover has a line
-        for w in ("sudo",):
-            self.assertIn(w, pl["n"])
-            self.assertTrue(pl["r"][pl["n"][w]][len(pl["s"])])
+        self.assertIn("sudo", pl["n"])
+        self.assertTrue(pl["r"][pl["n"]["sudo"]][1])
+
+    def test_the_fallback_to_the_card_id_never_gives_a_card_a_line_it_should_not_have(self):
+        pl = A.payload(ROOT)
+        for c in self.cards:
+            cid = c["id"][len("cmd-"):]
+            if cid in pl["m"] or cid in pl["x"] or cid not in pl["n"]:
+                continue
+            with self.subTest(card=c["id"]):
+                self.assertNotIn(c["file"], P.EXCLUDED_FAMILIES)
+                self.assertEqual(A.card_names(c), [cid])
+        for c in self.cards:
+            if c["file"] in P.EXCLUDED_FAMILIES:
+                cid = c["id"][len("cmd-"):]
+                self.assertTrue(cid in pl["x"] or cid not in pl["n"], cid)
+
+    def test_every_badge_has_something_to_open(self):
+        pl = A.payload(ROOT)
+        index, sub = cd.key_index(self.cards)
+        cmds = A._key_commands(ROOT)
+        badged = 0
+        for cmd in cmds:
+            kind, wrapper = A.command_badge(cmd, index, sub, self.data)
+            if not kind:
+                continue
+            badged += 1
+            word = wrapper or A.effective_word(cmd, index, sub)
+            with self.subTest(cmd=cmd):
+                self.assertIn(word, pl["n"])
+                self.assertEqual(pl["r"][pl["n"][word]][2], kind)
+                self.assertTrue(pl["r"][pl["n"][word]][1])
+        self.assertGreater(badged, 300)
+        for cmd in ("pvesm status", "yamllint .gitlab-ci.yml"):
+            self.assertIn(cmd, cmds)
+            self.assertIn(A.effective_word(cmd, index, sub), pl["n"])
 
     def test_wrapper_decides_when_the_word_is_only_a_note(self):
         index, sub = cd.key_index(self.cards)
@@ -320,8 +392,7 @@ class CommittedData(unittest.TestCase):
         self.assertEqual(A.command_badge(cmd, index, sub, self.data), ("n", "sudo"))
 
     def test_payload_fits_the_budget(self):
-        blob = json.dumps(A.payload(ROOT), separators=(",", ":"), ensure_ascii=False).encode()
-        self.assertEqual(len(A.data_json(ROOT).encode()), len(blob) + A.data_json(ROOT).count("<\\/"))
+        blob = A.data_json(ROOT).encode()
         self.assertLessEqual(len(blob), A.AVAIL_JSON_MAX)
 
 
