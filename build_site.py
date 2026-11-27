@@ -682,7 +682,7 @@ HOME_LINKS = [  # (file, icon, title, subtitle) for the home page launchpad
     ("interview-guide.md", "🎤", "Interview practice", "114 prompts by stage, answers collapsed"),
     (LABS_FILE, "🧪", "Hands-on labs", "Fix a real incident on a disposable server, checked live"),
     (DRILLS_FILE, "🎯", "Decision drills", "Play a real outage move by move, then read the post-mortem"),
-    ("54-practice-arena.md", "🎮", "Practice Arena", "165 free-first sites and games to practise safely"),
+    ("54-practice-arena.md", "🎮", "Practice Arena", "166 free-first sites and games to practise safely"),
 ]
 
 

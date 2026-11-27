@@ -1,7 +1,7 @@
 # 54 — Practice Arena: Sites and Games to Train DevOps Skills
 
 Reading gives you the map. Practice gives you the reflexes you need when a real server breaks and
-nobody is there to ask. This module collects 165 places where you can practise DevOps work with your
+nobody is there to ask. This module collects 166 places where you can practise DevOps work with your
 hands: servers that are already broken, games for the command line and Git, DNS and TLS
 playgrounds, Docker, Kubernetes and cloud labs, incident drills, defensive security ranges, SQL
 puzzles and project challenges. It also includes the kind of site that started the list:
@@ -9,8 +9,8 @@ puzzles and project challenges. It also includes the kind of site that started t
 
 The first 80 sites were opened, or seen at their exact address in search results, on 3 October
 2026. A second sweep on 7 November 2026 added 51 more and re-tested about 40 of the first 80; a third
-on 9 November added 34, for 165 in all, plus about 240 checked deep links into SadServers, iximiuz and Killercoda that the map's "Prove it" ladders use. Every row added or changed by those sweeps says "checked
-7 Nov 2026" or "checked 9 Nov 2026" in its Cost column; every other row still reflects 3 October. Nothing was signed up for in that sweep, so its
+on 9 November added 34, plus about 240 checked deep links into SadServers, iximiuz and Killercoda that the map's "Prove it" ladders use. The SimuVeda System Design Lab joined on 27 November, for 166 in all. Every row added or changed by those sweeps says "checked
+7 Nov 2026", "checked 9 Nov 2026" or "checked 27 Nov 2026" in its Cost column; every other row still reflects 3 October. Nothing was signed up for in that sweep, so its
 "free" labels describe each site as it looks before you log in. Free comes first. Every table runs from Free to
 Freemium to Paid, each section opens with its best free option and closes with a **Free-only
 path**, and paid options show the price model the site displayed that day. Free tiers change
@@ -699,6 +699,7 @@ and the reading lists show how other teams failed.
 | [Server Survival](https://pshenok.github.io/server-survival/) | A cloud-architecture tower defence: place WAFs, load balancers, queues, caches, replicas and GeoDNS against traffic and DDoS waves on a budget | **Free** · open source, no account; use this original, not the copies · runs in the browser · checked 7 Nov 2026 | L1–L3 · Junior–Senior | [Senior architecture](39-learn-senior-architecture.md), [Why is it slow?](23-playbook-slow-system.md) |
 | [SDPD](https://sdpd.live/) | Diagnose 33 distributed-system failures, such as split brain, stale reads, a thundering herd and hot partitions, plus a chaos simulator | **Free** · open source, no sign-up · runs in the browser · checked 7 Nov 2026 | L2–L3 · Mid–Senior | [Senior architecture](39-learn-senior-architecture.md) |
 | [System Design Sim](https://systemdesignsim.com/playground) | Build on real AWS, Azure or GCP instance sizes while p99 latency, errors and the monthly bill update; flash-sale challenges up to 20,000 requests a second | **Free** · no account · runs in the browser · checked 7 Nov 2026 | L2–L4 · Mid–Lead | [Senior architecture](39-learn-senior-architecture.md), [On-prem vs cloud](55-paths-onprem-vs-cloud.md) |
+| [SimuVeda System Design Lab](https://sysdesign.simuveda.in/) | 49 simulations of system-design building blocks: push traffic, crash a server or change one setting and watch latency, errors and queues move. The [API gateway lab](https://sysdesign.simuveda.in/lab/#api-gateway) shows a live nginx.conf with `limit_req`, `proxy_cache`, `max_fails`, `least_conn` and `ip_hash`; the [interview path](https://sysdesign.simuveda.in/lab/?path=interview) runs nine labs in order. The map's study paths link 10 of its labs, and the interview path, from 13 topics | **Free** · no sign-up; a free-account invitation may appear once, and analytics load only if you accept the banner ("No thanks" works) · runs in the browser (simulations, not real systems) · checked 27 Nov 2026 | L2–L4 · Mid–Lead | [Senior architecture](39-learn-senior-architecture.md), [Databases](38-learn-databases-ops.md), [Career ladder](40-career-ladder.md) |
 | [The Incident Challenge](https://theincidentchallenge.com/) | Live rounds every other Monday with a 24-hour window: compare staging with production logs, requests, services and config to find the cause, ranked by solve time | **Free** as far as shown (no price) · Google or LinkedIn sign-in, even for the demo · runs in the browser · checked 7 Nov 2026 | L2–L4 · Mid–Lead | [Site down](25-playbook-site-down.md), [Why is it slow?](23-playbook-slow-system.md) |
 | [PagerDuty Incident Response](https://response.pagerduty.com/) | Role guides for incident commander, deputy, scribe, subject-matter expert and liaisons, severity levels, a postmortem template and an open [training course](https://response.pagerduty.com/training/courses/incident_response/) | **Free** · no sign-up · documentation to read and adapt · checked 7 Nov 2026 | L1–L4 · Junior–Lead | [DevOps day to day](52-devops-day-to-day.md), [CI/CD, IaC & SRE](33-learn-cicd-iac-sre.md) |
 | [The VOID](https://www.thevoid.community/) | Search over 10,000 public incident reports by impact type in its [database](https://www.thevoid.community/database) | **Free** to browse · no sign-up · runs in the browser · checked 7 Nov 2026 | L2–L4 · Mid–Lead | [Senior architecture](39-learn-senior-architecture.md) |

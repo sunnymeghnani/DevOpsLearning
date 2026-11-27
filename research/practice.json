@@ -2,7 +2,7 @@
  "domain": "practice",
  "module": "54-practice-arena.md",
  "checked_on": "2026-10-03",
- "updated_on": "2026-11-09",
+ "updated_on": "2026-11-27",
  "method": "Each site was fetched with WebFetch or found at its exact URL in WebSearch results on 2026-10-03. Reddit, Stack Overflow, Server Fault and Stack Exchange were not accessed. Descriptions are paraphrased. Prices are as each site displayed them on 2026-10-03. Second pass on 2026-11-07: 51 sites added from the research report 'New free DevOps practice sites' and its notes (nothing was signed up for, so free labels describe each site before login); about 40 existing entries re-tested; the three Wiz CTF domains were re-checked with dig and an HTTPS request.",
  "schema": {
   "note": "Single practice catalog. Later per-topic links should reference sites by id.",
@@ -55,22 +55,22 @@
   "L4": "Senior/Lead, SRE"
  },
  "counts": {
-  "sites": 165,
-  "sites_verified": 165,
+  "sites": 166,
+  "sites_verified": 166,
   "sites_unverified": 0,
   "by_cost": {
-   "free": 148,
+   "free": 149,
    "freemium": 12,
    "paid": 5
   },
   "by_runs": {
-   "browser": 107,
+   "browser": 108,
    "vendor-account": 9,
    "throwaway-vm": 39,
    "own-cloud-account": 10
   },
   "by_status": {
-   "ok": 163,
+   "ok": 164,
    "unreachable": 2,
    "retired": 0
   },
@@ -79,7 +79,8 @@
   "excluded": 70,
   "catalogs": 8,
   "added_2026_11_09": 34,
-  "deep_links": 314
+  "deep_links": 327,
+  "added_2026_11_27": 1
  },
  "sites": [
   {
@@ -9795,6 +9796,127 @@
    "checked_on": "2026-11-09",
    "status": "ok",
    "added_on": "2026-11-09"
+  },
+  {
+   "id": "simuveda-sysdesign",
+   "name": "SimuVeda System Design Lab",
+   "category": "sre",
+   "also_in": [],
+   "url": "https://sysdesign.simuveda.in/",
+   "verified": true,
+   "verified_on": "2026-11-27",
+   "verification": "fetched",
+   "cost": "free",
+   "price_model": "Free · no sign-up · runs in the browser; an optional free-account invitation may appear once, and analytics load only if you accept the banner (\"No thanks\" works) · checked 27 Nov 2026",
+   "levels": [
+    "L2",
+    "L3",
+    "L4"
+   ],
+   "stages": [
+    "Mid-level",
+    "Senior",
+    "Senior/Lead"
+   ],
+   "description": "49 browser simulations of system-design building blocks: push traffic, crash a server or change one setting and watch latency, errors and queues move. The API gateway lab shows a live nginx.conf (limit_req, proxy_cache, max_fails, least_conn, ip_hash); guided interview and backend paths and a build-your-own workbench. Teaching simulation, not a real system.",
+   "first_task": "Open the API gateway lab, crash one upstream and say which layer answered 502; then switch on rate limiting and find the line in nginx.conf that returns 429.",
+   "handbook_modules": [
+    "39-learn-senior-architecture.md",
+    "38-learn-databases-ops.md",
+    "43-traefik-and-reverse-proxies.md",
+    "40-career-ladder.md"
+   ],
+   "urls": [
+    {
+     "url": "https://sysdesign.simuveda.in/",
+     "what": "main page linked from the module",
+     "how": "fetched",
+     "verified": true,
+     "verified_on": "2026-11-27"
+    },
+    {
+     "url": "https://sysdesign.simuveda.in/lab/",
+     "what": "the labs; each lab is a #id on this page",
+     "how": "fetched",
+     "verified": true,
+     "verified_on": "2026-11-27"
+    }
+   ],
+   "notes": "Uses Google Analytics only after opt-in; choose \"No thanks\" on the banner. A guest invitation to create a free account can appear after about a minute of use; close it. Lab ids are client-side anchors read from the site on 27 Nov 2026.",
+   "signup": "none",
+   "runs": "browser",
+   "level": "L2–L4",
+   "modules": [
+    "39",
+    "38",
+    "43",
+    "40"
+   ],
+   "tracks": [
+    "sre",
+    "web",
+    "data",
+    "kubernetes",
+    "containers",
+    "observability"
+   ],
+   "checked_on": "2026-11-27",
+   "status": "ok",
+   "added_on": "2026-11-27",
+   "deep_links": [
+    {
+     "label": "API gateway lab: nginx.conf with limit_req, proxy_cache and max_fails",
+     "url": "https://sysdesign.simuveda.in/lab/#api-gateway"
+    },
+    {
+     "label": "Rate limiting lab: fixed window, sliding window and token bucket",
+     "url": "https://sysdesign.simuveda.in/lab/#rate-limiting"
+    },
+    {
+     "label": "Load balancing lab: crash a server, wait for the health check",
+     "url": "https://sysdesign.simuveda.in/lab/#load-balancing"
+    },
+    {
+     "label": "Raft consensus lab: crash the leader, lose the majority",
+     "url": "https://sysdesign.simuveda.in/lab/#raft-consensus"
+    },
+    {
+     "label": "Service discovery lab: heartbeats, TTLs and stale client caches",
+     "url": "https://sysdesign.simuveda.in/lab/#service-discovery"
+    },
+    {
+     "label": "Connection pooling lab: a pool against a connection per request",
+     "url": "https://sysdesign.simuveda.in/lab/#connection-pooling"
+    },
+    {
+     "label": "Transactions lab: atomic commits and pulling the plug",
+     "url": "https://sysdesign.simuveda.in/lab/#database-transactions"
+    },
+    {
+     "label": "Replication lab: N, W and R quorums and stale reads",
+     "url": "https://sysdesign.simuveda.in/lab/#replication"
+    },
+    {
+     "label": "Resilience lab: retry storms and circuit breakers",
+     "url": "https://sysdesign.simuveda.in/lab/#resilience"
+    },
+    {
+     "label": "Logging system lab: agents, a Kafka buffer and the indexer",
+     "url": "https://sysdesign.simuveda.in/lab/#logging-system"
+    },
+    {
+     "label": "Interview crash course (guided path)",
+     "url": "https://sysdesign.simuveda.in/lab/?path=interview"
+    },
+    {
+     "label": "Backend fundamentals (guided path)",
+     "url": "https://sysdesign.simuveda.in/lab/?path=backend"
+    },
+    {
+     "label": "Build your own system (workbench)",
+     "url": "https://sysdesign.simuveda.in/workbench/"
+    }
+   ]
   }
  ],
  "dead_or_renamed": [

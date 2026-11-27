@@ -956,3 +956,23 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 - **Run time:** 3 min 30 s for all five systems.
 - **Tests:** 378 pass on the host; `probe --check` exits 0.
 - **Next:** part 2, the site (`avail_site.py`).
+
+## 36. Practice Arena: SimuVeda System Design Lab, 166 sites (27 November 2026)
+
+- **What it is:** https://sysdesign.simuveda.in/ has 49 free browser simulations with no sign-up. You push traffic, crash a server or change one setting and watch the numbers. The API gateway lab shows a live nginx.conf (`limit_req`, `proxy_cache`, `max_fails`, `least_conn`, `ip_hash`). It has guided interview and backend paths and a workbench. Analytics load only if you accept its banner ("No thanks" works), and a free-account invitation may appear once. The owner approved adding it.
+- **Catalog:** `research/practice.json` has a new entry, `simuveda-sysdesign` (category `sre`, L2–L4, free, `signup: none`, `runs: browser`), with 13 deep links. Counts: 166 sites, 327 deep links. Module 54 §10 has a new row, and the intro and the home card now say 166.
+- **Linked from study paths, not "Prove it":** it is a teaching simulation, like Protocol Explorer. Also, 111 of the 123 topics already show the full 3 Prove-it sites. One "Explore —" item was added to each of 13 topics, after the existing learning tools, and no topic has more than three tools:
+  - proxy-problems and site-down-walk: API gateway;
+  - crowdsec-fail2ban: rate limiting;
+  - swarm and kubeadm-cluster: Raft consensus;
+  - swarm-in-practice: load balancing;
+  - k8s-services-dns: service discovery;
+  - db-incidents: connection pooling;
+  - db-basics: transactions;
+  - db-ha: replication;
+  - availability-dr: resilience;
+  - logs-loki: logging system;
+  - milestone-mid: the interview path.
+- **Skipped because a topic already had three tools:** reverse-proxy (API gateway), cloud-architecture (multi-region failover) and perf-deep-dive (capacity). Deadlock and query optimisation were skipped too, because db-incidents is full after connection pooling. No handbook topic covers caching, Redis eviction or messaging (queues, Kafka) closely enough, so those labs were skipped. The payment labs were skipped by design.
+- **Checked:** every linked lab URL was loaded in the built-in browser on 27 Nov 2026, and each page title named the right lab. Each id also appears in the landing page and the lab bundle.
+- **Size:** `index.html` went from 15,500,082 to 15,504,762 bytes (+4,680), within the 15,950,000 budget. The build had no warnings, 378 tests pass, and the prepublish scan found 0 personal or secret findings and 0 external loads. Not republished.

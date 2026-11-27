@@ -3003,6 +3003,11 @@
      "url": "https://redis.io/try/sandbox/"
     },
     {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, transactions: crash the server mid-transfer, with and without a transaction, and count the money (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#database-transactions"
+    },
+    {
      "type": "note",
      "label": "Handbook: listen_addresses and pg_hba.conf",
      "file": "38-learn-databases-ops.md",
@@ -4212,6 +4217,11 @@
      "url": "https://redbot.org/"
     },
     {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, API gateway: see which layer answered, a 502 from the gateway when its upstream dies or a 429 from limit_req (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#api-gateway"
+    },
+    {
      "type": "note",
      "label": "Handbook: The layered walk, step by step",
      "file": "25-playbook-site-down.md",
@@ -4311,6 +4321,11 @@
      "type": "lab",
      "label": "Explore — Will It CORS? (HTTP Toolkit): what the server must send for a cross-origin request (free, browser)",
      "url": "https://httptoolkit.com/will-it-cors/"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, API gateway: crash an upstream and the nginx in front answers 502; its live nginx.conf shows limit_req, proxy_cache and max_fails (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#api-gateway"
     },
     {
      "type": "note",
@@ -5583,6 +5598,11 @@
      "url": "https://kubernetes-explained.vercel.app/"
     },
     {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, service discovery: a crashed instance keeps getting traffic until heartbeats and client caches catch up, like a stale endpoint (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#service-discovery"
+    },
+    {
      "type": "kodekloud",
      "label": "KodeKloud notes — Troubleshooting Internal Networking (Kubernetes Networking Deep Dive)",
      "url": "https://notes.kodekloud.com/docs/Kubernetes-Networking-Deep-Dive/Kubernetes-Services/Troubleshooting-Internal-Networking/page"
@@ -5896,6 +5916,11 @@
      "type": "lab",
      "label": "Explore — PGTune: starting postgresql.conf memory and WAL settings for your hardware (free, browser)",
      "url": "https://pgtune.leopard.in.ua/"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, connection pooling: a small pool queues and times out under load, and a connection per request hits the server's limit (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#connection-pooling"
     },
     {
      "type": "note",
@@ -6398,6 +6423,11 @@
      "heading": "Self-check and exit test"
     },
     {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, interview crash course: nine guided simulations in order for the system-design round (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/?path=interview"
+    },
+    {
      "type": "note",
      "label": "Handbook: Mid-level skills checklist",
      "file": "40-career-ladder.md",
@@ -6842,6 +6872,11 @@
      "type": "kodekloud",
      "label": "KodeKloud notes — Docker Swarm section (Docker Certified Associate)",
      "url": "https://notes.kodekloud.com/docs/Docker-Certified-Associate-Exam-Course/Docker-Swarm/Section-Introduction"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, Raft consensus: crash the leader and watch the election; with too few managers up, writes stop committing (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#raft-consensus"
     },
     {
      "type": "note",
@@ -8473,6 +8508,11 @@
      "url": "https://thesecretlivesofdata.com/raft/"
     },
     {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, Raft consensus: the majority rule behind etcd quorum; stop members until writes no longer commit (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#raft-consensus"
+    },
+    {
      "type": "note",
      "label": "Handbook: containerd with SystemdCgroup",
      "file": "31-learn-kubernetes.md",
@@ -9732,6 +9772,11 @@
      "url": "https://regex101.com/"
     },
     {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, rate limiting: who gets a 429 under a fixed window, a sliding window and a token bucket, before you reach for bans (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#rate-limiting"
+    },
+    {
      "type": "kodekloud",
      "label": "KodeKloud notes — UFW Firewall Basics (CKS, System Hardening)",
      "url": "https://notes.kodekloud.com/docs/Certified-Kubernetes-Security-Specialist-CKS/System-Hardening/UFW-Firewall-Basics/page"
@@ -10057,6 +10102,11 @@
      "type": "lab",
      "label": "Explore — RaftScope: a five-server Raft cluster you can stop and restart (free, browser)",
      "url": "https://raft.github.io/"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, replication: choose N, W and R, watch stale reads appear, and fail a replica to see writes refused (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#replication"
     },
     {
      "type": "note",
@@ -10474,6 +10524,11 @@
      "type": "lab",
      "label": "Explore — VictoriaLogs playground: filter live Kubernetes logs (free, no login; LogsQL ≠ LogQL, so learn the filtering, not Loki syntax)",
      "url": "https://play-vmlogs.victoriametrics.com/"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, logging system: ship straight to the indexer or through a Kafka buffer during an incident, and see what DEBUG does to storage (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#logging-system"
     },
     {
      "type": "note",
@@ -11196,6 +11251,11 @@
      "type": "lab",
      "label": "Explore — CloudPing.co: latency between AWS regions, p10 to p99, for a DR region choice (free, browser)",
      "url": "https://www.cloudping.co/"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, resilience: retries without backoff turn a slow dependency into a retry storm; a circuit breaker lets it recover (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#resilience"
     },
     {
      "type": "note",
@@ -12152,6 +12212,11 @@
      "type": "kodekloud",
      "label": "KodeKloud notes: Docker Overlay Network (Docker Certified Associate)",
      "url": "https://notes.kodekloud.com/docs/Docker-Certified-Associate-Exam-Course/Docker-Swarm/Docker-Overlay-Network/page"
+    },
+    {
+     "type": "lab",
+     "label": "Explore — SimuVeda System Design Lab, load balancing: round robin keeps feeding a dead server until the health check drops it, the shape of \"502 on every second request\" (free, browser simulation, no sign-up)",
+     "url": "https://sysdesign.simuveda.in/lab/#load-balancing"
     },
     {
      "type": "note",
