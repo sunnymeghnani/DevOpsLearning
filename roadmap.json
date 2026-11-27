@@ -9773,7 +9773,7 @@
     },
     {
      "type": "lab",
-     "label": "Explore — SimuVeda System Design Lab, rate limiting: who gets a 429 under a fixed window, a sliding window and a token bucket, before you reach for bans (free, browser simulation, no sign-up)",
+     "label": "Explore — SimuVeda System Design Lab, rate limiting: one burst against a fixed window, a sliding window and a token bucket, to see which requests get a 429, before you reach for bans (free, browser simulation, no sign-up)",
      "url": "https://sysdesign.simuveda.in/lab/#rate-limiting"
     },
     {
@@ -10105,7 +10105,7 @@
     },
     {
      "type": "lab",
-     "label": "Explore — SimuVeda System Design Lab, replication: choose N, W and R, watch stale reads appear, and fail a replica to see writes refused (free, browser simulation, no sign-up)",
+     "label": "Explore — SimuVeda System Design Lab, replication: set N, W and R, see when a read returns old data, and take a replica down to see writes refused (free, browser simulation, no sign-up)",
      "url": "https://sysdesign.simuveda.in/lab/#replication"
     },
     {
@@ -11254,7 +11254,7 @@
     },
     {
      "type": "lab",
-     "label": "Explore — SimuVeda System Design Lab, resilience: retries without backoff turn a slow dependency into a retry storm; a circuit breaker lets it recover (free, browser simulation, no sign-up)",
+     "label": "Explore — SimuVeda System Design Lab, resilience: retries with no backoff keep a recovering dependency overloaded; a circuit breaker gives it room to recover (free, browser simulation, no sign-up)",
      "url": "https://sysdesign.simuveda.in/lab/#resilience"
     },
     {
