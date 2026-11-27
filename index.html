@@ -70015,10 +70015,10 @@ const name = hd ? hd.textContent.split(" — ")[0] : id;
 return h("a", { href: "#cmd-" + id, class: "kc-d", title: "Command Decoder: " + (hd ? hd.textContent : name),
 onclick: e => { if (panel.contains(e.currentTarget)) { e.preventDefault(); jumpTo("cmd-" + id); } } }, i ? name + " ›" : "Decode ›");
 });
-const w = x[4], av = x[3] && (w || dec[0]) && h("button", { class: "av-b av-" + x[3], type: "button",
+const w = x[4], av = x[3] && (w || dec[0]) && h("button", { class: "no-index av-b av-" + x[3], type: "button",
 "aria-label": (x[3] === "i" ? "Install first" : "Not on every system") + (w ? ": where " + w + " is installed" : ": open " + dec[0].title),
-"aria-haspopup": w ? "dialog" : null, onclick: e => { if (!w) dec[0].click(); else if (window.__avail) window.__avail.popover(x[4], e.currentTarget); } },
-x[3] === "i" ? "install first" : "not on every system");
+"aria-haspopup": w ? "dialog" : null, "aria-expanded": w ? "false" : null, onclick: e => { if (!w) dec[0].click(); else if (window.__avail) window.__avail.popover(x[4], e.currentTarget); } },
+x[3] === "i" ? "install first" : "not on every system") || null;
 return h("div", { class: "kc" }, row, h("div", { class: "kc-meta" }, String(x[0]),
 h("span", { class: "kc-b kc-" + x[1], title: k[1] }, k[0]), av, ...dec));
 }
@@ -70743,9 +70743,13 @@ let top = r.bottom + 6;
 if (top + hh > vh - 8 && r.top - hh - 6 >= 8) top = r.top - hh - 6;
 box.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + "px";
 box.style.top = Math.max(8, Math.min(top, vh - hh - 8)) + "px";
+const live = f => e => { if (!at.isConnected) shut(0); else f(e); };
 const on = [["keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(1); } }],
 ["pointerdown", e => { if (!box.contains(e.target) && !at.contains(e.target)) shut(1); }],
-["scroll", e => { if (!box.contains(e.target)) shut(0); }], ["resize", () => shut(0)]];
+["scroll", e => { if (!box.contains(e.target)) shut(0); }], ["resize", () => shut(0)],
+["focusout", e => { const t = e.relatedTarget;
+if (box.contains(e.target) && !box.contains(t) && t !== at) { shut(0); setTimeout(() => { if (at.isConnected) at.focus({ preventScroll: true }); }, 0); } }]]
+.map(([t, f]) => [t, live(f)]);
 for (const [t, f] of on) W.addEventListener(t, f, true);
 pop = { box, at, on };
 at.setAttribute("aria-expanded", "true");

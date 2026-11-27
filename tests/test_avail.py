@@ -255,8 +255,25 @@ class Synthetic(unittest.TestCase):
     def test_no_system_name_in_source(self):
         with open(os.path.join(ROOT, "avail_site.py"), encoding="utf-8") as f:
             src = f.read().lower()
-        for word in ("ubuntu", "debian", "rocky", "fedora", "alpine", "epel", "contrib"):
-            self.assertNotIn(word, src)
+        # every system the TSV names (first word of its label) and every extra repository, so a new one is covered
+        systems, _ = P.parse_tsv(Path(ROOT, "availability.tsv").read_text(encoding="utf-8"))
+        words = {s["label"].split()[0].lower() for s in systems}
+        js = json.loads(Path(ROOT, "labs", "vm", "systems.json").read_text(encoding="utf-8"))
+        words |= {s["extra_repo"]["id"].lower() for s in js["systems"] if s.get("extra_repo")}
+        self.assertGreaterEqual(len(words), 7)
+        words |= {"ubuntu", "debian", "rocky", "fedora", "alpine", "epel", "contrib"}
+        for word in sorted(words):
+            self.assertNotIn(word, src, word)
+
+    def test_clash_reason_with_the_split_words_is_refused(self):
+        for bad in ("see it · elsewhere", "Get the intended tool: here"):
+            with self.subTest(reason=bad), tempfile.TemporaryDirectory() as d:
+                make_tree(d, overrides=f"packer\ta-1\tclash:vendor\t{bad}\n")
+                with self.assertRaisesRegex(ValueError, "packer"):
+                    A.load(d)
+        with tempfile.TemporaryDirectory() as d:                  # the same words in a non-clash row are fine
+            make_tree(d, overrides="r3\t*\tother\tsee it · elsewhere\n")
+            A.load(d)
 
     def test_payload_synthetic(self):
         here = self.tmp.name
@@ -427,7 +444,6 @@ class CommittedData(unittest.TestCase):
 
 
 PAGE_LIMIT = 15_950_000                 # the hard page cap every module's tests keep
-PAGE_BASELINE = 15_504_762              # index.html before part 2 of the availability work
 PAGE_GROWTH_MAX = 81_920                # design 2: at most 80 KB added by part 2
 AVAIL_DATA_RE = r'<script type="application/json" id="avail-data">(.*?)</script>'
 
@@ -607,6 +623,7 @@ class El {
   appendChild(c) { if (c.parentNode && c.remove) c.remove(); c.parentNode = this; this.children.push(c); return c; }
   remove() { const p = this.parentNode; if (p) { p.children = p.children.filter(x => x !== this); this.parentNode = null; } }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
+  get isConnected() { return doc.body.contains(this); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }
@@ -622,7 +639,7 @@ const doc = { readyState: 'complete', activeElement: null, body: new El('body', 
   getElementById: id => (id === 'avail-data' ? { textContent: json } : null), querySelectorAll: () => [],
   addEventListener() {}, createElement: t => new El(t), createTextNode: t => ({ textContent: String(t), nodeType: 3 }) };
 const ls = {};
-const ctx = { document: doc, setTimeout: () => 0, innerWidth: 800, innerHeight: 600,
+const timers = [], ctx = { document: doc, setTimeout: f => timers.push(f), innerWidth: 800, innerHeight: 600,
   addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); },
   removeEventListener: (t, f) => { ls[t] = (ls[t] || []).filter(x => x !== f); } };
 ctx.window = ctx;
@@ -660,6 +677,27 @@ const p4 = A.popover('sudo', at);
 doc.activeElement = p4;
 const again = A.popover('sudo', at);
 out.toggle = { closed: !p4.parentNode, ret: again, focus: doc.activeElement === at };
+const p5 = A.popover('sudo', at), x5 = p5.children[p5.children.length - 1], other = btn({});
+fire('focusout', { target: x5, relatedTarget: p5.children[0] });
+fire('focusout', { target: x5, relatedTarget: at });
+out.focusKeeps = !!p5.parentNode;
+doc.activeElement = x5;
+fire('focusout', { target: x5, relatedTarget: other });
+out.focusDeferred = doc.activeElement === x5;                    // the Tab move finishes first
+timers.splice(0).forEach(f => f());
+out.focusLeaves = { closed: !p5.parentNode, focus: doc.activeElement === at, expanded: at.getAttribute('aria-expanded') };
+const p7 = A.popover('sudo', at);
+doc.activeElement = null;
+fire('focusout', { target: p7, relatedTarget: null });          // Tab past the last control leaves the page
+timers.splice(0).forEach(f => f());
+out.focusOffPage = { closed: !p7.parentNode, focus: doc.activeElement === at };
+other.remove();
+const p6 = A.popover('sudo', at2);
+at2.remove();
+doc.activeElement = p6;
+fire('keydown', { key: 'a', preventDefault() {}, stopPropagation() {} });
+out.detached = { closed: !p6.parentNode, focus: doc.activeElement === at2 };
+body.appendChild(at2);
 out.listeners = Object.values(ls).reduce((n, a) => n + a.length, 0);
 out.unknown = A.popover('nosuch', at);
 out.left = Object.values(ls).reduce((n, a) => n + a.length, 0) + body.children.length;
@@ -725,6 +763,11 @@ class Popover(unittest.TestCase):
         self.assertTrue(o["anchorKeeps"])
         self.assertEqual(o["outside"], {"closed": True, "focus": True})
         self.assertEqual(o["toggle"], {"closed": True, "ret": None, "focus": True})
+        self.assertTrue(o["focusKeeps"])                     # focus moving inside the box or to its button
+        self.assertEqual(o["focusLeaves"], {"closed": True, "focus": True, "expanded": "false"})
+        self.assertEqual(o["focusOffPage"], {"closed": True, "focus": True})
+        self.assertTrue(o["focusDeferred"])
+        self.assertEqual(o["detached"], {"closed": True, "focus": False})   # its button gone: closed, focus not sent there
         self.assertEqual(o["listeners"], 0)                 # every window listener removed on close
         self.assertIsNone(o["unknown"])
         self.assertEqual(o["left"], 2)                      # only the two buttons are left in the body
@@ -782,8 +825,13 @@ class Page(unittest.TestCase):
     def test_size_budget(self):
         size = os.path.getsize(os.path.join(ROOT, "index.html"))
         self.assertLessEqual(size, PAGE_LIMIT)
-        self.assertLessEqual(size, PAGE_BASELINE + PAGE_GROWTH_MAX)      # 15,586,682
         self.assertLess(os.path.getsize(os.path.join(ROOT, "artifact.html")), PAGE_LIMIT)
+
+    def test_assets_fit_part_2_budget(self):
+        """Design 2: what part 2 adds to the page (the data, the script, the CSS) stays within 80 KB. The page as a
+        whole is held only to PAGE_LIMIT, so unrelated growth elsewhere does not fail this module."""
+        size = sum(len(t.encode()) for t in (A.data_json(ROOT), A.AVAIL_SCRIPT, A.AVAIL_CSS))
+        self.assertLessEqual(size, PAGE_GROWTH_MAX, size)
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_committed_cards_and_boxes_from_the_page_script(self):

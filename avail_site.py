@@ -45,6 +45,7 @@ OVERRIDES_FILE = "availability_overrides.tsv"
 AVAIL_JSON_MAX = 81_920
 ALL_FINE = "On every system checked ✓"
 SEP = " · "
+CLASH_GET = "Get the intended tool: "     # the page script splits a clash sentence on this and SEP
 PRESENT = ("y", "root", "bb", "sh", "bash")     # the name is there in some form (never a clash: cell)
 FINE = ("y", "sh")                               # what needs no word at all
 BADGE = {"install": "i", "differ": "n"}
@@ -95,6 +96,11 @@ def load(here):
     overrides = P.parse_overrides(_read(here, OVERRIDES_FILE), {i: e.get("id") for i, e in extra.items()})
     clash = {(o["name"], o["system"]): clean(o["reason"]) for o in overrides
              if o["status"].startswith(P.CLASH) and table.get(o["name"], {}).get(o["system"]) == o["status"]}
+    for o in overrides:     # the page's clashPart() finds a clash part by these words: a reason must not hold them
+        bad = o["status"].startswith(P.CLASH) and next((t for t in (CLASH_GET, SEP) if t in clean(o["reason"])), None)
+        if bad:
+            raise ValueError(f"clash reason for {o['name']} on {o['system']} holds {bad!r}, which the page "
+                             "uses to split the sentence")
     shorts = short_labels([s["label"] for s in systems])
     return {"systems": [{"id": s["id"], "short": sh, "label": s["label"], "install": s["install"],
                          "enable": extra.get(s["id"], {}).get("enable") or ""} for s, sh in zip(systems, shorts)],
@@ -139,7 +145,7 @@ def _clash_sentence(short, name, cell, reason):
     out = f'{short}: a different program answers to "{name}".'
     if reason:
         out += " " + reason + ("" if reason.endswith((".", "!", "?")) else ".")
-    return out + " Get the intended tool: " + _how(cell[len(P.CLASH):])
+    return out + " " + CLASH_GET + _how(cell[len(P.CLASH):])
 
 
 def sentence(name, data):
@@ -585,9 +591,16 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     if (top + hh > vh - 8 && r.top - hh - 6 >= 8) top = r.top - hh - 6;
     box.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + "px";
     box.style.top = Math.max(8, Math.min(top, vh - hh - 8)) + "px";
+    /* every handler first checks the button is still in the page: a redrawn panel leaves the box with nothing to return to */
+    const live = f => e => { if (!at.isConnected) shut(0); else f(e); };
     const on = [["keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(1); } }],
       ["pointerdown", e => { if (!box.contains(e.target) && !at.contains(e.target)) shut(1); }],
-      ["scroll", e => { if (!box.contains(e.target)) shut(0); }], ["resize", () => shut(0)]];
+      ["scroll", e => { if (!box.contains(e.target)) shut(0); }], ["resize", () => shut(0)],
+      /* focus leaving the box (relatedTarget null too: Tab past × leaves the page) closes it; focus goes back to the
+         button after the Tab move has finished, which would otherwise override it */
+      ["focusout", e => { const t = e.relatedTarget;
+        if (box.contains(e.target) && !box.contains(t) && t !== at) { shut(0); setTimeout(() => { if (at.isConnected) at.focus({ preventScroll: true }); }, 0); } }]]
+      .map(([t, f]) => [t, live(f)]);
     for (const [t, f] of on) W.addEventListener(t, f, true);
     pop = { box, at, on };
     at.setAttribute("aria-expanded", "true");

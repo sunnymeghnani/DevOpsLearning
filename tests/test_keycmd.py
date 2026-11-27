@@ -154,8 +154,9 @@ class KeyCommands(unittest.TestCase):
                 self.assertIn(kc.KEYCMD_CSS, t)
                 for needle in ('function cmdList(n)', 'class: "kc-b kc-" + x[1]', '"Decode ›"', 'jumpTo("cmd-" + id)',
                                'section("Key commands", cmdList(n))', "homeView, cmdList,", '"read-only"', '"changes state"',
-                               '"dangerous"', '"adds load"', 'class: "av-b av-" + x[3]', '"install first"',
-                               '"not on every system"', "window.__avail.popover(x[4], "):
+                               '"dangerous"', '"adds load"', 'class: "no-index av-b av-" + x[3]', '"install first"',
+                               '"not on every system"', "window.__avail.popover(x[4], ",
+                               '"aria-expanded": w ? "false" : null', '"not on every system") || null;'):
                     self.assertIn(needle, t, needle)
         css = kc.KEYCMD_CSS
         self.assertNotRegex(css, r"#[0-9a-fA-F]{3,6}\b")        # theme tokens only: both themes

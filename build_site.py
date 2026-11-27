@@ -2650,10 +2650,10 @@ __EXTERNAL_LINKS_JS__
       return h("a", { href: "#cmd-" + id, class: "kc-d", title: "Command Decoder: " + (hd ? hd.textContent : name),
         onclick: e => { if (panel.contains(e.currentTarget)) { e.preventDefault(); jumpTo("cmd-" + id); } } }, i ? name + " ›" : "Decode ›");
     });
-    const w = x[4], av = x[3] && (w || dec[0]) && h("button", { class: "av-b av-" + x[3], type: "button",
+    const w = x[4], av = x[3] && (w || dec[0]) && h("button", { class: "no-index av-b av-" + x[3], type: "button",
       "aria-label": (x[3] === "i" ? "Install first" : "Not on every system") + (w ? ": where " + w + " is installed" : ": open " + dec[0].title),
-      "aria-haspopup": w ? "dialog" : null, onclick: e => { if (!w) dec[0].click(); else if (window.__avail) window.__avail.popover(x[4], e.currentTarget); } },
-      x[3] === "i" ? "install first" : "not on every system");
+      "aria-haspopup": w ? "dialog" : null, "aria-expanded": w ? "false" : null, onclick: e => { if (!w) dec[0].click(); else if (window.__avail) window.__avail.popover(x[4], e.currentTarget); } },
+      x[3] === "i" ? "install first" : "not on every system") || null;
     return h("div", { class: "kc" }, row, h("div", { class: "kc-meta" }, String(x[0]),
       h("span", { class: "kc-b kc-" + x[1], title: k[1] }, k[0]), av, ...dec));
   }
