@@ -423,11 +423,26 @@ AVAIL_SCRIPT = minify_script(r"""<script>
         const rest = c.slice(6), k = rest.indexOf(":"), pkg = rest.slice(k + 1);
         parts = s[3] ? [["e", "on the fresh cloud image:"], ["c", s[3]], ["t", "then"], ["c", inst(s, pkg)]]
           : [["c", inst(s, pkg)], ["t", "from " + rest.slice(0, k)]];
-      } else if (c.startsWith("clash:")) parts = [["t", clashPart(r[1], s[0]) || "a different program answers to \"" + n + "\""]];
+      } else if (c.startsWith("clash:")) {
+        const part = clashPart(r[1], s[0]);             /* the row header names the system: drop "<short>: " */
+        parts = [["t", part ? part.slice(s[0].length + 2) : "a different program answers to \"" + n + "\""]];
+      }
       else parts = [["t", c]];
       out.push([s[1], parts]);
     });
     return out;
+  }
+  /* the names with an exception, grouped as lines() groups them (same row, first appearance); a clash row's
+     names stay alone */
+  function groups(ns) {
+    const out = [];
+    for (const n of ns) {
+      const r = row(n);
+      if (!r || !r[1]) continue;
+      const i = N.get(n), g = r[0].includes("clash:") ? null : out.find(x => x[0] === i);
+      if (g) g[1].push(n); else out.push([i, [n]]);
+    }
+    return out.map(g => g[1]);
   }
   /* a decode box's suffix: its cards counted once each by card kind, "not on every system" first in rank */
   function suffix(ids) {
@@ -467,15 +482,16 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     }
     return box;
   }
-  /* the table inside a "Show all" box, built the first time it opens: one block per name with an exception */
+  /* the table inside a "Show all" box, built the first time it opens: one block per group of names that
+     share a row, headed by those names */
   function table(d) {
     if (d.querySelector(".av-tables")) return;
     const wrap = mk("div", "av-tables");
-    for (const n of (d.getAttribute("data-names") || "").split(" ")) {
-      const rs = rows(n);
+    for (const g of groups((d.getAttribute("data-names") || "").split(" "))) {
+      const rs = rows(g[0]);
       if (!rs.length) continue;
       const h = mk("p", "av-name"), t = mk("table", "av-t"), tb = mk("tbody");
-      h.appendChild(mk("code", "", n));
+      g.forEach((n, j) => { if (j) h.appendChild(doc.createTextNode(", ")); h.appendChild(mk("code", "", n)); });
       for (const [label, parts] of rs) {
         const tr = mk("tr"), th = mk("th", "", label), td = mk("td");
         th.scope = "row";
@@ -515,10 +531,15 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     if (t.classList.contains("av-all")) table(t);
     else if (t.classList.contains("cmd-sec")) t.querySelectorAll(".cmd-fill > .cmd-card").forEach(draw);
   }, true);
-  const idle = cb => (W.requestIdleCallback ? W.requestIdleCallback(cb) : setTimeout(cb, 200));
+  /* a card the address points at (or into) is drawn now, so a fresh load of #cmd-... does not jump later */
+  try {
+    const at = location.hash && doc.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (at && at.closest) draw(at.closest(".cmd-card[id^=\"cmd-\"]"));
+  } catch (e) { /* a malformed address: the idle pass draws it */ }
+  const idle = cb => (W.requestIdleCallback ? W.requestIdleCallback(cb, { timeout: 1000 }) : setTimeout(cb, 200));
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", () => idle(all)); else idle(all);
   /* popover(name, anchor): the key-command badge's popover for a wrapper with no card; Task 3 replaces it */
-  window.__avail = { data: D, names, lines, kind, rows, suffix, build, table, draw, popover: () => null };
+  window.__avail = { data: D, names, lines, kind, rows, groups, suffix, build, table, draw, popover: () => null };
 })();
 </script>""")
 

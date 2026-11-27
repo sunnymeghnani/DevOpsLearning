@@ -417,11 +417,12 @@ const ctx = { document: doc, setTimeout: () => 0 };
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(scriptPath, 'utf8'), ctx);
-const A = ctx.__avail, out = { lines: {}, kinds: {}, rows: {}, suffix: {} };
+const A = ctx.__avail, out = { lines: {}, kinds: {}, groups: {}, rows: {}, suffix: {} };
 for (const id of q.cards) {
   const ns = A.names(id);
   out.lines[id] = A.lines(ns).map(l => (l[0] ? l[0] + ' ' + l[1] : l[1]));
   out.kinds[id] = A.kind(ns);
+  out.groups[id] = A.groups(ns);
 }
 for (const n of q.rows) out.rows[n] = A.rows(n);
 for (const k of Object.keys(q.boxes)) out.suffix[k] = A.suffix(q.boxes[k]);
@@ -461,11 +462,13 @@ def expected_suffix(kinds):
 
 
 KIND_WORD = {"n": "differ", "i": "install", "": ""}
-JS_ROWS = dict(ROWS, ex2=["extra:contrib:z", "y", "y"], combo1=["pkg:t", "pkg:t", "pkg:t"])
+JS_ROWS = dict(ROWS, ex2=["extra:contrib:z", "y", "y"], combo1=["pkg:t", "pkg:t", "pkg:t"],
+               cl1=["clash:vendor", "vendor", "vendor"], cl2=["clash:vendor", "vendor", "vendor"])
 JS_CARDS = ("# Net\n\n" + "".join(f"### {n} — t\nMatch: {n}\n\nbody\n\n" for n in
                                   ("r1", "r2", "r3", "packer", "fine2", "ex2", "nmap", "lsx", "ss", "unk"))
             + "### pqr — names\nMatch: p, q, r\n\nbody\n\n### combo — both kinds\nMatch: combo1, sudo\n\nbody\n\n"
-            "### allfine — fine\nMatch: r, fine2, ss\n\nbody\n")
+            "### allfine — fine\nMatch: r, fine2, ss\n\nbody\n\n### shared — one row, three names\nMatch: p, q, r1, r\n\nbody\n\n"
+            "### clc — two clash names, same cells\nMatch: cl1, cl2\n\nbody\n")
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -521,7 +524,7 @@ class PageScript(unittest.TestCase):
                                       ["Gamma 3", [["t", "not packaged"]]]])
         # the clash row shows the whole clash part of the sentence, reason verbatim; the others their own words
         self.assertEqual(rows["packer"], [
-            ["Alpha Linux 1", [["t", 'Alpha: a different program answers to "packer". cracklib <owns> /usr/sbin/packer'
+            ["Alpha Linux 1", [["t", 'a different program answers to "packer". cracklib <owns> /usr/sbin/packer'
                                      ' & "more"[31m. Get the intended tool: from its vendor\'s repository']]],
             ["Beta 2", [["t", "from its vendor's repository"]]], ["Gamma 3", [["t", "from its vendor's repository"]]]])
         # "?" leaves the row out; y and sh read yes / shell builtin
@@ -532,6 +535,20 @@ class PageScript(unittest.TestCase):
         self.assertEqual(rows["ex2"][1:], [["Beta 2", [["t", "yes"]]], ["Gamma 3", [["t", "yes"]]]])
         # a prototype name is not a row
         self.assertEqual(rows["constructor"], [])
+
+    def test_names_sharing_a_row_share_one_table(self):
+        g = self.out["groups"]
+        self.assertEqual(g["pqr"], [["p", "q"]])                          # r is fine: no block
+        self.assertEqual(g["shared"], [["p", "q"], ["r1"]])               # one table for p and q, one for r1
+        self.assertEqual(g["clc"], [["cl1"], ["cl2"]])                    # a clash name is always alone
+        self.assertEqual(g["allfine"], [])
+        self.assertEqual(g["sudo"], [])
+        # the groups are exactly the card's lines, in the same order
+        for c in self.cards:
+            cid = c["id"][4:]
+            lines = [ln for ln in A.card_lines(c, self.data) if ln != A.ALL_FINE]
+            with self.subTest(card=cid):
+                self.assertEqual([", ".join(ns) + ": " for ns in g[cid]], [ln[:ln.index(": ") + 2] for ln in lines])
 
     def test_enable_command_only_on_its_own_extra_cell(self):
         for name, rws in self.out["rows"].items():
@@ -578,9 +595,10 @@ class Page(unittest.TestCase):
 
     def test_availability_text_is_not_in_the_page_source(self):
         rest = re.sub(AVAIL_DATA_RE, "", self.page, flags=re.S).replace(A.AVAIL_SCRIPT, "")
-        for text in ("Not installed on", "not on a normal user's PATH", "a different program answers to",
-                     "On every system checked", "BusyBox version (fewer options)", "this system's shell is not bash", "install first",
-                     "not on every system", "on the fresh cloud image"):
+        # only the drawn sentences: the badge words ("install first", ...) may appear in other scripts (Task 3)
+        for text in ("Not installed on", "(not packaged)", "not on a normal user's PATH", "a different program answers to",
+                     "On every system checked", "BusyBox version (fewer options)", "this system's shell is not bash",
+                     "from its vendor's repository", "another family's tool", "on the fresh cloud image"):
             self.assertFalse(text in rest, text)
 
     def test_script_and_css_rules(self):
@@ -590,6 +608,8 @@ class Page(unittest.TestCase):
         self.assertEqual(js, page_slim.minify_script(js))    # minified as the project does
         self.assertEqual(css, page_slim.minify_css(css))
         self.assertIn("no-index", js)
+        self.assertEqual(js.count("createElement"), 1)       # mk() is the only way an element is made: always no-index
+        self.assertIn('e.className = cls ? "no-index " + cls : "no-index";', js)
         self.assertIn('getElementById("avail-data")', js)
         allowed = {"--fg", "--fg-dim", "--border", "--accent", "--accent2", "--danger", "--mark", "--bg2", "--bg3"}
         self.assertTrue(set(re.findall(r"var\((--[\w-]+)", css)) <= allowed, css)
@@ -618,6 +638,12 @@ class Page(unittest.TestCase):
             with self.subTest(card=cid):
                 self.assertEqual(out["lines"][cid], A.card_lines(c, data))
                 self.assertEqual(KIND_WORD[out["kinds"][cid]], A.card_kind(c, data))
+        for cid, c in by_id.items():
+            lines = [ln for ln in A.card_lines(c, data) if ln != A.ALL_FINE]
+            with self.subTest(groups=cid):
+                self.assertEqual([", ".join(ns) + ": " for ns in out["groups"][cid]],
+                                 [ln[:len(", ".join(ns)) + 2] for ln, ns in zip(lines, out["groups"][cid])])
+                self.assertEqual(len(out["groups"][cid]), len(lines))
         for k, ids in boxes.items():
             kinds = [A.card_kind(by_id[i], data) if i in by_id else "" for i in dict.fromkeys(ids)]
             with self.subTest(box=k):
