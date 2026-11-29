@@ -2,7 +2,51 @@
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 27 November: read this first
+## Update, 29 November (evening): read this first. Next session runs on the Fedora machine
+
+**Part 3, works-everywhere alternatives, is IN PROGRESS** (committed locally, not pushed)
+
+- **Design (approved):** `docs/superpowers/specs/2026-11-29-availability-alternatives-design.md`. The owner chose option A: one command works on all five systems, and BusyBox counts. Every alternative is proven by running it in an offline probe VM, and when no single command works everywhere, the row is `-` with a reason and a per-system tip.
+- **Plan:** `docs/superpowers/plans/2026-11-29-availability-alternatives.md`, 4 tasks. **Ledger:** `.superpowers/sdd/2026-11-29-availability-alternatives/progress.md` (git-ignored; it travels with this folder).
+- **Task 1 DONE and reviewed** (commits `6218ac5..f385320`): `parse_alt` / `substitute` in `labs/vm/probelib.py`, `tests/test_alt.py`, and the header of `availability_alt.tsv`. The coverage test is marked expected-failure until the rows exist.
+- **Task 2 NOT STARTED.** This is drafting the 42 rows, done by Fable 5.2. Its first attempt was stopped for this checkpoint before it wrote anything. Re-dispatch it from `task-2-brief.md` plus the controller decisions in the ledger. The 42 words and their statuses are in `task-1-report.md`.
+- **Carried into Task 3** (a ledger ruling): the default cloud user has passwordless sudo/doas, so the proof must run each alternative as a separate unprivileged user, created inside the throwaway offline guest. It must also first assert that `sudo -n true` / `doas -n true` fail for that user.
+- **Tasks 3 and 4** (the offline proof pass, and the site) are not started.
+
+**Next idea, agreed for after part 3: "Troubleshooting paths", or why each command, in what order**
+
+The owner's idea, 29 November: troubleshooting is a chain of reasons. Example, a Docker container keeps crashing:
+1. `docker ps -a`: find the container ID, and see whether it exited or is restarting, and with which code.
+2. `docker logs ID`: the app usually says why it died.
+3. `docker inspect ID`: check `State.OOMKilled`, `ExitCode` and the restart count.
+4. `dmesg | grep -i oom`: the kernel killed it for memory.
+
+Each step says why you run it now, what you look for, and where to go next ("if logs are empty → step 4"). People should know why and where they use each command.
+
+- **The proposed shape** (needs a design with the owner first):
+  - compact per-symptom paths, one line per step (command · why now · look for · next);
+  - a "Where you'd use this" line on each Decoder card, linking to the path steps that use it.
+- **Source:** the steps are extracted from the existing playbooks, which already have 682 "Why this step" entries, decision trees and the "Container exits immediately or restart-loops" playbook. Nothing is written from memory.
+- **Who does what:** Fable 5.2 extracts and fact-checks the chains, Opus 5.5 builds, and Fable 5.2 reviews.
+- **Pair it** with the agreed "visual step-by-step walkthrough" pilot for playbook 25 (Site down).
+
+**Fedora machine notes** (from 20 November):
+- Every `docker` call made from the Claude app logs one harmless SELinux `nnp_transition` denial; nothing is blocked.
+- The VM images live in each machine's own Docker volume, so the probe re-downloads them (about 2.5 GB for five systems) and rebuilds `devops-handbook-vm:local`.
+- **First thing to run:**
+  ```bash
+  python3 -m unittest discover -s tests
+  ```
+  ```bash
+  python3 labs/vm/vmctl.py check
+  ```
+- BusyBox tests run only where `busybox` is installed.
+- **Serving the handbook:** one port, 8173, through `docker compose up -d --build`. `.claude/launch.json` has a single `handbook` entry.
+- **Agents:** Opus 5.5 builds; Fable 5.2 does every review, QA and design check. Commit locally; push only when the owner asks.
+
+**Git:** local `main` is 47 commits ahead of GitHub; nothing is pushed.
+
+## Update, 27 November: kept for history
 
 **Cross-platform command notes, part 2 (the site): DONE, committed locally, not pushed**
 
