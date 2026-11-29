@@ -255,6 +255,113 @@ def own_repo_error(system: str, repo: str, extra_repos: dict[str, str | None]) -
     return ""
 
 
+ALT_NOTE_MAX = 110
+VALUE_RE = re.compile(r"[A-Za-z0-9._/:-]+\Z")      # a placeholder's value: plain, so it cannot change the command's shape
+PLACEHOLDER_RE = re.compile(r"\b[A-Z][A-Z0-9_]{1,}\b")
+ALT_FIRST_OK = ("y", "bb", "sh")                   # an alternative's first word: there on every system, never root
+ALT_PRIVILEGED = re.compile(r"(?:^|[;&|(`]|\$\()\s*(?:sudo|doas|su)(?=\s|$)")
+ALT_REDIRECT = re.compile(r">+\|?\s*([^\s;&|)]+)")
+ALT_REDIRECT_OK = ("/dev/null", "/dev/stdout", "/dev/stderr")
+
+
+def substitute(alternative: str, values: dict[str, str]) -> str:
+    """`alternative` with each capital placeholder (PLACEHOLDER_RE) replaced by its value, in one pass (a value
+    that looks like a placeholder is not replaced again). Raises ValueError for a placeholder without a value."""
+    def one(m):
+        if m.group(0) not in values:
+            raise ValueError(f"placeholder {m.group(0)} has no value")
+        return values[m.group(0)]
+    return PLACEHOLDER_RE.sub(one, alternative)
+
+
+def _alt_values(field: str) -> dict[str, str]:
+    """The values field: "" or NAME=value pairs separated by single spaces. Raises ValueError for anything else."""
+    out = {}
+    if not field:
+        return out
+    for pair in field.split(" "):
+        name, eq, value = pair.partition("=")
+        if not eq or not re.fullmatch(PLACEHOLDER_RE.pattern, name):
+            raise ValueError(f"{pair!r} is not NAME=value with NAME in capitals")
+        if not VALUE_RE.match(value):
+            raise ValueError(f"{name}: value {value!r} is not plain ([A-Za-z0-9._/:-]+)")
+        if name in out:
+            raise ValueError(f"{name} is given twice")
+        out[name] = value
+    return out
+
+
+def _alt_first_word_error(word: str, table: dict[str, dict[str, str]]) -> str:
+    """Why `word` cannot start an alternative ("" when it can): it needs a row in availability.tsv with every
+    cell y, bb or sh. A "?" cell was never checked, so it is refused too."""
+    cells = list(table.get(word, {}).values()) if PLAIN_NAME.match(word) else []
+    if not cells:
+        return f"first word {word!r} has no row in availability.tsv"
+    bad = sorted({c for c in cells if c not in ALT_FIRST_OK})
+    if bad:
+        return f"first word {word!r} is not y, bb or sh on every system ({', '.join(bad)})"
+    return ""
+
+
+def parse_alt(text: str, table: dict[str, dict[str, str]]) -> list[dict]:
+    """Rows of availability_alt.tsv: name, alternative, values, note (design 2026-11-29, section 5). Each row
+    is a dict {"name", "alternative", "values": {NAME: value}, "note"}; a "-" row (no single command works on
+    every system) has "-" as both alternative and values, values {} and its reason as note. `table` is
+    availability.tsv's table (parse_tsv). Raises ValueError naming the line for: a row that is not four
+    fields; an empty name, alternative or note; a control character; a name that is not PLAIN_NAME, has no
+    row in `table` or is a duplicate; an alternative whose first word is not y, bb or sh on every system
+    (see _alt_first_word_error); placeholders (PLACEHOLDER_RE) whose names are not exactly the values' names,
+    or a value that is not VALUE_RE; a substituted command that runs sudo, doas or su, or redirects with ">"
+    into an absolute path other than /dev/null, /dev/stdout or /dev/stderr; a note over ALT_NOTE_MAX
+    characters. Comment lines (#) and blank lines are skipped."""
+    out, seen = [], {}
+    lines = text.split("\n")                    # "\n" only, as parse_tsv
+    for n, line in enumerate(lines, 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+
+        def bad(why):
+            return ValueError(f"availability_alt.tsv line {n}: {why}")
+        fields = line.split("\t")
+        if len(fields) != 4:
+            raise bad(f"{len(fields)} tab-separated fields, want 4")
+        if any(CONTROL.search(f) for f in fields):
+            raise bad("a control character")
+        name, alternative, values_field, note = fields
+        if not name or not alternative or not note.strip():
+            raise bad("empty name, alternative or note")
+        if not PLAIN_NAME.match(name) or name not in table:
+            raise bad(f"{name!r} is not a plain name with a row in availability.tsv")
+        if name in seen:
+            raise bad(f"{name} already has a row on line {seen[name]}")
+        if len(note) > ALT_NOTE_MAX:
+            raise bad(f"note longer than {ALT_NOTE_MAX} characters")
+        if alternative == "-" or values_field == "-":
+            if alternative != values_field:
+                raise bad("a row without an alternative has - as both alternative and values")
+            values = {}
+        else:
+            why = _alt_first_word_error(alternative.split()[0] if alternative.split() else "", table)
+            if why:
+                raise bad(why)
+            try:
+                values = _alt_values(values_field)
+            except ValueError as e:
+                raise bad(str(e)) from None
+            holders = set(PLACEHOLDER_RE.findall(alternative))
+            if holders != set(values):
+                raise bad(f"placeholders {sorted(holders)} but values for {sorted(values)}")
+            command = substitute(alternative, values)
+            if ALT_PRIVILEGED.search(command):
+                raise bad("the command runs sudo, doas or su")
+            into = [t for t in ALT_REDIRECT.findall(command) if t.startswith("/") and t not in ALT_REDIRECT_OK]
+            if into:
+                raise bad(f"the command writes into {into[0]}")
+        seen[name] = n
+        out.append({"name": name, "alternative": alternative, "values": values, "note": note})
+    return out
+
+
 def _override_allowed(status: str, cell: str) -> bool:
     if cell.startswith(CLASH):                          # set by its own one-system row: no other row changes it
         return False

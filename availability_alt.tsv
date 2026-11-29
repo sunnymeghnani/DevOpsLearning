@@ -1,0 +1,17 @@
+# availability_alt.tsv: a command that works on every probed system, for each word that is not on every system.
+# Hand-written; validated by labs/vm/probelib.py (parse_alt) and tests/test_alt.py, proven by
+# `python3 labs/vm/vmctl.py probe --alts`, which runs each alternative inside the probe VMs, never on the host.
+# One row per word, four tab-separated columns:
+#   name         the word, a plain name with a row in availability.tsv
+#   alternative  the command line shown to the reader, or - when no single command works everywhere. It may use
+#                placeholders in capitals of two or more characters (NAME, HOST, FILE). Its first word must be
+#                y, bb or sh on every system in availability.tsv (never root, bash, missing or ?)
+#   values       the placeholder values used to prove the alternative: NAME=value pairs separated by single
+#                spaces (HOST=localhost), empty when there are no placeholders, - when the alternative is -.
+#                Every placeholder needs a value and no value is left over; values are plain ([A-Za-z0-9._/:-]+)
+#   note         at most 110 characters, never empty. For an alternative: what differs ("same facts, no codename
+#                line"). For -: the reason, naming the per-system tip ("Alpine uses OpenRC: rc-service NAME status")
+# The proof runs exactly the shown alternative with its values substituted: read-only, as a normal user, offline,
+# exiting by itself. It never starts sudo, doas or su, and never writes with > into a system path. A command that
+# cannot be proven that way (it never exits, needs input or needs root) is written as - with a reason.
+# Lines starting with # and blank lines are skipped.
