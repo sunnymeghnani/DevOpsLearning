@@ -8,22 +8,19 @@ Read this first when continuing on another machine. Everything listed below is c
 
 - `avail_site.py` turns `availability.tsv` into lines on the Command Decoder cards ("Show all 5 systems" opens a table with each install command), a count on each decode box, and an `install first` / `not on every system` badge on each roadmap key command (the map panel and focus mode's end card). A badge decided by a wrapper (`sudo`) or by a word with no card (`pvesm`) opens a small popover. Summary and counts: `recent_updated.md` §37; where the data shows on the site: `labs/vm/README.md` "Where the site shows it".
 - Plan tasks 1 to 3 are done; ledger: `.superpowers/sdd/2026-11-27-availability-site/progress.md`. `index.html` is 15,580,192 bytes, inside the part-2 cap of 15,586,682.
-- **Each task was reviewed by Fable 5.2, and the final whole-branch review says ready (commit `f635c84`).**
-- **One small final fix wave was stopped by a shutdown.** Its work is saved in the commit `9e3ac47` "WIP: …", which is UNFINISHED AND UNREVIEWED. It covers:
-  - the growth test, replaced by an asset budget test;
+- **Reviews:** each task was reviewed by Fable 5.2, and the final whole-branch review said ready.
+- **Final fix wave (finished on 29 November, re-reviewed clean):**
+  - an asset budget test replaces the page-growth test;
   - a build guard on clash reasons;
-  - the popover closing when its button disappears, or when focus leaves it;
-  - the badge getting `no-index` and `aria-expanded`;
-  - the G4 test reading system names from the data.
-- **Known open bug in that WIP:** after Tab past the popover's ×, focus lands on the skip link instead of the badge. The fix is to defer the focus return by one task (`setTimeout(..., 0)`).
-- **To resume:**
-  1. Finish that fix.
-  2. Run `python3 build_site.py` (no warnings) and the full suite.
-  3. Have Fable 5.2 re-review the range `f635c84..HEAD`.
-  4. Rebuild the served container: `docker compose up -d --build`, port 8173, the only port.
-- **Agents:** Opus 5.5 builds, and Fable 5.2 does every review, QA and design check (the owner's rule of 27 November).
+  - popover keyboard handling: Tab past × and Shift+Tab return focus to a visible badge;
+  - the badge gets `no-index` and `aria-expanded`;
+  - the G4 test now derives its names from the data.
 
-**Also done on 27 November:** SimuVeda System Design Lab (https://sysdesign.simuveda.in/) was added to the Practice Arena, with lab links on 13 topics. It passed QA (`recent_updated.md` §36). The served container on 8173 includes it, but not part 2 yet.
+  It was interrupted by a shutdown, so its first commit is still labelled "WIP" (`9e3ac47`). The finished state is `b5899e2`.
+- **Live:** the served container on 8173 was rebuilt on 29 November and shows part 2.
+- **Agents:** Opus 5.5 builds; Fable 5.2 does every review, QA and design check (owner's rule, 27 November).
+
+**Also done on 27 November:** SimuVeda System Design Lab (https://sysdesign.simuveda.in/) was added to the Practice Arena, with lab links on 13 topics. It passed QA (`recent_updated.md` §36).
 
 **Next: part 3, works-everywhere alternatives** (spec `docs/superpowers/specs/2026-11-20-command-availability-design.md`), then part 4 (the content pass). Part 3 needs a design and a plan first.
 
