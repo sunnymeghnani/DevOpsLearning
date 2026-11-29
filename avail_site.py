@@ -567,8 +567,9 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     const p = pop;
     if (!p) return;
     pop = null;
-    p.box.remove();
+    /* listeners first: removing a box that holds focus fires a synchronous focusout, which must not refocus */
     for (const [t, f] of p.on) W.removeEventListener(t, f, true);
+    p.box.remove();
     p.at.setAttribute("aria-expanded", "false");
     if (back) p.at.focus({ preventScroll: true });
   }
@@ -593,13 +594,18 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     box.style.top = Math.max(8, Math.min(top, vh - hh - 8)) + "px";
     /* every handler first checks the button is still in the page: a redrawn panel leaves the box with nothing to return to */
     const live = f => e => { if (!at.isConnected) shut(0); else f(e); };
-    const on = [["keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(1); } }],
+    /* Tab past × or Shift+Tab before the first control closes it with focus straight back on the button: letting the
+       browser move focus first would scroll the panel (and could land on the skip link) before the button got it back */
+    const on = [["keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(1); }
+        else if (e.key === "Tab" && box.contains(e.target)) {
+          const first = box.querySelectorAll("a[href],button,input,select,textarea,[tabindex]:not([tabindex=\"-1\"])")[0] || x;
+          if (e.shiftKey ? e.target === first || e.target === box : e.target === x) { e.preventDefault(); shut(1); } } }],
       ["pointerdown", e => { if (!box.contains(e.target) && !at.contains(e.target)) shut(1); }],
       ["scroll", e => { if (!box.contains(e.target)) shut(0); }], ["resize", () => shut(0)],
-      /* focus leaving the box (relatedTarget null too: Tab past × leaves the page) closes it; focus goes back to the
-         button after the Tab move has finished, which would otherwise override it */
+      /* any other focus move out of the box (relatedTarget null too) closes it; focus goes back to the button once
+         that move has finished, scrolling the button into view if the move scrolled it away */
       ["focusout", e => { const t = e.relatedTarget;
-        if (box.contains(e.target) && !box.contains(t) && t !== at) { shut(0); setTimeout(() => { if (at.isConnected) at.focus({ preventScroll: true }); }, 0); } }]]
+        if (box.contains(e.target) && !box.contains(t) && t !== at) { shut(0); setTimeout(() => { if (at.isConnected) at.focus(); }, 0); } }]]
       .map(([t, f]) => [t, live(f)]);
     for (const [t, f] of on) W.addEventListener(t, f, true);
     pop = { box, at, on };

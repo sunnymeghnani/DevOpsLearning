@@ -614,14 +614,18 @@ class PageScript(unittest.TestCase):
 POPOVER_RUNNER = r"""
 const fs = require('fs'), vm = require('vm');
 const [, , scriptPath, dataPath] = process.argv;
-const json = fs.readFileSync(dataPath, 'utf8'), made = [];
+const json = fs.readFileSync(dataPath, 'utf8'), made = [], removedWith = [];
 class El {
   constructor(tag, fake) { this.tagName = tag.toUpperCase(); this.children = []; this.parentNode = null; this.attrs = {};
     this.style = {}; this.className = ''; this._t = null; this.ls = {}; if (!fake) made.push(this); }
   set textContent(t) { this._t = String(t); this.children = []; }
   get textContent() { return this._t != null ? this._t : this.children.map(c => c.textContent).join(''); }
   appendChild(c) { if (c.parentNode && c.remove) c.remove(); c.parentNode = this; this.children.push(c); return c; }
-  remove() { const p = this.parentNode; if (p) { p.children = p.children.filter(x => x !== this); this.parentNode = null; } }
+  remove() { const p = this.parentNode;   // a browser fires focusout, synchronously, when the focused element goes
+    if (p && this.contains(doc.activeElement)) { const a = doc.activeElement; doc.activeElement = null;
+      if (this.attrs.role === 'dialog') removedWith.push(Object.values(ls).reduce((n, l) => n + l.length, 0));
+      fire('focusout', { target: a, relatedTarget: null }); }
+    if (p) { p.children = p.children.filter(x => x !== this); this.parentNode = null; } }
   contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   get isConnected() { return doc.body.contains(this); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
@@ -683,7 +687,7 @@ fire('focusout', { target: x5, relatedTarget: at });
 out.focusKeeps = !!p5.parentNode;
 doc.activeElement = x5;
 fire('focusout', { target: x5, relatedTarget: other });
-out.focusDeferred = doc.activeElement === x5;                    // the Tab move finishes first
+out.focusDeferred = doc.activeElement !== at;                   // the move finishes first
 timers.splice(0).forEach(f => f());
 out.focusLeaves = { closed: !p5.parentNode, focus: doc.activeElement === at, expanded: at.getAttribute('aria-expanded') };
 const p7 = A.popover('sudo', at);
@@ -691,6 +695,29 @@ doc.activeElement = null;
 fire('focusout', { target: p7, relatedTarget: null });          // Tab past the last control leaves the page
 timers.splice(0).forEach(f => f());
 out.focusOffPage = { closed: !p7.parentNode, focus: doc.activeElement === at };
+const key = (target, shiftKey) => ({ key: 'Tab', target, shiftKey, preventDefault() { this.d = 1; }, stopPropagation() {} });
+const p8 = A.popover('sudo', at), x8 = p8.children[p8.children.length - 1];
+const tabIn = key(p8, false);                                   // Tab from the box itself: on to its first control
+fire('keydown', tabIn);
+doc.activeElement = x8;
+const tabX = key(x8, false);                                    // Tab past ×: closed before the browser moves focus
+fire('keydown', tabX);
+out.tabPast = { keepsFirst: !tabIn.d, closed: !p8.parentNode, prevented: !!tabX.d, focus: doc.activeElement === at,
+  timers: timers.length };
+const p9 = A.popover('sudo', at), x9 = p9.children[p9.children.length - 1];
+doc.activeElement = x9;                                         // × is the first control here (the fake finds no other)
+const back = key(x9, true);
+fire('keydown', back);
+const p10 = A.popover('sudo', at), backBox = key(p10, true);    // Shift+Tab from the box itself
+fire('keydown', backBox);
+out.shiftTab = { closed: !p9.parentNode && !p10.parentNode, prevented: !!back.d && !!backBox.d,
+  focus: doc.activeElement === at, timers: timers.length };
+const p11 = A.popover('sudo', at), x11 = p11.children[p11.children.length - 1];
+doc.activeElement = x11;
+fire('resize', {});                                             // shut(0) with focus inside: no focus sent anywhere
+timers.splice(0).forEach(f => f());
+out.shutNoFocus = { closed: !p11.parentNode, focus: doc.activeElement };
+out.removedWith = removedWith;
 other.remove();
 const p6 = A.popover('sudo', at2);
 at2.remove();
@@ -767,6 +794,12 @@ class Popover(unittest.TestCase):
         self.assertEqual(o["focusLeaves"], {"closed": True, "focus": True, "expanded": "false"})
         self.assertEqual(o["focusOffPage"], {"closed": True, "focus": True})
         self.assertTrue(o["focusDeferred"])
+        # Tab past × and Shift+Tab before the first control: the move is cancelled and focus goes straight back
+        self.assertEqual(o["tabPast"], {"keepsFirst": True, "closed": True, "prevented": True, "focus": True, "timers": 0})
+        self.assertEqual(o["shiftTab"], {"closed": True, "prevented": True, "focus": True, "timers": 0})
+        self.assertEqual(o["shutNoFocus"], {"closed": True, "focus": None})   # shut(0) returns no focus
+        self.assertTrue(o["removedWith"])                    # every box removed while holding focus ...
+        self.assertEqual(set(o["removedWith"]), {0})         # ... had its window listeners removed first
         self.assertEqual(o["detached"], {"closed": True, "focus": False})   # its button gone: closed, focus not sent there
         self.assertEqual(o["listeners"], 0)                 # every window listener removed on close
         self.assertIsNone(o["unknown"])
