@@ -257,11 +257,16 @@ def own_repo_error(system: str, repo: str, extra_repos: dict[str, str | None]) -
 
 ALT_NOTE_MAX = 110
 VALUE_RE = re.compile(r"[A-Za-z0-9._/:-]+\Z")      # a placeholder's value: plain, so it cannot change the command's shape
-PLACEHOLDER_RE = re.compile(r"\b[A-Z][A-Z0-9_]{1,}\b")
+PLACEHOLDER_RE = re.compile(r"\b[A-Z][A-Z0-9_]{1,}\b")   # every capital word: $NF too, kept literal by NF=NF
 ALT_FIRST_OK = ("y", "bb", "sh")                   # an alternative's first word: there on every system, never root
-ALT_PRIVILEGED = re.compile(r"(?:^|[;&|(`]|\$\()\s*(?:sudo|doas|su)(?=\s|$)")
-ALT_REDIRECT = re.compile(r">+\|?\s*([^\s;&|)]+)")
+ALT_PRINTABLE = re.compile(r"[\x20-\x7e]+\Z")      # the alternative is printable ASCII
+ALT_PRIVILEGED = ("sudo", "doas", "su")
+# words that run the next word as a command: skipped (with their options) to find the program a segment runs
+ALT_RUNS_NEXT = ("env", "command", "xargs", "exec", "nohup", "nice", "time", "timeout", "stdbuf", "setsid")
+# a command substitution even inside double quotes (where the scanner does not split): conservative, textual
+ALT_SUBST_PRIV = re.compile(r"(?:\$\(|`)\s*(?:\S*/)?(?:sudo|doas|su)(?=[\s;|&)`]|$)")
 ALT_REDIRECT_OK = ("/dev/null", "/dev/stdout", "/dev/stderr")
+ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def substitute(alternative: str, values: dict[str, str]) -> str:
@@ -279,6 +284,8 @@ def _alt_values(field: str) -> dict[str, str]:
     out = {}
     if not field:
         return out
+    if "  " in field or field != field.strip(" "):
+        raise ValueError("values are separated by single spaces, with none before or after")
     for pair in field.split(" "):
         name, eq, value = pair.partition("=")
         if not eq or not re.fullmatch(PLACEHOLDER_RE.pattern, name):
@@ -291,10 +298,98 @@ def _alt_values(field: str) -> dict[str, str]:
     return out
 
 
+def _alt_scan(command: str) -> tuple[list[list[str]], list[str]]:
+    """(segments, redirect targets) of a command line, read the way a POSIX shell splits it, without running
+    anything: quotes are removed from words; ; & | ( ) ` and $( outside quotes end a segment (&> and >& are
+    redirects, not separators); the word after an unquoted > (>>, >|, >&, &>, 2> ...) is a redirect target,
+    quotes removed. Nothing inside quotes is a separator or a redirect, so awk '$3 > /re/' and
+    grep -E 'a|su b' are plain words. Raises ValueError for an unbalanced quote."""
+    segs, targets = [[]], []
+    word, pending, quote, i, n = None, False, None, 0, len(command)
+
+    def end():
+        nonlocal word, pending
+        if word is not None:
+            if pending:
+                targets.append(word)
+                pending = False
+            else:
+                segs[-1].append(word)
+        word = None
+    while i < n:
+        c = command[i]
+        if quote == "'":
+            if c == "'":
+                quote = None
+            else:
+                word += c
+        elif quote == '"':
+            if c == '"':
+                quote = None
+            elif c == "\\" and i + 1 < n:
+                i += 1
+                word += command[i]
+            else:
+                word += c
+        elif c in "'\"":
+            quote, word = c, (word or "")
+        elif c == "\\" and i + 1 < n:
+            i += 1
+            word = (word or "") + command[i]
+        elif c.isspace():
+            end()
+        elif c == ">" or (c == "&" and command[i + 1:i + 2] == ">"):
+            if word is not None and word.isdigit():         # 2>: the descriptor, not a word
+                word = None
+            end()
+            while i + 1 < n and command[i + 1] in ">|&":
+                i += 1
+            pending = True
+        elif c in ";&|()`" or command.startswith("$(", i):
+            end()
+            pending = False
+            segs.append([])
+            if c == "$":
+                i += 1
+        else:
+            word = (word or "") + c
+        i += 1
+    if quote:
+        raise ValueError("unbalanced quote")
+    end()
+    return [s for s in segs if s], targets
+
+
+def _runs_privileged(command: str, segments: list[list[str]]) -> bool:
+    """Does a segment run sudo, doas or su (as /usr/bin/sudo, or after env, command, xargs, ...)?"""
+    if ALT_SUBST_PRIV.search(command):
+        return True
+    for words in segments:
+        i = 0
+        while i < len(words):
+            w = words[i]
+            if ASSIGN_RE.match(w):
+                i += 1
+                continue
+            prog = w.rsplit("/", 1)[-1]
+            if prog in ALT_PRIVILEGED:
+                return True
+            if prog not in ALT_RUNS_NEXT or (prog == "command" and any(x in ("-v", "-V") for x in words[i + 1:i + 2])):
+                break
+            i += 1
+            while i < len(words) and words[i].startswith("-"):
+                i += 1
+            if prog == "timeout" and i < len(words):      # timeout DURATION cmd
+                i += 1
+    return False
+
+
 def _alt_first_word_error(word: str, table: dict[str, dict[str, str]]) -> str:
     """Why `word` cannot start an alternative ("" when it can): it needs a row in availability.tsv with every
     cell y, bb or sh. A "?" cell was never checked, so it is refused too."""
-    cells = list(table.get(word, {}).values()) if PLAIN_NAME.match(word) else []
+    if not PLAIN_NAME.match(word):
+        return f"first word {word!r} is not a plain command name"
+    cells = list(table.get(word, {}).values())
     if not cells:
         return f"first word {word!r} has no row in availability.tsv"
     bad = sorted({c for c in cells if c not in ALT_FIRST_OK})
@@ -309,11 +404,16 @@ def parse_alt(text: str, table: dict[str, dict[str, str]]) -> list[dict]:
     every system) has "-" as both alternative and values, values {} and its reason as note. `table` is
     availability.tsv's table (parse_tsv). Raises ValueError naming the line for: a row that is not four
     fields; an empty name, alternative or note; a control character; a name that is not PLAIN_NAME, has no
-    row in `table` or is a duplicate; an alternative whose first word is not y, bb or sh on every system
-    (see _alt_first_word_error); placeholders (PLACEHOLDER_RE) whose names are not exactly the values' names,
-    or a value that is not VALUE_RE; a substituted command that runs sudo, doas or su, or redirects with ">"
-    into an absolute path other than /dev/null, /dev/stdout or /dev/stderr; a note over ALT_NOTE_MAX
-    characters. Comment lines (#) and blank lines are skipped."""
+    row in `table` or is a duplicate; a leading or trailing space in the name, alternative or note; an
+    alternative that is not printable ASCII, or whose first word is not a plain command name that is y, bb
+    or sh on every system (see _alt_first_word_error); placeholders (PLACEHOLDER_RE: EVERY capital word of
+    two or more characters, $NF and VERSION_ID too, kept literal by NF=NF) whose names are not exactly the
+    values' names, values not separated by single spaces, or a value that is not VALUE_RE; a note over
+    ALT_NOTE_MAX characters. On the SUBSTITUTED command (_alt_scan): an unbalanced quote, a segment that runs
+    sudo, doas or su (_runs_privileged), or an unquoted redirect into an absolute path other than /dev/null,
+    /dev/stdout or /dev/stderr. Text inside quotes is never a redirect (awk '$3 > /re/'), so an awk program's
+    own print > "file" is not caught here: the proof runs as a normal user, who cannot write a system path.
+    Comment lines (#) and blank lines are skipped."""
     out, seen = [], {}
     lines = text.split("\n")                    # "\n" only, as parse_tsv
     for n, line in enumerate(lines, 1):
@@ -330,6 +430,10 @@ def parse_alt(text: str, table: dict[str, dict[str, str]]) -> list[dict]:
         name, alternative, values_field, note = fields
         if not name or not alternative or not note.strip():
             raise bad("empty name, alternative or note")
+        if any(f != f.strip() for f in (name, alternative, note)):
+            raise bad("a leading or trailing space in the name, alternative or note")
+        if not ALT_PRINTABLE.match(alternative):
+            raise bad("the alternative is not printable ASCII")
         if not PLAIN_NAME.match(name) or name not in table:
             raise bad(f"{name!r} is not a plain name with a row in availability.tsv")
         if name in seen:
@@ -349,12 +453,18 @@ def parse_alt(text: str, table: dict[str, dict[str, str]]) -> list[dict]:
             except ValueError as e:
                 raise bad(str(e)) from None
             holders = set(PLACEHOLDER_RE.findall(alternative))
-            if holders != set(values):
-                raise bad(f"placeholders {sorted(holders)} but values for {sorted(values)}")
-            command = substitute(alternative, values)
-            if ALT_PRIVILEGED.search(command):
+            for h in sorted(holders - set(values)):
+                raise bad(f"placeholder {h} has no value (a capital word kept literal needs {h}={h})")
+            for v in sorted(set(values) - holders):
+                raise bad(f"value {v} is left over: the alternative has no placeholder {v}")
+            command = substitute(alternative, values)       # every shape check below reads the substituted line
+            try:
+                segments, targets = _alt_scan(command)
+            except ValueError as e:
+                raise bad(str(e)) from None
+            if _runs_privileged(command, segments):
                 raise bad("the command runs sudo, doas or su")
-            into = [t for t in ALT_REDIRECT.findall(command) if t.startswith("/") and t not in ALT_REDIRECT_OK]
+            into = [t for t in targets if t.startswith("/") and t not in ALT_REDIRECT_OK]
             if into:
                 raise bad(f"the command writes into {into[0]}")
         seen[name] = n

@@ -5,7 +5,10 @@
 #   name         the word, a plain name with a row in availability.tsv
 #   alternative  the command line shown to the reader, or - when no single command works everywhere. It may use
 #                placeholders in capitals of two or more characters (NAME, HOST, FILE). Its first word must be
-#                y, bb or sh on every system in availability.tsv (never root, bash, missing or ?)
+#                y, bb or sh on every system in availability.tsv (never root, bash, missing or ?).
+#                Any other word in capitals of two or more characters, such as $NF or VERSION_ID, also counts as
+#                a placeholder. To keep it literal, give it its own text as the value: NF=NF, VERSION_ID=VERSION_ID.
+#                The alternative is printable ASCII; no field starts or ends with a space
 #   values       the placeholder values used to prove the alternative: NAME=value pairs separated by single
 #                spaces (HOST=localhost), empty when there are no placeholders, - when the alternative is -.
 #                Every placeholder needs a value and no value is left over; values are plain ([A-Za-z0-9._/:-]+)

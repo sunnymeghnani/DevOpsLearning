@@ -22,6 +22,7 @@ ALT_FILE = "availability_alt.tsv"
 # a synthetic availability.tsv table: three made-up systems, never the real ones
 TABLE = {
     "cat": {"a-1": "y", "b-2": "y", "c-3": "bb"},
+    "awk": {"a-1": "y", "b-2": "y", "c-3": "bb"},
     "getent": {"a-1": "y", "b-2": "y", "c-3": "y"},
     "grep": {"a-1": "y", "b-2": "bb", "c-3": "bb"},
     "command": {"a-1": "sh", "b-2": "sh", "c-3": "sh"},
@@ -178,6 +179,99 @@ class ForbiddenShapes(unittest.TestCase):
                    "cat /etc/sudo.conf", "grep -v '^su' /etc/passwd"):
             with self.subTest(ok=ok):
                 P.parse_alt(row("ss", ok), TABLE)
+
+
+class ReachedThroughValues(unittest.TestCase):
+    """Each rule fires for its own reason, and the shape checks run on the SUBSTITUTED command."""
+
+    def test_leftover_value_with_a_valid_name(self):
+        with self.assertRaisesRegex(ValueError, r"value PORT is left over"):
+            P.parse_alt(row("dig", "getent hosts HOST", "HOST=localhost PORT=1"), TABLE)
+
+    def test_missing_value(self):
+        with self.assertRaisesRegex(ValueError, r"placeholder HOST has no value"):
+            P.parse_alt(row("dig", "getent hosts HOST PORT", "PORT=1"), TABLE)
+
+    def test_redirect_through_a_value(self):
+        with self.assertRaisesRegex(ValueError, r"writes into /etc/y"):
+            P.parse_alt(row("ss", "cat x > FILE", "FILE=/etc/y"), TABLE)
+
+    def test_sudo_through_a_value(self):
+        with self.assertRaisesRegex(ValueError, r"runs sudo, doas or su"):
+            P.parse_alt(row("ss", "cat x | CMD id", "CMD=sudo"), TABLE)
+
+
+class IdentityValue(unittest.TestCase):
+    def test_a_literal_capital_word_keeps_its_text(self):
+        # every capital word of two or more characters is a placeholder; NF=NF keeps $NF literal
+        for alt, values in (("awk '{print $NF}' /etc/hosts", "NF=NF"),
+                            ("grep VERSION_ID /etc/os-release", "VERSION_ID=VERSION_ID")):
+            with self.subTest(alt=alt):
+                r = P.parse_alt(row("ss", alt, values), TABLE)[0]
+                self.assertEqual(P.substitute(r["alternative"], r["values"]), alt)
+        with self.assertRaisesRegex(ValueError, r"placeholder NF has no value"):
+            P.parse_alt(row("ss", "awk '{print $NF}' /etc/hosts"), TABLE)
+
+    def test_header_documents_the_escape(self):
+        with open(os.path.join(ROOT, ALT_FILE), encoding="utf-8-sig") as f:
+            head = f.read()
+        self.assertIn("NF=NF", head)
+        self.assertIn("VERSION_ID", head)
+
+
+class ShapesRound1(unittest.TestCase):
+    def test_more_redirect_forms(self):
+        for alt in ("cat x >& /etc/y", "cat x >&/etc/y", 'cat x > "/etc/y"', "cat x >'/etc/y'",
+                    "cat x 1>>/etc/y", "cat x &> /etc/y", "cat x>/etc/y", 'cat x >"/e"tc/y'):
+            with self.subTest(alt=alt), self.assertRaisesRegex(ValueError, r"writes into /e"):
+                P.parse_alt(row("ss", alt), TABLE)
+
+    def test_redirect_lookalikes_pass(self):
+        for alt in ("awk '$3 > /re/' /proc/net/tcp", "awk '$3 >/x/ {print}' /etc/passwd", "cat x 2>&1",
+                    "cat x >&2", 'grep "a > /b" /etc/hosts', "cat x > /dev/null", "cat x 2> /dev/stderr"):
+            with self.subTest(alt=alt):
+                P.parse_alt(row("ss", alt), TABLE)
+
+    def test_more_privileged_forms(self):
+        for alt in ("cat x;sudo id", "cat x|sudo", "cat x && sudo;", "cat x | /usr/bin/sudo id",
+                    "cat x | env sudo id", "cat x | env -i A=1 sudo id", "cat x; command sudo id",
+                    "cat x | xargs sudo", "cat x | xargs -0 doas", "cat x | xargs -r su", "cat x & sudo id",
+                    "cat x || 'sudo' id", "cat x $(sudo id)", "cat x `doas id`", 'cat "$(sudo id)"',
+                    "cat x | timeout 5 sudo id", "cat x | /bin/su -", "cat x | sudo)"):
+            with self.subTest(alt=alt), self.assertRaisesRegex(ValueError, r"runs sudo, doas or su"):
+                P.parse_alt(row("ss", alt), TABLE)
+
+    def test_privileged_lookalikes_pass(self):
+        for alt in ("grep -E 'a|su b' /etc/passwd", "grep -c 'x; sudo' /etc/hosts", "grep su /etc/passwd",
+                    "cat /etc/sudo.conf", "grep -c sum /etc/sudoers.d/x", "command -v sudo",
+                    "grep -e sudo /etc/group"):
+            with self.subTest(alt=alt):
+                P.parse_alt(row("ss", alt), TABLE)
+
+    def test_unbalanced_quote_is_refused(self):
+        for alt in ("grep 'x /etc/hosts", 'grep "x /etc/hosts'):
+            with self.subTest(alt=alt), self.assertRaisesRegex(ValueError, r"unbalanced quote"):
+                P.parse_alt(row("ss", alt), TABLE)
+
+    def test_alternative_is_printable_ascii(self):
+        for alt in ("cat /etc/hosts","cat /etc/hösts", "cat /etc/hosts — x"):
+            with self.subTest(alt=alt), self.assertRaisesRegex(ValueError, r"printable ASCII"):
+                P.parse_alt(row("ss", alt), TABLE)
+        P.parse_alt(row("ss", "cat /etc/hosts", note="same — notes may be any text"), TABLE)
+
+    def test_leading_or_trailing_spaces_are_refused(self):
+        for bad in (row(" ss", "cat x"), row("ss", " cat x"), row("ss", "cat x "), row("ss", "cat x", note=" n"),
+                    row("ss", "cat x", note="n ")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, r"leading or trailing space"):
+                P.parse_alt(bad, TABLE)
+
+    def test_clearer_messages(self):
+        for values in ("HOST=a  PORT=1", "HOST=a ", " HOST=a", "HOST=a  "):
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, r"separated by single spaces"):
+                P.parse_alt(row("dig", "getent hosts HOST PORT", values), TABLE)
+        for alt in ("./cat x", "FILE x", "/bin/cat x", "'cat' x"):
+            with self.subTest(alt=alt), self.assertRaisesRegex(ValueError, r"is not a plain command name"):
+                P.parse_alt(row("ss", alt, "FILE=cat" if "FILE" in alt else ""), TABLE)
 
 
 def differ_words(here):
