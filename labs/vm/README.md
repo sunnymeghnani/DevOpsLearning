@@ -320,6 +320,14 @@ not selected keeps its `#system` line, and keeps its status in a row only when t
 (otherwise `?`): a proof of another command line does not count. The site shows an alternative only when it is
 `ok` on every system. A failing row is not changed by the pass: the report lists it for its author.
 
+**Where the site shows it.** `avail_site.py` reads `availability_alt.tsv` and `availability_alt_proof.tsv` at
+build time and ships each word's row in the same compact copy as part 2. Under the word's availability line, on
+its Command Decoder card and in the key-command popover, the page writes "Works everywhere: `alternative` (note)"
+or, for a `-` row, "No single command works everywhere: note". An alternative is shipped only when the proof file
+proves every system of `availability.tsv`, says `ok` for each, and its command is exactly the alternative with
+its values filled in; otherwise the word gets no line at all. The reader sees the alternative as written, with
+its placeholders in capitals.
+
 ## Cleanup
 
 Every VM's overlay is deleted when the VM stops; the run directory and the runner container are removed at

@@ -1,8 +1,25 @@
-# Progress checkpoint, 27 November 2026
+# Progress checkpoint, 30 November 2026
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 29 November (evening): read this first. Next session runs on the Fedora machine
+## Update, 30 November: read this first
+
+**Part 3, works-everywhere alternatives, is BUILT** (all four plan tasks done, committed locally, not pushed)
+
+- **What it does:** for each of the 42 words that make a key command "not on every system", the site now says, under that word's availability line on its Command Decoder card and in the key-command popover, either "Works everywhere: `command` (what differs)" or "No single command works everywhere: reason". 14 words have such a command and 28 have a reason instead.
+- **How it is built:**
+  - the rows are hand-written in `availability_alt.tsv` and validated by `parse_alt` in `labs/vm/probelib.py`;
+  - `python3 labs/vm/vmctl.py probe --alts` proves each command by running it offline, as an unprivileged user, in every system's throwaway VM, and writes `availability_alt_proof.tsv` (all 14 are `ok` on all five systems);
+  - `avail_site.py` ships a command only when every system is `ok` and the proof ran exactly that command.
+- **Summary and numbers:** `recent_updated.md` §38. Where it shows on the site: `labs/vm/README.md`, "Where the site shows it" under "Works-everywhere alternatives". Part 3 adds 6,079 bytes; `index.html` is 15,586,888 bytes.
+- **Checked:** the Docker gate passes (66 modules, no warnings, 488 tests), and the prepublish scan finds 0 personal or secret findings.
+- **What remains, in order:**
+  1. the final review of part 3 as a whole, and a browser check of the new lines in both themes;
+  2. part 4, rewriting the module prose where a command is not on every system;
+  3. the owner's "Troubleshooting paths" idea (described in the 29 November section below), which needs a design with the owner first.
+- **On this machine:** the host has no Python `markdown` library, so build and run the full tests through Docker (`docker build --target handbook-build .`), and refresh `index.html` with `docker build --target export --output type=local,dest=. .` (see `DOCKER.md`).
+
+## Update, 29 November (evening): kept for history; the part-3 status in it is superseded by the section above
 
 **Part 3, works-everywhere alternatives, is IN PROGRESS** (committed locally, not pushed)
 

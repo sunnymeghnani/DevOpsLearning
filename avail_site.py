@@ -1,12 +1,14 @@
 """Command availability on the site: where each handbook command is there on a fresh install of each probed
 Linux system, worded for the Command Decoder cards, the decode boxes and the key-command badges.
 
-Everything shown comes from three committed files, read at build time; nothing is written from memory:
+Everything shown comes from committed files, read at build time; nothing is written from memory:
 
     availability.tsv            the systems (order, labels, install commands) and every cell
     labs/vm/systems.json        each system's extra repository: its enable command (and its id, which
                                 probelib.parse_overrides needs to check an extra: override row)
     availability_overrides.tsv  only the reason of each clash: row, printed verbatim (control characters removed)
+    availability_alt.tsv        part 3: a works-everywhere alternative (or "-" and why there is none) per word
+    availability_alt_proof.tsv  part 3: whether each alternative ran on each system; only proven ones are shown
 
 No system is named here: systems, their order and their labels come from the TSV header. A card's names are
 the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUDED_FAMILIES get nothing.
@@ -16,6 +18,8 @@ the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUD
     line(names, data)  "a, b: " + sentence, for names with identical rows
     card_lines(card)   a card's lines, or ["On every system checked ✓"], or []
     command_badge(..)  (kind, wrapper) for one roadmap key command: "i", "n" or ""
+    alternatives(..)   part 3: {name: [alternative, note]} for the rows proven on every system, plus "-" rows
+    alt_parts(entry)   part 3: the wording of one alternative's line, "Works everywhere: ..." or "No single ..."
     payload(here)      the compact object shipped to the page (data_json: the same, as script-safe JSON)
     data_script(here)  that JSON in <script type="application/json" id="avail-data">, once per build
     AVAIL_CSS, AVAIL_SCRIPT  the page side: build_site puts the data and the script after DECODER_SCRIPT. The
@@ -23,6 +27,9 @@ the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUD
                        "Show all N systems" table, and each decode box's count; every element it adds carries
                        no-index. It exposes window.__avail (data, draw, lines, rows, ..., popover): popover(name,
                        button) is the key-command badge's box for a name with no card (keycmd_site, build_site).
+                       Under each word's line, on the card and in the popover, it places that word's alternative
+                       line. avail_script(alt=False) / avail_css(alt=False) are the same without part 3 (the
+                       budget test measures what part 3 adds).
 
 Unit-tested in tests/test_avail.py. Design: docs/superpowers/specs/2026-11-27-availability-site-design.md.
 """
@@ -42,6 +49,10 @@ from page_slim import minify_css, minify_script  # noqa: E402
 TSV_FILE = "availability.tsv"
 SYSTEMS_FILE = os.path.join("labs", "vm", "systems.json")
 OVERRIDES_FILE = "availability_overrides.tsv"
+ALT_FILE = "availability_alt.tsv"
+PROOF_FILE = "availability_alt_proof.tsv"
+ALT_YES = "Works everywhere: "                  # then the alternative as code, then " (note)"
+ALT_NO = "No single command works everywhere: "   # then the note
 AVAIL_JSON_MAX = 81_920
 ALL_FINE = "On every system checked ✓"
 SEP = " · "
@@ -267,6 +278,48 @@ def _key_commands(here):
     return [str(c) for n in roadmap.get("nodes") or [] for c in n.get("commands") or []]
 
 
+def alternatives(here, data):
+    """{name: [alternative, note]} from availability_alt.tsv (validated by probelib.parse_alt, so a broken row
+    fails the build naming its line): a "-" row always, as ["-", note]; an alternative only when
+    availability_alt_proof.tsv has its row, proves every system of availability.tsv, says ok for every system
+    it lists, and ran exactly substitute(alternative, values). The alternative is kept as written (placeholders
+    in capitals), never the substituted command. No availability_alt.tsv: {}; no proof file: "-" rows only."""
+    if not os.path.exists(os.path.join(here, ALT_FILE)):
+        return {}
+    rows = P.parse_alt(_read(here, ALT_FILE), data["table"])
+    proven, proof = set(), {}
+    if os.path.exists(os.path.join(here, PROOF_FILE)):
+        systems, proof = P.parse_proof(_read(here, PROOF_FILE))
+        proven = {s["id"] for s in systems}
+    ids = {s["id"] for s in data["systems"]}
+    out = {}
+    for r in rows:
+        name, alt = r["name"], r["alternative"]
+        if alt == "-":
+            out[name] = ["-", r["note"]]
+            continue
+        p = proof.get(name)
+        if (p and ids and ids <= proven and all(st == "ok" for st in p["status"].values())
+                and p["command"] == P.substitute(alt, r["values"])):
+            out[name] = [alt, r["note"]]
+    return out
+
+
+def alt_parts(entry):
+    """One alternative's line, [alternative, note] -> [[kind, text], ...] with kind "t" text or "c" code:
+    "Works everywhere: " + <code>alternative</code> + " (note)", or for "-" "No single command works
+    everywhere: " + note. The page script builds the same parts (tests/test_avail.py runs it in node)."""
+    alt, note = entry
+    if alt == "-":
+        return [["t", ALT_NO + note]]
+    return [["t", ALT_YES], ["c", alt], ["t", f" ({note})"]]
+
+
+def alt_text(entry):
+    """alt_parts(entry) as plain text."""
+    return "".join(t for _, t in alt_parts(entry))
+
+
 def payload(here):
     """The object shipped to the page, one copy of the data, rows deduplicated:
     {"s": [[short, label, install, enable], ...],      systems in TSV order
@@ -279,15 +332,20 @@ def payload(here):
                                                         word and wrappers
      "m": {card id without "cmd-": "name name ..."},   a card's names, space-joined, left out when they are
                                                         exactly the card's id
-     "x": [card id without "cmd-", ...]}                cards that get nothing although their id is in "n"
+     "x": [card id without "cmd-", ...],                cards that get nothing although their id is in "n"
                                                         (normally empty)
+     "a": {name: [alternative, note]}}                  part 3, alternatives() for the names in "n": the page
+                                                        puts alt_parts() under the line of each name that has
+                                                        one ("-" as the alternative: no single command)
     How the page draws a card (tests/test_avail.py pins this to card_lines() and card_kind() for every card):
     the card's names are m[id] split on spaces, or [id] when the id has no "m" entry; a card in "x" gets
     nothing. Group the names by row index IN ORDER OF FIRST APPEARANCE among the names (keep the groups in an
     array or a Map, never in an object keyed by row index: numeric keys iterate in ascending order), and write
     "p, q: " + sentence for each group with a sentence. When no group has a sentence, write "On every system
     checked ✓" only if every name has a row with a probed cell (not "?"), else nothing. The card's kind is "n"
-    if any of its names' rows is "n", else "i" if any is "i", else none."""
+    if any of its names' rows is "n", else "i" if any is "i", else none. Under a line, each of its names with
+    an "a" entry gets its alternative's line, headed by the name when the line has several names; the all-fine
+    line gets none."""
     data = load(here)
     table = data["table"]
     ids = [s["id"] for s in data["systems"]]
@@ -318,8 +376,9 @@ def payload(here):
                 cmap[cid] = " ".join(ns)
         elif cid in nmap and ns != [cid]:          # the page's fallback [cid] would draw a line it must not
             skip.append(cid)
+    alts = alternatives(here, data)
     return {"s": [[s["short"], s["label"], s["install"], s["enable"]] for s in data["systems"]],
-            "r": rows, "n": nmap, "m": cmap, "x": skip}
+            "r": rows, "n": nmap, "m": cmap, "x": skip, "a": {n: alts[n] for n in sorted(alts) if n in nmap}}
 
 
 def data_json(here):
@@ -340,7 +399,7 @@ def data_script(here):
 
 
 # Small dim lines like .cmd-used, a compact table; theme tokens only (light and dark).
-AVAIL_CSS = minify_css("""
+_CSS = """
 .cmd-avail { font-size:12.8px; color:var(--fg-dim); margin:-4px 0 10px; padding:2px 0 2px 10px; border-left:2px solid var(--border); }
 .cmd-avail .av-line { margin:0 0 2px; line-height:1.5; }
 .cmd-avail .av-line b { color:var(--fg); font-weight:600; }
@@ -364,12 +423,26 @@ AVAIL_CSS = minify_css("""
 .av-pop .av-name { display:none; }
 .av-pop .av-t { font-size:12.5px; border-collapse:collapse; margin:6px 0 4px; width:100%; }
 .av-x { position:absolute; top:4px; right:4px; font:inherit; font-size:15px; line-height:1; padding:2px 6px; border:0; border-radius:4px; background:none; color:var(--fg-dim); cursor:pointer; }
-""")
+"""
+# part 3: the alternative's line, indented under the word's line
+_ALT_CSS = """
+.cmd-avail .av-alt { margin:0 0 4px 10px; line-height:1.5; }
+.cmd-avail .av-alt b { color:var(--fg); font-weight:600; }
+.cmd-avail .av-alt code { white-space:normal; overflow-wrap:anywhere; }
+"""
+
+
+def avail_css(alt=True):
+    """The availability CSS; alt=False leaves out part 3's rules."""
+    return minify_css(_CSS + (_ALT_CSS if alt else ""))
+
+
+AVAIL_CSS = avail_css()
 
 # The page script. It draws from the data element only, with textContent; it follows payload()'s docstring
 # (tests/test_avail.py rebuild_lines / rebuild_kind pin the same algorithm, and its PageScript tests run this
 # script in node against card_lines() and card_kind() for every card).
-AVAIL_SCRIPT = minify_script(r"""<script>
+_SCRIPT = r"""<script>
 /* Command availability (avail_site.py): each Decoder card's lines and its "Show all N systems" table, and the
    count on each decode box, drawn from the shipped data. None of this text is in the page source, and every
    element drawn carries no-index, so the search never sees it. */
@@ -379,6 +452,7 @@ AVAIL_SCRIPT = minify_script(r"""<script>
   try { D = src && JSON.parse(src.textContent); } catch (e) { D = null; }
   if (!D) return;
   const N = new Map(Object.entries(D.n)), M = new Map(Object.entries(D.m)), X = new Set(D.x);
+  /*@alt-def@*/
   const ALL = "On every system checked ✓", SEP = " · ";
   const WORD = new Map([["y", "yes"], ["root", "yes, as root only"], ["bb", "BusyBox version"], ["sh", "shell builtin"],
     ["bash", "bash builtin (this system's shell is not bash)"], ["vendor", "from its vendor's repository"],
@@ -400,7 +474,7 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     }
     if (!probed) return [];
     if (!groups.length) return probed === ns.length ? [["", ALL]] : [];
-    return groups.map(g => [g[1].join(", ") + ":", D.r[g[0]][1]]);
+    return groups.map(g => [g[1].join(", ") + ":", D.r[g[0]][1]/*@alt-names@*/]);
   }
   /* "n" (not on every system) if any name's row is n, else "i" (install first) if any is, else "" */
   function kind(ns) {
@@ -484,11 +558,12 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     const ls = lines(ns);
     if (!ls.length) return null;
     const box = mk("div", pop ? "cmd-avail av-pop" : "cmd-avail");
-    for (const [pre, text] of ls) {
+    for (const [pre, text/*@alt-gn@*/] of ls) {
       const p = mk("p", "av-line");
       if (pre) { p.appendChild(mk("b", "", pre)); p.appendChild(doc.createTextNode(" ")); }
       p.appendChild(doc.createTextNode(text));
       box.appendChild(p);
+      /*@alt-draw@*/
     }
     const ex = ns.filter(n => { const r = row(n); return r && r[1]; });
     if (pop) box.appendChild(tables(ex));
@@ -613,9 +688,44 @@ AVAIL_SCRIPT = minify_script(r"""<script>
     box.focus({ preventScroll: true });
     return box;
   }
-  window.__avail = { data: D, names, lines, kind, rows, groups, suffix, build, table, draw, popover };
+  window.__avail = { data: D, names, lines, kind, rows, groups, suffix, build, table, draw, popover/*@alt-export@*/ };
 })();
-</script>""")
+</script>"""
+
+# part 3, spliced into _SCRIPT: the wording comes from ALT_YES / ALT_NO, as alt_parts() builds it
+_ALT_JS = {
+    "/*@alt-def@*/": r"""const A = new Map(Object.entries(D.a || {})), YES = """ + json.dumps(ALT_YES) + ", NO = "
+                     + json.dumps(ALT_NO) + r""";
+  /* a word's alternative line as avail_site.alt_parts(): [[kind, text], ...], kind "t" text or "c" code; null
+     when the word has none */
+  function alt(n) {
+    const a = A.get(n);
+    return !a ? null : a[0] === "-" ? [["t", NO + a[1]]] : [["t", YES], ["c", a[0]], ["t", " (" + a[1] + ")"]];
+  }""",
+    "/*@alt-names@*/": ", g[1]",
+    "/*@alt-gn@*/": ", gn",
+    # under a line, each of its names with an alternative: the name first when the line has several
+    "/*@alt-draw@*/": r"""for (const n of gn || []) {
+        const parts = alt(n);
+        if (!parts) continue;
+        const q = mk("p", "av-alt");
+        if (gn.length > 1) { q.appendChild(mk("b", "", n + ":")); q.appendChild(doc.createTextNode(" ")); }
+        for (const [k, t] of parts) q.appendChild(k === "c" ? mk("code", "", t) : doc.createTextNode(t));
+        box.appendChild(q);
+      }""",
+    "/*@alt-export@*/": ", alt",
+}
+
+
+def avail_script(alt=True):
+    """The page script; alt=False leaves out part 3 (its alternative lines)."""
+    src = _SCRIPT
+    for mark, code in _ALT_JS.items():
+        src = src.replace(mark, code if alt else "")
+    return minify_script(src)
+
+
+AVAIL_SCRIPT = avail_script()
 
 
 if __name__ == "__main__":

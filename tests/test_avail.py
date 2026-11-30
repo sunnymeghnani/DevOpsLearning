@@ -59,6 +59,46 @@ def make_tree(d, labels=LABELS, rows=ROWS, overrides=None):
     Path(d, "availability_overrides.tsv").write_text(overrides, encoding="utf-8")
 
 
+# part 3: availability_alt.tsv rows for the synthetic tree (every alternative starts with ss, y on every system)
+ALT_NOTE_P = 'same <b>facts</b> & "more" `x`'
+ALT_ROWS = (
+    ("p", "ss -a", "", ALT_NOTE_P),                    # proven ok everywhere: shipped
+    ("q", "ss -b", "", "fails on one system"),         # one fail: not shipped
+    ("lsx", "ss -c", "", "not proven on one"),         # one "?": not shipped
+    ("nmap", "ss HOST", "HOST=localhost", "drift"),    # the proof ran another command: not shipped
+    ("r1", "ss -d", "", "never proven"),               # no proof row: not shipped
+    ("r", "ss -e", "", "fine everywhere"),             # proven, but the word has no exception line
+    ("sudo", "-", "-", "Gamma uses another tool: other-tool COMMAND"),
+)
+ALT_PROOF = {"p": ("ss -a", ["ok", "ok", "ok"]), "q": ("ss -b", ["ok", "fail", "ok"]),
+             "lsx": ("ss -c", ["ok", "ok", "?"]), "nmap": ("ss otherhost", ["ok", "ok", "ok"]),
+             "r": ("ss -e", ["ok", "ok", "ok"])}
+ALT_CARDS = ("# Net\n\n" + "".join(f"### {n} — t\nMatch: {n}\n\nbody\n\n" for n in ("p", "q", "lsx", "nmap", "r1", "r", "ss"))
+             + "### pq — two names, one row\nMatch: p, q\n\nbody\n")
+
+
+def alt_text(rows=ALT_ROWS):
+    return "# comment\n" + "".join("\t".join(r) + "\n" for r in rows)
+
+
+def proof_text(proof=ALT_PROOF, ids=SYS):
+    systems = [{"id": i, "date": "2026-01-01", "sha256": "0" * 64} for i in ids]
+    return P.render_proof(systems, {n: {"command": c, "status": dict(zip(ids, st))} for n, (c, st) in proof.items()})
+
+
+def make_alt_tree(d, alt=None, proof=None, rows=ROWS):
+    """make_tree plus cards, a roadmap (sudo as a key command's wrapper), availability_alt.tsv and, unless
+    proof is False, availability_alt_proof.tsv."""
+    make_tree(d, rows=rows)
+    os.makedirs(os.path.join(d, "commands"), exist_ok=True)
+    Path(d, "commands", "net.md").write_text(ALT_CARDS, encoding="utf-8")
+    Path(d, "roadmap.json").write_text(json.dumps({"nodes": [{"id": "t", "commands": ["sudo ss -ltnp"]}]}),
+                                       encoding="utf-8")
+    Path(d, "availability_alt.tsv").write_text(alt_text() if alt is None else alt, encoding="utf-8")
+    if proof is not False:
+        Path(d, "availability_alt_proof.tsv").write_text(proof_text() if proof is None else proof, encoding="utf-8")
+
+
 def _page_names(pl, card_id):
     """A card's names as the page finds them: none for a card in "x", m[id] split on spaces, else [id]."""
     if card_id in pl["x"]:
@@ -289,7 +329,8 @@ class Synthetic(unittest.TestCase):
         Path(here, "roadmap.json").write_text(json.dumps({"nodes": [{"id": "t", "commands": ["sudo ss -ltnp"]}]}),
                                               encoding="utf-8")
         pl = A.payload(here)
-        self.assertEqual(sorted(pl), ["m", "n", "r", "s", "x"])
+        self.assertEqual(sorted(pl), ["a", "m", "n", "r", "s", "x"])
+        self.assertEqual(pl["a"], {})                      # no availability_alt.tsv in this tree
         self.assertEqual(pl["s"], [["Alpha", "Alpha Linux 1", "pm-a-1 install {pkg}", ""],
                                    ["Beta", "Beta 2", "pm-b-2 install {pkg}", ""],
                                    ["Gamma", "Gamma 3", "pm-c-3 install {pkg}", "enable-contrib-now"]])
@@ -326,6 +367,82 @@ class Synthetic(unittest.TestCase):
             self.assertNotIn("<", js)
             self.assertEqual(json.loads(js), A.payload(d))
         json.dumps(pl)
+
+
+class Alternatives(unittest.TestCase):
+    """Part 3: payload()["a"] holds a works-everywhere alternative only when its proof is ok on every system in
+    availability.tsv and the proof ran exactly substitute(alternative, values); "-" rows always."""
+
+    def payload(self, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            make_alt_tree(d, **kw)
+            return A.payload(d)
+
+    def test_alternative_shown_only_when_proven_everywhere(self):
+        a = self.payload()["a"]
+        self.assertEqual(a["p"], ["ss -a", ALT_NOTE_P])
+        self.assertEqual(a["r"], ["ss -e", "fine everywhere"])
+        for name in ("q", "lsx", "nmap", "r1"):            # a fail, a "?", drift, no proof row
+            self.assertNotIn(name, a)
+        self.assertEqual(sorted(a), ["p", "r", "sudo"])
+        # the same drifted row, proven with exactly the substituted command, is shipped: the match decides
+        proof = dict(ALT_PROOF, nmap=("ss localhost", ["ok", "ok", "ok"]))
+        self.assertEqual(self.payload(proof=proof_text(proof))["a"]["nmap"], ["ss HOST", "drift"])
+        # the reader sees the alternative as written, placeholders in capitals, never the proof's command
+        self.assertNotIn("ss localhost", json.dumps(self.payload(proof=proof_text(proof))))
+
+    def test_dash_row_shown_with_reason(self):
+        want = ["-", "Gamma uses another tool: other-tool COMMAND"]
+        self.assertEqual(self.payload()["a"]["sudo"], want)
+        # regardless of the proof: none at all, or one that knows nothing of the row
+        self.assertEqual(self.payload(proof=False)["a"]["sudo"], want)
+        self.assertEqual(self.payload(proof=proof_text({}))["a"]["sudo"], want)
+
+    def test_missing_proof_file_ships_no_alternative(self):
+        self.assertEqual(self.payload(proof=False)["a"], {"sudo": ["-", "Gamma uses another tool: other-tool COMMAND"]})
+
+    def test_a_system_missing_from_the_proof_ships_no_alternative(self):
+        proof = {n: (c, st[:2]) for n, (c, st) in ALT_PROOF.items()}      # proven on a-1 and b-2 only, all ok
+        proof["p"] = ("ss -a", ["ok", "ok"])
+        a = self.payload(proof=proof_text(proof, ids=SYS[:2]))["a"]
+        self.assertEqual(sorted(a), ["sudo"])
+        # a system that the proof names but never proved ("?") hides every alternative too
+        systems = [{"id": i, "date": "2026-01-01", "sha256": "0" * 64} for i in SYS[:2]] + [
+            {"id": "c-3", "date": "?", "sha256": "?"}]
+        text = P.render_proof(systems, {"p": {"command": "ss -a", "status": {"a-1": "ok", "b-2": "ok", "c-3": "?"}}})
+        self.assertEqual(sorted(self.payload(proof=text)["a"]), ["sudo"])
+
+    def test_only_shipped_names(self):
+        # a proven row whose word is on no card and in no key command is not shipped (the page has nowhere to draw it)
+        rows = ALT_ROWS + (("timeout", "ss -f", "", "on no card"),)
+        proof = dict(ALT_PROOF, timeout=("ss -f", ["ok", "ok", "ok"]))
+        self.assertNotIn("timeout", self.payload(alt=alt_text(rows), proof=proof_text(proof))["a"])
+
+    def test_a_broken_row_fails_the_build_with_its_line(self):
+        with self.assertRaisesRegex(ValueError, "line 3"):
+            self.payload(alt=alt_text(ALT_ROWS[:1] + (("p", "ss -z", "", "duplicate"),)))
+        with self.assertRaisesRegex(ValueError, "line 2"):
+            self.payload(alt=alt_text((("nosuchname", "ss", "", "no row"),)))
+
+    def test_exact_wording(self):
+        self.assertEqual(A.ALT_YES, "Works everywhere: ")
+        self.assertEqual(A.ALT_NO, "No single command works everywhere: ")
+        self.assertEqual(A.alt_parts(["getent hosts HOST", "addresses only"]),
+                         [["t", "Works everywhere: "], ["c", "getent hosts HOST"], ["t", " (addresses only)"]])
+        self.assertEqual(A.alt_parts(["-", "Gamma uses another tool"]),
+                         [["t", "No single command works everywhere: Gamma uses another tool"]])
+        self.assertEqual(A.alt_text(["getent hosts HOST", "addresses only"]),
+                         "Works everywhere: getent hosts HOST (addresses only)")
+        self.assertEqual(A.alt_text(["-", "why"]), "No single command works everywhere: why")
+
+    def test_markup_in_a_row_stays_text_in_the_json(self):
+        alt = "ss -o '<a&b> `q`' \"x\""
+        with tempfile.TemporaryDirectory() as d:
+            make_alt_tree(d, alt=alt_text((("p", alt, "", ALT_NOTE_P),)),
+                          proof=proof_text({"p": (alt, ["ok", "ok", "ok"])}))
+            js = A.data_json(d)
+            self.assertNotIn("<", js)
+            self.assertEqual(json.loads(js)["a"]["p"], [alt, ALT_NOTE_P])
 
 
 class CommittedData(unittest.TestCase):
@@ -442,9 +559,45 @@ class CommittedData(unittest.TestCase):
         blob = A.data_json(ROOT).encode()
         self.assertLessEqual(len(blob), A.AVAIL_JSON_MAX)
 
+    def test_committed_alternatives_are_all_shipped(self):
+        """Every row of availability_alt.tsv is shipped: each alternative is ok on every system in the committed
+        proof, with exactly its substituted command; the reader sees the alternative as written."""
+        rows = P.parse_alt(Path(ROOT, "availability_alt.tsv").read_text(encoding="utf-8"), self.data["table"])
+        _, proof = P.parse_proof(Path(ROOT, "availability_alt_proof.tsv").read_text(encoding="utf-8"))
+        a = A.payload(ROOT)["a"]
+        self.assertEqual(sorted(a), sorted(r["name"] for r in rows))
+        for r in rows:
+            with self.subTest(name=r["name"]):
+                self.assertEqual(a[r["name"]], [r["alternative"], r["note"]])
+                if r["alternative"] != "-":
+                    self.assertEqual(proof[r["name"]]["command"], P.substitute(r["alternative"], r["values"]))
+                    self.assertEqual(set(proof[r["name"]]["status"].values()), {"ok"})
+        alts = [n for n, v in a.items() if v[0] != "-"]
+        print(f"\n  alternatives shipped: {len(alts)} works everywhere, {len(a) - len(alts)} no single command")
+        self.assertGreater(len(alts), 0)
+        self.assertGreater(len(a) - len(alts), 0)
+
+    def test_part3_assets_budget(self):
+        """Design 2: part 3 adds at most 20 KB to the availability assets (data, script, CSS), measured against
+        the same assets built without the alternatives."""
+        pl = A.payload(ROOT)
+        without = dict(pl)
+        del without["a"]
+        dumps = lambda o: json.dumps(o, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")  # noqa: E731
+        self.assertEqual(dumps(pl), A.data_json(ROOT))
+        full = sum(len(t.encode()) for t in (A.data_json(ROOT), A.AVAIL_SCRIPT, A.AVAIL_CSS))
+        base = sum(len(t.encode()) for t in (dumps(without), A.avail_script(alt=False), A.avail_css(alt=False)))
+        self.assertEqual(A.avail_script(), A.AVAIL_SCRIPT)
+        self.assertEqual(A.avail_css(), A.AVAIL_CSS)
+        self.assertNotIn("Works everywhere", A.avail_script(alt=False))
+        self.assertGreater(full, base)
+        print(f"\n  part 3 adds {full - base} bytes to the availability assets (at most {PART3_GROWTH_MAX})")
+        self.assertLessEqual(full - base, PART3_GROWTH_MAX)
+
 
 PAGE_LIMIT = 15_950_000                 # the hard page cap every module's tests keep
 PAGE_GROWTH_MAX = 81_920                # design 2: at most 80 KB added by part 2
+PART3_GROWTH_MAX = 20_480               # part 3 design 2: at most 20 KB added by the alternatives
 AVAIL_DATA_RE = r'<script type="application/json" id="avail-data">(.*?)</script>'
 
 # a tiny DOM-free sandbox: the page script runs in node with a document that has only the data element,
@@ -468,6 +621,8 @@ for (const id of q.cards) {
 }
 for (const n of q.rows) out.rows[n] = A.rows(n);
 for (const k of Object.keys(q.boxes)) out.suffix[k] = A.suffix(q.boxes[k]);
+out.alt = {};
+for (const n of Object.keys(A.data.a || {})) out.alt[n] = A.alt(n);
 out.hook = typeof A.draw === 'function' && 'popover' in A;
 out.systems = A.data.s.length;
 process.stdout.write(JSON.stringify(out));
@@ -634,6 +789,7 @@ class El {
   querySelector() { return null; }
   querySelectorAll() { return []; }
   closest() { return null; }
+  prepend(c) { c.parentNode = this; this.children.unshift(c); return c; }
   focus() { doc.activeElement = this; }
   getBoundingClientRect() { return this.rect || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   get offsetWidth() { return 300; }
@@ -727,9 +883,38 @@ out.detached = { closed: !p6.parentNode, focus: doc.activeElement === at2 };
 body.appendChild(at2);
 out.listeners = Object.values(ls).reduce((n, a) => n + a.length, 0);
 out.unknown = A.popover('nosuch', at);
+/* part 3: the alternative's line in a popover and on cards, as a tree; and the text a search index would see */
+const dump = e => (e.nodeType === 3 ? ['#', e.textContent]
+  : [e.tagName.toLowerCase(), e.className, e._t != null ? e._t : e.children.map(dump)]);
+const indexed = e => (e.nodeType === 3 ? e.textContent : /(^| )no-index( |$)/.test(e.className) ? ''
+  : e._t != null ? e._t : e.children.map(indexed).join(''));
+const pa = A.popover('lsx', at);
+out.altPop = dump(pa);
+A.popover('lsx', at);
+out.altPopClosed = !pa.parentNode;
+out.cards = {}; out.indexed = {};
+for (const id of ['pqr', 'lsx', 'allfine', 'r1']) {
+  const c = new El('div', 1), b = new El('p', 1);
+  c.id = 'cmd-' + id; b.textContent = 'card body'; c.appendChild(b);
+  A.draw(c);
+  out.cards[id] = dump(c); out.indexed[id] = indexed(c);
+}
 out.left = Object.values(ls).reduce((n, a) => n + a.length, 0) + body.children.length;
 process.stdout.write(JSON.stringify(out));
 """
+
+
+POP_ALT = "ss -o '<a&b> `q`' \"x\""          # markup, quotes and backticks: they must reach the page as text
+POP_DASH_NOTE = 'Gamma <b>uses</b> & "other" `x`'
+POP_ALT_ROWS = (("sudo", "-", "-", POP_DASH_NOTE), ("lsx", POP_ALT, "", ALT_NOTE_P),
+                ("p", "ss -p", "", "p note"), ("r", "ss -r", "", "r is fine everywhere"))
+
+
+def av_alt(n, entry, prefix=False):
+    """The tree of one alternative's line, as the page must draw it: avail_site.alt_parts() placed with mk()."""
+    kids = ([["b", "no-index", n + ":"], ["#", " "]] if prefix else []) + [
+        ["code", "no-index", t] if k == "c" else ["#", t] for k, t in A.alt_parts(entry)]
+    return ["p", "no-index av-alt", kids]
 
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
@@ -746,6 +931,9 @@ class Popover(unittest.TestCase):
             Path(d, "commands", "net.md").write_text(JS_CARDS, encoding="utf-8")
             Path(d, "roadmap.json").write_text(json.dumps({"nodes": [{"id": "t", "commands": ["sudo ss -ltn"]}]}),
                                                encoding="utf-8")
+            Path(d, "availability_alt.tsv").write_text(alt_text(POP_ALT_ROWS), encoding="utf-8")
+            Path(d, "availability_alt_proof.tsv").write_text(proof_text(
+                {n: (alt, ["ok"] * 3) for n, alt, _, _ in POP_ALT_ROWS if alt != "-"}), encoding="utf-8")
             cls.data = A.load(d)
             paths = {}
             for name, text in (("avail.js", script_body()), ("data.json", A.data_json(d)), ("run.js", POPOVER_RUNNER)):
@@ -805,6 +993,41 @@ class Popover(unittest.TestCase):
         self.assertIsNone(o["unknown"])
         self.assertEqual(o["left"], 2)                      # only the two buttons are left in the body
 
+    def test_popover_line_sits_under_the_words_line(self):
+        sudo = self.out["open"]["text"]
+        line = "sudo: " + A.sentence("sudo", self.data)
+        self.assertIn(line + A.ALT_NO + POP_DASH_NOTE, sudo)    # the next element after the word's line
+        kids = self.out["altPop"][2]
+        self.assertEqual(kids[0][1], "no-index av-line")
+        self.assertEqual(kids[1], av_alt("lsx", [POP_ALT, ALT_NOTE_P]))
+        self.assertEqual(kids[1][2], [["#", "Works everywhere: "], ["code", "no-index", POP_ALT],
+                                      ["#", " (" + ALT_NOTE_P + ")"]])   # markup, quotes, backtick: text only
+        self.assertEqual(kids[2][1], "no-index av-tables")
+        self.assertTrue(self.out["altPopClosed"])
+
+    def test_card_line_sits_under_the_words_line(self):
+        cards = self.out["cards"]
+        box = cards["pqr"][2][0]                               # no heading in the fake card: put first
+        self.assertEqual(box[1], "no-index cmd-avail")
+        lines = box[2]
+        self.assertEqual(lines[0][2][0], ["b", "no-index", "p, q:"])
+        # a line shared by several names says which name the alternative is for
+        self.assertEqual(lines[1], av_alt("p", ["ss -p", "p note"], prefix=True))
+        self.assertEqual(lines[2][1], "no-index av-all")
+        self.assertEqual(len(lines), 3)                        # q has no row: nothing for it
+        self.assertEqual(cards["lsx"][2][0][2][1], av_alt("lsx", [POP_ALT, ALT_NOTE_P]))
+        # r has a proven alternative but no exception line: the all-fine card shows only its own line
+        allfine = cards["allfine"][2][0][2]
+        self.assertEqual([k[1] for k in allfine], ["no-index av-line"])
+        # r1 has an exception line but no alternative row: nothing added
+        self.assertNotIn("av-alt", json.dumps(cards["r1"]))
+
+    def test_search_never_sees_the_alternatives(self):
+        for cid, text in self.out["indexed"].items():
+            with self.subTest(card=cid):
+                self.assertEqual(text, "card body")
+        self.assertIn("Works everywhere", json.dumps(self.out["cards"]))   # it is drawn, inside no-index elements only
+
 
 class Page(unittest.TestCase):
     """The built index.html (run python3 build_site.py first)."""
@@ -836,7 +1059,8 @@ class Page(unittest.TestCase):
         # only the drawn sentences: the badge words ("install first", ...) may appear in other scripts (Task 3)
         for text in ("Not installed on", "(not packaged)", "not on a normal user's PATH", "a different program answers to",
                      "On every system checked", "BusyBox version (fewer options)", "this system's shell is not bash",
-                     "from its vendor's repository", "another family's tool", "on the fresh cloud image"):
+                     "from its vendor's repository", "another family's tool", "on the fresh cloud image",
+                     "Works everywhere", "No single command works everywhere"):
             self.assertFalse(text in rest, text)
 
     def test_script_and_css_rules(self):
@@ -887,6 +1111,9 @@ class Page(unittest.TestCase):
                 self.assertEqual([", ".join(ns) + ": " for ns in out["groups"][cid]],
                                  [ln[:len(", ".join(ns)) + 2] for ln, ns in zip(lines, out["groups"][cid])])
                 self.assertEqual(len(out["groups"][cid]), len(lines))
+        alts = json.loads(blob)["a"]
+        self.assertGreater(len(alts), 0)
+        self.assertEqual(out["alt"], {n: A.alt_parts(e) for n, e in alts.items()})
         for k, ids in boxes.items():
             kinds = [A.card_kind(by_id[i], data) if i in by_id else "" for i in dict.fromkeys(ids)]
             with self.subTest(box=k):
