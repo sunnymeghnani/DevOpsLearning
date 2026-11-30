@@ -285,9 +285,13 @@ work on all of them, or `-` with a reason. The alternatives pass proves each one
 throwaway VM. Design: `docs/superpowers/specs/2026-11-29-availability-alternatives-design.md`.
 
 ```bash
-python3 labs/vm/vmctl.py probe --alts [--systems ID,ID]   # the alternatives pass only (all systems: about 10 minutes)
+python3 labs/vm/vmctl.py probe --alts [--systems ID,ID]   # the alternatives pass only
 python3 labs/vm/vmctl.py probe [--systems ID,ID]          # a full probe runs it too, after the package pass
+python3 labs/vm/vmctl.py probe --notes-reviewed           # no VM, no container: see "Notes are tied to the data"
 ```
+
+Run time measured for the alternatives pass on all five systems: 5 min 40 s for the first run (three of the
+images had to be downloaded and checked again), and 1 min 26 s for a second run with every image already cached.
 
 For each system, one after another:
 
@@ -327,6 +331,26 @@ or, for a `-` row, "No single command works everywhere: note". An alternative is
 proves every system of `availability.tsv`, says `ok` for each, and its command is exactly the alternative with
 its values filled in; otherwise the word gets no line at all. The reader sees the alternative as written, with
 its placeholders in capitals.
+
+**Notes are tied to the data they describe.** A note in `availability_alt.tsv` often repeats a fact from
+`availability.tsv`, such as "Only Alpine lacks it" or a package name. A probe run rewrites `availability.tsv`, so
+a note can become false while its own row still parses and its alternative is still proven. Two tests in
+`tests/test_alt.py` catch this:
+
+- every word that decides a "not on every system" key-command badge must have a row, and every row must still be
+  for such a word (a word now found on every system leaves a stale row, which fails the test);
+- `availability_alt_reviewed.tsv` (repository root, committed) records, for each word of `availability_alt.tsv`,
+  its cells in `availability.tsv` as they were when its note was last checked. The test compares it with the
+  current cells and, when they differ, names each word whose cells changed.
+
+When that test fails after a probe run: for each word it names, read the note in `availability_alt.tsv` against
+the word's new cells and correct the note if it is no longer true. Then record the new cells as reviewed:
+
+```bash
+python3 labs/vm/vmctl.py probe --notes-reviewed     # rewrites availability_alt_reviewed.tsv; no VM, no container
+```
+
+Editing a note does not need a new proof, because the proof covers only the alternative and its values.
 
 ## Cleanup
 

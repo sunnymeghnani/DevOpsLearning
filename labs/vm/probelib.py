@@ -567,6 +567,73 @@ def render_proof(systems: list[dict], rows: dict) -> str:
     return text
 
 
+# --------------------------------------------------------------------------- the cells each note was reviewed against
+REVIEWED_CELL_RE = re.compile(r"[!-~]+\Z")          # one availability.tsv cell: printable ASCII, no space
+REVIEWED_HEAD = """\
+# availability_alt_reviewed.tsv: the availability.tsv cells each note of availability_alt.tsv was last reviewed against.
+# The notes repeat facts from availability.tsv (which systems lack a word, package names), and a probe run rewrites
+# availability.tsv. When a word's cells change, tests/test_alt.py fails and names the word: re-read that word's
+# note in availability_alt.tsv against the new cells, correct it if needed, then refresh this file with
+# `python3 labs/vm/vmctl.py probe --notes-reviewed` (no VM, no container); do not edit it by hand.
+# A header row (name, then the system ids in availability.tsv's order), then one row per word of
+# availability_alt.tsv, sorted: its cell on each system.
+"""
+
+
+def reviewed_rows(alt_rows: list[dict], table: dict, ids: list[str]) -> dict:
+    """{name: {id: cell}} for each row of parse_alt: the word's cells in availability.tsv's `table`, "?" for
+    a system the table has no cell for."""
+    return {r["name"]: {i: table.get(r["name"], {}).get(i, "?") for i in ids} for r in alt_rows}
+
+
+def parse_reviewed(text: str) -> tuple[list[str], dict]:
+    """(ids, rows) from availability_alt_reviewed.tsv: rows {name: {id: cell}}. Raises ValueError naming the
+    line for: no header row, a header that is not name and system ids (PROOF_ID_RE, no duplicate), a row with
+    the wrong number of cells, a name that is not PLAIN_NAME or is a duplicate, a cell that is empty or not
+    printable ASCII without spaces (REVIEWED_CELL_RE). Comment lines (#) before the header are skipped."""
+    ids, rows = None, {}
+    lines = text.split("\n")                    # "\n" only, as parse_tsv
+    if lines and lines[-1] == "":
+        lines.pop()
+    for n, line in enumerate(lines, 1):
+        def bad(why):
+            return ValueError(f"availability_alt_reviewed.tsv line {n}: {why}")
+        if ids is None and line.startswith("#"):
+            continue
+        cells = line.split("\t")
+        if ids is None:
+            if cells[0] != "name" or len(cells) < 2 or len(set(cells[1:])) != len(cells) - 1 \
+                    or not all(PROOF_ID_RE.match(i) for i in cells[1:]):
+                raise bad("header row is not name and the system ids")
+            ids = cells[1:]
+            continue
+        if len(cells) != len(ids) + 1:
+            raise bad(f"{len(cells) - 1} cells, want {len(ids)}")
+        name = cells[0]
+        if not PLAIN_NAME.match(name) or name in rows:
+            raise bad(f"{name!r} is not a plain name, or a duplicate")
+        for i, c in zip(ids, cells[1:]):
+            if not REVIEWED_CELL_RE.match(c):
+                raise bad(f"{name} on {i}: {c!r} is not one availability.tsv cell")
+        rows[name] = dict(zip(ids, cells[1:]))
+    if ids is None:
+        raise ValueError("availability_alt_reviewed.tsv: no header row")
+    return ids, rows
+
+
+def render_reviewed(ids: list[str], rows: dict) -> str:
+    """The text of availability_alt_reviewed.tsv: REVIEWED_HEAD, the header row, one row per name sorted by
+    name. Raises ValueError, before anything is written, for anything parse_reviewed would reject or would not
+    read back exactly as given."""
+    lines = REVIEWED_HEAD.splitlines() + ["\t".join(["name"] + list(ids))]
+    lines += ["\t".join([name] + [str(rows[name].get(i, "")) for i in ids]) for name in sorted(rows)]
+    text = "\n".join(lines) + "\n"
+    if parse_reviewed(text) != (list(ids), {n: {i: r.get(i) for i in ids} for n, r in rows.items()}) \
+            or any(set(r) - set(ids) for r in rows.values()):
+        raise ValueError("availability_alt_reviewed.tsv would not read back as given (a tab, line break or extra cell)")
+    return text
+
+
 def assemble_proof(old_rows: dict, commands: dict[str, str], proven: dict[str, dict[str, str]],
                    all_ids: list[str]) -> dict:
     """The proof rows to write: one per name in `commands` (name -> the substituted command), one status per id

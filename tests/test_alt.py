@@ -5,7 +5,9 @@ Pure tests: no network, no Docker, no VM, nothing from the handbook or the alter
 Run: python3 -m unittest tests.test_alt -v
 Design: docs/superpowers/specs/2026-11-29-availability-alternatives-design.md (sections 3 and 5).
 """
+import contextlib
 import importlib.util
+import io
 import os
 import shutil
 import subprocess
@@ -313,6 +315,111 @@ class CommittedData(unittest.TestCase):
     def test_every_differ_word_has_a_row(self):
         have = {r["name"] for r in P.parse_alt(self.text, self.data["table"])}
         self.assertEqual(sorted(self.words - have), [])
+
+    def test_every_row_word_still_decides_a_badge(self):
+        """The other direction: a row whose word no longer decides a "not on every system" badge (a probe run
+        found it everywhere, or the key commands changed) is stale, and its note may be false."""
+        have = {r["name"] for r in P.parse_alt(self.text, self.data["table"])}
+        self.assertEqual(sorted(have - self.words), [], "these rows of availability_alt.tsv no longer decide a "
+                         "'not on every system' badge: remove them, or re-check what they say")
+
+    def test_notes_reviewed_against_the_current_cells(self):
+        """Each note repeats facts from availability.tsv; availability_alt_reviewed.tsv records the cells it was
+        last reviewed against. A probe run that changes a word's cells fails here, naming the word."""
+        systems, table = P.parse_tsv(Path(ROOT, "availability.tsv").read_text(encoding="utf-8"))
+        ids = [s["id"] for s in systems]
+        want = P.reviewed_rows(P.parse_alt(self.text, table), table, ids)
+        text = Path(ROOT, REVIEWED_FILE).read_text(encoding="utf-8")
+        got_ids, got = P.parse_reviewed(text)
+        self.assertEqual(got_ids, ids, f"{REVIEWED_FILE}: the systems are not availability.tsv's, in its order: "
+                         "run python3 labs/vm/vmctl.py probe --notes-reviewed after re-reading every note")
+        changed = sorted(n for n in set(want) | set(got) if want.get(n) != got.get(n))
+        self.assertEqual(changed, [], reviewed_message(changed, got, want))
+        self.assertEqual(text, P.render_reviewed(ids, want))
+
+    def test_proof_systems_match_availability(self):
+        """The proof's systems are availability.tsv's, in the same order, each proven on the same image."""
+        systems, _ = P.parse_tsv(Path(ROOT, "availability.tsv").read_text(encoding="utf-8"))
+        proven, _ = P.parse_proof(Path(ROOT, "availability_alt_proof.tsv").read_text(encoding="utf-8"))
+        self.assertEqual([s["id"] for s in proven], [s["id"] for s in systems])
+        for s, p in zip(systems, proven):
+            with self.subTest(system=s["id"]):
+                self.assertEqual(p["sha256"], s["sha256"])
+
+
+REVIEWED_FILE = "availability_alt_reviewed.tsv"
+
+
+def reviewed_message(changed, got, want):
+    """The failure message for words whose cells changed since their note was reviewed."""
+    lines = [f"{n}: reviewed {got.get(n)}, now {want.get(n)}" for n in changed]
+    return ("\n".join(lines) + "\nFor each word above: re-read its note in availability_alt.tsv against the new "
+            "cells, correct it if needed, then run python3 labs/vm/vmctl.py probe --notes-reviewed")
+
+
+class ReviewedFile(unittest.TestCase):
+    IDS = ["a-1", "b-2", "c-3"]
+    ROWS = {"ss": {"a-1": "y", "b-2": "y", "c-3": "pkg:iproute2-ss"},
+            "dig": {"a-1": "y", "b-2": "extra:contrib:x", "c-3": "?"}}
+
+    def test_round_trip_sorted_with_header(self):
+        text = P.render_reviewed(self.IDS, self.ROWS)
+        self.assertEqual(P.parse_reviewed(text), (self.IDS, self.ROWS))
+        body = [ln for ln in text.splitlines() if not ln.startswith("#")]
+        self.assertEqual(body, ["name\ta-1\tb-2\tc-3", "dig\ty\textra:contrib:x\t?", "ss\ty\ty\tpkg:iproute2-ss"])
+        self.assertIn("probe --notes-reviewed", text.split("\nname\t")[0])        # the header says how to refresh
+
+    def test_reviewed_rows_take_the_cells_from_the_table(self):
+        rows = P.parse_alt("ss\tcat x\t\tn\ndig\t-\t-\twhy\n", TABLE)
+        got = P.reviewed_rows(rows, TABLE, ["a-1", "b-2", "c-3"])
+        self.assertEqual(got, {"ss": TABLE["ss"], "dig": TABLE["dig"]})
+        self.assertEqual(P.reviewed_rows(rows, TABLE, ["a-1", "zz"])["ss"], {"a-1": TABLE["ss"]["a-1"], "zz": "?"})
+
+    def test_parse_reviewed_refuses_bad_files(self):
+        good = P.render_reviewed(self.IDS, self.ROWS)
+        head, rest = good.split("\nname\t", 1)
+        bad = {"no header row": "# only a comment\n",
+               "wrong header": head + "\nword\t" + rest,
+               "a cell missing": good + "nc\ty\ty\n",
+               "an empty cell": good + "nc\ty\t\ty\n",
+               "a space in a cell": good + "nc\ty\ty y\ty\n",
+               "a duplicate": good + "ss\ty\ty\ty\n",
+               "not a plain name": good + "Bad Name\ty\ty\ty\n",
+               "a bad id": good.replace("name\ta-1", "name\tA 1")}
+        for why, text in bad.items():
+            with self.subTest(why), self.assertRaisesRegex(ValueError, r"availability_alt_reviewed\.tsv"):
+                P.parse_reviewed(text)
+        with self.assertRaises(ValueError):
+            P.render_reviewed(self.IDS, {"ss": {"a-1": "y\tz", "b-2": "y", "c-3": "y"}})
+
+    def test_the_message_names_each_word_and_the_fix(self):
+        msg = reviewed_message(["ss"], {"ss": {"a-1": "y"}}, {"ss": {"a-1": "-"}})
+        self.assertIn("ss: reviewed", msg)
+        self.assertIn("re-read its note in availability_alt.tsv", msg)
+        self.assertIn("python3 labs/vm/vmctl.py probe --notes-reviewed", msg)
+
+    def test_probe_notes_reviewed_writes_the_file_without_docker(self):
+        X = vmctl()
+        X.run = lambda *a, **k: self.fail("docker was called")
+        X.start_container = lambda *a, **k: self.fail("a container was started")
+        X.take_lock = lambda *a, **k: self.fail("the VM lock was taken")
+        with tempfile.TemporaryDirectory() as d:
+            systems = [{"id": i, "label": i, "image": "img", "sha256": "0" * 64, "check": "c", "date": "2026-01-01",
+                        "shell": "bash", "install": "pm {pkg}"} for i in ("a-1", "b-2", "c-3")]
+            X.AVAILABILITY = Path(d, "availability.tsv")
+            X.AVAILABILITY.write_text(P.render_tsv(systems, TABLE), encoding="utf-8")
+            X.ALT_FILE = Path(d, "availability_alt.tsv")
+            X.ALT_FILE.write_text("ss\tcat x\t\tn\ndig\t-\t-\twhy\n", encoding="utf-8")
+            X.ALT_REVIEWED = Path(d, REVIEWED_FILE)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(X.main(["probe", "--notes-reviewed"]), 0)
+            self.assertEqual(P.parse_reviewed(X.ALT_REVIEWED.read_text(encoding="utf-8")),
+                             (["a-1", "b-2", "c-3"], {"ss": TABLE["ss"], "dig": TABLE["dig"]}))
+            X.ALT_FILE.write_text("ss\tcat x\n", encoding="utf-8")          # a broken row: refused, file kept
+            before = X.ALT_REVIEWED.read_text(encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(X.main(["probe", "--notes-reviewed"]), 1)
+            self.assertEqual(X.ALT_REVIEWED.read_text(encoding="utf-8"), before)
 
 
 # --------------------------------------------------------------------------- the offline proof (Task 3)

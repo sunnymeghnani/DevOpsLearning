@@ -1,0 +1,50 @@
+# availability_alt_reviewed.tsv: the availability.tsv cells each note of availability_alt.tsv was last reviewed against.
+# The notes repeat facts from availability.tsv (which systems lack a word, package names), and a probe run rewrites
+# availability.tsv. When a word's cells change, tests/test_alt.py fails and names the word: re-read that word's
+# note in availability_alt.tsv against the new cells, correct it if needed, then refresh this file with
+# `python3 labs/vm/vmctl.py probe --notes-reviewed` (no VM, no container); do not edit it by hand.
+# A header row (name, then the system ids in availability.tsv's order), then one row per word of
+# availability_alt.tsv, sorted: its cell on each system.
+name	ubuntu-24.04	debian-12	rocky-9	fedora	alpine
+auditctl	pkg:auditd	pkg:auditd	y	y	pkg:audit
+bash	y	y	y	y	pkg:bash
+chronyc	pkg:chrony	pkg:chrony	y	y	y
+crontab	y	pkg:cron	y	pkg:cronie	y
+curl	y	y	y	y	pkg:curl
+dig	y	pkg:bind9-dnsutils	pkg:bind-utils	pkg:bind-utils	pkg:bind-tools
+ethtool	y	root	y	pkg:ethtool	pkg:ethtool
+findmnt	y	y	y	y	pkg:findmnt
+getfacl	pkg:acl	pkg:acl	y	pkg:acl	pkg:acl
+git	y	pkg:git	pkg:git-core	pkg:git-core	pkg:git
+hostnamectl	y	y	y	y	-
+iostat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	bb
+iptables	y	root	pkg:iptables-nft	pkg:iptables-nft	pkg:iptables
+journalctl	y	y	y	y	-
+jq	y	pkg:jq	y	y	pkg:jq
+logrotate	y	pkg:logrotate	y	y	pkg:logrotate
+lsb_release	y	y	extra:epel:lsb_release	pkg:lsb_release	pkg:lsb-release-minimal
+lsblk	y	y	y	y	pkg:lsblk
+lsof	y	pkg:lsof	pkg:lsof	pkg:lsof	bb
+mtr	y	pkg:mtr	pkg:mtr	pkg:mtr	pkg:mtr
+namei	y	y	y	y	pkg:util-linux-misc
+nc	y	pkg:netcat-openbsd	pkg:nmap-ncat	y	bb
+netplan	y	root	extra:epel:netplan	pkg:netplan	-
+networkctl	y	y	extra:epel:systemd-networkd	y	-
+nft	y	pkg:nftables	pkg:nftables	y	pkg:nftables
+openssl	y	y	y	y	pkg:openssl
+perf	y	pkg:linux-perf	pkg:perf	pkg:perf	pkg:perf
+pidstat	y	pkg:sysstat	pkg:sysstat	pkg:sysstat	pkg:sysstat
+resolvectl	y	y	pkg:systemd-resolved	y	-
+script	y	y	y	pkg:util-linux-script	pkg:util-linux-misc
+ss	y	y	y	y	pkg:iproute2-ss
+strace	y	pkg:strace	pkg:strace	pkg:strace	pkg:strace
+sudo	y	y	y	y	pkg:sudo
+systemctl	y	y	y	y	-
+tcpdump	y	y	pkg:tcpdump	pkg:tcpdump	pkg:tcpdump
+timedatectl	y	y	y	y	-
+tracepath	y	pkg:iputils-tracepath	y	y	pkg:iputils-tracepath
+ufw	y	pkg:ufw	extra:epel:ufw	pkg:ufw	pkg:ufw
+unattended-upgrade	y	y	-	-	-
+update-ca-certificates	y	root	-	-	pkg:ca-certificates
+visudo	y	root	y	y	pkg:sudo
+vmstat	y	y	y	y	pkg:procps-ng

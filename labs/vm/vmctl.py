@@ -17,6 +17,8 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
                                                                     works-everywhere alternative as a user without
                                                                     sudo/doas: availability_alt_proof.tsv
                                                                     (a full probe runs this pass too)
+    python3 labs/vm/vmctl.py probe --notes-reviewed                 no VM, no container: record each alternative's
+                                                                    cells as reviewed: availability_alt_reviewed.tsv
 
 Nothing the handbook says to run ever runs on this machine. On the host this script only uses the docker
 CLI (for its own objects, selected by name and label), reads files, and parses statements with `bash -n`.
@@ -906,6 +908,7 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
 # --------------------------------------------------------------------------- probe: the offline proof of each alternative
 ALT_FILE = ROOT / "availability_alt.tsv"
 ALT_PROOF = ROOT / "availability_alt_proof.tsv"
+ALT_REVIEWED = ROOT / "availability_alt_reviewed.tsv"
 ALT_TIMEOUT = P.ALT_TIMEOUT                      # seconds per alternative, inside the guest (one constant)
 # root rights for the guest script through the default user's sudo, or doas where there is no sudo; the commands
 # reach the guest only as the file /tmp/probe_alts (never in a command line)
@@ -1080,6 +1083,24 @@ def probe_check(path: Path | None = None) -> int:
     print(f"probe --check: {len(names)} names in the probe list, {len(systems)} systems in "
           f"{rel(Path(path or AVAILABILITY))}, {len(gaps)} without a result")
     return 1 if gaps else 0
+
+
+def probe_notes_reviewed() -> int:
+    """`probe --notes-reviewed`: no container, no VM, no Docker. Rewrites availability_alt_reviewed.tsv (with
+    write_atomic) from the current availability.tsv: each word of availability_alt.tsv with its cells, recorded
+    as the cells its note was reviewed against. Run it only after re-reading the notes whose cells changed.
+    Abort (the file kept) when availability.tsv is missing or either file does not parse."""
+    systems, table = read_availability()
+    if not systems:
+        raise Abort(f"{rel(AVAILABILITY)}: not found; run a probe first")
+    try:
+        rows = P.parse_alt(Path(ALT_FILE).read_text(encoding="utf-8"), table)
+    except (OSError, ValueError) as exc:
+        raise Abort(f"{rel(ALT_FILE)}: {exc}")
+    ids = [s["id"] for s in systems]
+    P.write_atomic(Path(ALT_REVIEWED), P.render_reviewed(ids, P.reviewed_rows(rows, table, ids)))
+    print(f"probe --notes-reviewed: wrote {rel(ALT_REVIEWED)}: {len(rows)} words on {len(ids)} systems")
+    return 0
 
 
 # --------------------------------------------------------------------------- statements
@@ -1564,7 +1585,9 @@ def cmd_probe(args):
         read_proof()                         # ... or availability_alt_proof.tsv
     check_space()
     ensure_image()
-    start_container(network=True)            # networked: the publishers' files; probe VMs boot with restrict=False
+    start_container(network=True)            # networked: the publishers' files. The package pass boots each VM
+                                             # with restrict=False (online); the alternatives pass boots each
+                                             # system again with restrict=True (offline), see prove_system
     if args.alts:                            # the alternatives only: each system on its own offline boot
         return alts_pass(all_systems, systems, old[1], RUNS / f"alts-{time.strftime('%Y%m%d-%H%M%S')}")
     if not args.fetch_only:
@@ -1751,12 +1774,17 @@ def main(argv=None):
                                                          "availability_alt.tsv offline, as an unprivileged user")
     pb.add_argument("--check", action="store_true", help="no VM: list probe-list names without a result in "
                                                           "availability.tsv (exit 1 if any)")
+    pb.add_argument("--notes-reviewed", action="store_true", help="no VM, no container: after re-reading the "
+                    "notes of availability_alt.tsv, record their current cells in availability_alt_reviewed.tsv")
     pc = sub.add_parser("clean", help="remove the volume and the image")
     pc.add_argument("--runs", action="store_true", help="also delete local run logs in labs/vm/runs/")
     args = ap.parse_args(argv)
-    if args.cmd == "probe" and args.check:      # offline: reads files only; no lock, no container, no docker
+    if args.cmd == "probe" and (args.check or args.notes_reviewed):   # files only: no lock, container or docker
         try:
-            return probe_check()
+            if args.check and args.notes_reviewed or (args.notes_reviewed and (args.alts or args.fetch_only
+                                                                               or args.systems)):
+                raise Abort("--notes-reviewed goes alone")
+            return probe_check() if args.check else probe_notes_reviewed()
         except Abort as exc:
             log(f"ERROR: {exc}")
             return 1
