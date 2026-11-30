@@ -25,6 +25,7 @@ python3 labs/vm/vmctl.py clean [--runs]                  # remove the volume and
 | `probelib.py` | pure probe rules: the probe list, status codes, overrides, the `availability.tsv` format, the report text. Tested by `tests/test_probe.py` |
 | `probe_guest.sh` | the presence check that runs inside each probe VM (POSIX sh, read-only) |
 | `probe_pkg_apt.sh`, `probe_pkg_dnf.sh`, `probe_pkg_apk.sh` | the package lookup per family, inside the probe VM (refreshes the package index, installs nothing) |
+| `probe_alt_guest.sh` | the alternatives proof inside each offline probe VM: runs each works-everywhere alternative as a user without sudo or doas rights (POSIX sh) |
 | `verifylib.py` | pure rules: block extraction, statement splitter, placeholders, denylist, classifier, package-list parser. Tested by `tests/test_vm_verify.py` |
 | `provision.sh` | the single source of truth for the prepared image (runs once, inside the VM) |
 | `guest_runner.py` | runs the statements inside the guest (never on the host) |
@@ -276,6 +277,47 @@ other rows are skipped.
   them all.
 - `bash` (a bash builtin, missing on a non-bash system) is derived only from a name that is `sh` on every
   probed bash system: Rocky's `which` is an exported shell function there, a program elsewhere.
+
+## Works-everywhere alternatives: the offline proof
+
+`availability_alt.tsv` (hand-written) gives, for each word that is not on every system, one command that should
+work on all of them, or `-` with a reason. The alternatives pass proves each one by running it in every system's
+throwaway VM. Design: `docs/superpowers/specs/2026-11-29-availability-alternatives-design.md`.
+
+```bash
+python3 labs/vm/vmctl.py probe --alts [--systems ID,ID]   # the alternatives pass only (all systems: about 10 minutes)
+python3 labs/vm/vmctl.py probe [--systems ID,ID]          # a full probe runs it too, after the package pass
+```
+
+For each system, one after another:
+
+1. the image is checked as for the probe (a failed check boots nothing);
+2. it boots on its **own offline boot** (QEMU `restrict=on`), never the package pass's online one, with the same
+   seed (the SSH key for the default user, nothing else);
+3. `probe_alt_guest.sh` and the commands (each alternative with its `values` substituted, one per line, as a file:
+   never in a command line) are copied in, and the script runs with root rights through the default user's
+   `sudo -n` (`doas -n` where there is no sudo);
+4. the script creates a user `probealt` with a home and the default user's login shell (`useradd -m`, or
+   BusyBox `adduser -D`) and checks it: `sudo -n true` and `doas -n true` must both fail for it, and its login
+   environment must start in its home and print nothing. Otherwise the system is not proven;
+5. each command runs in its own login shell of that user (`su -l -c COMMAND probealt`: its login PATH and
+   profile, its home as the working directory), stdin `/dev/null`, at most 10 s (`timeout -s KILL` where the
+   guest has it, otherwise a watchdog). Every process of the user is killed after each command (its systemd
+   user manager excepted). `ok` = exit 0 and at least one byte on stdout; anything else is `fail` with the exit
+   status and the first line of stderr (control characters removed); past 10 s it is `fail` with `timeout`;
+6. the VM is powered off and its overlay deleted.
+
+| Output | What it holds |
+|---|---|
+| `availability_alt_proof.tsv` (repository root, committed) | one `#system` line per system (id, date of its proof, image sha256; `?` when never proven), then one row per alternative: name, the exact command that ran, `ok` / `fail` / `?` per system. Written atomically |
+| `reports/availability/alternatives-YYYY-MM-DD.md` (committed) | the systems proven, totals per system, every `fail` with its exit status and first stderr line, the systems that could not be proven and why, each system's unprivileged user (login shell, login PATH) |
+| `labs/vm/runs/alts-STAMP/<id>/` (or `probe-STAMP/alts/<id>/` in a full run; git-ignored) | the scrubbed raw answers (`alternatives.txt`) and the serial console |
+
+A system that cannot be fetched, booted or reached offline, or whose unprivileged user is not unprivileged, is
+`?` in every row of its column, and the report says why; the other systems still run. With `--systems`, a system
+not selected keeps its `#system` line, and keeps its status in a row only when that row's command is unchanged
+(otherwise `?`): a proof of another command line does not count. The site shows an alternative only when it is
+`ok` on every system. A failing row is not changed by the pass: the report lists it for its author.
 
 ## Cleanup
 

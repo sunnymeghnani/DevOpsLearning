@@ -13,6 +13,10 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
     python3 labs/vm/vmctl.py probe [--systems ID,ID]                boot each checked image, record which commands are
                                                                     there and which package ships the rest: availability.tsv
     python3 labs/vm/vmctl.py probe --check                          no VM: probe-list names without a result
+    python3 labs/vm/vmctl.py probe --alts [--systems ID,ID]         boot each checked image OFFLINE, run each
+                                                                    works-everywhere alternative as a user without
+                                                                    sudo/doas: availability_alt_proof.tsv
+                                                                    (a full probe runs this pass too)
 
 Nothing the handbook says to run ever runs on this machine. On the host this script only uses the docker
 CLI (for its own objects, selected by name and label), reads files, and parses statements with `bash -n`.
@@ -899,6 +903,171 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
     return path
 
 
+# --------------------------------------------------------------------------- probe: the offline proof of each alternative
+ALT_FILE = ROOT / "availability_alt.tsv"
+ALT_PROOF = ROOT / "availability_alt_proof.tsv"
+ALT_TIMEOUT = 10                                 # seconds per alternative, inside the guest
+# root rights for the guest script through the default user's sudo, or doas where there is no sudo; the commands
+# reach the guest only as the file /tmp/probe_alts (never in a command line)
+ALT_RUN = ("if command -v sudo >/dev/null 2>&1; then sudo -n sh /tmp/probe_alt_guest.sh {user} {limit}; "
+           "else doas -n sh /tmp/probe_alt_guest.sh {user} {limit}; fi < /tmp/probe_alts")
+
+
+def alt_commands(table: dict, path: Path | None = None) -> list[tuple[str, str]]:
+    """(name, substituted command) for each alternative in availability_alt.tsv (the "-" rows have none),
+    sorted by name. `table` is availability.tsv's (parse_alt checks each first word against it). Abort when
+    the file does not parse."""
+    path = Path(path or ALT_FILE)
+    try:
+        rows = P.parse_alt(path.read_text(encoding="utf-8"), table)
+    except (OSError, ValueError) as exc:
+        raise Abort(f"{rel(path)}: {exc}")
+    return sorted((r["name"], P.substitute(r["alternative"], r["values"])) for r in rows if r["alternative"] != "-")
+
+
+def read_proof(path: Path | None = None) -> tuple[list[dict], dict]:
+    """(systems, rows) of availability_alt_proof.tsv, or ([], {}) when there is none yet."""
+    path = Path(path or ALT_PROOF)
+    if not path.exists():
+        return [], {}
+    try:
+        return P.parse_proof(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise Abort(f"{rel(path)}: {exc}: fix it (or remove it) before probing")
+
+
+def prove_system(system: dict, commands: list[tuple[str, str]], host_dir: Path | None) -> dict:
+    """Check the image, boot it OFFLINE (restrict=on: its own boot, never the package pass's online one) on a
+    throwaway overlay, and run probe_alt_guest.sh with root rights through the default user: it creates a user
+    without sudo or doas rights and runs each command as that user. Returns {"sha256", "facts", "status":
+    {name: "ok"|"fail"}, "fails": {name: (exit, first stderr line)}}; raises Abort naming the system when it
+    cannot be proven. The VM is stopped and its overlay deleted either way; raw output goes to host_dir."""
+    q = shlex.quote
+    sid = system["id"]
+    sha = fetch_image(system, download=True)    # an Abort here: nothing is booted
+    pub = ensure_key()
+    run_dir = f"/vm/runs/alts-{sid}"
+    _state["runs"].append(run_dir)
+    vm = None
+    try:
+        seed = probe_seed(system, pub)
+        dx(f"rm -rf {q(run_dir)} && mkdir -p {q(run_dir)}/seed", check=True)
+        for fname, text in seed.items():
+            dx(f"cat > {q(run_dir)}/seed/{fname}", input=text, check=True)
+        dx(f"cd {q(run_dir)}/seed && genisoimage -quiet -output ../seed.iso -volid cidata -joliet -rock "
+           + " ".join(seed), check=True)
+        vm = VM(run_dir, f"{sid}-alts", f"/vm/cache/{sid}/{system['image_name']}", restrict=True,
+                seed=f"{run_dir}/seed.iso", user=system["user"], vga="std")
+        log(f"{sid}: booting {system['image_name']} offline for the alternatives pass")
+        vm.start()
+        vm.wait_ssh(timeout=PROBE_BOOT_TIMEOUT)
+        for path, text in (("/tmp/probe_alt_guest.sh", P.ALT_GUEST_SCRIPT.read_text()),
+                           ("/tmp/probe_alts", "".join(c + "\n" for _, c in commands))):
+            p = vm.ssh(f"cat > {path}", input=text, timeout=60)
+            if p.returncode != 0:
+                raise Abort(f"{sid}: could not copy {path} into the guest: {(p.stderr or p.stdout).strip()[-300:]}")
+        cmd = ALT_RUN.format(user=q(system["user"]), limit=ALT_TIMEOUT)
+        log(f"{sid}: running {len(commands)} alternatives as an unprivileged user")
+        p = vm.ssh(cmd, timeout=len(commands) * (ALT_TIMEOUT + 10) + 300)
+        if host_dir is not None:
+            host_dir.mkdir(parents=True, exist_ok=True)
+            (host_dir / "alternatives.txt").write_text(scrub(f"$ {cmd}\n# exit {p.returncode}\n{p.stdout}"
+                                                             f"--- stderr ---\n{p.stderr[-20000:]}"))
+        try:
+            facts, answers = P.parse_alt_results(p.stdout, len(commands))
+        except ValueError as exc:
+            raise Abort(f"{sid}: {exc}" + (f" (exit {p.returncode}: {clean_text(p.stderr.strip()[-200:])})"
+                                           if p.returncode != 0 else ""))
+        if p.returncode != 0:
+            raise Abort(f"{sid}: the alternatives script exited {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}")
+        check_release(system, facts)
+        status, fails = {}, {}
+        for i, (name, _) in enumerate(commands, 1):
+            st, code, err = answers[i]
+            status[name] = st
+            if st == "fail":
+                fails[name] = (code, err)
+        return {"sha256": sha, "facts": facts, "status": status, "fails": fails}
+    finally:
+        try:
+            if vm is not None:
+                vm.stop()                        # first: frees 127.0.0.1:SSH_PORT; deletes only the overlay
+                if host_dir is not None:
+                    try:
+                        vm.copy_logs(host_dir, results=False)
+                    except Exception as exc:     # noqa: BLE001  a lost log must not cost the next system its port
+                        log(f"{sid}: could not keep the serial log: {clean_text(str(exc))[:200]}")
+        finally:
+            dx(f"rm -rf {q(run_dir)}", timeout=120)
+            if run_dir in _state["runs"]:
+                _state["runs"].remove(run_dir)
+
+
+def write_alt_outputs(all_systems: list[dict], selected: list[dict], results: dict, not_proven: dict,
+                      commands: list[tuple[str, str]], today: str, seconds: float, old: tuple | None = None,
+                      proof: Path | None = None, reports: Path | None = None) -> Path:
+    """Replace availability_alt_proof.tsv in ONE atomic write, then write the report (atomically). A selected
+    system proven this run takes this run's statuses, sha256 and date; a selected system that could not be
+    proven is "?" everywhere (date and sha256 "?"); any other system keeps its #system line and, per row, its
+    status only when the command is unchanged (probelib.assemble_proof). Raises Abort, before anything is
+    written, when the file cannot be rendered. Returns the report's path."""
+    proof, reports = Path(proof or ALT_PROOF), Path(reports or AVAIL_REPORTS)
+    old_systems, old_rows = old if old is not None else read_proof(proof)
+    old_by = {s["id"]: s for s in old_systems}
+    chosen = {s["id"] for s in selected}
+    headers = []
+    for s in all_systems:
+        sid = s["id"]
+        if sid in results:
+            headers.append({"id": sid, "date": today, "sha256": results[sid]["sha256"]})
+        elif sid not in chosen and sid in old_by:
+            headers.append(dict(old_by[sid]))
+        else:
+            headers.append({"id": sid, "date": "?", "sha256": "?"})
+    ids = [h["id"] for h in headers]
+    proven = {sid: (results[sid]["status"] if sid in results else {}) for sid in chosen}
+    rows = P.assemble_proof(old_rows, dict(commands), proven, ids)
+    try:
+        text = P.render_proof(headers, rows)
+    except ValueError as exc:
+        raise Abort(f"{rel(proof)} not written: {exc}")
+    P.write_atomic(proof, text)
+    fails = {(n, sid): (code, scrub(err)) for sid, r in results.items() for n, (code, err) in r["fails"].items()}
+    kept = [i for i in ids if i not in chosen and any(r["status"][i] != "?" for r in rows.values())]
+    report = P.render_alt_report(today, headers, rows, fails, {i: scrub(w) for i, w in not_proven.items()},
+                                 {sid: r["facts"] for sid, r in results.items()}, kept)
+    report += ("\n## This run\n\n"
+               f"- Proven: {', '.join(f'`{i}`' for i in ids if i in results) or 'none'}\n"
+               f"- Could not be proven: {', '.join(f'`{i}`' for i in ids if i in not_proven) or 'none'}\n"
+               f"- Run time: {duration(seconds)}\n")
+    reports.mkdir(parents=True, exist_ok=True)
+    path = reports / f"alternatives-{today}.md"
+    P.write_atomic(path, scrub(report, user=False))
+    return path
+
+
+def alts_pass(all_systems: list[dict], systems: list[dict], table: dict, host_dir: Path) -> int:
+    """The alternatives pass of `probe --alts` and of a full probe: prove each alternative on each system, one
+    offline VM at a time, then write the proof file and the report. Returns 1 when a system could not be
+    proven, else 0."""
+    commands = alt_commands(table)
+    old = read_proof()
+    t0 = time.monotonic()
+    log(f"alternatives pass: {len(commands)} alternatives on {len(systems)} system(s), offline, one VM at a time")
+    results, not_proven = run_probe(systems, commands, probe_one=prove_system, host_dir=host_dir)
+    seconds = time.monotonic() - t0
+    for s in systems:
+        if s["id"] in results:
+            st = results[s["id"]]["status"].values()
+            print(f"{s['id']}: ok {sum(v == 'ok' for v in st)} fail {sum(v == 'fail' for v in st)}", flush=True)
+    if not_proven:
+        print(f"not proven: {', '.join(not_proven)}", flush=True)
+    report = write_alt_outputs(all_systems, systems, results, not_proven, commands, dt.date.today().isoformat(),
+                               seconds, old=old)
+    log(f"wrote {rel(ALT_PROOF)} and {rel(report)} ({duration(seconds)}); kept logs: {rel(host_dir)}")
+    return 1 if not_proven else 0
+
+
 def probe_check(path: Path | None = None) -> int:
     """`probe --check`: no container, no VM, no Docker. Prints each probe-list name that has no row in
     availability.tsv, or whose row is "?" on every system; exit status 1 when there is any."""
@@ -1384,13 +1553,20 @@ def cmd_prepare(args):
 def cmd_probe(args):
     if args.check:
         return probe_check()
+    if args.alts and args.fetch_only:
+        raise Abort("--alts and --fetch-only do not go together")
     all_systems = load_systems()
     systems = select_systems(all_systems, args.systems)
     if not args.fetch_only:                  # a broken data or overrides file stops the run before anything boots
         old, overrides = read_availability(), read_overrides(all_systems)
+        if old[1] or args.alts:
+            alt_commands(old[1])             # ... and so does a broken availability_alt.tsv
+        read_proof()                         # ... or availability_alt_proof.tsv
     check_space()
     ensure_image()
     start_container(network=True)            # networked: the publishers' files; probe VMs boot with restrict=False
+    if args.alts:                            # the alternatives only: each system on its own offline boot
+        return alts_pass(all_systems, systems, old[1], RUNS / f"alts-{time.strftime('%Y%m%d-%H%M%S')}")
     if not args.fetch_only:
         t0 = time.monotonic()
         pl = P.probe_list(str(ROOT))
@@ -1411,7 +1587,12 @@ def cmd_probe(args):
         else:
             log(f"no system finished: {rel(AVAILABILITY)} is unchanged")
         log(f"kept logs: {rel(host_dir)}")
-        return 1 if not_probed else 0
+        try:                                 # then the alternatives, on a separate offline boot of each system
+            alts_rc = alts_pass(all_systems, systems, read_availability()[1], host_dir / "alts")
+        except Abort as exc:                 # e.g. a first word the new availability.tsv no longer allows
+            log(f"alternatives pass not run: {exc}")
+            alts_rc = 1
+        return 1 if not_probed or alts_rc else 0
     failed = 0
     for s in systems:
         try:
@@ -1566,6 +1747,8 @@ def main(argv=None):
                                       "record which commands are there")
     pb.add_argument("--systems", help="only these system ids, e.g. debian-12,alpine (default: all)")
     pb.add_argument("--fetch-only", action="store_true", help="download and check the images, boot nothing")
+    pb.add_argument("--alts", action="store_true", help="only the alternatives pass: prove each alternative of "
+                                                         "availability_alt.tsv offline, as an unprivileged user")
     pb.add_argument("--check", action="store_true", help="no VM: list probe-list names without a result in "
                                                           "availability.tsv (exit 1 if any)")
     pc = sub.add_parser("clean", help="remove the volume and the image")

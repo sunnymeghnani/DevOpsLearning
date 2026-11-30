@@ -5,8 +5,13 @@ Pure tests: no network, no Docker, no VM, nothing from the handbook or the alter
 Run: python3 -m unittest tests.test_alt -v
 Design: docs/superpowers/specs/2026-11-29-availability-alternatives-design.md (sections 3 and 5).
 """
+import importlib.util
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -307,6 +312,383 @@ class CommittedData(unittest.TestCase):
     def test_every_differ_word_has_a_row(self):
         have = {r["name"] for r in P.parse_alt(self.text, self.data["table"])}
         self.assertEqual(sorted(self.words - have), [])
+
+
+# --------------------------------------------------------------------------- the offline proof (Task 3)
+def vmctl():
+    spec = importlib.util.spec_from_file_location("vmctl", os.path.join(ROOT, "labs", "vm", "vmctl.py"))
+    X = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(X)                  # constants and functions only: nothing starts on import
+    return X
+
+
+SHA_A, SHA_B = "a" * 64, "b" * 64
+PROOF_SYSTEMS = [{"id": "a-1", "date": "2026-11-30", "sha256": SHA_A},
+                 {"id": "b-2", "date": "2026-11-29", "sha256": SHA_B},
+                 {"id": "c-3", "date": "?", "sha256": "?"}]
+PROOF_ROWS = {"dig": {"command": "getent hosts localhost", "status": {"a-1": "ok", "b-2": "fail", "c-3": "?"}},
+              "lsb_release": {"command": "cat /etc/os-release", "status": {"a-1": "ok", "b-2": "ok", "c-3": "?"}}}
+
+
+class ProofFile(unittest.TestCase):
+    def test_proof_round_trip(self):
+        text = P.render_proof(PROOF_SYSTEMS, PROOF_ROWS)
+        systems, rows = P.parse_proof(text)
+        self.assertEqual(systems, PROOF_SYSTEMS)
+        self.assertEqual(rows, PROOF_ROWS)
+        body = [ln for ln in text.splitlines() if not ln.startswith("#")]
+        self.assertEqual(body[0], "name\tcommand\ta-1\tb-2\tc-3")
+        self.assertEqual(body[1], "dig\tgetent hosts localhost\tok\tfail\t?")      # sorted by name
+        self.assertEqual(body[2].split("\t")[0], "lsb_release")
+        self.assertIn("#system\ta-1\t2026-11-30\t" + SHA_A, text)
+
+    def test_render_proof_refuses_what_parse_proof_rejects(self):
+        def rows_with(**kw):
+            r = {"dig": dict(PROOF_ROWS["dig"], status=dict(PROOF_ROWS["dig"]["status"]))}
+            for k, v in kw.items():
+                if k == "status":
+                    r["dig"]["status"].update(v)
+                else:
+                    r["dig"][k] = v
+            return r
+        bad = [("status", PROOF_SYSTEMS, rows_with(status={"a-1": "maybe"})),
+               ("tab in command", PROOF_SYSTEMS, rows_with(command="getent\thosts x")),
+               ("newline in command", PROOF_SYSTEMS, rows_with(command="getent hosts x\nrm -rf /")),
+               ("empty command", PROOF_SYSTEMS, rows_with(command="")),
+               ("never proven, yet ok", PROOF_SYSTEMS, rows_with(status={"c-3": "ok"})),
+               ("bad sha", [dict(PROOF_SYSTEMS[0], sha256="xyz")] + PROOF_SYSTEMS[1:], rows_with()),
+               ("bad date", [dict(PROOF_SYSTEMS[0], date="30 Nov")] + PROOF_SYSTEMS[1:], rows_with()),
+               ("duplicate id", PROOF_SYSTEMS + [PROOF_SYSTEMS[0]], rows_with()),
+               ("bad id", [dict(PROOF_SYSTEMS[0], id="A 1")] + PROOF_SYSTEMS[1:], rows_with()),
+               ("missing status", PROOF_SYSTEMS, {"dig": {"command": "x y", "status": {"a-1": "ok"}}}),
+               ("name", PROOF_SYSTEMS, {"Dig!": PROOF_ROWS["dig"]})]
+        for why, systems, rows in bad:
+            with self.subTest(why=why), self.assertRaises(ValueError):
+                P.render_proof(systems, rows)
+
+    def test_parse_proof_rejects_a_malformed_file(self):
+        good = P.render_proof(PROOF_SYSTEMS, PROOF_ROWS)
+        for why, text in (("short row", good.replace("\tok\tfail\t?", "\tok\tfail")),
+                          ("header", good.replace("name\tcommand\ta-1", "name\tcommand\tz-9")),
+                          ("duplicate", good + "dig\tgetent hosts localhost\tok\tok\t?\n"),
+                          ("status", good.replace("\tok\tfail\t?", "\tOK\tfail\t?")),
+                          ("system fields", good.replace("#system\ta-1\t2026-11-30\t", "#system\ta-1\t")),
+                          ("no header", "#system\ta-1\t2026-11-30\t" + SHA_A + "\n")):
+            with self.subTest(why=why), self.assertRaises(ValueError):
+                P.parse_proof(text)
+
+    def test_committed_proof_matches_the_alternatives(self):
+        """The generated file parses, lists exactly the alternatives (non-dash rows) with their substituted
+        commands, and has one column per system in systems.json."""
+        path = os.path.join(ROOT, "availability_alt_proof.tsv")
+        systems, rows = P.parse_proof(Path(path).read_text(encoding="utf-8"))
+        data, _ = differ_words(ROOT)
+        with open(os.path.join(ROOT, ALT_FILE), encoding="utf-8") as f:
+            alts = [r for r in P.parse_alt(f.read(), data["table"]) if r["alternative"] != "-"]
+        self.assertEqual({n: r["command"] for n, r in rows.items()},
+                         {r["name"]: P.substitute(r["alternative"], r["values"]) for r in alts})
+        self.assertEqual([s["id"] for s in systems], [s["id"] for s in vmctl().load_systems()])
+
+
+class ProofMerge(unittest.TestCase):
+    OLD = {"dig": {"command": "getent hosts localhost", "status": {"a-1": "ok", "b-2": "fail", "c-3": "ok"}},
+           "lsb_release": {"command": "cat /etc/os-release", "status": {"a-1": "ok", "b-2": "ok", "c-3": "ok"}}}
+
+    def test_partial_run_keeps_a_column_only_where_the_command_is_unchanged(self):
+        commands = {"dig": "getent hosts localhost", "lsb_release": "cat /etc/os-release /etc/lsb-release",
+                    "findmnt": "cat /proc/mounts"}
+        rows = P.assemble_proof(self.OLD, commands, {"a-1": {"dig": "fail", "lsb_release": "ok", "findmnt": "ok"}},
+                                ["a-1", "b-2", "c-3"])
+        self.assertEqual(rows["dig"]["status"], {"a-1": "fail", "b-2": "fail", "c-3": "ok"})      # kept
+        self.assertEqual(rows["lsb_release"]["status"], {"a-1": "ok", "b-2": "?", "c-3": "?"})    # command changed
+        self.assertEqual(rows["findmnt"]["status"], {"a-1": "ok", "b-2": "?", "c-3": "?"})        # new row
+        self.assertEqual(rows["lsb_release"]["command"], "cat /etc/os-release /etc/lsb-release")
+
+    def test_a_selected_system_that_failed_is_unknown_everywhere(self):
+        rows = P.assemble_proof(self.OLD, {"dig": "getent hosts localhost"}, {"b-2": {}}, ["a-1", "b-2", "c-3"])
+        self.assertEqual(rows, {"dig": {"command": "getent hosts localhost",
+                                        "status": {"a-1": "ok", "b-2": "?", "c-3": "ok"}}})
+
+    def test_dropped_rows_and_systems_disappear(self):
+        rows = P.assemble_proof(self.OLD, {"dig": "getent hosts localhost"}, {}, ["a-1", "d-4"])
+        self.assertEqual(rows, {"dig": {"command": "getent hosts localhost", "status": {"a-1": "ok", "d-4": "?"}}})
+
+
+def guest_out(rows, n=None, facts=None):
+    facts = facts if facts is not None else {"user": "probealt", "shell": "/bin/bash", "path": "/usr/bin:/bin",
+                                             "id": "debian", "version_id": "12", "timeout": "timeout"}
+    out = "".join(f"S\t{k}\t{v}\n" for k, v in facts.items()) + rows
+    return out + (f"D\tdone\t{n}\n" if n is not None else "")
+
+
+class GuestAnswers(unittest.TestCase):
+    def test_ok_needs_exit_zero(self):
+        facts, got = P.parse_alt_results(guest_out("A\t1\tok\t0\t\nA\t2\tfail\t3\tcat: x: No such file\n"
+                                                   "A\t3\tfail\ttimeout\ttimeout after 10 s\n", 3), 3)
+        self.assertEqual(got, {1: ("ok", "0", ""), 2: ("fail", "3", "cat: x: No such file"),
+                               3: ("fail", "timeout", "timeout after 10 s")})
+        self.assertEqual(facts["shell"], "/bin/bash")
+        for bad in ("A\t1\tok\t1\t\n", "A\t1\tok\ttimeout\t\n", "A\t1\tmaybe\t0\t\n", "A\t1\tfail\tx\ty\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                P.parse_alt_results(guest_out(bad, 1), 1)
+
+    def test_every_command_needs_an_answer_and_the_done_line(self):
+        for text in (guest_out("A\t1\tok\t0\t\n", None),            # no D line
+                     guest_out("A\t1\tok\t0\t\n", 2),               # D says 2, one asked
+                     guest_out("A\t1\tok\t0\t\nA\t1\tok\t0\t\n", 1),  # duplicate index
+                     guest_out("A\t2\tok\t0\t\n", 1)):              # index out of range
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                P.parse_alt_results(text, 1)
+
+    def test_an_error_line_is_the_reason(self):
+        with self.assertRaisesRegex(ValueError, "sudo -n true succeeds"):
+            P.parse_alt_results(guest_out("E\tsudo -n true succeeds for probealt\x1b[2J\n"), 1)
+
+    def test_guest_text_loses_control_characters(self):
+        _, got = P.parse_alt_results(guest_out("A\t1\tfail\t1\tbad\x1b]0;x\x07 thing\u009b\r\n", 1), 1)
+        self.assertEqual(got[1], ("fail", "1", "bad]0;x thing"))
+
+
+ALT_GUEST = Path(ROOT) / "labs" / "vm" / "probe_alt_guest.sh"
+# tools the guest script may use; a restricted PATH of links to them (and the stand-ins) leaves `timeout` out
+GUEST_TOOLS = ("sh", "cat", "sed", "tr", "head", "cut", "date", "sleep", "mktemp", "rm", "touch")
+
+
+def stand_in(d, name, body):
+    path = Path(d) / name
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+
+
+class GuestScript(unittest.TestCase):
+    """probe_alt_guest.sh, run here with stand-ins for getent, useradd, id, su, sudo and doas: the stand-in su
+    runs the command with sh -c in a temporary home (never as another user). The commands are stand-ins too
+    (echo, sleep, exit): no alternative and no handbook command runs here."""
+
+    def run_guest(self, commands, with_timeout=True, sudo_rc=1, doas_rc=1, limit=2, login_noise=""):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        home, bin_ = Path(d) / "home", Path(d) / "bin"
+        home.mkdir(), bin_.mkdir()
+        for tool in GUEST_TOOLS + (("timeout",) if with_timeout else ()):
+            os.symlink(shutil.which(tool), bin_ / tool)
+        stand_in(bin_, "getent", f'''case "$2" in
+  deflt) echo "deflt:x:1000:1000::/home/deflt:/bin/zz9sh" ;;
+  probealt) [ -f "{d}/created" ] && echo "probealt:x:4000001:4000001::{home}:/bin/zz9sh" || exit 2 ;;
+  *) exit 2 ;;
+esac
+''')
+        stand_in(bin_, "useradd", f'echo "$@" > "{d}/created"\n')
+        stand_in(bin_, "id", 'echo 0\n')
+        stand_in(bin_, "sudo", f'exit {sudo_rc}\n')
+        stand_in(bin_, "doas", f'exit {doas_rc}\n')
+        stand_in(bin_, "su", f'''[ "$1" = -l ] && [ "$2" = -c ] && [ "$4" = probealt ] && [ $# -eq 4 ] || exit 99
+cd "{home}" || exit 98
+HOME="{home}"; export HOME
+printf '%s' "{login_noise}"
+exec sh -c "$3"
+''')
+        t0 = time.monotonic()
+        p = subprocess.run(["sh", str(ALT_GUEST), "deflt", str(limit)], input="".join(c + "\n" for c in commands),
+                           capture_output=True, text=True, env={"PATH": str(bin_), "HOME": d}, timeout=60)
+        self.created = (Path(d) / "created").read_text() if (Path(d) / "created").exists() else None
+        return p, time.monotonic() - t0
+
+    def test_guest_script_is_posix_and_times_out(self):
+        self.assertEqual(subprocess.run(["sh", "-n", str(ALT_GUEST)]).returncode, 0)
+        src = ALT_GUEST.read_text()
+        for bashism in ("[[", "local ", "function ", "<<<", "${!", "declare ", "pipefail"):
+            self.assertNotIn(bashism, src)
+        cmds = ["sleep 30", "true", "echo hi", "echo out; echo warning >&2", "echo boom >&2; exit 3",
+                "printf '%s\\n' \"a b\" | cat", "test \"$(pwd)\" = \"$HOME\" && echo home"]
+        for with_timeout in (True, False):
+            with self.subTest(timeout=with_timeout):
+                p, took = self.run_guest(cmds, with_timeout=with_timeout)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                facts, got = P.parse_alt_results(p.stdout, len(cmds))
+                self.assertEqual(facts["timeout"], "timeout" if with_timeout else "fallback")
+                self.assertLess(took, 20)                                  # the 30 s sleep never holds the pass
+                self.assertEqual((got[1][0], got[1][1]), ("fail", "timeout"))
+                self.assertIn("timeout", got[1][2])
+                self.assertEqual(got[2], ("fail", "0", "no output on stdout"))    # exit 0, nothing printed
+                self.assertEqual(got[3], ("ok", "0", ""))
+                self.assertEqual(got[4], ("ok", "0", ""))                  # stderr text alone does not fail it
+                self.assertEqual(got[5], ("fail", "3", "boom"))
+                self.assertEqual(got[6], ("ok", "0", ""))
+                self.assertEqual(got[7], ("ok", "0", ""))                  # runs in the user's home
+                self.assertEqual(facts["user"], "probealt")
+                self.assertEqual(facts["shell"], "/bin/zz9sh")
+                self.assertEqual(self.created.split(), ["-m", "-s", "/bin/zz9sh", "probealt"])   # same login shell
+
+    def test_a_user_that_can_sudo_or_doas_stops_the_system(self):
+        for sudo_rc, doas_rc, tool in ((0, 1, "sudo"), (1, 0, "doas")):
+            with self.subTest(tool=tool):
+                p, _ = self.run_guest(["echo hi"], sudo_rc=sudo_rc, doas_rc=doas_rc)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertNotIn("\nA\t", "\n" + p.stdout)                 # nothing ran
+                with self.assertRaisesRegex(ValueError, f"{tool} -n true succeeds"):
+                    P.parse_alt_results(p.stdout, 1)
+
+    def test_a_login_environment_that_prints_is_refused(self):
+        p, _ = self.run_guest(["true"], login_noise="Welcome!")
+        self.assertNotEqual(p.returncode, 0)
+        with self.assertRaisesRegex(ValueError, "login environment"):
+            P.parse_alt_results(p.stdout, 1)
+
+    def test_bad_arguments_are_refused(self):
+        for args in (["deflt", "ten"], ["de flt", "2"], ["", "2"]):
+            p = subprocess.run(["sh", str(ALT_GUEST), *args], input="", capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(p.returncode, 0, args)
+            self.assertTrue(p.stdout.startswith("E\t"), p.stdout)
+
+    @unittest.skipUnless(shutil.which("busybox"), "busybox not installed here")
+    def test_parses_under_busybox_ash(self):
+        self.assertEqual(subprocess.run(["busybox", "ash", "-n", str(ALT_GUEST)]).returncode, 0)
+
+
+class FakeAltVM:
+    """Stands in for vmctl.VM in the alternatives pass: records how it was made and what it was asked."""
+    made, answer, rc, boot_fails = [], "", 0, False
+    Abort = Exception
+
+    def __init__(self, run_dir, name, backing, restrict=True, seed=None, cache="unsafe", user="lab", vga="none"):
+        self.kw = dict(run_dir=run_dir, name=name, backing=backing, restrict=restrict, seed=seed, user=user, vga=vga)
+        self.calls, self.stopped = [], False
+        FakeAltVM.made.append(self)
+
+    def start(self):
+        pass
+
+    def wait_ssh(self, timeout=0):
+        if FakeAltVM.boot_fails:
+            raise FakeAltVM.Abort(f"{self.kw['name']}: no SSH after {timeout}s")
+
+    def ssh(self, remote, input=None, timeout=300):
+        self.calls.append((remote, input))
+        if "probe_alt_guest.sh" in remote and not remote.startswith("cat >"):
+            return subprocess.CompletedProcess(remote, FakeAltVM.rc, FakeAltVM.answer, "")
+        return subprocess.CompletedProcess(remote, 0, "", "")
+
+    def copy_logs(self, host_dir, results=True):
+        pass
+
+    def stop(self, delete=True):
+        self.stopped = True
+
+
+SYSTEMS = [{"id": "a-1", "label": "A 1", "user": "auser", "seed": "cloud-init", "image_name": "a.img",
+            "os_release": {"ID": "debian", "VERSION_ID": "12"}},
+           {"id": "b-2", "label": "B 2", "user": "buser", "seed": "tiny-cloud", "image_name": "b.img",
+            "os_release": {"ID": "debian", "VERSION_ID": "12"}}]
+COMMANDS = [("dig", "getent hosts localhost"), ("lsb_release", "cat /etc/os-release")]
+
+
+class ProofPass(unittest.TestCase):
+    def setUp(self):
+        self.X = X = vmctl()
+        X.log = lambda *a, **k: None
+        self.cmds = []
+        X.dx = lambda cmd, input=None, timeout=600, check=False: (self.cmds.append(cmd),
+                                                                  subprocess.CompletedProcess(cmd, 0, "", ""))[1]
+        X.ensure_key = lambda: "ssh-ed25519 AAAA test"
+        X.fetch_image = lambda system, download: SHA_A
+        FakeAltVM.made, FakeAltVM.Abort, FakeAltVM.rc, FakeAltVM.boot_fails = [], X.Abort, 0, False
+        FakeAltVM.answer = guest_out("A\t1\tfail\t2\tgetent: no\x1b[1m\nA\t2\tok\t0\t\n", 2)
+        X.VM = FakeAltVM
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_prove_system_boots_offline_and_never_interpolates_a_command(self):
+        got = self.X.prove_system(SYSTEMS[0], COMMANDS, self.tmp / "a-1")
+        self.assertEqual(got["status"], {"dig": "fail", "lsb_release": "ok"})
+        self.assertEqual(got["fails"], {"dig": ("2", "getent: no[1m")})
+        self.assertEqual(got["sha256"], SHA_A)
+        (vm,) = FakeAltVM.made
+        self.assertTrue(vm.kw["restrict"])                                   # offline: restrict=on
+        self.assertEqual(vm.kw["user"], "auser")
+        self.assertTrue(vm.stopped)
+        sent = dict(vm.calls)
+        self.assertEqual(sent["cat > /tmp/probe_alts"], "getent hosts localhost\ncat /etc/os-release\n")
+        self.assertEqual(sent["cat > /tmp/probe_alt_guest.sh"], ALT_GUEST.read_text())
+        for remote, _ in vm.calls:                                           # commands only travel as a file
+            self.assertNotIn("getent hosts", remote)
+            self.assertNotIn("/etc/os-release", remote)
+        run = [r for r, _ in vm.calls if "sh /tmp/probe_alt_guest.sh" in r]
+        self.assertEqual(len(run), 1)
+        self.assertIn("sudo -n sh /tmp/probe_alt_guest.sh auser 10", run[0])
+        self.assertIn("doas -n sh /tmp/probe_alt_guest.sh auser 10", run[0])
+        self.assertIn("< /tmp/probe_alts", run[0])
+        self.assertTrue((self.tmp / "a-1" / "alternatives.txt").exists())
+        self.assertTrue(any(c.startswith("rm -rf /vm/runs/alts-a-1") for c in self.cmds[-2:]))
+        self.assertEqual(self.X._state["runs"], [])
+
+    def test_a_wrong_release_or_a_guest_error_proves_nothing(self):
+        for answer, rc, want in ((guest_out("A\t1\tok\t0\t\nA\t2\tok\t0\t\n", 2,
+                                            facts={"id": "fedora", "version_id": "45"}), 0, "os-release"),
+                                 (guest_out("E\tdoas -n true succeeds for probealt\n"), 1, "doas -n true succeeds"),
+                                 (guest_out("A\t1\tok\t0\t\n"), 0, "did not finish")):
+            with self.subTest(want=want):
+                FakeAltVM.answer, FakeAltVM.rc = answer, rc
+                results, not_proven = self.X.run_probe(SYSTEMS[:1], COMMANDS, probe_one=self.X.prove_system)
+                self.assertEqual(results, {})
+                self.assertIn(want, not_proven["a-1"])
+                self.assertTrue(FakeAltVM.made[-1].stopped)
+
+    def write(self, results, not_proven, old=None, selected=None):
+        proof = self.tmp / "availability_alt_proof.tsv"
+        if old is not None:
+            proof.write_text(old)
+        report = self.X.write_alt_outputs(SYSTEMS, selected or SYSTEMS, results, not_proven, COMMANDS,
+                                          "2026-11-30", 65.0, proof=proof, reports=self.tmp / "reports")
+        return P.parse_proof(proof.read_text()), report.read_text()
+
+    def test_offline_boot_failure_marks_column_unknown(self):
+        def fake(system, commands, host_dir=None):
+            if system["id"] == "b-2":
+                raise self.X.Abort("b-2: no SSH after 420s; serial log tail:\nlogin\x1b[0m")
+            return {"sha256": SHA_A, "facts": {"shell": "/bin/bash", "path": "/usr/bin:/bin"},
+                    "status": {"dig": "ok", "lsb_release": "fail"}, "fails": {"lsb_release": ("1", "cat: denied")}}
+        results, not_proven = self.X.run_probe(SYSTEMS, COMMANDS, probe_one=fake)
+        self.assertEqual(sorted(results), ["a-1"])
+        (systems, rows), report = self.write(results, not_proven)
+        self.assertEqual({n: r["status"] for n, r in rows.items()},
+                         {"dig": {"a-1": "ok", "b-2": "?"}, "lsb_release": {"a-1": "fail", "b-2": "?"}})
+        self.assertEqual(systems, [{"id": "a-1", "date": "2026-11-30", "sha256": SHA_A},
+                                   {"id": "b-2", "date": "?", "sha256": "?"}])
+        self.assertIn("no SSH after 420s", report)
+        self.assertNotRegex(report, r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+        self.assertIn("cat: denied", report)                                 # every fail, with its reason
+        self.assertIn("`lsb_release`", report)
+
+    def test_unprivileged_assertion_failing_marks_column_unknown(self):
+        FakeAltVM.answer, FakeAltVM.rc = guest_out("E\tsudo -n true succeeds for probealt: not unprivileged\n"), 1
+        results, not_proven = self.X.run_probe(SYSTEMS[:1], COMMANDS, probe_one=self.X.prove_system)
+        (_, rows), report = self.write(results, not_proven, selected=SYSTEMS[:1])
+        self.assertEqual({r["status"]["a-1"] for r in rows.values()}, {"?"})
+        self.assertIn("sudo -n true succeeds", report)
+
+    def test_report_totals_and_partial_run(self):
+        old = P.render_proof([{"id": "a-1", "date": "2026-11-01", "sha256": SHA_B},
+                              {"id": "b-2", "date": "2026-11-01", "sha256": SHA_B}],
+                             {"dig": {"command": "getent hosts localhost", "status": {"a-1": "ok", "b-2": "ok"}},
+                              "lsb_release": {"command": "cat /etc/lsb-release", "status": {"a-1": "ok", "b-2": "ok"}}})
+        results = {"a-1": {"sha256": SHA_A, "facts": {"shell": "/bin/bash", "path": "/usr/bin:/bin"},
+                           "status": {"dig": "fail", "lsb_release": "ok"}, "fails": {"dig": ("timeout", "timeout")}}}
+        (systems, rows), report = self.write(results, {}, old=old, selected=SYSTEMS[:1])
+        self.assertEqual(rows["dig"]["status"], {"a-1": "fail", "b-2": "ok"})          # b-2 kept: same command
+        self.assertEqual(rows["lsb_release"]["status"], {"a-1": "ok", "b-2": "?"})     # command changed
+        self.assertEqual(systems[1], {"id": "b-2", "date": "2026-11-01", "sha256": SHA_B})
+        self.assertIn("| a-1 | 1 | 1 | 0 |", report)
+        self.assertIn("| b-2 | 1 | 0 | 1 |", report)
+        self.assertIn("timeout", report)
+
+    def test_render_failure_writes_nothing(self):
+        proof = self.tmp / "availability_alt_proof.tsv"
+        with self.assertRaises(self.X.Abort):
+            self.X.write_alt_outputs(SYSTEMS, SYSTEMS, {}, {}, [("dig", "getent\thosts")], "2026-11-30", 1.0,
+                                     proof=proof, reports=self.tmp / "reports")
+        self.assertFalse(proof.exists())
+        self.assertFalse((self.tmp / "reports").exists())
 
 
 if __name__ == "__main__":
