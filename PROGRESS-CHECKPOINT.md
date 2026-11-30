@@ -20,7 +20,35 @@ Read this first when continuing on another machine. Everything listed below is c
   3. the visual step-by-step walkthrough pilot for playbook 25 (Site down).
 - **On this machine:** the host has no Python `markdown` library, so build and run the full tests through Docker (`docker build --target handbook-build .`), and refresh `index.html` with `docker build --target export --output type=local,dest=. .` (see `DOCKER.md`).
 
-**Git:** local `main` is 56 commits ahead of GitHub; nothing is pushed.
+**Git:** local `main` is 57 commits ahead of GitHub (this checkpoint included); nothing is pushed. Push only when the owner asks.
+
+**Next session runs on Ubuntu (switching from Fedora after 30 November)**
+
+- **Start here:** open this folder, ask Claude to read this file, then the part-3 ledger `.superpowers/sdd/2026-11-29-availability-alternatives/progress.md` (git-ignored; it travels on the drive). Claude's own saved notes stay in the Fedora home, so the working agreements are written out below.
+- **Working agreements:**
+  - Fable 5.2 plans, designs and reviews (and drafts content such as note text); Opus 5.5 implements. Each task is built, then reviewed by a separate agent, then committed locally.
+  - Decisions go to the owner as questions with the recommended option marked.
+  - Work locally; push only when the owner asks for that push.
+  - Nothing may depend on the host beyond Docker, KVM and Python 3. Never run handbook commands or alternatives on the host; only in lab containers or the probe/verify VMs.
+- **First things to run on Ubuntu:**
+  ```bash
+  git config core.fileMode false
+  ```
+  ```bash
+  python3 -m unittest discover -s tests
+  ```
+  ```bash
+  python3 labs/vm/vmctl.py check
+  ```
+  - `core.fileMode false` is already set in this repository's `.git/config`; run it again only if `git status` shows hundreds of files changed with no content change (a drive mounted so every file looks executable).
+  - If the host has no Python `markdown` library, 11 tests cannot load; build and run the full gate in Docker instead: `docker build --target handbook-build .`
+  - Ubuntu's `sh` is dash, and installing `busybox` there lets the BusyBox tests run too (they are skipped on Fedora).
+- **Differences from Fedora:**
+  - No SELinux alerts (Ubuntu uses AppArmor).
+  - The probe's VM images and the runner image `devops-handbook-vm:local` live in each machine's own Docker, so the first probe run on Ubuntu downloads them again (about 2.5 GB for five systems) and rebuilds the runner image.
+  - The served site on port 8173 (`docker compose up -d --build`) is per machine too.
+  - Before any push: sign in once with `gh auth login --web --git-protocol https` (install `gh` first).
+- **Small items parked for part 4** (all in the ledger): the notes snapshot watches only a word's own cells, so a note that names another command (`ss` names `netstat`) is not flagged when that command's cells change; `probe --notes-reviewed` shows a raw traceback in one unlikely error case; the snapshot test's message wording for a removed word; one `DOCKER.md` sentence still says the probe VMs are online.
 
 ## Update, 29 November (evening): kept for history; the part-3 status in it is superseded by the section above
 
