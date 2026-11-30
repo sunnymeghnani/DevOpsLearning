@@ -48,7 +48,7 @@ perf	-	-	Sampling the host needs root; all but Ubuntu first install a package: l
 pidstat	top -bn1 | head -n 15		one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O (-d)
 resolvectl	getent hosts HOST	HOST=localhost	like resolvectl query; the DNS servers on Rocky and Alpine (no systemd-resolved): cat /etc/resolv.conf
 script	-	-	Records a live terminal until exit, so no stand-in; one command at a time: COMMAND 2>&1 | tee -a FILE
-ss	-	-	Only Alpine lacks it: BusyBox netstat -ltnp lists the same listeners there, or doas apk add iproute2-ss
+ss	-	-	Only Alpine lacks it: BusyBox netstat -ltnp lists the listeners (PIDs only as root), or apk add iproute2-ss
 strace	-	-	Only Ubuntu ships a tracer: install strace; as root, cat /proc/PID/syscall shows the blocked call's number
 sudo	-	-	Alpine uses doas in its place: doas COMMAND, or doas apk add sudo; nothing gives root without one of them
 systemctl	-	-	Alpine uses OpenRC: rc-service NAME status, rc-status -a for every runlevel, rc-update show for boot
