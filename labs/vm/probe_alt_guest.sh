@@ -10,18 +10,19 @@
 # Then each command runs in its own login shell of that user (su -l: the user's login PATH and profile),
 # from its home, with stdin from /dev/null and at most TIMEOUT seconds (`timeout` where the guest has it,
 # otherwise a watchdog that kills it). The command text reaches su as one argument; nothing re-parses it.
+# A control `true` runs the same way before and after the commands and must exit 0 with nothing on stdout.
 # After each command every process of probealt is killed (except its systemd user manager), so nothing a
 # command started outlives it. POSIX sh only: it runs under dash, bash and BusyBox ash.
 #
 # Output, tab-separated:
-#   S user|shell|path|timeout|id|version_id VALUE   facts, first (path: probealt's login PATH; timeout:
-#                                  "timeout" or "fallback"; id, version_id: /etc/os-release, quotes removed)
+#   S user|shell|groups|path|timeout|id|version_id VALUE   facts, first (groups: id -Gn of probealt; path: its
+#                                  login PATH; timeout: "timeout" or "fallback"; id, version_id: /etc/os-release)
 #   A INDEX ok 0                   command INDEX (1 = first line) exited 0 and printed at least one byte
 #   A INDEX fail EXIT FIRST_LINE   anything else: its exit status and the first line of its stderr (control
 #                                  characters removed, at most 200 characters), "no output on stdout" when it
 #                                  exited 0 silently; EXIT "timeout" when it ran past TIMEOUT
 #   D done COUNT                   last line, after the last command
-#   E REASON                       the system cannot be proven (exit status 1, no A lines after it)
+#   E REASON                       the system cannot be proven (exit status 1, no D line)
 
 set -u
 user=probealt
@@ -58,6 +59,7 @@ case $uid in ''|*[!0-9]*|0) err "the new user $user has uid '$uid'" ;; esac
 [ "$ushell" = "$shell" ] || err "the new user $user has the login shell '$ushell', not $shell"
 printf 'S\tuser\t%s\n' "$user"
 printf 'S\tshell\t%s\n' "$shell"
+printf 'S\tgroups\t%s\n' "$(id -Gn "$user" 2>&1 | tr -d '\000-\037\177')"
 
 # every process of the user, except its systemd user manager (started by pam_systemd for su -l sessions)
 kill_user() {
@@ -93,18 +95,19 @@ trap 'rm -rf "$dir"' EXIT
 if command -v timeout >/dev/null 2>&1; then how=timeout; else how=fallback; fi
 printf 'S\ttimeout\t%s\n' "$how"
 
-i=0
-while IFS= read -r cmd || [ -n "$cmd" ]; do
-  i=$((i + 1))
+# run_one COMMAND: one login shell of the user, stdin /dev/null, stdout and stderr to $dir/out and $dir/err, at most
+# $limit seconds; sets rc (its exit status) and late (1 when it ran past the limit). Every process of the user is
+# killed afterwards.
+run_one() {
   rm -f "$dir/out" "$dir/err" "$dir/late"
   late=
   if [ "$how" = timeout ]; then
     start=$(date +%s)
-    timeout -s KILL "$limit" su -l -c "$cmd" "$user" </dev/null >"$dir/out" 2>"$dir/err"
+    timeout -s KILL "$limit" su -l -c "$1" "$user" </dev/null >"$dir/out" 2>"$dir/err"
     rc=$?
     [ "$rc" -ne 0 ] && [ $(($(date +%s) - start)) -ge "$limit" ] && late=1
   else
-    su -l -c "$cmd" "$user" </dev/null >"$dir/out" 2>"$dir/err" &
+    su -l -c "$1" "$user" </dev/null >"$dir/out" 2>"$dir/err" &
     pid=$!
     ( sleep "$limit"; : > "$dir/late"; kill -KILL "$pid"; kill_user ) >/dev/null 2>&1 &
     dog=$!
@@ -115,6 +118,23 @@ while IFS= read -r cmd || [ -n "$cmd" ]; do
     [ "$rc" -ne 0 ] && [ -f "$dir/late" ] && late=1
   fi
   kill_user
+}
+
+# control: `true` through the same path as the commands must exit 0 and print nothing on stdout (a login banner
+# or profile output would otherwise make a silent command look "ok"); run before and after the commands
+control() {
+  run_one true
+  if [ -n "$late" ] || [ "$rc" -ne 0 ] || [ -s "$dir/out" ]; then
+    err "the control command true, $1 the commands, did not exit 0 silently: exit $rc," \
+      "stdout: $(head -n 1 "$dir/out" | tr -d '\000-\037\177' | cut -c 1-120)"
+  fi
+}
+
+control before
+i=0
+while IFS= read -r cmd || [ -n "$cmd" ]; do
+  i=$((i + 1))
+  run_one "$cmd"
   if [ -n "$late" ]; then
     printf 'A\t%s\tfail\ttimeout\ttimeout after %s s\n' "$i" "$limit"
   elif [ "$rc" -eq 0 ] && [ -s "$dir/out" ]; then
@@ -125,5 +145,6 @@ while IFS= read -r cmd || [ -n "$cmd" ]; do
     printf 'A\t%s\tfail\t%s\t%s\n' "$i" "$rc" "$first"
   fi
 done
+control after
 printf 'D\tdone\t%s\n' "$i"
 exit 0

@@ -773,7 +773,7 @@ def package_pass(vm, system: dict, missing: list[str], host_dir: Path | None) ->
 
 
 def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
-              host_dir: Path | None = None) -> tuple[dict, dict]:
+              host_dir: Path | None = None, verb: str = "probed") -> tuple[dict, dict]:
     """Probe each system in order, one VM at a time: (results by id, not_probed by id -> reason). A system that
     fails (Abort, a command that timed out, or any other error) is skipped with its reason and the others still
     run; only KeyboardInterrupt (Ctrl-C, SIGTERM) stops the run."""
@@ -789,7 +789,7 @@ def run_probe(systems: list[dict], names: list[str], probe_one=probe_system,
         except Exception as exc:                 # noqa: BLE001  anything else: this system only (Review Focus 5)
             not_probed[sid] = scrub(f"{sid}: unexpected {type(exc).__name__}: {str(exc)[-400:]}")
         if sid in not_probed:
-            log(f"{sid}: NOT probed: {clean_text(' '.join(not_probed[sid].split()))[:600]}")
+            log(f"{sid}: NOT {verb}: {clean_text(' '.join(not_probed[sid].split()))[:600]}")
     return results, not_probed
 
 
@@ -906,7 +906,7 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
 # --------------------------------------------------------------------------- probe: the offline proof of each alternative
 ALT_FILE = ROOT / "availability_alt.tsv"
 ALT_PROOF = ROOT / "availability_alt_proof.tsv"
-ALT_TIMEOUT = 10                                 # seconds per alternative, inside the guest
+ALT_TIMEOUT = P.ALT_TIMEOUT                      # seconds per alternative, inside the guest (one constant)
 # root rights for the guest script through the default user's sudo, or doas where there is no sudo; the commands
 # reach the guest only as the file /tmp/probe_alts (never in a command line)
 ALT_RUN = ("if command -v sudo >/dev/null 2>&1; then sudo -n sh /tmp/probe_alt_guest.sh {user} {limit}; "
@@ -1054,7 +1054,7 @@ def alts_pass(all_systems: list[dict], systems: list[dict], table: dict, host_di
     old = read_proof()
     t0 = time.monotonic()
     log(f"alternatives pass: {len(commands)} alternatives on {len(systems)} system(s), offline, one VM at a time")
-    results, not_proven = run_probe(systems, commands, probe_one=prove_system, host_dir=host_dir)
+    results, not_proven = run_probe(systems, commands, probe_one=prove_system, host_dir=host_dir, verb="proven")
     seconds = time.monotonic() - t0
     for s in systems:
         if s["id"] in results:

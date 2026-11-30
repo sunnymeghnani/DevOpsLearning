@@ -43,13 +43,13 @@ None.
 
 ## The unprivileged user
 
-| System | User | Login shell | Login PATH | Timeout |
-| --- | --- | --- | --- | --- |
-| alpine | probealt | /bin/sh | /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin | timeout |
-| debian-12 | probealt | /bin/bash | /usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games | timeout |
-| fedora | probealt | /bin/bash | /home/probealt/.local/bin:/home/probealt/bin:/usr/local/bin:/usr/bin | timeout |
-| rocky-9 | probealt | /bin/bash | /home/probealt/.local/bin:/home/probealt/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin | timeout |
-| ubuntu-24.04 | probealt | /bin/bash | /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin | timeout |
+| System | User | Groups | Login shell | Login PATH | Timeout |
+| --- | --- | --- | --- | --- | --- |
+| alpine | probealt | probealt | /bin/sh | /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin | timeout |
+| debian-12 | probealt | probealt | /bin/bash | /usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games | timeout |
+| fedora | probealt | probealt | /bin/bash | /home/probealt/.local/bin:/home/probealt/bin:/usr/local/bin:/usr/bin | timeout |
+| rocky-9 | probealt | probealt | /bin/bash | /home/probealt/.local/bin:/home/probealt/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin | timeout |
+| ubuntu-24.04 | probealt | probealt | /bin/bash | /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin | timeout |
 
 Kept from an earlier run: none.
 
@@ -57,4 +57,4 @@ Kept from an earlier run: none.
 
 - Proven: `ubuntu-24.04`, `debian-12`, `rocky-9`, `fedora`, `alpine`
 - Could not be proven: none
-- Run time: 5 min 40 s
+- Run time: 1 min 26 s

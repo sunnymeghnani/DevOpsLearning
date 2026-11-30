@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import re
 import time
 import unittest
 from pathlib import Path
@@ -465,7 +466,9 @@ class GuestScript(unittest.TestCase):
     runs the command with sh -c in a temporary home (never as another user). The commands are stand-ins too
     (echo, sleep, exit): no alternative and no handbook command runs here."""
 
-    def run_guest(self, commands, with_timeout=True, sudo_rc=1, doas_rc=1, limit=2, login_noise=""):
+    def run_guest(self, commands, with_timeout=True, sudo_rc=1, doas_rc=1, limit=2, login_noise="", noise_from=1,
+                  args=None):
+        """noise_from: the stand-in login prints `login_noise` only from its Nth session on (1: every session)."""
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         home, bin_ = Path(d) / "home", Path(d) / "bin"
@@ -479,17 +482,18 @@ class GuestScript(unittest.TestCase):
 esac
 ''')
         stand_in(bin_, "useradd", f'echo "$@" > "{d}/created"\n')
-        stand_in(bin_, "id", 'echo 0\n')
+        stand_in(bin_, "id", '[ "$1" = -Gn ] && [ "$2" = probealt ] && { echo "probealt users"; exit 0; }\necho 0\n')
         stand_in(bin_, "sudo", f'exit {sudo_rc}\n')
         stand_in(bin_, "doas", f'exit {doas_rc}\n')
         stand_in(bin_, "su", f'''[ "$1" = -l ] && [ "$2" = -c ] && [ "$4" = probealt ] && [ $# -eq 4 ] || exit 99
 cd "{home}" || exit 98
 HOME="{home}"; export HOME
-printf '%s' "{login_noise}"
+n=$(cat "{d}/sessions" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "{d}/sessions"
+[ "$n" -ge {noise_from} ] && printf '%s' "{login_noise}"
 exec sh -c "$3"
 ''')
         t0 = time.monotonic()
-        p = subprocess.run(["sh", str(ALT_GUEST), "deflt", str(limit)], input="".join(c + "\n" for c in commands),
+        p = subprocess.run(["sh", str(ALT_GUEST), *(args or ["deflt", str(limit)])], input="".join(c + "\n" for c in commands),
                            capture_output=True, text=True, env={"PATH": str(bin_), "HOME": d}, timeout=60)
         self.created = (Path(d) / "created").read_text() if (Path(d) / "created").exists() else None
         return p, time.monotonic() - t0
@@ -500,7 +504,8 @@ exec sh -c "$3"
         for bashism in ("[[", "local ", "function ", "<<<", "${!", "declare ", "pipefail"):
             self.assertNotIn(bashism, src)
         cmds = ["sleep 30", "true", "echo hi", "echo out; echo warning >&2", "echo boom >&2; exit 3",
-                "printf '%s\\n' \"a b\" | cat", "test \"$(pwd)\" = \"$HOME\" && echo home"]
+                "printf '%s\\n' \"a b\" | cat", "test \"$(pwd)\" = \"$HOME\" && echo home",
+                "echo out; exit 3", "echo hi; sleep 30"]
         for with_timeout in (True, False):
             with self.subTest(timeout=with_timeout):
                 p, took = self.run_guest(cmds, with_timeout=with_timeout)
@@ -516,6 +521,9 @@ exec sh -c "$3"
                 self.assertEqual(got[5], ("fail", "3", "boom"))
                 self.assertEqual(got[6], ("ok", "0", ""))
                 self.assertEqual(got[7], ("ok", "0", ""))                  # runs in the user's home
+                self.assertEqual(got[8], ("fail", "3", ""))                # output, but exit 3: not ok
+                self.assertEqual((got[9][0], got[9][1]), ("fail", "timeout"))   # output, then past the limit
+                self.assertEqual(facts["groups"], "probealt users")
                 self.assertEqual(facts["user"], "probealt")
                 self.assertEqual(facts["shell"], "/bin/zz9sh")
                 self.assertEqual(self.created.split(), ["-m", "-s", "/bin/zz9sh", "probealt"])   # same login shell
@@ -536,10 +544,32 @@ exec sh -c "$3"
             P.parse_alt_results(p.stdout, 1)
 
     def test_bad_arguments_are_refused(self):
-        for args in (["deflt", "ten"], ["de flt", "2"], ["", "2"]):
-            p = subprocess.run(["sh", str(ALT_GUEST), *args], input="", capture_output=True, text=True, timeout=30)
-            self.assertNotEqual(p.returncode, 0, args)
-            self.assertTrue(p.stdout.startswith("E\t"), p.stdout)
+        """Through the stand-ins (id gives 0), so only the argument checks can refuse them."""
+        p, _ = self.run_guest(["echo hi"])                                 # the same stand-ins accept good ones
+        self.assertEqual(p.returncode, 0, p.stdout)
+        for args, why in ((["deflt", "ten"], "not a positive number"), (["deflt", "0"], "not a positive number"),
+                          (["deflt", ""], "not a positive number"), (["de flt", "2"], "not a plain login name"),
+                          (["", "2"], "not a plain login name"), (["De;x", "2"], "not a plain login name")):
+            with self.subTest(args=args):
+                p, _ = self.run_guest(["echo hi"], args=args)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertTrue(p.stdout.startswith("E\t"), p.stdout)
+                self.assertIn(why, p.stdout)
+
+    def test_a_login_that_prints_later_is_caught_by_the_controls(self):
+        """A banner that the first sessions do not print (so the pwd check passes): the control `true` before
+        the commands, or the one after them, must print nothing, else the system is not proven."""
+        # sessions: pwd 1, PATH 2, sudo 3, doas 4, control before 5, the command 6, control after 7
+        for noise_from, ran in ((2, False), (7, True)):
+            for with_timeout in (True, False):
+                with self.subTest(noise_from=noise_from, timeout=with_timeout):
+                    p, _ = self.run_guest(["echo hi"], login_noise="Welcome!", noise_from=noise_from,
+                                          with_timeout=with_timeout)
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertEqual("\nA\t" in "\n" + p.stdout, ran, p.stdout)
+                    self.assertNotIn("\nD\t", "\n" + p.stdout)
+                    with self.assertRaisesRegex(ValueError, "control"):
+                        P.parse_alt_results(p.stdout, 1)
 
     @unittest.skipUnless(shutil.which("busybox"), "busybox not installed here")
     def test_parses_under_busybox_ash(self):
@@ -681,6 +711,61 @@ class ProofPass(unittest.TestCase):
         self.assertIn("| a-1 | 1 | 1 | 0 |", report)
         self.assertIn("| b-2 | 1 | 0 | 1 |", report)
         self.assertIn("timeout", report)
+
+    def test_a_boot_failure_in_prove_system_cleans_up_and_marks_column_unknown(self):
+        FakeAltVM.boot_fails = True
+        logged = []
+        self.X.log = logged.append
+        results, not_proven = self.X.run_probe(SYSTEMS[:1], COMMANDS, probe_one=self.X.prove_system,
+                                               verb="proven")
+        self.assertEqual(results, {})
+        self.assertIn("no SSH", not_proven["a-1"])
+        (vm,) = FakeAltVM.made
+        self.assertTrue(vm.stopped)
+        self.assertIn("rm -rf /vm/runs/alts-a-1", self.cmds)
+        self.assertEqual(self.X._state["runs"], [])
+        self.assertTrue(any("a-1: NOT proven" in m for m in logged), logged)    # the pass's own word
+        (_, rows), report = self.write(results, not_proven, selected=SYSTEMS[:1])
+        self.assertEqual({r["status"]["a-1"] for r in rows.values()}, {"?"})
+        self.assertIn("no SSH", report)
+
+    def test_a_complete_answer_with_a_nonzero_ssh_exit_is_not_trusted(self):
+        FakeAltVM.rc = 255                                                   # e.g. the connection dropped at the end
+        results, not_proven = self.X.run_probe(SYSTEMS[:1], COMMANDS, probe_one=self.X.prove_system)
+        self.assertEqual(results, {})
+        self.assertIn("exited 255", not_proven["a-1"])
+
+    def test_a_kept_fail_does_not_point_at_another_report(self):
+        old = P.render_proof([{"id": "a-1", "date": "2026-11-01", "sha256": SHA_B},
+                              {"id": "b-2", "date": "2026-11-01", "sha256": SHA_B}],
+                             {"dig": {"command": "getent hosts localhost", "status": {"a-1": "ok", "b-2": "fail"}}})
+        results = {"a-1": {"sha256": SHA_A, "facts": {}, "status": {"dig": "ok", "lsb_release": "ok"}, "fails": {}}}
+        _, report = self.write(results, {}, old=old, selected=SYSTEMS[:1])
+        self.assertIn("from an earlier run: run the pass for this system again to see the reason", report)
+        self.assertNotIn("report", report.split("## Failures")[1].split("##")[0].replace("Failures", ""))
+
+    def test_guest_text_is_safe_in_a_table_cell(self):
+        results = {"a-1": {"sha256": SHA_A, "facts": {"user": "probealt", "groups": "probealt `x` <b>"},
+                           "status": {"dig": "fail", "lsb_release": "ok"},
+                           "fails": {"dig": ("1", "a`b <script> c\\|d | e & f")}}}
+        _, report = self.write(results, {}, selected=SYSTEMS[:1])
+        row = next(ln for ln in report.splitlines() if ln.startswith("| `dig` |"))
+        self.assertIn("a\\`b &lt;script> c\\\\\\|d \\| e &amp; f", row)
+        self.assertEqual(len(re.findall(r"(?<!\\)\|", row)), 6)             # five cells: six unescaped bars
+        self.assertIn("probealt \\`x\\` &lt;b>", report)                       # the groups fact is shown, escaped
+
+    def test_timeout_texts_follow_the_one_constant(self):
+        self.assertIs(self.X.ALT_TIMEOUT, P.ALT_TIMEOUT)
+        saved = P.ALT_TIMEOUT
+        try:
+            P.ALT_TIMEOUT = 7
+            texts = [P.render_proof(PROOF_SYSTEMS, PROOF_ROWS),
+                     P.render_alt_report("2026-11-30", PROOF_SYSTEMS, PROOF_ROWS, {}, {}, {}, [])]
+        finally:
+            P.ALT_TIMEOUT = saved
+        for t in texts:
+            self.assertIn("7 s", t)
+            self.assertNotIn("10 s", t)
 
     def test_render_failure_writes_nothing(self):
         proof = self.tmp / "availability_alt_proof.tsv"

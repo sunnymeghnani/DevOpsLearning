@@ -299,7 +299,8 @@ For each system, one after another:
    `sudo -n` (`doas -n` where there is no sudo);
 4. the script creates a user `probealt` with a home and the default user's login shell (`useradd -m`, or
    BusyBox `adduser -D`) and checks it: `sudo -n true` and `doas -n true` must both fail for it, and its login
-   environment must start in its home and print nothing. Otherwise the system is not proven;
+   environment must start in its home and print nothing. A control `true`, run exactly like the commands
+   before and after them, must exit 0 with nothing on stdout. Otherwise the system is not proven;
 5. each command runs in its own login shell of that user (`su -l -c COMMAND probealt`: its login PATH and
    profile, its home as the working directory), stdin `/dev/null`, at most 10 s (`timeout -s KILL` where the
    guest has it, otherwise a watchdog). Every process of the user is killed after each command (its systemd
@@ -310,7 +311,7 @@ For each system, one after another:
 | Output | What it holds |
 |---|---|
 | `availability_alt_proof.tsv` (repository root, committed) | one `#system` line per system (id, date of its proof, image sha256; `?` when never proven), then one row per alternative: name, the exact command that ran, `ok` / `fail` / `?` per system. Written atomically |
-| `reports/availability/alternatives-YYYY-MM-DD.md` (committed) | the systems proven, totals per system, every `fail` with its exit status and first stderr line, the systems that could not be proven and why, each system's unprivileged user (login shell, login PATH) |
+| `reports/availability/alternatives-YYYY-MM-DD.md` (committed) | the systems proven, totals per system, every `fail` with its exit status and first stderr line, the systems that could not be proven and why, each system's unprivileged user (groups, login shell, login PATH) |
 | `labs/vm/runs/alts-STAMP/<id>/` (or `probe-STAMP/alts/<id>/` in a full run; git-ignored) | the scrubbed raw answers (`alternatives.txt`) and the serial console |
 
 A system that cannot be fetched, booted or reached offline, or whose unprivileged user is not unprivileged, is
