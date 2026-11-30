@@ -112,3 +112,11 @@ The probe VMs keep part 1's rules: an image check before boot, scrubbed logs, no
   - wording and escaping;
   - the budget;
   - the G4 rule that no system names are hard-coded.
+
+## 10. As built (30 November)
+
+What the build changed from the text above:
+- **Who runs the proof.** The default cloud user has passwordless sudo or doas, so the proof does not run as that user. The guest script creates a separate unprivileged user inside the throwaway offline VM, checks that `sudo -n true` and `doas -n true` both fail for it, and runs each alternative as that user.
+- **The proof file** has a `command` column holding the exact line that ran (the alternative with its values substituted). The site shows an alternative only when that column equals the current alternative with its values, so editing an alternative or its values hides it until it is proven again.
+- **`-` rows ship without a proof:** they have no command to run, so the site shows their reason whatever the proof file says.
+- **Notes are tied to the data.** `availability_alt_reviewed.tsv` records each word's `availability.tsv` cells as they were when its note was last reviewed. A test fails, naming the word, when a probe run changes those cells; after re-reading the note, `python3 labs/vm/vmctl.py probe --notes-reviewed` records the new cells. The coverage test also runs both ways: a row whose word no longer decides a "not on every system" badge fails.

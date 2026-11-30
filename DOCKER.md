@@ -127,7 +127,9 @@ If compose reports `network devlab-net was found but has incorrect label`, the n
 | Run everything: every module's commands, then all 25 rooms (about 2 hours) | `python3 labs/vm/vmctl.py verify` |
 | Only some modules / some rooms | `python3 labs/vm/vmctl.py verify --modules 27,41` / `verify --rooms 13,19` |
 | Rewrite the report from the last run's saved raw results (after a classifier change; starts nothing) | `python3 labs/vm/vmctl.py report` |
-| Record which commands are on a fresh Ubuntu 24.04, Debian 12, Rocky 9, Fedora and Alpine, and which package provides the rest (`availability.tsv`; online VMs, about 5 minutes; see `labs/vm/README.md` "Command availability probe") | `python3 labs/vm/vmctl.py probe [--systems ID,ID]` |
+| Record which commands are on a fresh Ubuntu 24.04, Debian 12, Rocky 9, Fedora and Alpine, and which package provides the rest (`availability.tsv`; online VMs, about 5 minutes), then boot each system again offline and prove the works-everywhere alternatives (`availability_alt_proof.tsv`); see `labs/vm/README.md` "Command availability probe" | `python3 labs/vm/vmctl.py probe [--systems ID,ID]` |
+| Only prove the works-everywhere alternatives: each system booted offline, each alternative run as a user without sudo or doas rights (`availability_alt_proof.tsv`; measured 1 min 26 s with the images cached; see `labs/vm/README.md` "Works-everywhere alternatives") | `python3 labs/vm/vmctl.py probe --alts [--systems ID,ID]` |
+| After re-reading the alternative notes a probe run made the tests flag, record their cells as reviewed (`availability_alt_reviewed.tsv`; no VM, no container) | `python3 labs/vm/vmctl.py probe --notes-reviewed` |
 | Remove the volume and the image (and with `--runs` the local logs in `labs/vm/runs/`) | `python3 labs/vm/vmctl.py clean` |
 
 What it does:

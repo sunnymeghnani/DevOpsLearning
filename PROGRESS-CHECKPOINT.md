@@ -4,20 +4,23 @@ Read this first when continuing on another machine. Everything listed below is c
 
 ## Update, 30 November: read this first
 
-**Part 3, works-everywhere alternatives, is BUILT** (all four plan tasks done, committed locally, not pushed)
+**Part 3, works-everywhere alternatives, is COMPLETE** (all four plan tasks, the final review and its fix wave are done; committed locally, not pushed)
 
 - **What it does:** for each of the 42 words that make a key command "not on every system", the site now says, under that word's availability line on its Command Decoder card and in the key-command popover, either "Works everywhere: `command` (what differs)" or "No single command works everywhere: reason". 14 words have such a command and 28 have a reason instead.
 - **How it is built:**
   - the rows are hand-written in `availability_alt.tsv` and validated by `parse_alt` in `labs/vm/probelib.py`;
   - `python3 labs/vm/vmctl.py probe --alts` proves each command by running it offline, as an unprivileged user, in every system's throwaway VM, and writes `availability_alt_proof.tsv` (all 14 are `ok` on all five systems);
-  - `avail_site.py` ships a command only when every system is `ok` and the proof ran exactly that command.
-- **Summary and numbers:** `recent_updated.md` §38. Where it shows on the site: `labs/vm/README.md`, "Where the site shows it" under "Works-everywhere alternatives". Part 3 adds 6,079 bytes; `index.html` is 15,586,888 bytes.
-- **Checked:** the Docker gate passes (66 modules, no warnings, 488 tests), and the prepublish scan finds 0 personal or secret findings.
-- **What remains, in order:**
-  1. the final review of part 3 as a whole, and a browser check of the new lines in both themes;
-  2. part 4, rewriting the module prose where a command is not on every system;
-  3. the owner's "Troubleshooting paths" idea (described in the 29 November section below), which needs a design with the owner first.
+  - `avail_site.py` ships a command only when every system is `ok` and the proof ran exactly that command;
+  - the notes are tied to the data: `availability_alt_reviewed.tsv` records the cells each note was checked against, a test names any word whose cells a probe run changes, and `python3 labs/vm/vmctl.py probe --notes-reviewed` records them again after the note is re-read (no VM, no container).
+- **Summary and numbers:** `recent_updated.md` §38. Where it shows on the site, and the notes rule: `labs/vm/README.md`, "Works-everywhere alternatives". Part 3 adds 6,117 bytes; `index.html` is 15,586,926 bytes.
+- **Checked:** the Docker gate passes (66 modules, no warnings, 496 tests); the prepublish scan finds 0 personal or secret findings; the built page was checked in a browser (a card with an alternative, a card with a "no single command" row, the popover on a `sudo` key command, the search not finding the new lines, both themes); the final whole-branch review said ready after its fixes, which are in.
+- **What is next, in order:**
+  1. part 4, the content pass over the modules (where the prose assumes a command is on every system);
+  2. the owner's "Troubleshooting paths" idea (described in the 29 November section below), which needs a design with the owner first;
+  3. the visual step-by-step walkthrough pilot for playbook 25 (Site down).
 - **On this machine:** the host has no Python `markdown` library, so build and run the full tests through Docker (`docker build --target handbook-build .`), and refresh `index.html` with `docker build --target export --output type=local,dest=. .` (see `DOCKER.md`).
+
+**Git:** local `main` is 56 commits ahead of GitHub; nothing is pushed.
 
 ## Update, 29 November (evening): kept for history; the part-3 status in it is superseded by the section above
 

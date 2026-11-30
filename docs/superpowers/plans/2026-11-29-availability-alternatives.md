@@ -6,7 +6,7 @@
 
 **Architecture:**
 - A hand-written `availability_alt.tsv` has four columns: name, alternative, values, note. `labs/vm/probelib.py` parses and validates it.
-- A new offline probe pass (`vmctl.py probe --alts`) runs each alternative, with its placeholder values substituted, in each VM as the default user. It writes `availability_alt_proof.tsv`.
+- A new offline probe pass (`vmctl.py probe --alts`) runs each alternative, with its placeholder values substituted, in each VM as a separate unprivileged user created in the guest (as built; the default user has passwordless sudo/doas). It writes `availability_alt_proof.tsv`.
 - `avail_site.py` ships only the rows proven on every system, and draws a "Works everywhere" line on the card and in the popover.
 
 **Tech Stack:** Python 3 stdlib (build and orchestration), POSIX sh (the guest), page JS/CSS inside the offline `index.html`, and `unittest`.
@@ -18,7 +18,7 @@
 - **Host:** nothing is installed on the host, and no handbook command or alternative runs on it. Proofs run only inside probe VMs in the runner container `devops-handbook-vm`.
 - **Runner container:** its flags stay as they are (`--cap-drop ALL`, `--security-opt no-new-privileges:true`, `--read-only`, no published ports, `--memory 3g`). One VM at a time. No `--privileged`, no `docker ... prune`. `tests/test_vm_verify.py::test_orchestrator_rules` must keep passing.
 - **Alternatives pass, offline:** it boots each system with `restrict=True`, on a separate boot from the online package pass. A system that cannot boot offline gets `?` in its column, and the report says why.
-- **Alternatives pass, how commands run:** the exact shown alternative with `values` substituted, run as the default user with a short timeout. Nothing starting with `sudo`/`doas`/`su`, and no `>` into a system path.
+- **Alternatives pass, how commands run:** the exact shown alternative with `values` substituted, run as a separate unprivileged user created in the guest (as built; not the default user, who has passwordless sudo/doas) with a short timeout. Nothing starting with `sudo`/`doas`/`su`, and no `>` into a system path.
 - **Logs and reports:** everything written to a report or a kept log goes through `vmctl.scrub()`. Guest text is cleaned of control characters.
 - **Site:**
   - An alternative is shown only when every probed system is `ok` in `availability_alt_proof.tsv`.

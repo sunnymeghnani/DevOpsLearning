@@ -580,6 +580,10 @@ class CommittedData(unittest.TestCase):
     def test_part3_assets_budget(self):
         """Design 2: part 3 adds at most 20 KB to the availability assets (data, script, CSS), measured against
         the same assets built without the alternatives."""
+        # The baseline is the payload without "a" plus avail_script(alt=False) and avail_css(alt=False), which
+        # equal part 2's script and CSS byte for byte. So the difference counts the "a" map, the spliced script
+        # code (alt(), the drawing loop, the names lines() now returns) and the .av-alt rules. It does not count
+        # anything outside avail_site.py (no other module changed for part 3) or the page's gzip size.
         pl = A.payload(ROOT)
         without = dict(pl)
         del without["a"]
@@ -1085,9 +1089,14 @@ class Page(unittest.TestCase):
         self.assertLess(os.path.getsize(os.path.join(ROOT, "artifact.html")), PAGE_LIMIT)
 
     def test_assets_fit_part_2_budget(self):
-        """Design 2: what part 2 adds to the page (the data, the script, the CSS) stays within 80 KB. The page as a
-        whole is held only to PAGE_LIMIT, so unrelated growth elsewhere does not fail this module."""
-        size = sum(len(t.encode()) for t in (A.data_json(ROOT), A.AVAIL_SCRIPT, A.AVAIL_CSS))
+        """Design 2: what part 2 adds to the page (the data, the script, the CSS) stays within 80 KB. Part 2 alone:
+        the payload without part 3's "a" and the script and CSS built with alt=False (part 3 has its own budget,
+        test_part3_assets_budget). The page as a whole is held only to PAGE_LIMIT, so unrelated growth elsewhere
+        does not fail this module."""
+        pl = A.payload(ROOT)
+        del pl["a"]
+        data = json.dumps(pl, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+        size = sum(len(t.encode()) for t in (data, A.avail_script(alt=False), A.avail_css(alt=False)))
         self.assertLessEqual(size, PAGE_GROWTH_MAX, size)
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
