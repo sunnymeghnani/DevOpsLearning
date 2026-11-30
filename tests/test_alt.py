@@ -304,7 +304,6 @@ class CommittedData(unittest.TestCase):
         for w in self.words:
             self.assertEqual(A.kind(self.data["table"][w]), "differ", w)
 
-    @unittest.expectedFailure       # Task 2 writes the rows and removes this marker
     def test_every_differ_word_has_a_row(self):
         have = {r["name"] for r in P.parse_alt(self.text, self.data["table"])}
         self.assertEqual(sorted(self.words - have), [])

@@ -18,3 +18,45 @@
 # exiting by itself. It never starts sudo, doas or su, and never writes with > into a system path. A command that
 # cannot be proven that way (it never exits, needs input or needs root) is written as - with a reason.
 # Lines starting with # and blank lines are skipped.
+auditctl	-	-	Listing audit rules needs root everywhere, and first the package auditd (apt) or audit (apk)
+bash	sh -n FILE && echo syntax ok	FILE=/etc/profile	syntax check by the system's sh, POSIX only; sh -x FILE traces a run; bash-only syntax still needs bash
+chronyc	-	-	Ubuntu and Debian keep time with systemd-timesyncd, not chrony: timedatectl timesync-status
+crontab	-	-	Debian and Fedora ship no cron: install cron (apt) or cronie (dnf); timers: systemctl list-timers
+curl	-	-	Only Alpine lacks it: BusyBox wget -qO- URL fetches a page there, or doas apk add curl
+dig	getent hosts HOST	HOST=localhost	the system resolver's answer (/etc/hosts first), addresses only: no record type, TTL or choice of server
+ethtool	grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors	IFACE=lo	link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed
+findmnt	cat /proc/mounts		every mount with its type and options, one per line; no tree, and no fstab check (--verify)
+getfacl	-	-	Reading an ACL needs the acl package (apt, dnf, apk) except on Rocky; GNU ls -l only marks one with a +
+git	-	-	Nothing replaces Git, and only Ubuntu ships it: install git (apt, apk) or git-core (dnf)
+hostnamectl	uname -nrm; grep PRETTY_NAME /etc/os-release	PRETTY_NAME=PRETTY_NAME	hostname, kernel, architecture and OS name; no virtualization, chassis or machine ID lines
+iostat	cat /proc/diskstats		raw counters since boot for each device, not rates per interval: read it twice and compare
+iptables	-	-	Listing rules needs root everywhere; first install iptables-nft (Rocky, Fedora) or iptables (Alpine)
+journalctl	-	-	Alpine has no journal: BusyBox syslogd logs to /var/log/messages there (doas tail /var/log/messages)
+jq	-	-	No JSON parser on every system (Alpine has no python3 either): install jq (apt on Debian, apk on Alpine)
+logrotate	-	-	Debian and Alpine do not ship it, so there is no config to replay: install logrotate (apt, apk)
+lsb_release	cat /etc/os-release		same facts as KEY=value lines; the codename is VERSION_CODENAME where the system sets one
+lsblk	cat /proc/partitions		block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point
+lsof	ls -l /proc/PID/fd	PID=self	the open files of one process (root for another user's process); cannot search by port or by file
+mtr	ping -c 3 HOST	HOST=127.0.0.1	loss and latency to the target only, not per hop: it cannot show where on the path packets are lost
+namei	ls -ld / /DIR /DIR/FILE	DIR=etc FILE=passwd	same mode, owner and group columns, but you name each directory of the path yourself, from / down
+nc	-	-	Debian and Rocky lack nc; bash tests a port there: timeout 3 bash -c '</dev/tcp/ADDR/PORT' && echo open
+netplan	-	-	Changes the network, so nothing to prove; Rocky and Fedora use nmcli, Alpine /etc/network/interfaces
+networkctl	ip addr		the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state
+nft	-	-	Reading the ruleset needs root everywhere; Debian, Rocky and Alpine first install nftables (apt, dnf, apk)
+openssl	-	-	Only Alpine lacks it: doas apk add openssl; nothing else there reads a certificate or shows a TLS handshake
+perf	-	-	Sampling the host needs root and a package everywhere but Ubuntu: linux-perf (Debian), perf (dnf, apk)
+pidstat	top -bn1 | head -n 15		one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O (-d)
+resolvectl	getent hosts HOST	HOST=localhost	resolves a name as programs do, like resolvectl query; does not show the DNS servers of each interface
+script	-	-	Records a live terminal until exit, so no stand-in; one command at a time: COMMAND 2>&1 | tee -a FILE
+ss	-	-	Only Alpine lacks it: BusyBox netstat -ltnp lists the same listeners there, or doas apk add iproute2-ss
+strace	-	-	Only Ubuntu ships a tracer: install strace; cat /proc/PID/syscall shows only the number of the blocked call
+sudo	-	-	Alpine uses doas in its place: doas COMMAND, or doas apk add sudo; nothing gives root without one of them
+systemctl	-	-	Alpine uses OpenRC: rc-service NAME status, rc-status for every service, rc-update show for boot
+tcpdump	-	-	Capturing packets needs root everywhere; Rocky, Fedora and Alpine first install tcpdump (dnf, apk)
+timedatectl	-	-	Alpine has no systemd: date shows the time and zone there, chronyc tracking whether the clock is in sync
+tracepath	-	-	Debian and Alpine ship traceroute instead: traceroute -n ADDR lists the hops, without the path MTU
+ufw	-	-	Only Ubuntu ships it, and it needs root: install ufw with apt, dnf or apk (on Rocky from EPEL)
+unattended-upgrade	-	-	Debian and Ubuntu only; Rocky and Fedora use dnf-automatic, Alpine has no automatic upgrade job
+update-ca-certificates	-	-	Changes the trust store as root; Rocky and Fedora: update-ca-trust; Alpine: first doas apk add ca-certificates
+visudo	-	-	Edits sudoers as root, so no stand-in; Alpine uses doas: doas -C /etc/doas.conf checks its config
+vmstat	top -bn1 | head -n 5		one snapshot of load, CPU split and memory; no line per second, no swap or block I/O columns
