@@ -576,14 +576,31 @@ REVIEWED_HEAD = """\
 # note in availability_alt.tsv against the new cells, correct it if needed, then refresh this file with
 # `python3 labs/vm/vmctl.py probe --notes-reviewed` (no VM, no container); do not edit it by hand.
 # A header row (name, then the system ids in availability.tsv's order), then one row per word of
-# availability_alt.tsv, sorted: its cell on each system.
+# availability_alt.tsv and per probed word that a note names (a note that says "use netstat" is also about
+# netstat's cells), sorted: its cell on each system.
 """
+NOTE_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+
+
+def note_words(alt_rows: list[dict], table: dict) -> dict[str, list[str]]:
+    """{word: sorted names of the rows whose note names it} for each probed word a note of parse_alt names. A
+    token is NOTE_TOKEN_RE with trailing dots removed ("grep." is grep); it counts when it has a row in
+    availability.tsv's `table` and is not the row's own name. No stop-word list: a word watched too many only
+    costs a re-read."""
+    named: dict[str, set[str]] = {}
+    for r in alt_rows:
+        for token in NOTE_TOKEN_RE.findall(r["note"]):
+            word = token.rstrip(".")
+            if word in table and word != r["name"]:
+                named.setdefault(word, set()).add(r["name"])
+    return {w: sorted(named[w]) for w in sorted(named)}
 
 
 def reviewed_rows(alt_rows: list[dict], table: dict, ids: list[str]) -> dict:
-    """{name: {id: cell}} for each row of parse_alt: the word's cells in availability.tsv's `table`, "?" for
-    a system the table has no cell for."""
-    return {r["name"]: {i: table.get(r["name"], {}).get(i, "?") for i in ids} for r in alt_rows}
+    """{name: {id: cell}} for each row of parse_alt and each word of note_words: the word's cells in
+    availability.tsv's `table`, "?" for a system the table has no cell for."""
+    names = [r["name"] for r in alt_rows] + list(note_words(alt_rows, table))
+    return {n: {i: table.get(n, {}).get(i, "?") for i in ids} for n in names}
 
 
 def parse_reviewed(text: str) -> tuple[list[str], dict]:

@@ -339,12 +339,16 @@ a note can become false while its own row still parses and its alternative is st
 
 - every word that decides a "not on every system" key-command badge must have a row, and every row must still be
   for such a word (a word now found on every system leaves a stale row, which fails the test);
-- `availability_alt_reviewed.tsv` (repository root, committed) records, for each word of `availability_alt.tsv`,
-  its cells in `availability.tsv` as they were when its note was last checked. The test compares it with the
-  current cells and, when they differ, names each word whose cells changed.
+- `availability_alt_reviewed.tsv` (repository root, committed) records, for each word of `availability_alt.tsv`
+  and for every probed word that a note names (the `ss` note names `netstat`, the `curl` note names `wget`), its
+  cells in `availability.tsv` as they were when the notes were last checked. A word counts as named when it has a
+  row in `availability.tsv` and is not the row's own word; there is no stop-word list, so a common word such as
+  `install` is watched too, which only costs a re-read. The test compares the file with the current cells and,
+  when they differ, names each word whose cells changed and, for a named word, the rows whose notes name it.
 
 When that test fails after a probe run: for each word it names, read the note in `availability_alt.tsv` against
-the word's new cells and correct the note if it is no longer true. Then record the new cells as reviewed:
+the word's new cells (for a named word, the notes of the rows it lists) and correct the note if it is no longer
+true. Then record the new cells as reviewed:
 
 ```bash
 python3 labs/vm/vmctl.py probe --notes-reviewed     # rewrites availability_alt_reviewed.tsv; no VM, no container

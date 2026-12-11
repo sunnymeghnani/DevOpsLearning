@@ -16,6 +16,7 @@ import tempfile
 import re
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = str(Path(__file__).resolve().parents[1])
@@ -328,13 +329,14 @@ class CommittedData(unittest.TestCase):
         last reviewed against. A probe run that changes a word's cells fails here, naming the word."""
         systems, table = P.parse_tsv(Path(ROOT, "availability.tsv").read_text(encoding="utf-8"))
         ids = [s["id"] for s in systems]
-        want = P.reviewed_rows(P.parse_alt(self.text, table), table, ids)
+        rows = P.parse_alt(self.text, table)
+        want = P.reviewed_rows(rows, table, ids)
         text = Path(ROOT, REVIEWED_FILE).read_text(encoding="utf-8")
         got_ids, got = P.parse_reviewed(text)
         self.assertEqual(got_ids, ids, f"{REVIEWED_FILE}: the systems are not availability.tsv's, in its order: "
                          "run python3 labs/vm/vmctl.py probe --notes-reviewed after re-reading every note")
         changed = sorted(n for n in set(want) | set(got) if want.get(n) != got.get(n))
-        self.assertEqual(changed, [], reviewed_message(changed, got, want))
+        self.assertEqual(changed, [], reviewed_message(changed, got, want, P.note_words(rows, table)))
         self.assertEqual(text, P.render_reviewed(ids, want))
 
     def test_proof_systems_match_availability(self):
@@ -350,9 +352,19 @@ class CommittedData(unittest.TestCase):
 REVIEWED_FILE = "availability_alt_reviewed.tsv"
 
 
-def reviewed_message(changed, got, want):
-    """The failure message for words whose cells changed since their note was reviewed."""
-    lines = [f"{n}: reviewed {got.get(n)}, now {want.get(n)}" for n in changed]
+def reviewed_message(changed, got, want, named):
+    """The failure message for words whose cells changed since their note was reviewed: one line per word in
+    `changed`. `named` is P.note_words: {word: names of the rows whose note names it}."""
+    lines = []
+    for n in changed:
+        if n not in want:
+            lines.append(f"{n}: no longer a row of availability_alt.tsv and no note names it: nothing to re-read")
+        elif n not in got:
+            lines.append(f"{n}: not recorded yet: read the note that names it ({', '.join(named[n])}) against its cells"
+                         if n in named else f"{n}: not recorded yet: read its note against its cells")
+        else:
+            lines.append(f"{n}: reviewed {got[n]}, now {want[n]}"
+                         + (f" (named in the note of {', '.join(named[n])})" if n in named else ""))
     return ("\n".join(lines) + "\nFor each word above: re-read its note in availability_alt.tsv against the new "
             "cells, correct it if needed, then run python3 labs/vm/vmctl.py probe --notes-reviewed")
 
@@ -392,9 +404,28 @@ class ReviewedFile(unittest.TestCase):
         with self.assertRaises(ValueError):
             P.render_reviewed(self.IDS, {"ss": {"a-1": "y\tz", "b-2": "y", "c-3": "y"}})
 
+    def test_note_words_finds_probed_words_named_in_notes(self):
+        rows = P.parse_alt("ss\t-\t-\tOnly c-3 lacks it: cat lists them. Or use grep.\n", TABLE)
+        self.assertEqual(P.note_words(rows, TABLE), {"cat": ["ss"], "grep": ["ss"]})   # "grep." counts; "ss" itself does not
+
+    def test_note_words_lists_every_row_that_names_a_word(self):
+        rows = P.parse_alt("ss\t-\t-\tuse cat or dig\ndig\t-\t-\tcat, ss and getent+x\n", TABLE)
+        self.assertEqual(P.note_words(rows, TABLE), {"cat": ["dig", "ss"], "dig": ["ss"], "ss": ["dig"]})
+
+    def test_reviewed_rows_include_named_words(self):
+        rows = P.parse_alt("ss\t-\t-\tuse cat\n", TABLE)
+        self.assertEqual(set(P.reviewed_rows(rows, TABLE, ["a-1"])), {"ss", "cat"})
+
+    def test_the_message_for_removed_and_new_words(self):
+        msg = reviewed_message(["cat", "old"], {"old": {"a-1": "y"}}, {"cat": {"a-1": "y"}}, {"cat": ["ss"]})
+        self.assertIn("old: no longer a row of availability_alt.tsv and no note names it: nothing to re-read", msg)
+        self.assertIn("cat: not recorded yet: read the note that names it (ss) against its cells", msg)
+
     def test_the_message_names_each_word_and_the_fix(self):
-        msg = reviewed_message(["ss"], {"ss": {"a-1": "y"}}, {"ss": {"a-1": "-"}})
-        self.assertIn("ss: reviewed", msg)
+        msg = reviewed_message(["cat", "ss"], {"ss": {"a-1": "y"}, "cat": {"a-1": "y"}},
+                               {"ss": {"a-1": "-"}, "cat": {"a-1": "bb"}}, {"cat": ["dig", "ss"]})
+        self.assertIn("ss: reviewed {'a-1': 'y'}, now {'a-1': '-'}\n", msg)
+        self.assertIn("cat: reviewed {'a-1': 'y'}, now {'a-1': 'bb'} (named in the note of dig, ss)", msg)
         self.assertIn("re-read its note in availability_alt.tsv", msg)
         self.assertIn("python3 labs/vm/vmctl.py probe --notes-reviewed", msg)
 
@@ -409,17 +440,40 @@ class ReviewedFile(unittest.TestCase):
             X.AVAILABILITY = Path(d, "availability.tsv")
             X.AVAILABILITY.write_text(P.render_tsv(systems, TABLE), encoding="utf-8")
             X.ALT_FILE = Path(d, "availability_alt.tsv")
-            X.ALT_FILE.write_text("ss\tcat x\t\tn\ndig\t-\t-\twhy\n", encoding="utf-8")
+            X.ALT_FILE.write_text("ss\tcat x\t\tn\ndig\t-\t-\twhy: use getent\n", encoding="utf-8")
             X.ALT_REVIEWED = Path(d, REVIEWED_FILE)
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(X.main(["probe", "--notes-reviewed"]), 0)
             self.assertEqual(P.parse_reviewed(X.ALT_REVIEWED.read_text(encoding="utf-8")),
-                             (["a-1", "b-2", "c-3"], {"ss": TABLE["ss"], "dig": TABLE["dig"]}))
+                             (["a-1", "b-2", "c-3"], {"ss": TABLE["ss"], "dig": TABLE["dig"],
+                                                      "getent": TABLE["getent"]}))   # getent: named in dig's note
             X.ALT_FILE.write_text("ss\tcat x\n", encoding="utf-8")          # a broken row: refused, file kept
             before = X.ALT_REVIEWED.read_text(encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(X.main(["probe", "--notes-reviewed"]), 1)
             self.assertEqual(X.ALT_REVIEWED.read_text(encoding="utf-8"), before)
+
+    def test_probe_notes_reviewed_reports_a_refused_file_as_an_error(self):
+        X = vmctl()
+        X.run = lambda *a, **k: self.fail("docker was called")
+        with tempfile.TemporaryDirectory() as d:
+            systems = [{"id": i, "label": i, "image": "img", "sha256": "0" * 64, "check": "c", "date": "2026-01-01",
+                        "shell": "bash", "install": "pm {pkg}"} for i in ("a-1", "b-2", "c-3")]
+            X.AVAILABILITY = Path(d, "availability.tsv")
+            X.AVAILABILITY.write_text(P.render_tsv(systems, TABLE), encoding="utf-8")
+            X.ALT_FILE = Path(d, "availability_alt.tsv")
+            X.ALT_FILE.write_text("ss\tcat x\t\tn\n", encoding="utf-8")
+            X.ALT_REVIEWED = Path(d, REVIEWED_FILE)
+            X.ALT_REVIEWED.write_text("kept\n", encoding="utf-8")
+
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(X.P, "render_reviewed", side_effect=ValueError("x")), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(X.main(["probe", "--notes-reviewed"]), 1)
+            text = out.getvalue() + err.getvalue()      # vmctl's log() prints to stdout
+            self.assertEqual(len([ln for ln in text.splitlines() if "ERROR:" in ln]), 1, text)
+            self.assertNotIn("Traceback", text)
+            self.assertEqual(X.ALT_REVIEWED.read_text(encoding="utf-8"), "kept\n")
 
 
 # --------------------------------------------------------------------------- the offline proof (Task 3)

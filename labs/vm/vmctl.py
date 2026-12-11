@@ -1087,9 +1087,10 @@ def probe_check(path: Path | None = None) -> int:
 
 def probe_notes_reviewed() -> int:
     """`probe --notes-reviewed`: no container, no VM, no Docker. Rewrites availability_alt_reviewed.tsv (with
-    write_atomic) from the current availability.tsv: each word of availability_alt.tsv with its cells, recorded
-    as the cells its note was reviewed against. Run it only after re-reading the notes whose cells changed.
-    Abort (the file kept) when availability.tsv is missing or either file does not parse."""
+    write_atomic) from the current availability.tsv: each word of availability_alt.tsv, and each probed word a
+    note names (P.note_words), with its cells, recorded as the cells its note was reviewed against. Run it only
+    after re-reading the notes whose cells changed. Abort (the file kept) when availability.tsv is missing,
+    either file does not parse, or render_reviewed refuses the rows."""
     systems, table = read_availability()
     if not systems:
         raise Abort(f"{rel(AVAILABILITY)}: not found; run a probe first")
@@ -1098,8 +1099,14 @@ def probe_notes_reviewed() -> int:
     except (OSError, ValueError) as exc:
         raise Abort(f"{rel(ALT_FILE)}: {exc}")
     ids = [s["id"] for s in systems]
-    P.write_atomic(Path(ALT_REVIEWED), P.render_reviewed(ids, P.reviewed_rows(rows, table, ids)))
-    print(f"probe --notes-reviewed: wrote {rel(ALT_REVIEWED)}: {len(rows)} words on {len(ids)} systems")
+    reviewed = P.reviewed_rows(rows, table, ids)
+    try:
+        text = P.render_reviewed(ids, reviewed)
+    except ValueError as exc:
+        raise Abort(f"{rel(ALT_REVIEWED)}: not written: {exc}")
+    P.write_atomic(Path(ALT_REVIEWED), text)
+    print(f"probe --notes-reviewed: wrote {rel(ALT_REVIEWED)}: {len(reviewed)} words ({len(rows)} rows of "
+          f"{rel(ALT_FILE)}, the rest named in their notes) on {len(ids)} systems")
     return 0
 
 
