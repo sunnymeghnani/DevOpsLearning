@@ -114,3 +114,12 @@ The exceptions file is a small committed TSV next to `availability_alt.tsv`: mod
 ## 10. Builder check (1 December)
 
 A reviewer read this design as a builder would and checked its numbers against the project (217 places, 150 sections, 43 modules: confirmed). Its three questions were settled as designer's calls, recorded above: a second exception kind, "not applicable", with `bash` left out of scope (§2, §3); Windows and macOS modules and labelled blocks skipped (§3); the line placed after any output fences that follow the command block (§4). It also corrected the sample note for `lsblk` (§4) and the size boundary (§3, §6).
+
+## 11. Owner's decisions at the pilot (11 December)
+
+The owner looked at the pilot batch (modules 01, 02, 03, 04, 05 and 08) on the built page and changed two things in §4. Where §4 differs, this section wins.
+
+- **The lead-in names the command.** The line reads `**`WORD` not installed?** On any system: `ALTERNATIVE` (NOTE)`, for example ``**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)``. A block that runs two of the words is followed by two lines that each say which command they stand in for.
+- **The line goes after the output's explanation.** When the command block and its sample output are followed directly by prose that explains them (a paragraph, a list, a table), the line goes after that prose, before the next code block or heading, so the explanation is never read as describing the alternative. A label that introduces the next code block stays with that block.
+
+A transcript of the block's own commands (an output fence holding `$ CMD` and its output) counts as sample output (builder's ruling during the build, from the §4 rule that the line never goes between a command and its output).
