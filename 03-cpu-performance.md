@@ -88,6 +88,8 @@ pidstat -w 1                   # context switches per process (cswch = voluntary
 pidstat -t -p 1234 1           # per-thread within one process
 ```
 
+**Not installed here?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
+
 ### `vmstat` — system-wide vitals in one line per second
 ```bash
 vmstat 1

@@ -12,3 +12,11 @@
 # Rows are sorted by module, then heading, then word, and none is given twice.
 # `python3 avail_content.py` prints each place's module, heading and word ready to copy.
 # Lines starting with # and blank lines are skipped.
+01-storage-disk.md	1 disk space usage	lsof	not-applicable	lsof +L1 and lsof | grep deleted search every process for deleted files; the alternative lists one process
+01-storage-disk.md	2 block devices partitions	lsof	not-applicable	lsof +f -- /data searches by mount point for the processes using it; the alternative cannot search by file
+01-storage-disk.md	3 disk performance i o	pidstat	not-applicable	pidstat -d 1 shows per-process disk I/O, which the alternative's note says it does not give
+03-cpu-performance.md	3 per cpu and per process breakdown sysstat package	vmstat	not-applicable	vmstat 1 is read for r, b, si/so and cs, a line per second; the alternative has no such columns or history
+04-memory.md	1 the overview	vmstat	not-applicable	vmstat 1 10 is read for the si and so columns, which the alternative does not have
+04-memory.md	2 who is using the memory	pidstat	not-applicable	pidstat -r -p 1234 60 follows one process's memory over time; the alternative is one CPU snapshot
+05-processes.md	4 what is this process doing tracing	lsof	covered	the section's /proc block already runs ls -l /proc/1234/fd for every open fd of one process
+08-dns.md	3 what resolver is this box actually using	resolvectl	covered	the same block already runs getent hosts example.com and cat /etc/resolv.conf for the same two questions

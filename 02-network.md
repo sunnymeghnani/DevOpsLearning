@@ -108,6 +108,9 @@ ethtool eth0                   # Speed: 1000Mb/s  Duplex: Full  Link detected: y
 ethtool -S eth0                # NIC hardware stats (crc errors → bad cable/port)
 ethtool -i eth0                # driver and firmware version
 ```
+
+**Not installed here?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
+
 **Classic on-prem issue:** speed/duplex mismatch (100Mb/Half) with a switch port
 → terrible performance, CRC errors. Fix negotiation on both ends.
 

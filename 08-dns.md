@@ -35,6 +35,9 @@ example.com.  300  IN  A  93.184.216.34
 ;; Query time: 23 msec
 ;; SERVER: 10.0.0.2#53(10.0.0.2)
 ```
+
+**Not installed here?** On any system: `getent hosts example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 - `status: NOERROR` + answer → resolution fine
 - `status: NXDOMAIN` → name does not exist (typo? wrong search domain? record missing?)
 - `status: NOERROR` but **empty answer** → name exists, no record of that TYPE
