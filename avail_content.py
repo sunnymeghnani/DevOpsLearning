@@ -230,6 +230,14 @@ def _ends_prose(line: str) -> bool:
     return line.lstrip().startswith(("```", "~~~")) or HEADING_RE.match(line) is not None
 
 
+def _ends_colon(line: str) -> bool:
+    """The line ends with ":", also inside bold or italics ("**What it means:**")."""
+    return line.rstrip().rstrip("*_ \t").endswith(":")
+
+
+BOLD_LINE_RE = re.compile(r"\*\*[^*]+\*\*[.!?]?\Z")      # "**Hands-on lab (test VM only)**": a pseudo-heading
+
+
 def _prose_block(rows: list[str], j: int) -> int:
     """The last line of the block of non-blank lines (paragraph, list, table, quote) that starts on line j:
     it ends before a blank line, a fence or a heading."""
@@ -243,9 +251,11 @@ def _placement(rows: list[str], close: int) -> tuple[int, int]:
     The walk crosses the block's sample-output run, then takes the first explanation: one block of non-blank
     lines, plus the block after it when the first ends with ":" (a lead such as "Key columns:") and no fence
     follows. When the explanation ends with ":" right before a fence, it is that fence's label: the line goes
-    before it (after the lead, or right after the output). A sample-output fence that the explanation
-    introduces (it ends with ":") is crossed too, and the walk starts again past it; any other fence stops the
-    walk. Otherwise the line goes after the explanation."""
+    before it (after the lead, or right after the output). A sample-output fence right after the explanation
+    is crossed too, and the walk starts again past it; any other fence stops the walk. A ":" test ignores
+    trailing * and _ ("**What it means:**"). A first block that is one bold line not ending with ":"
+    ("**Hands-on lab**") is a pseudo-heading: the walk ends before it. Otherwise the line goes after the
+    explanation."""
     own, pos = _own_commands(rows, close), close
     while True:
         while (nxt := _output_after(rows, pos, own)) is not None:
@@ -254,14 +264,16 @@ def _placement(rows: list[str], close: int) -> tuple[int, int]:
         if j is None or _ends_prose(rows[j - 1]):
             return pos, (j or len(rows) + 1)
         start, last = j, _prose_block(rows, j)
+        if start == last and BOLD_LINE_RE.match(rows[j - 1].strip()) and not _ends_colon(rows[j - 1]):
+            return pos, j                                    # a bold pseudo-heading ends the walk like a heading
         k = _next_nonblank(rows, last)
-        if rows[last - 1].rstrip().endswith(":") and k is not None and not _ends_prose(rows[k - 1]):
+        if _ends_colon(rows[last - 1]) and k is not None and not _ends_prose(rows[k - 1]):
             start, last = k, _prose_block(rows, k)           # a lead and the block it introduces
             k = _next_nonblank(rows, last)
         stop = k or len(rows) + 1
-        intro = rows[last - 1].rstrip().endswith(":")
-        if intro and k is not None and (crossed := _output_close(rows, k, own)) is not None:
-            pos = crossed                                    # sample output after its introduction ("...:")
+        intro = _ends_colon(rows[last - 1])
+        if k is not None and (crossed := _output_close(rows, k, own)) is not None:
+            pos = crossed                                    # sample output right after the explanation
             continue
         if k is not None and intro and rows[k - 1].lstrip().startswith(("```", "~~~")):
             before = _prev_nonblank(rows, start)

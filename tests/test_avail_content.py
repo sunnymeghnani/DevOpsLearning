@@ -158,7 +158,10 @@ class Finder(unittest.TestCase):
             (["", "What it means.", "", "**Hands-on lab**", "", "Do this."], 5),   # a bold pseudo-heading after
             (["", "Key columns:", "", "- a", "- b", "", "Later prose."], 8),       # a lead plus its list
             (["", "**What it means:**", "- a", "", "Later."], 6),
-            (["", "Some prose.", "", F, "unrelated ascii diagram", F, "", "More."], 5),
+            (["", "Some prose.", "", F, "plain output", F, "", "More."], 11),        # output after prose: crossed
+            (["", "**What it means:**", "", "- a", "- b", "", "Later."], 8),        # a bold lead, then a blank line
+            (["", "**Hands-on lab (test VM only)**", "", "Do this."], 3),          # a bold pseudo-heading
+            (["", "**Fix:**", "", "Do this.", "", "**Next step**"], 7),
             (["", "This long paragraph runs", "over two lines and ends:", F + "bash", "id", F], 3),
             (["", "Lead:", "", "This paragraph runs", "on and ends:", "", F + "bash", "id", F], 5),
             (["", "Example:", "No fence follows."], 6),                 # a label with no fence is prose
@@ -317,6 +320,9 @@ class Guard(unittest.TestCase):
         md = text("## Names", "", *self.names, *explained, "- a", "", DIG_LINE)     # past the explanation
         self.assertFindings(md, 1, contains="not after a block")
         self.assertFindings(text("## Names", "", *self.names, "", "Key columns:", "", "- a", "", DIG_LINE), 0)
+        self.assertFindings(text("## Names", "", *self.names, "", "**What it means:**", "", DIG_LINE, "", "- a"),
+                            1, contains="the line goes after line 11")
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", "**Hands-on lab**", "", "Do."), 0)
         md = text("## Names", "", *self.names, "", "Runs on", "and ends:", "", DIG_LINE, "", F + "bash", "id", F)
         self.assertFindings(md, 1, contains="the line goes after line 5")       # before the label paragraph
         self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", "Runs on", "and ends:", "",
