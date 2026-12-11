@@ -1,8 +1,22 @@
-# Progress checkpoint, 30 November 2026
+# Progress checkpoint, 11 December 2026
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 30 November: read this first
+## Update, 11 December: read this first
+
+**Part 4, works-everywhere lines in the module text, is IN PROGRESS** (committed locally, nothing pushed). Design: `docs/superpowers/specs/2026-12-01-availability-content-pass-design.md` (approved 8 December; the owner's pilot decisions are its §11). Plan: `docs/superpowers/plans/2026-12-08-availability-content-pass.md`. The build ledger (git-ignored, on this drive) is `.superpowers/sdd/2026-12-08-availability-content-pass/progress.md`: read it first, it has every ruling and the exact next step.
+
+- **Done:** Task 1 (the four items parked from part 3); Task 2 (`avail_content.py`, the finder and guard, with `availability_alt_exceptions.tsv` and `tests/test_avail_content.py`); Task 3, the pilot batch (modules 01, 02, 03, 04, 05, 08: 7 lines, 8 exceptions), with the Docker gate (66 modules, no warnings, 527 tests OK) and a refreshed `index.html` (15,588,338 bytes).
+- **Owner's decisions at the pilot (11 December):** the line names the command (`**`iostat` not installed?** On any system: …`), and it goes after the output's explanation, not between the output and the text that explains it. Built in 79708a5, tightened in 3d54399 and 01e8dce (the line goes after the first explanation, never mid-paragraph, never before its own output), each reviewed.
+- **State at shutdown (11 December, 17:15):** everything committed, working tree clean apart from two old untracked verify reports. The line is also styled as a small teal callout (e5ea3e2, the owner asked for a livelier look with the UI/UX skill). Last Docker gate: 66 modules, no warnings, 531 tests OK; `index.html` 15,590,115 bytes (98b9e90).
+- **Next, in order:**
+  1. Show the owner the restyled pilot pages (module 01 iostat and lsblk, 08 dig) and get a go for batch 2.
+  2. Batches 2 to 8 (Tasks 4 to 10; batch 3 must check 23 networkctl, see the ledger), Task 11 (close the guard), Task 12 (records: also the stale output rule in the plan and the four parked items still listed below), Task 13 (final review with the deferred Minor list in the ledger).
+  3. After part 4: a whole-site visual refresh as its own design → plan → build project (owner's choice "Both, line first"), then "Troubleshooting paths" (IncidentLab-style structure: page, investigate, fix, post-mortem, on our own VM-checked scenarios), then the visual walkthrough pilot.
+- **Plugins (11 December):** ECC and superpowers now come from the owner's claude.ai account plugins; the duplicate local copies were removed (backups in `~/.claude/`, not in this repo). cmem-pro needs a sign-in with `/mcp`.
+- **Host:** still Fedora 45 (the move to Ubuntu has not happened yet); build and tests only through Docker, as before.
+
+## Update, 30 November: kept for history; the next step in it is superseded by the section above
 
 **Part 3, works-everywhere alternatives, is COMPLETE** (all four plan tasks, the final review and its fix wave are done; committed locally, not pushed)
 
