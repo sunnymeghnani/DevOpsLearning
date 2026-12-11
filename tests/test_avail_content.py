@@ -88,7 +88,7 @@ class Finder(unittest.TestCase):
             "",                         # 34
             "Done.")                    # 35
         self.assertEqual(C.places([(M, md)], WORDS),
-                         [C.Place(M, "one", "dig", (5, 12, 20), 11), C.Place(M, "two", "lsblk", (31,), 35)])
+                         [C.Place(M, "one", "dig", (5, 12, 20), 9), C.Place(M, "two", "lsblk", (31,), 35)])
 
     def test_words_inside_wrappers_and_nested_commands_count(self):
         for line, word in (("sudo lsblk", "lsblk"), ("docker exec web dig x", "dig"),
@@ -151,11 +151,18 @@ class Finder(unittest.TestCase):
             (["", "Some prose.", "", "## Next"], 5),                    # prose followed by a heading
             (["", "Some prose.", "", "### Sub"], 5),
             (["", "Para one", "continued.", "", "- a", "- b", "", "| x | y |", "> quote", "", F + "bash", "id", F],
-             12),                                                       # paragraphs, list, table, quote
+             6),                                                        # the first paragraph only
             (["", "Para.", "", "Run this next:", F + "bash", "id", F], 5),   # before the label of the next fence
-            (["", "Para.", "Run this next:", "", F + "yaml", "a: 1", F], 5),
+            (["", "Para.", "Run this next:", "", F + "yaml", "a: 1", F], 3),   # a 2-line label paragraph
+            (["", "Para one.", "", "Para two.", "", "Para three."], 5),            # several paragraphs: the first
+            (["", "What it means.", "", "**Hands-on lab**", "", "Do this."], 5),   # a bold pseudo-heading after
+            (["", "Key columns:", "", "- a", "- b", "", "Later prose."], 8),       # a lead plus its list
+            (["", "**What it means:**", "- a", "", "Later."], 6),
+            (["", "Some prose.", "", F, "unrelated ascii diagram", F, "", "More."], 5),
+            (["", "This long paragraph runs", "over two lines and ends:", F + "bash", "id", F], 3),
+            (["", "Lead:", "", "This paragraph runs", "on and ends:", "", F + "bash", "id", F], 5),
             (["", "Example:", "No fence follows."], 6),                 # a label with no fence is prose
-            (["", "The answer section is the part to read", F, ";; ANSWER", F, "", "So it resolves.", "", "## N"],
+            (["", "The answer section to read:", F, ";; ANSWER", F, "", "So it resolves.", "", "## N"],
              10),                                                       # output after its introduction
             (["", "- item:", F, "out", F], 8),
         )
@@ -184,7 +191,8 @@ class Lines(unittest.TestCase):
                   "  " + RES_LINE, "A **`dig` not installed?** mention mid-sentence is prose.")
         self.assertEqual(C.added_lines(md), [(8, "names", "dig", "getent hosts HOST", "addresses only"),
                                              (14, "names", "", "", ""), (15, "names", "", "", ""),
-                                             (16, "names", "resolvectl", "getent hosts HOST", "like a query")])
+                                             (16, "names", "resolvectl", "getent hosts HOST", "like a query"),
+                                             (17, "names", "", "", "")])        # any mention is a candidate
 
     def test_command_matches(self):
         for cmd in ("getent hosts HOST", "getent hosts app.example.com", "getent hosts 10.0.0.1"):
@@ -248,6 +256,8 @@ class Guard(unittest.TestCase):
         self.assertFindings(md, 1, contains=f"{M}: names: dig: line 7: the note is not the current note of dig")
         old = "**Not installed here?** On any system: `getent hosts HOST` (addresses only)"
         self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", old), 1, contains="old lead-in")
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", "- " + old), 1, contains="old lead-in")
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", "> " + DIG_LINE), 1, contains="line 9")
         for word, row in (("sudo", SUDO), ("bash", BASH), ("nosuch", dict(DIG, name="nosuch"))):
             with self.subTest(word=word):
                 md = text("## Names", "", *self.names, "", DIG_LINE, "", C.render_line(row, "sh -n x"))
@@ -300,23 +310,30 @@ class Guard(unittest.TestCase):
 
     def test_position_after_the_explanation(self):
         out = (F, "93.184.216.34", F)
-        explained = ("", "Para one", "goes on.", "", "- a", "- b", "")
-        # after the paragraph and list that follow the block (and its output): clean
-        self.assertFindings(text("## Names", "", *self.names, *explained, DIG_LINE, "", "## Next"), 0)
+        explained = ("", "Para one", "goes on.", "")
+        # after the first paragraph that follows the block (and its output): clean
+        self.assertFindings(text("## Names", "", *self.names, *explained, DIG_LINE, "", "- a", "", "Later."), 0)
         self.assertFindings(text("## Names", "", *self.names, "", *out, *explained, DIG_LINE), 0)
+        md = text("## Names", "", *self.names, *explained, "- a", "", DIG_LINE)     # past the explanation
+        self.assertFindings(md, 1, contains="not after a block")
+        self.assertFindings(text("## Names", "", *self.names, "", "Key columns:", "", "- a", "", DIG_LINE), 0)
+        md = text("## Names", "", *self.names, "", "Runs on", "and ends:", "", DIG_LINE, "", F + "bash", "id", F)
+        self.assertFindings(md, 1, contains="the line goes after line 5")       # before the label paragraph
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", "Runs on", "and ends:", "",
+                                 F + "bash", "id", F), 0)
         self.assertFindings(text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE), 0)
         self.assertFindings(text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE, "", "### Sub"), 0)
         # between the output and its explanation, or in the middle of the explanation: a finding
         md = text("## Names", "", *self.names, "", *out, "", DIG_LINE, *explained, "## Next")
-        self.assertFindings(md, 1, contains="the line goes after line 17")
-        md = text("## Names", "", *self.names, "", "Para one.", "", DIG_LINE, "", "- a", "", "## Next")
+        self.assertFindings(md, 1, contains="the line goes after line 14")
+        md = text("## Names", "", *self.names, "", "Key columns:", "", DIG_LINE, "", "- a", "", "## Next")
         self.assertFindings(md, 1, contains="the line goes after line 11")
         # a label stays with its (not output) fence: the line goes before the label, never between them
         nxt = (F + "bash", "df -h", F)
         self.assertFindings(text("## Names", "", *self.names, "", "Para.", "", DIG_LINE, "", "Run this next:",
                                  *nxt), 0)
         md = text("## Names", "", *self.names, "", "Para.", "", "Run this next:", "", DIG_LINE, "", *nxt)
-        self.assertFindings(md, 1, contains="the line goes after line 7")
+        self.assertFindings(md, 1, contains="dig: line 11")
         md = text("## Names", "", *self.names, "", "Run this next:", DIG_LINE, *nxt)
         self.assertFindings(md, 1, contains="the line goes after line 5")
         # two words of one block: their lines follow each other after the explanation

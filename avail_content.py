@@ -49,7 +49,7 @@ import verifylib as V  # noqa: E402
 
 LEAD = "**`{word}` not installed?** On any system: "            # str.format(word=...)
 LINE_RE = re.compile(r"\*\*`([^`]+)` not installed\?\*\* On any system: `([^`]+)` \(([^()]+)\)\Z")
-CANDIDATE = ("**`", "` not installed?**")     # a line starting with the first and containing the second
+CANDIDATE = ("**`", "not installed?**")      # an added line starts with the first; any line holding the second is one
 OLD_LEAD = "**Not installed here?**"          # the lead-in before the pilot checkpoint: never valid now
 OUT_OF_SCOPE = ("bash",)                       # has an alternative, left out by the design (§2)
 OUTPUT_LANGS = ("", "text", "console", "output")
@@ -230,29 +230,42 @@ def _ends_prose(line: str) -> bool:
     return line.lstrip().startswith(("```", "~~~")) or HEADING_RE.match(line) is not None
 
 
+def _prose_block(rows: list[str], j: int) -> int:
+    """The last line of the block of non-blank lines (paragraph, list, table, quote) that starts on line j:
+    it ends before a blank line, a fence or a heading."""
+    while j < len(rows) and rows[j].strip() and not _ends_prose(rows[j]):
+        j += 1
+    return j
+
+
 def _placement(rows: list[str], close: int) -> tuple[int, int]:
-    """(where the added line goes, where the walk stopped) for the block whose closing fence is `close`. The
-    walk crosses the block's sample-output fences (with their labels) and the prose after them, up to a fence
-    that is not sample output, a heading or the end; it stopped on that line (len(rows) + 1 at the end). The
-    line goes after the last non-blank prose line, or before a label that introduces the fence it stopped
-    on, or right after the output when no prose follows."""
+    """(where the added line goes, the line the walk stopped on) for the block whose closing fence is `close`.
+    The walk crosses the block's sample-output run, then takes the first explanation: one block of non-blank
+    lines, plus the block after it when the first ends with ":" (a lead such as "Key columns:") and no fence
+    follows. When the explanation ends with ":" right before a fence, it is that fence's label: the line goes
+    before it (after the lead, or right after the output). A sample-output fence that the explanation
+    introduces (it ends with ":") is crossed too, and the walk starts again past it; any other fence stops the
+    walk. Otherwise the line goes after the explanation."""
     own, pos = _own_commands(rows, close), close
     while True:
         while (nxt := _output_after(rows, pos, own)) is not None:
             pos = nxt
-        i, last, before = pos, None, None                     # i: 0-based index of the line after pos
-        while i < len(rows) and not _ends_prose(rows[i]):
-            if rows[i].strip():
-                before, last = last, i + 1
-            i += 1
-        stop = i + 1
-        if last is None:
-            return pos, stop
-        if stop <= len(rows) and (crossed := _output_close(rows, stop, own)) is not None:
-            pos = crossed                                     # sample output after its introduction
+        j = _next_nonblank(rows, pos)
+        if j is None or _ends_prose(rows[j - 1]):
+            return pos, (j or len(rows) + 1)
+        start, last = j, _prose_block(rows, j)
+        k = _next_nonblank(rows, last)
+        if rows[last - 1].rstrip().endswith(":") and k is not None and not _ends_prose(rows[k - 1]):
+            start, last = k, _prose_block(rows, k)           # a lead and the block it introduces
+            k = _next_nonblank(rows, last)
+        stop = k or len(rows) + 1
+        intro = rows[last - 1].rstrip().endswith(":")
+        if intro and k is not None and (crossed := _output_close(rows, k, own)) is not None:
+            pos = crossed                                    # sample output after its introduction ("...:")
             continue
-        if stop <= len(rows) and _is_label(rows[last - 1]) and rows[stop - 1].lstrip().startswith(("```", "~~~")):
-            return (before or pos), stop                      # the label stays with its fence
+        if k is not None and intro and rows[k - 1].lstrip().startswith(("```", "~~~")):
+            before = _prev_nonblank(rows, start)
+            return (before if before is not None and before > pos else pos), stop   # label stays with its fence
         return last, stop
 
 
@@ -285,9 +298,9 @@ def render_line(row: dict, command: str | None = None) -> str:
 
 
 def _is_candidate(line: str) -> bool:
-    """A line that is meant as an added line: the current lead-in's shape, or the old lead-in."""
-    s = line.lstrip()
-    return (s.startswith(CANDIDATE[0]) and CANDIDATE[1] in s) or s.startswith(OLD_LEAD)
+    """A line that is meant as an added line: it holds "not installed?**" or the old "Not installed here?"
+    anywhere (a list item or quote too); it is a finding unless it fully matches LINE_RE."""
+    return CANDIDATE[1] in line or OLD_LEAD.strip("*") in line
 
 
 def _bare(md_text: str) -> list[str]:
@@ -320,9 +333,9 @@ def command_matches(row: dict, command: str) -> bool:
 
 
 def added_lines(md_text: str) -> list[tuple[int, str, str, str, str]]:
-    """(line number, heading, word, command, note) for every candidate line outside fences (_is_candidate:
-    after leading blanks, it starts with "**`" and holds "` not installed?**", or starts with OLD_LEAD); word,
-    command and note are "" when the line does not match LINE_RE. The heading is "" before the first '## '."""
+    """(line number, heading, word, command, note) for every candidate line outside fences (_is_candidate: it
+    holds "not installed?**" or "Not installed here?" anywhere); word, command and note are "" when the line,
+    stripped, does not fully match LINE_RE. The heading is "" before the first '## '."""
     out, heading = [], ""
     for n, line, outside, is_head in _walk(md_text):
         if is_head:
@@ -411,7 +424,7 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
             if module in pending:
                 say(module, heading, shown, f"line {n}: an added line in a pending module")
                 continue
-            if rows[n - 1].lstrip().startswith(OLD_LEAD):
+            if OLD_LEAD.strip("*") in rows[n - 1]:
                 say(module, heading, "-", f"line {n}: old lead-in {OLD_LEAD}: the lead-in now names the word")
                 continue
             if not word:
