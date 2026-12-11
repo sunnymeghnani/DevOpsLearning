@@ -62,6 +62,22 @@ class Decoration(unittest.TestCase):
         self.assertEqual(_read_time(visible), "≈ 2 min read")
         self.assertEqual(_read_time(visible + hidden), "≈ 2 min read")
 
+    def test_works_everywhere_line_becomes_alt_tip(self):
+        from site_ui import UI_CSS, decorate_alt_tips
+        line = ("<p><strong><code>iostat</code> not installed?</strong> On any system: "
+                "<code>cat /proc/diskstats</code> (raw counters)</p>")
+        out = decorate_body(line, cards=False)
+        self.assertIn('<p class="alt-tip"><strong><code>iostat</code> not installed?', out)
+        self.assertNotIn("no-index", out)
+        text = lambda s: re.sub(r"<[^>]+>", "", s)
+        self.assertEqual(text(line), text(out))
+        for other in ("<blockquote>\n<p>Note: " + line[3:] + "\n</blockquote>",
+                      "<p><strong><code>iostat</code> missing?</strong> Instead: <code>cat /proc/diskstats</code></p>",
+                      "<p>On any system: <code>cat /proc/diskstats</code></p>"):
+            self.assertEqual(decorate_alt_tips(other), other)
+        self.assertIn(".alt-tip", UI_CSS)
+        self.assertRegex(UI_CSS, r"prefers-reduced-motion: ?reduce\)[^@]*\.alt-tip")
+
 
 class BuiltPage(unittest.TestCase):
     @classmethod

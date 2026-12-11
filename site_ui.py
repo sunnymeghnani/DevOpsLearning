@@ -171,9 +171,18 @@ def decorate_quotes(body):
     return re.sub(r"<blockquote>(\s*<p>)((?:<strong>)?[^<]{0,4})", rep, body)
 
 
+# part 4: "**`WORD` not installed?** On any system: `...`" becomes a slim teal callout (text unchanged)
+ALT_TIP_RE = re.compile(r"<p>(?=<strong><code>[a-z_]+</code> not installed\?</strong> On any system: )")
+
+
+def decorate_alt_tips(body):
+    return ALT_TIP_RE.sub('<p class="alt-tip">', body)
+
+
 def decorate_body(body, cards=True):
     body = decorate_code(body)
     body = decorate_quotes(body)
+    body = decorate_alt_tips(body)
     return wrap_submodules(body) if cards else body
 
 
@@ -453,6 +462,17 @@ blockquote.warn { --c: var(--t-amber); } blockquote.danger { --c: var(--t-rose);
 blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
 #main blockquote.ssn { padding: 4px 12px; margin: 6px 0 12px; font-size: 13.5px; }
 #main blockquote.ssn p { margin: 0; }
+#main p.alt-tip { position: relative; margin: 6px 0 14px; padding: 6px 12px 6px 34px; border-radius: 10px; font-size: 13.5px;
+  line-height: 1.55; color: var(--fg-dim); border: 1px solid color-mix(in srgb, var(--t-teal) 26%, var(--card-border));
+  border-left: 3px solid var(--t-teal); transition: transform .18s ease, box-shadow .18s ease;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--t-teal) 10%, var(--bg2)), color-mix(in srgb, var(--bg2) 70%, transparent) 80%); }
+#main p.alt-tip::before { content: ""; position: absolute; left: 11px; top: 8px; width: 16px; height: 16px; background-color: var(--t-teal);
+  --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3'/%3E%3C/svg%3E");
+  -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; transition: transform .18s ease; }
+#main p.alt-tip:hover { box-shadow: inset 2px 0 0 var(--t-teal); } #main p.alt-tip:hover::before { transform: translateX(1px); }
+#main p.alt-tip > strong { color: var(--t-teal); font-weight: 650; }
+#main p.alt-tip > code { border: 1px solid color-mix(in srgb, var(--t-teal) 35%, var(--card-border)); border-radius: 6px; padding: 1px 6px;
+  background: color-mix(in srgb, var(--t-teal) 8%, var(--code-bg)); white-space: normal; overflow-wrap: anywhere; }
 
 /* module 57: "Print the card" prints a copy of the PROTECT card only */
 .card-print-btn { margin: .4rem 0 .8rem; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--card-border);
@@ -520,9 +540,11 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   .js-anim .subm, .js-anim .subm > h2, .js-anim .subm > h2::before { opacity: 1; transition: none; }
   .js-anim .subm > h2 { background-size: 100% 100%; } .js-anim .subm > h2::before { transform: rotate(45deg); }
   .hero-tile, .lcard, .mod-btn { transition: none; }
+  #main p.alt-tip, #main p.alt-tip::before { transition: none; } #main p.alt-tip:hover::before { transform: none; }
 }
 @media print {
   body::before, #readbar { display: none; }
+  #main p.alt-tip { background: none; border: 0; padding: 0; color: inherit; } #main p.alt-tip::before { display: none; }
   .js-anim .subm { opacity: 1 !important; }
   body.printing-card > *:not(#print-card) { display: none !important; }
   body.printing-card #print-card { display: block; color: #000; background: #fff; }
