@@ -1,0 +1,14 @@
+# availability_alt_exceptions.tsv: the places (module, ## section, word) that show no "Not installed here?" line.
+# A place is a section whose code blocks run a word with a works-everywhere alternative in availability_alt.tsv;
+# every place gets the line unless it has a row here. Checked by `python3 avail_content.py --check` and
+# tests/test_avail_content.py; a row that no longer matches a place fails, as does a place with both.
+# One row per place, five tab-separated columns:
+#   module   the module's file name, such as 01-storage-disk.md
+#   heading  the ## heading, normalised (lower case, words only) as the finder prints it
+#   word     the command the section runs, such as lsblk
+#   kind     covered: the section already shows the word's proven alternative for the same purpose
+#            not-applicable: the alternative cannot stand in for what the section does with the word
+#   reason   one line a reader of this file can check, at most 110 characters, never empty
+# Rows are sorted by module, then heading, then word, and none is given twice.
+# `python3 avail_content.py` prints each place's module, heading and word ready to copy.
+# Lines starting with # and blank lines are skipped.

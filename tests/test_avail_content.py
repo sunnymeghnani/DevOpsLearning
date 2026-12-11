@@ -1,0 +1,320 @@
+"""Works-everywhere lines in the module text (part 4): the finder, the exceptions file and the guard
+(avail_content.py). Pure tests: no network, no Docker, no VM, nothing from the handbook is executed.
+
+Run: python3 -m unittest tests.test_avail_content -v
+Design: docs/superpowers/specs/2026-12-01-availability-content-pass-design.md (sections 3 to 5).
+"""
+import os
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = str(Path(__file__).resolve().parents[1])
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "labs", "vm"))
+import avail_content as C  # noqa: E402
+import command_decoder as cd  # noqa: E402
+import probelib as P  # noqa: E402
+
+M = "01-test.md"
+F = "```"
+
+# made-up rows in the shape probelib.parse_alt returns, never the real notes
+DIG = {"name": "dig", "alternative": "getent hosts HOST", "values": {"HOST": "localhost"}, "note": "addresses only"}
+RESOLVECTL = {"name": "resolvectl", "alternative": "getent hosts HOST", "values": {"HOST": "localhost"},
+              "note": "like a query"}
+LSBLK = {"name": "lsblk", "alternative": "cat /proc/partitions", "values": {}, "note": "sizes only"}
+VMSTAT = {"name": "vmstat", "alternative": "top -bn1 | head -n 5", "values": {}, "note": "one snapshot"}
+IOSTAT = {"name": "iostat", "alternative": "cat /proc/diskstats", "values": {}, "note": "raw counters"}
+BASH = {"name": "bash", "alternative": "sh -n FILE", "values": {"FILE": "/etc/profile"}, "note": "syntax check"}
+SUDO = {"name": "sudo", "alternative": "-", "values": {}, "note": "no stand-in"}
+ROWS = [DIG, RESOLVECTL, LSBLK, VMSTAT, IOSTAT, BASH, SUDO]
+WORDS = C.scope_rows(ROWS)
+
+DIG_LINE = C.render_line(DIG)
+RES_LINE = C.render_line(RESOLVECTL)
+LSBLK_LINE = C.render_line(LSBLK)
+
+
+def text(*lines):
+    return "\n".join(lines) + "\n"
+
+
+def exc(heading, word, kind="not-applicable", reason="the section needs what the note says is missing", module=M):
+    return {"module": module, "heading": heading, "word": word, "kind": kind, "reason": reason}
+
+
+def read(name):
+    with open(os.path.join(ROOT, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class Finder(unittest.TestCase):
+    def test_a_place_per_word_and_section(self):
+        md = text(
+            "# Module",                 # 1
+            "",                         # 2
+            "## One",                   # 3
+            "",                         # 4
+            F + "bash",                 # 5
+            "dig example.com",          # 6
+            F,                          # 7
+            "",                         # 8
+            "Prose about it.",          # 9
+            "",                         # 10
+            "Again.",                   # 11
+            F + "bash",                 # 12
+            "dig +short example.com",   # 13
+            F,                          # 14
+            "",                         # 15
+            "### Deeper",               # 16
+            "",                         # 17
+            "More prose.",              # 18
+            "",                         # 19
+            F + "sh",                   # 20
+            "dig example.org",          # 21
+            F,                          # 22
+            "",                         # 23
+            "## Two",                   # 24
+            "",                         # 25
+            F + "bash",                 # 26
+            "df -h",                    # 27
+            F,                          # 28
+            "",                         # 29
+            "Then list the devices.",   # 30
+            F + "bash",                 # 31
+            "lsblk",                    # 32
+            F,                          # 33
+            "",                         # 34
+            "Done.")                    # 35
+        self.assertEqual(C.places([(M, md)], WORDS),
+                         [C.Place(M, "one", "dig", (5, 12, 20), 7), C.Place(M, "two", "lsblk", (31,), 33)])
+
+    def test_words_inside_wrappers_and_nested_commands_count(self):
+        for line, word in (("sudo lsblk", "lsblk"), ("docker exec web dig x", "dig"),
+                           ('ip=$(dig +short x)', "dig")):
+            with self.subTest(line=line):
+                md = text("## S", "", F + "bash", line, F)
+                self.assertEqual([(p.word, p.blocks) for p in C.places([(M, md)], WORDS)], [(word, (3,))])
+
+    def test_out_of_scope(self):
+        md = text("## Shell", "", F + "bash", "bash deploy.sh", F)
+        self.assertEqual(C.places([(M, md)], WORDS), [])               # bash is never a place
+        self.assertNotIn("bash", WORDS)
+        self.assertNotIn("sudo", WORDS)                                # no alternative
+        md = text("## Mac", "", F + "bash", "# macOS (Terminal)", "lsof -i :80", "vmstat 1", F,
+                  "", F + "bash", "lsblk", F)
+        self.assertEqual([(p.word, p.blocks) for p in C.places([(M, md)], WORDS)], [("lsblk", (9,))])
+        md = text("## Win", "", F + "powershell", "dig example.com", F, "", F + "bash", "vmstat 1", F)
+        self.assertEqual([(p.word, p.blocks) for p in C.places([(M, md)], WORDS)], [("vmstat", (7,))])
+        md = text("## Only", "", F + "bash", "dig example.com", F)
+        for module in ("17-windows.md", "20-macos.md"):
+            self.assertEqual(C.places([(module, md)], WORDS), [])
+        md = text("## Only mac", "", F + "bash", "# macOS (Terminal), not Linux", "vmstat 1", F)
+        self.assertEqual(C.places([(M, md)], WORDS), [])               # its only block is skipped
+
+    def test_insert_after_skips_sample_output(self):
+        cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
+        plain_out = ["", F, "93.184.216.34", F]                         # 4..7
+        self.assertEqual(C.insert_after(cmd + plain_out + ["", "Prose."], 3), 7)
+        rows = cmd + plain_out + ["", F + "text", "more output", F, "", "Prose."]
+        self.assertEqual(C.insert_after(rows, 3), 11)
+        rows = cmd + ["", "Example:", "", F, "output", F, ""]           # label 5, fence 7..9
+        self.assertEqual(C.insert_after(rows, 3), 9)
+        for nxt in ([F + "yaml", "a: 1", F],                            # config: not output
+                    [F + "bash", "df -h", F],                           # another command block
+                    [F, "$ dig x", F],                                  # an unlabelled fence holding a command
+                    ["## Next section"], ["### Sub"], ["Some prose."],
+                    ["Example:", "No fence follows."], ["- item:", F, "out", F]):
+            with self.subTest(nxt=nxt):
+                self.assertEqual(C.insert_after(cmd + [""] + nxt, 3), 3)
+        self.assertEqual(C.insert_after(cmd, 3), 3)                     # end of file
+
+    def test_two_words_in_one_block_keep_first_appearance_order(self):
+        block = text(F + "bash", "vmstat 1 5; iostat -xz 1 3", "iostat -d", F)
+        self.assertEqual(C.block_words(block, WORDS), ["vmstat", "iostat"])
+        found = C.places([(M, "## S\n\n" + block)], WORDS)
+        self.assertEqual([p.word for p in found], ["vmstat", "iostat"])
+        self.assertEqual({p.after for p in found}, {6})
+
+
+class Lines(unittest.TestCase):
+    def test_render_and_recognise(self):
+        self.assertEqual(DIG_LINE, "**Not installed here?** On any system: `getent hosts HOST` (addresses only)")
+        self.assertEqual(C.render_line(DIG, "getent hosts app.example.com"),
+                         "**Not installed here?** On any system: `getent hosts app.example.com` (addresses only)")
+        md = text("intro", "## Names", "", F + "bash", "dig x", F, "", DIG_LINE, "",
+                  F, DIG_LINE, F, "", C.LEAD + "`getent hosts x` (unclosed")
+        self.assertEqual(C.added_lines(md), [(8, "names", "getent hosts HOST", "addresses only"),
+                                             (14, "names", "", "")])
+
+    def test_command_matches(self):
+        for cmd in ("getent hosts HOST", "getent hosts app.example.com", "getent hosts 10.0.0.1"):
+            self.assertTrue(C.command_matches(DIG, cmd), cmd)
+        for cmd in ("getent ahosts HOST", "getent hosts a b", "getent hosts $(id)", "getent hosts HOST | head",
+                    "getent hosts ", "getent  hosts HOST"):
+            self.assertFalse(C.command_matches(DIG, cmd), cmd)
+        namei = {"alternative": "ls -ld / /DIR /DIR/FILE", "values": {"DIR": "etc", "FILE": "passwd"}, "note": "x"}
+        self.assertTrue(C.command_matches(namei, "ls -ld / /etc /etc/passwd"))
+        self.assertTrue(C.command_matches(namei, "ls -ld / /DIR /DIR/FILE"))
+        self.assertFalse(C.command_matches(namei, "ls -ld / /etc /var/passwd"))
+        literal = {"alternative": "grep PRETTY_NAME /etc/os-release", "values": {"PRETTY_NAME": "PRETTY_NAME"},
+                   "note": "x"}
+        self.assertTrue(C.command_matches(literal, "grep PRETTY_NAME /etc/os-release"))
+        self.assertFalse(C.command_matches(literal, "grep NAME /etc/os-release"))
+        ethtool = {"alternative": "grep . /sys/class/net/IFACE/operstate", "values": {"IFACE": "lo"},
+                   "note": "speed is in /sys/class/net/IFACE/speed"}
+        self.assertTrue(C.command_matches(ethtool, "grep . /sys/class/net/IFACE/operstate"))
+        self.assertFalse(C.command_matches(ethtool, "grep . /sys/class/net/eth0/operstate"))
+
+
+class Guard(unittest.TestCase):
+    def assertFindings(self, md, n, exceptions=(), rows=ROWS, pending=(), contains=""):
+        found = C.check([(M, md)], rows, list(exceptions), pending)
+        self.assertEqual(len(found), n, "\n".join(found))
+        if contains:
+            self.assertIn(contains, found[0])
+        return found
+
+    names = (F + "bash", "dig example.com", F)
+    disks = (F + "bash", "lsblk", F)
+
+    def test_clean_module(self):
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Disks", "", *self.disks)
+        self.assertFindings(md, 0, [exc("disks", "lsblk")])
+
+    def test_missing_line_is_a_finding(self):
+        md = text("## Names", "", *self.names)
+        self.assertFindings(md, 1, contains=f"{M}: names: dig: ")
+
+    def test_line_and_exception_together(self):
+        md = text("## Names", "", *self.names, "", DIG_LINE)
+        self.assertFindings(md, 1, [exc("names", "dig", "covered")], contains=f"{M}: names: dig: ")
+
+    def test_stray_and_duplicate_lines(self):
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Other", "", "Prose.", "", DIG_LINE)
+        self.assertFindings(md, 1, contains=f"{M}: other: dig: ")
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", DIG_LINE)
+        self.assertFindings(md, 1, contains="second")
+
+    def test_dig_and_resolvectl_lines_count_for_their_own_word(self):
+        block = (F + "bash", "resolvectl query example.com", "dig example.com", F)
+        self.assertFindings(text("## Names", "", *block, "", RES_LINE, "", DIG_LINE), 0)
+        self.assertFindings(text("## Names", "", *block, "", RES_LINE), 1, contains=f"{M}: names: dig: ")
+        self.assertFindings(text("## Names", "", *block, "", DIG_LINE), 1, contains=f"{M}: names: resolvectl: ")
+
+    def test_changed_note_is_a_finding(self):
+        md = text("## Names", "", *self.names, "", DIG_LINE)
+        rows = [dict(DIG, note="addresses only, now worded differently")] + ROWS[1:]
+        self.assertFindings(md, 1, rows=rows, contains="not the current note")
+
+    def test_changed_command_is_a_finding(self):
+        md = text("## Names", "", *self.names, "", C.render_line(DIG, "getent ahosts HOST"))
+        self.assertFindings(md, 1, contains="does not match")
+
+    def test_malformed_line(self):
+        for bad in (C.LEAD + "`getent hosts HOST` (addresses only",
+                    C.LEAD + "`getent hosts HOST` (addresses\nonly)"):
+            with self.subTest(bad=bad):
+                self.assertFindings(text("## Names", "", "Prose.", "", bad), 1, contains="line 5")
+
+    def test_position(self):
+        out = (F, "93.184.216.34", F)
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", *out)
+        self.assertFindings(md, 1, contains="sample output")
+        md = text("## Names", "", *self.names, "", "Example:", *out, "", DIG_LINE, "", "Prose.")
+        self.assertFindings(md, 0)                                      # after the output and its label
+        md = text("## Names", "", *self.names, "", F + "bash", "df -h", F, "", DIG_LINE)
+        self.assertFindings(md, 1, contains="not right after")
+        md = text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE)
+        self.assertFindings(md, 1, contains="not right after")
+        md = text("## Names", "", F + "bash", "dig @1.1.1.1 example.com", F, "", "Prose.", "", *self.names,
+                  "", DIG_LINE)
+        self.assertFindings(md, 0)
+
+    def test_stale_and_bad_exceptions(self):
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Disks", "", *self.disks)
+        ok = exc("disks", "lsblk")
+        self.assertFindings(md, 1, [ok, exc("names", "lsblk")], contains="matches no place")
+        self.assertFindings(md, 1, [exc("disks", "lsblk", kind="skip")], contains="kind")
+        self.assertFindings(md, 1, [exc("disks", "lsblk", reason="x" * 111)], contains="110")
+        self.assertFindings(md, 0, [exc("disks", "lsblk", reason="x" * 110)])
+        self.assertFindings(md, 1, [exc("disks", "lsblk", reason=" ")], contains="empty")
+        self.assertFindings(md, 1, [ok, ok], contains="twice")
+        md = text("## Names", "", *self.names, "", "## Disks", "", *self.disks)
+        self.assertFindings(md, 0, [exc("disks", "lsblk"), exc("names", "dig")])
+        self.assertFindings(md, 1, [exc("names", "dig"), exc("disks", "lsblk")], contains="order")
+
+    def test_exceptions_parse(self):
+        head = "# a comment\n\n"
+        self.assertEqual(C.parse_exceptions(head + f"{M}\tdisks\tlsblk\tcovered\tsee the block below\n"),
+                         [exc("disks", "lsblk", "covered", "see the block below")])
+        with self.assertRaisesRegex(ValueError, "line 3"):
+            C.parse_exceptions(head + f"{M}\tdisks\tlsblk\tcovered\n")
+
+    def test_duplicate_headings(self):
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Names", "", "Prose.")
+        self.assertFindings(md, 1, contains="heading")
+        self.assertFindings(text("## Notes", "", "a", "## Notes", "", "b"), 0)
+
+    def test_pending_module(self):
+        md = text("## Names", "", *self.names, "", "## Disks", "", *self.disks)
+        self.assertFindings(md, 0, pending=(M,))
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE), 1, pending=(M,), contains="pending")
+        self.assertFindings(md, 1, [exc("disks", "lsblk")], pending=(M,), contains="pending")
+
+    def test_same_code(self):
+        old = text("## Names", "", *self.names, "", "Prose.")
+        self.assertTrue(C.same_code(old, text("## Names", "", *self.names, "", DIG_LINE, "", "Prose.")))
+        self.assertFalse(C.same_code(old, text("## Names", "", F + "bash", "dig example.org", F, "", "Prose.")))
+        self.assertFalse(C.same_code(old, text("## Names", "", F + "sh", "dig example.com", F, "", "Prose.")))
+
+
+class Committed(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.texts = list(cd.handbook_texts(ROOT))
+        cls.alt_rows = P.parse_alt(read("availability_alt.tsv"), P.parse_tsv(read("availability.tsv"))[1])
+        cls.words = C.scope_rows(cls.alt_rows)
+
+    def test_sections_agree_with_the_decoder(self):
+        for name, md in self.texts:
+            with self.subTest(module=name):
+                self.assertEqual([(h, body) for h, _, body in C.sections(md)], cd.h2_sections(md))
+                rows = md.split("\n")
+                for h, line, _ in C.sections(md):
+                    self.assertTrue(rows[line - 1].startswith("## "), (h, line))
+
+    def test_blocks_see_the_decoder_words(self):
+        for name, md in self.texts:
+            for h, line, body in C.sections(md):
+                seen = []
+                for b in C._blocks(line + 1, body):
+                    seen += [w for w in C.block_words(b.text, self.words) if w not in seen]
+                want = []
+                for cmd in cd.command_lines(body):
+                    for seg in cd.segments(cmd):
+                        w = cd.normalize_head(seg[0])
+                        if w in self.words and w not in want:
+                            want.append(w)
+                with self.subTest(module=name, heading=h):
+                    self.assertEqual(seen, want)
+
+    def test_exceptions_file_parses(self):
+        found = C.parse_exceptions(read(C.EXC_FILE))
+        self.assertIsInstance(found, list)
+        self.assertTrue(read(C.EXC_FILE).startswith("#"))
+
+    def test_every_place_is_handled(self):
+        found = C.check(self.texts, self.alt_rows, C.parse_exceptions(read(C.EXC_FILE)), pending=C.PENDING)
+        self.assertEqual(found, [], "\n".join(found))
+
+    def test_pending_names_real_modules(self):
+        with_places = {p.module for p in C.places(self.texts, self.words)}
+        for name in C.PENDING:
+            self.assertIn(name, with_places)
+        self.assertEqual(len(C.PENDING), len(set(C.PENDING)))
+
+
+if __name__ == "__main__":
+    unittest.main()
