@@ -121,9 +121,22 @@ class Finder(unittest.TestCase):
         self.assertEqual(C.insert_after(rows, 3), 11)
         rows = cmd + ["", "Example:", "", F, "output", F, ""]           # label 5, fence 7..9
         self.assertEqual(C.insert_after(rows, 3), 9)
+        # a "$ cmd" transcript of the block's own commands is sample output, labelled or not, in any output fence
+        transcript = [F, "$ dig example.com", "93.184.216.34", F]       # 5..8 after the blank line 4
+        self.assertEqual(C.insert_after(cmd + [""] + transcript + ["", "Prose."], 3), 8)
+        self.assertEqual(C.insert_after(cmd + ["", "Example:"] + transcript, 3), 9)
+        self.assertEqual(C.insert_after(cmd + ["", F + "console", "$ dig example.com", "1.2.3.4", F], 3), 8)
+        two = [F + "bash", "df -h", "dig example.com", F]               # closing fence on line 4
+        self.assertEqual(C.insert_after(two + ["", F, "$ df -h", "/dev/sda1 50G", F, "", "Prose."], 4), 9)
+        self.assertEqual(C.insert_after(cmd + plain_out + [""] + transcript, 3), 12)   # two output fences
+        # compared by command word: the block's command with other values, or piped on, is still its transcript
+        for shown in ("$ dig app.example.com", "$ sudo dig +short x | head -n 1"):
+            self.assertEqual(C.insert_after(cmd + ["", F, shown, "10.0.0.5", F], 3), 8, shown)
         for nxt in ([F + "yaml", "a: 1", F],                            # config: not output
                     [F + "bash", "df -h", F],                           # another command block
-                    [F, "$ dig x", F],                                  # an unlabelled fence holding a command
+                    [F, "$ df -h", F],                                  # a command the block does not run
+                    [F, "$ dig example.com", "$ df -h", F],             # one command the block does not run
+                    [F + "yaml", "$ dig example.com", F],               # the block's command, not an output fence
                     ["## Next section"], ["### Sub"], ["Some prose."],
                     ["Example:", "No fence follows."], ["- item:", F, "out", F]):
             with self.subTest(nxt=nxt):
@@ -231,6 +244,23 @@ class Guard(unittest.TestCase):
         md = text("## Names", "", F + "bash", "dig @1.1.1.1 example.com", F, "", "Prose.", "", *self.names,
                   "", DIG_LINE)
         self.assertFindings(md, 0)
+        # a "$ cmd" transcript of the block is sample output: the line goes after it, never between
+        shown = (F, "$ dig example.com", "93.184.216.34", F)
+        md = text("## Names", "", *self.names, "", DIG_LINE, "", *shown)
+        self.assertFindings(md, 1, contains="sample output follows; the line goes after line 12")
+        self.assertFindings(text("## Names", "", *self.names, "", *shown, "", DIG_LINE), 0)
+        self.assertFindings(text("## Names", "", *self.names, "", "Example:", *shown, "", DIG_LINE), 0)
+        # the transcript shows another command of the same block: still its sample output
+        two = (F + "bash", "df -h", "dig example.com", F)
+        df_shown = (F, "$ df -h", "/dev/sda1 50G", F)
+        md = text("## Names", "", *two, "", DIG_LINE, "", *df_shown)
+        self.assertFindings(md, 1, contains="sample output follows")
+        self.assertFindings(text("## Names", "", *two, "", *df_shown, "", DIG_LINE), 0)
+        # a fence holding a command the block does not run is not its output: the line goes before it
+        other = (F, "$ df -h", "/dev/sda1 50G", F)
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", *other), 0)
+        self.assertFindings(text("## Names", "", *self.names, "", *other, "", DIG_LINE), 1,
+                            contains="not right after")
 
     def test_stale_and_bad_exceptions(self):
         md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Disks", "", *self.disks)

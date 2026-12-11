@@ -2,7 +2,10 @@
 
 A place is one (module, ## section, word): a section of a handbook module (command_decoder.handbook_texts)
 whose in-scope code blocks run a word that has a proven alternative in availability_alt.tsv. Each place gets
-one added line after the first block that runs the word (after any sample output that follows it),
+one added line after the first block that runs the word, never between it and its sample output: an
+output fence ("", text, console, output) that follows the block, perhaps after a label such as "Example:",
+counts as sample output when it holds no command, or only commands the block itself runs, compared by
+command word (a "$ cmd" transcript of the block, often with other values),
 
     **Not installed here?** On any system: `ALTERNATIVE` (NOTE)
 
@@ -170,31 +173,55 @@ def _is_label(line: str) -> bool:
             and not LIST_ITEM_RE.match(s))
 
 
-def _is_output(lang: str, block_md: str) -> bool:
-    """A sample-output fence: an output language, and command_lines finds no command in it."""
-    return lang in OUTPUT_LANGS and next(cd.command_lines(block_md), None) is None
+def _is_output(lang: str, block_md: str, own: set) -> bool:
+    """A sample-output fence of a command block: an output language, and every command line command_lines
+    finds in it (often none; a "$ cmd" transcript has some) runs one of `own`, the command block's command
+    words. A line is compared by the first word of its first segment (segments, normalize_head), not as text:
+    a transcript shows the block's commands with other values ("$ namei -l /data/app/secret.key" after
+    "namei -l /var/www/app/config.yml") or piped on ("$ sudo ss -ltnp | grep :443" after "sudo ss -ltnp")."""
+    if lang not in OUTPUT_LANGS:
+        return False
+    for line in cd.command_lines(block_md):
+        first = next(cd.segments(line), None)
+        if first is not None and cd.normalize_head(first[0]) not in own:
+            return False
+    return True
 
 
-def _output_after(rows: list[str], n: int):
-    """The closing fence line of the output fence that follows line n (over blank lines and at most one
-    label), or None when what follows is not an output fence."""
+def _own_commands(rows: list[str], close: int) -> set:
+    """The command words (the first word of every segment) of the block whose closing fence is line `close`."""
+    start = next((i + 1 for i in range(close - 2, -1, -1) if rows[i].startswith("```")), close)
+    return {cd.normalize_head(seg[0]) for line in cd.command_lines("\n".join(rows[start - 1:close]))
+            for seg in cd.segments(line)}
+
+
+def _output_after(rows: list[str], n: int, own: set):
+    """The closing fence line of the output fence (for a block running `own`) that follows line n, over blank
+    lines and at most one label, or None when what follows is not such a fence."""
     j = _next_nonblank(rows, n)
     if j is not None and _is_label(rows[j - 1]):
         j = _next_nonblank(rows, j)
     if j is None or not rows[j - 1].startswith("```"):
         return None
     close = next((i + 1 for i in range(j, len(rows)) if rows[i].startswith("```")), None)
-    if close is None or not _is_output(_lang(rows[j - 1][3:]), "\n".join(rows[j - 1:close])):
+    if close is None or not _is_output(_lang(rows[j - 1][3:]), "\n".join(rows[j - 1:close]), own):
         return None
     return close
 
 
+def _stops(rows: list[str], close: int) -> list[int]:
+    """The closing fence `close` of a command block, then the closing fence of each sample-output fence (each
+    perhaps after a label) that follows it in a run; the last one is where the added line goes."""
+    own, out = _own_commands(rows, close), [close]
+    while (nxt := _output_after(rows, out[-1], own)) is not None:
+        out.append(nxt)
+    return out
+
+
 def insert_after(rows: list[str], close: int) -> int:
-    """The line the added line goes after: the closing fence `close`, or the last of the output fences (each
-    perhaps after a label) that follow it."""
-    while (nxt := _output_after(rows, close)) is not None:
-        close = nxt
-    return close
+    """The line the added line goes after: the closing fence `close` of a command block, or the last of the
+    sample-output fences (each perhaps after a label) that follow it (_is_output)."""
+    return _stops(rows, close)[-1]
 
 
 def places(texts, words) -> list[Place]:
@@ -269,33 +296,6 @@ def parse_exceptions(text: str) -> list[dict]:
     return out
 
 
-def _block_above(rows: list[str], n: int, added: set, closes: dict):
-    """The block met walking up from line n over blank lines, added lines and output fences with their labels,
-    or None when something else comes first."""
-    i = n - 1
-    while i >= 1:
-        if not rows[i - 1].strip() or i in added:
-            i -= 1
-            continue
-        b = closes.get(i)
-        if b is None:
-            return None
-        if not _is_output(b.lang, b.text):
-            return b
-        i = b.open - 1
-        j = _prev_nonblank(rows, b.open)
-        if j is not None and _is_label(rows[j - 1]) and j not in added:
-            i = j - 1
-    return None
-
-
-def _run_end(rows: list[str], n: int, added: set) -> int:
-    """The last added line of the run (over blank lines) that starts at line n."""
-    while (j := _next_nonblank(rows, n)) is not None and j in added:
-        n = j
-    return n
-
-
 def _by_note(scope: dict) -> dict:
     """note -> word: an added line names its word by its note (dig and resolvectl share one command)."""
     out = {}
@@ -361,7 +361,8 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
 
         lines = added_lines(text)
         added = {n for n, *_ in lines}
-        closes = {b.close: b for _, line, body in secs for b in _blocks(line + 1, body)}
+        bare = ["" if i in added else r for i, r in enumerate(rows, 1)]    # the module without its added lines
+        opened = {b.open: b for _, line, body in secs for b in _blocks(line + 1, body)}
         has_line = {}
         for n, heading, command, note in lines:
             if module in pending:
@@ -392,12 +393,18 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
                                            f"(the first is on line {has_line[sec, word]})")
                 continue
             has_line[sec, word] = n
-            b = _block_above(rows, n, added, closes)
-            if b is None or b.open not in p.blocks:
-                say(module, heading, word, f"line {n}: not right after a block of this section that runs "
-                                           f"{word} (blocks at lines {', '.join(map(str, p.blocks))})")
-            if _output_after(rows, _run_end(rows, n, added)) is not None:
-                say(module, heading, word, f"line {n}: sample output follows; the line goes after it")
+            # rule 5, with insert_after's own walk: the line (with the added lines next to it) must sit right
+            # after some block that runs the word, past all of that block's sample output
+            above = _prev_nonblank(bare, n)
+            walks = [_stops(bare, opened[o].close) for o in p.blocks]
+            short = [w[-1] for w in walks if above in w[:-1]]
+            if not any(w[-1] == above for w in walks):
+                if short:
+                    say(module, heading, word, f"line {n}: sample output follows; the line goes after line "
+                                               f"{short[0]}")
+                else:
+                    say(module, heading, word, f"line {n}: not right after a block of this section that runs "
+                                               f"{word} (blocks at lines {', '.join(map(str, p.blocks))})")
 
         if module in pending:
             continue
