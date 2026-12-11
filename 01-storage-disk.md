@@ -105,7 +105,7 @@ xvda    202:0    0   50G  0 disk
 xvdf    202:80   0  500G  0 disk            ← attached but NOT partitioned/mounted
 ```
 
-**Not installed here?** On any system: `cat /proc/partitions` (block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point)
+**`lsblk` not installed?** On any system: `cat /proc/partitions` (block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point)
 
 ### `blkid` — UUIDs and filesystem types
 ```bash
@@ -133,7 +133,7 @@ mount /dev/xvdf1 /data         # manual mount
 umount /data                   # unmount; fails with "target is busy" if in use
 ```
 
-**Not installed here?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **"umount: target is busy"** — find who's using it:
 ```bash
@@ -172,13 +172,13 @@ Device   r/s   w/s   rkB/s   wkB/s  await  %util
 xvda    05.0  210.0   20.0  8400.0  35.20  99.6
 ```
 
-**Not installed here?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
-
 Key columns:
 
 - `%util` ~100% → device saturated
 - `await` (ms) → avg latency; >20ms on SSD/EBS gp3 is bad
 - `avgqu-sz`/`aqu-sz` → queue depth; sustained >1 per disk = backlog
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 ### `iotop` — which PROCESS is doing the I/O (needs root)
 ```bash
@@ -195,9 +195,9 @@ pidstat -d 1                   # kB read/written per process per second
 vmstat 1 5
 ```
 
-**Not installed here?** On any system: `top -bn1 | head -n 5` (one snapshot of load, CPU split and memory; no line per second, no swap-in/out or block I/O columns)
-
 High `wa` column = CPUs idle waiting on disk → storage is the bottleneck.
+
+**`vmstat` not installed?** On any system: `top -bn1 | head -n 5` (one snapshot of load, CPU split and memory; no line per second, no swap-in/out or block I/O columns)
 
 ### Quick throughput sanity tests (test volumes only — writes data!)
 ```bash

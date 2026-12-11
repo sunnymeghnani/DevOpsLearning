@@ -2,14 +2,22 @@
 
 A place is one (module, ## section, word): a section of a handbook module (command_decoder.handbook_texts)
 whose in-scope code blocks run a word that has a proven alternative in availability_alt.tsv. Each place gets
-one added line after the first block that runs the word, never between it and its sample output: an
-output fence ("", text, console, output) that follows the block, perhaps after a label such as "Example:",
-counts as sample output when it holds no command, or only commands the block itself runs, compared by
-command word (a "$ cmd" transcript of the block, often with other values),
+one added line, which names the word,
 
-    **Not installed here?** On any system: `ALTERNATIVE` (NOTE)
+    **`WORD` not installed?** On any system: `ALTERNATIVE` (NOTE)
 
 or a reviewed exception in availability_alt_exceptions.tsv (covered or not-applicable).
+
+Where the line goes (insert_after; the guard checks the same walk): after the first block that runs the word,
+past its sample output and past the prose that explains it.
+  * Sample output: an output fence ("", text, console, output), perhaps after a label such as "Example:",
+    that holds no command, or only commands the block itself runs, compared by command word (a "$ cmd"
+    transcript of the block, often with other values).
+  * The explanation: the paragraphs, list items, table rows, quotes and blank lines that follow, up to the
+    next fence, heading or end of the section; the line goes after the last of them. A label (such as
+    "Run:") that introduces the next fence stays with its fence: the line goes before it. A sample-output
+    fence met there (after an introduction such as "The answer section:") is crossed too, with its prose.
+Two words of one block get their lines one after the other, in the order the words first appear.
 
     python3 avail_content.py                      the table: one row per place (module, heading, word, blocks,
                                                   after, state, prose lines, suggested line), tab-separated
@@ -39,8 +47,10 @@ import command_decoder as cd  # noqa: E402
 import probelib as P  # noqa: E402
 import verifylib as V  # noqa: E402
 
-LEAD = "**Not installed here?** On any system: "
-LINE_RE = re.compile(r"\*\*Not installed here\?\*\* On any system: `([^`]+)` \(([^()]+)\)\Z")
+LEAD = "**`{word}` not installed?** On any system: "            # str.format(word=...)
+LINE_RE = re.compile(r"\*\*`([^`]+)` not installed\?\*\* On any system: `([^`]+)` \(([^()]+)\)\Z")
+CANDIDATE = ("**`", "` not installed?**")     # a line starting with the first and containing the second
+OLD_LEAD = "**Not installed here?**"          # the lead-in before the pilot checkpoint: never valid now
 OUT_OF_SCOPE = ("bash",)                       # has an alternative, left out by the design (§2)
 OUTPUT_LANGS = ("", "text", "console", "output")
 WINDOWS_LANGS = ("powershell", "ps1", "pwsh", "cmd", "bat")
@@ -64,6 +74,7 @@ PENDING = (
 
 ALT_FILE = "availability_alt.tsv"
 TSV_FILE = "availability.tsv"
+HEADING_RE = re.compile(r"#{1,6}(?:\s|$)")
 FENCE_RE = re.compile(r"^```([^\n]*)\n(.*?)^```", re.S | re.M)    # command_decoder.command_lines' fenced block
 LIST_ITEM_RE = re.compile(r"(?:[-*+]|\d+[.)])(?:\s|$)")
 LABEL_MAX = 80
@@ -194,12 +205,9 @@ def _own_commands(rows: list[str], close: int) -> set:
             for seg in cd.segments(line)}
 
 
-def _output_after(rows: list[str], n: int, own: set):
-    """The closing fence line of the output fence (for a block running `own`) that follows line n, over blank
-    lines and at most one label, or None when what follows is not such a fence."""
-    j = _next_nonblank(rows, n)
-    if j is not None and _is_label(rows[j - 1]):
-        j = _next_nonblank(rows, j)
+def _output_close(rows: list[str], j: int, own: set):
+    """The closing fence line of the sample-output fence (for a block running `own`) opened on line j, or
+    None when line j does not open one."""
     if j is None or not rows[j - 1].startswith("```"):
         return None
     close = next((i + 1 for i in range(j, len(rows)) if rows[i].startswith("```")), None)
@@ -208,19 +216,50 @@ def _output_after(rows: list[str], n: int, own: set):
     return close
 
 
-def _stops(rows: list[str], close: int) -> list[int]:
-    """The closing fence `close` of a command block, then the closing fence of each sample-output fence (each
-    perhaps after a label) that follows it in a run; the last one is where the added line goes."""
-    own, out = _own_commands(rows, close), [close]
-    while (nxt := _output_after(rows, out[-1], own)) is not None:
-        out.append(nxt)
-    return out
+def _output_after(rows: list[str], n: int, own: set):
+    """The closing fence line of the sample-output fence that follows line n, over blank lines and at most
+    one label, or None when what follows is not such a fence."""
+    j = _next_nonblank(rows, n)
+    if j is not None and _is_label(rows[j - 1]):
+        j = _next_nonblank(rows, j)
+    return _output_close(rows, j, own)
+
+
+def _ends_prose(line: str) -> bool:
+    """A fence opening or a heading of any level: where the prose that explains a block stops."""
+    return line.lstrip().startswith(("```", "~~~")) or HEADING_RE.match(line) is not None
+
+
+def _placement(rows: list[str], close: int) -> tuple[int, int]:
+    """(where the added line goes, where the walk stopped) for the block whose closing fence is `close`. The
+    walk crosses the block's sample-output fences (with their labels) and the prose after them, up to a fence
+    that is not sample output, a heading or the end; it stopped on that line (len(rows) + 1 at the end). The
+    line goes after the last non-blank prose line, or before a label that introduces the fence it stopped
+    on, or right after the output when no prose follows."""
+    own, pos = _own_commands(rows, close), close
+    while True:
+        while (nxt := _output_after(rows, pos, own)) is not None:
+            pos = nxt
+        i, last, before = pos, None, None                     # i: 0-based index of the line after pos
+        while i < len(rows) and not _ends_prose(rows[i]):
+            if rows[i].strip():
+                before, last = last, i + 1
+            i += 1
+        stop = i + 1
+        if last is None:
+            return pos, stop
+        if stop <= len(rows) and (crossed := _output_close(rows, stop, own)) is not None:
+            pos = crossed                                     # sample output after its introduction
+            continue
+        if stop <= len(rows) and _is_label(rows[last - 1]) and rows[stop - 1].lstrip().startswith(("```", "~~~")):
+            return (before or pos), stop                      # the label stays with its fence
+        return last, stop
 
 
 def insert_after(rows: list[str], close: int) -> int:
-    """The line the added line goes after: the closing fence `close` of a command block, or the last of the
-    sample-output fences (each perhaps after a label) that follow it (_is_output)."""
-    return _stops(rows, close)[-1]
+    """The line the added line goes after, for the command block whose closing fence is `close`: past its
+    sample output (_is_output) and the prose that explains it (see _placement)."""
+    return _placement(rows, close)[0]
 
 
 def places(texts, words) -> list[Place]:
@@ -228,7 +267,7 @@ def places(texts, words) -> list[Place]:
     the words of a section in order of first appearance."""
     out = []
     for module, text in texts:
-        rows = text.split("\n")
+        rows = _bare(text)
         for heading, line, body in sections(text):
             found = {}
             for b in _blocks(line + 1, body):
@@ -242,7 +281,20 @@ def places(texts, words) -> list[Place]:
 
 # --------------------------------------------------------------------------- the added lines
 def render_line(row: dict, command: str | None = None) -> str:
-    return f"{LEAD}`{command or row['alternative']}` ({row['note']})"
+    return f"{LEAD.format(word=row['name'])}`{command or row['alternative']}` ({row['note']})"
+
+
+def _is_candidate(line: str) -> bool:
+    """A line that is meant as an added line: the current lead-in's shape, or the old lead-in."""
+    s = line.lstrip()
+    return (s.startswith(CANDIDATE[0]) and CANDIDATE[1] in s) or s.startswith(OLD_LEAD)
+
+
+def _bare(md_text: str) -> list[str]:
+    """The module's lines with its added lines blanked: line numbers stay, and the walk sees the text as it
+    was before the lines were added, so a place's position does not move once its line is in."""
+    added = {n for n, *_ in added_lines(md_text)}
+    return ["" if n in added else r for n, r in enumerate(md_text.split("\n"), 1)]
 
 
 def command_matches(row: dict, command: str) -> bool:
@@ -267,16 +319,17 @@ def command_matches(row: dict, command: str) -> bool:
     return re.fullmatch("".join(parts), command) is not None
 
 
-def added_lines(md_text: str) -> list[tuple[int, str, str, str]]:
-    """(line number, heading, command, note) for every line outside fences that starts with LEAD; command and
-    note are "" when the line does not match LINE_RE. The heading is "" before the first '## ' heading."""
+def added_lines(md_text: str) -> list[tuple[int, str, str, str, str]]:
+    """(line number, heading, word, command, note) for every candidate line outside fences (_is_candidate:
+    after leading blanks, it starts with "**`" and holds "` not installed?**", or starts with OLD_LEAD); word,
+    command and note are "" when the line does not match LINE_RE. The heading is "" before the first '## '."""
     out, heading = [], ""
     for n, line, outside, is_head in _walk(md_text):
         if is_head:
             heading = cd._md_heading_text(line[3:].strip())
-        elif outside and line.lstrip().startswith(LEAD):
+        elif outside and _is_candidate(line):
             m = LINE_RE.match(line.strip())
-            out.append((n, heading, m.group(1), m.group(2)) if m else (n, heading, "", ""))
+            out.append((n, heading, *m.groups()) if m else (n, heading, "", "", ""))
     return out
 
 
@@ -295,20 +348,11 @@ def parse_exceptions(text: str) -> list[dict]:
     return out
 
 
-def _by_note(scope: dict) -> dict:
-    """note -> word: an added line names its word by its note (dig and resolvectl share one command)."""
-    out = {}
-    for name, row in scope.items():
-        out.setdefault(row["note"], name)
-    return out
-
-
 def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
     """The guard's findings, one per problem, as "module: heading: word: what is wrong" ("-" for a word that
     cannot be told); [] when clean. The rules are listed in the task brief and the design (§5.3)."""
     texts = list(texts)
     scope = scope_rows(alt_rows)
-    by_note = _by_note(scope)
     all_places = places(texts, scope)
     place_keys = {(p.module, p.heading, p.word) for p in all_places}
     found = []
@@ -359,30 +403,29 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
                                     f"(lines {', '.join(map(str, lines_of[h]))})")
 
         lines = added_lines(text)
-        added = {n for n, *_ in lines}
-        bare = ["" if i in added else r for i, r in enumerate(rows, 1)]    # the module without its added lines
+        bare = _bare(text)
         opened = {b.open: b for _, line, body in secs for b in _blocks(line + 1, body)}
         has_line = {}
-        for n, heading, command, note in lines:
+        for n, heading, word, command, note in lines:
+            shown = word or "-"
             if module in pending:
-                say(module, heading, by_note.get(note, "-"), f"line {n}: an added line in a pending module")
+                say(module, heading, shown, f"line {n}: an added line in a pending module")
                 continue
-            if not command:
-                say(module, heading, "-", f"line {n}: starts with the lead-in but is not "
-                                          f"{LEAD}`COMMAND` (NOTE) on one line")
+            if rows[n - 1].lstrip().startswith(OLD_LEAD):
+                say(module, heading, "-", f"line {n}: old lead-in {OLD_LEAD}: the lead-in now names the word")
                 continue
-            sec = sec_of(n)
-            word = by_note.get(note)
-            if word is None:
-                maybe = [w for s, w in place_at if s == sec and command_matches(scope[w], command)]
-                if len(maybe) != 1:
-                    say(module, heading, "-", f"line {n}: the note is not the current note of any word in scope")
-                    continue
-                word = maybe[0]
+            if not word:
+                say(module, heading, "-", f"line {n}: not {LEAD.format(word='WORD')}`COMMAND` (NOTE) on one line")
+                continue
+            if word not in scope:
+                say(module, heading, word, f"line {n}: {word} has no works-everywhere alternative in scope")
+                continue
+            if note != scope[word]["note"]:
                 say(module, heading, word, f"line {n}: the note is not the current note of {word}")
-            elif not command_matches(scope[word], command):
+            if not command_matches(scope[word], command):
                 say(module, heading, word, f"line {n}: `{command}` does not match the alternative "
                                            f"`{scope[word]['alternative']}`")
+            sec = sec_of(n)
             p = place_at.get((sec, word))
             if p is None:
                 say(module, heading, word, f"line {n}: this section runs no in-scope {word} block")
@@ -392,18 +435,19 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
                                            f"(the first is on line {has_line[sec, word]})")
                 continue
             has_line[sec, word] = n
-            # rule 5, with insert_after's own walk: the line (with the added lines next to it) must sit right
-            # after some block that runs the word, past all of that block's sample output
+            # rule 5, with insert_after's own walk over the module without its added lines: the line (with the
+            # added lines next to it) must sit where the walk from one of the word's blocks ends
             above = _prev_nonblank(bare, n)
-            walks = [_stops(bare, opened[o].close) for o in p.blocks]
-            short = [w[-1] for w in walks if above in w[:-1]]
-            if not any(w[-1] == above for w in walks):
-                if short:
-                    say(module, heading, word, f"line {n}: sample output follows; the line goes after line "
-                                               f"{short[0]}")
+            walks = [(opened[o].close, *_placement(bare, opened[o].close)) for o in p.blocks]
+            if not any(end == above for _, end, _ in walks):
+                inside = [end for close, end, stop in walks if close <= above < stop]
+                if inside:
+                    say(module, heading, word, f"line {n}: the block's output, its explanation or a label for "
+                                               f"the next fence goes on below; the line goes after line {inside[0]}")
                 else:
-                    say(module, heading, word, f"line {n}: not right after a block of this section that runs "
-                                               f"{word} (blocks at lines {', '.join(map(str, p.blocks))})")
+                    say(module, heading, word, f"line {n}: not after a block of this section that runs {word} "
+                                               f"and its explanation (blocks at lines "
+                                               f"{', '.join(map(str, p.blocks))})")
 
         if module in pending:
             continue
@@ -449,14 +493,13 @@ def _prose_lines(rows: list[str], start: int, end: int, word: str) -> list[int]:
     """Line numbers in start..end, outside fences and added lines, where `word` appears as a word."""
     pat = re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])")
     return [start + i for i, (_, line, outside, _) in enumerate(_walk("\n".join(rows[start - 1:end])))
-            if outside and not line.lstrip().startswith(LEAD) and pat.search(line)]
+            if outside and not _is_candidate(line) and pat.search(line)]
 
 
 def table(texts, alt_rows, exceptions, pending=()) -> list[list[str]]:
     """One row per place: module, heading, word, blocks, after, state, prose lines, suggested line."""
     texts = list(texts)
     scope = scope_rows(alt_rows)
-    by_note = _by_note(scope)
     kinds = {(e["module"], e["heading"], e["word"]): e["kind"] for e in exceptions}
     out = []
     for module, text in texts:
@@ -470,7 +513,7 @@ def table(texts, alt_rows, exceptions, pending=()) -> list[list[str]]:
         def span(n):
             i = bisect.bisect_right(starts, n) - 1
             return (starts[i], ends[i]) if i >= 0 else (0, 0)
-        have = {(span(n), by_note.get(note)) for n, _, _, note in added_lines(text)}
+        have = {(span(n), word) for n, _, word, _, _ in added_lines(text)}
         for p in mod_places:
             sec = span(p.blocks[0])
             if (sec, p.word) in have:

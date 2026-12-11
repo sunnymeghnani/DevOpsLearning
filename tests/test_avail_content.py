@@ -88,7 +88,7 @@ class Finder(unittest.TestCase):
             "",                         # 34
             "Done.")                    # 35
         self.assertEqual(C.places([(M, md)], WORDS),
-                         [C.Place(M, "one", "dig", (5, 12, 20), 7), C.Place(M, "two", "lsblk", (31,), 33)])
+                         [C.Place(M, "one", "dig", (5, 12, 20), 11), C.Place(M, "two", "lsblk", (31,), 35)])
 
     def test_words_inside_wrappers_and_nested_commands_count(self):
         for line, word in (("sudo lsblk", "lsblk"), ("docker exec web dig x", "dig"),
@@ -116,18 +116,18 @@ class Finder(unittest.TestCase):
     def test_insert_after_skips_sample_output(self):
         cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
         plain_out = ["", F, "93.184.216.34", F]                         # 4..7
-        self.assertEqual(C.insert_after(cmd + plain_out + ["", "Prose."], 3), 7)
-        rows = cmd + plain_out + ["", F + "text", "more output", F, "", "Prose."]
+        self.assertEqual(C.insert_after(cmd + plain_out + ["", "## Next"], 3), 7)
+        rows = cmd + plain_out + ["", F + "text", "more output", F, "", "## Next"]
         self.assertEqual(C.insert_after(rows, 3), 11)
         rows = cmd + ["", "Example:", "", F, "output", F, ""]           # label 5, fence 7..9
         self.assertEqual(C.insert_after(rows, 3), 9)
         # a "$ cmd" transcript of the block's own commands is sample output, labelled or not, in any output fence
         transcript = [F, "$ dig example.com", "93.184.216.34", F]       # 5..8 after the blank line 4
-        self.assertEqual(C.insert_after(cmd + [""] + transcript + ["", "Prose."], 3), 8)
+        self.assertEqual(C.insert_after(cmd + [""] + transcript + ["", "### Next"], 3), 8)
         self.assertEqual(C.insert_after(cmd + ["", "Example:"] + transcript, 3), 9)
         self.assertEqual(C.insert_after(cmd + ["", F + "console", "$ dig example.com", "1.2.3.4", F], 3), 8)
         two = [F + "bash", "df -h", "dig example.com", F]               # closing fence on line 4
-        self.assertEqual(C.insert_after(two + ["", F, "$ df -h", "/dev/sda1 50G", F, "", "Prose."], 4), 9)
+        self.assertEqual(C.insert_after(two + ["", F, "$ df -h", "/dev/sda1 50G", F, "", F + "bash", "id", F], 4), 9)
         self.assertEqual(C.insert_after(cmd + plain_out + [""] + transcript, 3), 12)   # two output fences
         # compared by command word: the block's command with other values, or piped on, is still its transcript
         for shown in ("$ dig app.example.com", "$ sudo dig +short x | head -n 1"):
@@ -137,11 +137,33 @@ class Finder(unittest.TestCase):
                     [F, "$ df -h", F],                                  # a command the block does not run
                     [F, "$ dig example.com", "$ df -h", F],             # one command the block does not run
                     [F + "yaml", "$ dig example.com", F],               # the block's command, not an output fence
-                    ["## Next section"], ["### Sub"], ["Some prose."],
-                    ["Example:", "No fence follows."], ["- item:", F, "out", F]):
+                    ["## Next section"], ["### Sub"],
+                    ["Run this next:", F + "bash", "id", F]):           # a label stays with its fence
             with self.subTest(nxt=nxt):
                 self.assertEqual(C.insert_after(cmd + [""] + nxt, 3), 3)
         self.assertEqual(C.insert_after(cmd, 3), 3)                     # end of file
+
+    def test_insert_after_goes_past_the_explanation(self):
+        cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
+        out = ["", F, "93.184.216.34", F]                               # 4..7
+        cases = (
+            (["", "Some prose."], 5),                                   # to the end of the file
+            (["", "Some prose.", "", "## Next"], 5),                    # prose followed by a heading
+            (["", "Some prose.", "", "### Sub"], 5),
+            (["", "Para one", "continued.", "", "- a", "- b", "", "| x | y |", "> quote", "", F + "bash", "id", F],
+             12),                                                       # paragraphs, list, table, quote
+            (["", "Para.", "", "Run this next:", F + "bash", "id", F], 5),   # before the label of the next fence
+            (["", "Para.", "Run this next:", "", F + "yaml", "a: 1", F], 5),
+            (["", "Example:", "No fence follows."], 6),                 # a label with no fence is prose
+            (["", "The answer section is the part to read", F, ";; ANSWER", F, "", "So it resolves.", "", "## N"],
+             10),                                                       # output after its introduction
+            (["", "- item:", F, "out", F], 8),
+        )
+        for nxt, want in cases:
+            with self.subTest(nxt=nxt):
+                self.assertEqual(C.insert_after(cmd + nxt, 3), want)
+        self.assertEqual(C.insert_after(cmd + out + ["", "What it means.", "", "## Next"], 3), 9)
+        self.assertEqual(C.insert_after(cmd + out + ["", "Run:", F + "bash", "id", F], 3), 7)
 
     def test_two_words_in_one_block_keep_first_appearance_order(self):
         block = text(F + "bash", "vmstat 1 5; iostat -xz 1 3", "iostat -d", F)
@@ -153,13 +175,16 @@ class Finder(unittest.TestCase):
 
 class Lines(unittest.TestCase):
     def test_render_and_recognise(self):
-        self.assertEqual(DIG_LINE, "**Not installed here?** On any system: `getent hosts HOST` (addresses only)")
+        self.assertEqual(DIG_LINE, "**`dig` not installed?** On any system: `getent hosts HOST` (addresses only)")
         self.assertEqual(C.render_line(DIG, "getent hosts app.example.com"),
-                         "**Not installed here?** On any system: `getent hosts app.example.com` (addresses only)")
+                         "**`dig` not installed?** On any system: `getent hosts app.example.com` (addresses only)")
         md = text("intro", "## Names", "", F + "bash", "dig x", F, "", DIG_LINE, "",
-                  F, DIG_LINE, F, "", C.LEAD + "`getent hosts x` (unclosed")
-        self.assertEqual(C.added_lines(md), [(8, "names", "getent hosts HOST", "addresses only"),
-                                             (14, "names", "", "")])
+                  F, DIG_LINE, F, "", "**`dig` not installed?** On any system: `getent hosts x` (unclosed",
+                  "**Not installed here?** On any system: `getent hosts HOST` (addresses only)",
+                  "  " + RES_LINE, "A **`dig` not installed?** mention mid-sentence is prose.")
+        self.assertEqual(C.added_lines(md), [(8, "names", "dig", "getent hosts HOST", "addresses only"),
+                                             (14, "names", "", "", ""), (15, "names", "", "", ""),
+                                             (16, "names", "resolvectl", "getent hosts HOST", "like a query")])
 
     def test_command_matches(self):
         for cmd in ("getent hosts HOST", "getent hosts app.example.com", "getent hosts 10.0.0.1"):
@@ -215,6 +240,18 @@ class Guard(unittest.TestCase):
         self.assertFindings(text("## Names", "", *block, "", RES_LINE, "", DIG_LINE), 0)
         self.assertFindings(text("## Names", "", *block, "", RES_LINE), 1, contains=f"{M}: names: dig: ")
         self.assertFindings(text("## Names", "", *block, "", DIG_LINE), 1, contains=f"{M}: names: resolvectl: ")
+        self.assertFindings(text("## Names", "", *block, "", DIG_LINE, "", DIG_LINE), 2)   # second dig, no resolvectl
+
+    def test_the_word_comes_from_the_lead_in(self):
+        md = text("## Names", "", *self.names, "", "**`dig` not installed?** On any system: `getent hosts HOST` "
+                  "(like a query)")                                     # resolvectl's note under dig's lead-in
+        self.assertFindings(md, 1, contains=f"{M}: names: dig: line 7: the note is not the current note of dig")
+        old = "**Not installed here?** On any system: `getent hosts HOST` (addresses only)"
+        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", old), 1, contains="old lead-in")
+        for word, row in (("sudo", SUDO), ("bash", BASH), ("nosuch", dict(DIG, name="nosuch"))):
+            with self.subTest(word=word):
+                md = text("## Names", "", *self.names, "", DIG_LINE, "", C.render_line(row, "sh -n x"))
+                self.assertFindings(md, 1, contains=f"{M}: names: {word}: line 9: {word} has no works-everywhere")
 
     def test_changed_note_is_a_finding(self):
         md = text("## Names", "", *self.names, "", DIG_LINE)
@@ -226,41 +263,66 @@ class Guard(unittest.TestCase):
         self.assertFindings(md, 1, contains="does not match")
 
     def test_malformed_line(self):
-        for bad in (C.LEAD + "`getent hosts HOST` (addresses only",
-                    C.LEAD + "`getent hosts HOST` (addresses\nonly)"):
+        lead = C.LEAD.format(word="dig")
+        for bad in (lead + "`getent hosts HOST` (addresses only", lead + "`getent hosts HOST` (addresses\nonly)",
+                    "**`dig` not installed?** `getent hosts HOST` (addresses only)"):
             with self.subTest(bad=bad):
                 self.assertFindings(text("## Names", "", "Prose.", "", bad), 1, contains="line 5")
 
     def test_position(self):
         out = (F, "93.184.216.34", F)
         md = text("## Names", "", *self.names, "", DIG_LINE, "", *out)
-        self.assertFindings(md, 1, contains="sample output")
-        md = text("## Names", "", *self.names, "", "Example:", *out, "", DIG_LINE, "", "Prose.")
+        self.assertFindings(md, 1, contains="the line goes after line 11")
+        md = text("## Names", "", *self.names, "", "Example:", *out, "", DIG_LINE, "", "## Next")
         self.assertFindings(md, 0)                                      # after the output and its label
         md = text("## Names", "", *self.names, "", F + "bash", "df -h", F, "", DIG_LINE)
-        self.assertFindings(md, 1, contains="not right after")
-        md = text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE)
-        self.assertFindings(md, 1, contains="not right after")
+        self.assertFindings(md, 1, contains="not after a block")
         md = text("## Names", "", F + "bash", "dig @1.1.1.1 example.com", F, "", "Prose.", "", *self.names,
                   "", DIG_LINE)
         self.assertFindings(md, 0)
         # a "$ cmd" transcript of the block is sample output: the line goes after it, never between
         shown = (F, "$ dig example.com", "93.184.216.34", F)
         md = text("## Names", "", *self.names, "", DIG_LINE, "", *shown)
-        self.assertFindings(md, 1, contains="sample output follows; the line goes after line 12")
+        self.assertFindings(md, 1, contains="the line goes after line 12")
         self.assertFindings(text("## Names", "", *self.names, "", *shown, "", DIG_LINE), 0)
         self.assertFindings(text("## Names", "", *self.names, "", "Example:", *shown, "", DIG_LINE), 0)
         # the transcript shows another command of the same block: still its sample output
         two = (F + "bash", "df -h", "dig example.com", F)
         df_shown = (F, "$ df -h", "/dev/sda1 50G", F)
         md = text("## Names", "", *two, "", DIG_LINE, "", *df_shown)
-        self.assertFindings(md, 1, contains="sample output follows")
+        self.assertFindings(md, 1, contains="goes after line")
         self.assertFindings(text("## Names", "", *two, "", *df_shown, "", DIG_LINE), 0)
         # a fence holding a command the block does not run is not its output: the line goes before it
         other = (F, "$ df -h", "/dev/sda1 50G", F)
         self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE, "", *other), 0)
         self.assertFindings(text("## Names", "", *self.names, "", *other, "", DIG_LINE), 1,
-                            contains="not right after")
+                            contains="not after a block")
+
+    def test_position_after_the_explanation(self):
+        out = (F, "93.184.216.34", F)
+        explained = ("", "Para one", "goes on.", "", "- a", "- b", "")
+        # after the paragraph and list that follow the block (and its output): clean
+        self.assertFindings(text("## Names", "", *self.names, *explained, DIG_LINE, "", "## Next"), 0)
+        self.assertFindings(text("## Names", "", *self.names, "", *out, *explained, DIG_LINE), 0)
+        self.assertFindings(text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE), 0)
+        self.assertFindings(text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE, "", "### Sub"), 0)
+        # between the output and its explanation, or in the middle of the explanation: a finding
+        md = text("## Names", "", *self.names, "", *out, "", DIG_LINE, *explained, "## Next")
+        self.assertFindings(md, 1, contains="the line goes after line 17")
+        md = text("## Names", "", *self.names, "", "Para one.", "", DIG_LINE, "", "- a", "", "## Next")
+        self.assertFindings(md, 1, contains="the line goes after line 11")
+        # a label stays with its (not output) fence: the line goes before the label, never between them
+        nxt = (F + "bash", "df -h", F)
+        self.assertFindings(text("## Names", "", *self.names, "", "Para.", "", DIG_LINE, "", "Run this next:",
+                                 *nxt), 0)
+        md = text("## Names", "", *self.names, "", "Para.", "", "Run this next:", "", DIG_LINE, "", *nxt)
+        self.assertFindings(md, 1, contains="the line goes after line 7")
+        md = text("## Names", "", *self.names, "", "Run this next:", DIG_LINE, *nxt)
+        self.assertFindings(md, 1, contains="the line goes after line 5")
+        # two words of one block: their lines follow each other after the explanation
+        block = (F + "bash", "resolvectl query example.com", "dig example.com", F)
+        md = text("## Names", "", *block, "", "Para.", "", RES_LINE, "", DIG_LINE, "", "## Next")
+        self.assertFindings(md, 0)
 
     def test_stale_and_bad_exceptions(self):
         md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Disks", "", *self.disks)

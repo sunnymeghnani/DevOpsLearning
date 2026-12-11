@@ -36,8 +36,6 @@ example.com.  300  IN  A  93.184.216.34
 ;; SERVER: 10.0.0.2#53(10.0.0.2)
 ```
 
-**Not installed here?** On any system: `getent hosts example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
-
 - `status: NOERROR` + answer → resolution fine
 - `status: NXDOMAIN` → name does not exist (typo? wrong search domain? record missing?)
 - `status: NOERROR` but **empty answer** → name exists, no record of that TYPE
@@ -46,6 +44,8 @@ example.com.  300  IN  A  93.184.216.34
 - **Query time > 1000 ms or timeouts** → resolver unhealthy → app latency
 - `SERVER:` → confirms *which* resolver actually answered — often the whole story
 - `300` = TTL seconds → how long caches keep it (why changes propagate slowly)
+
+**`dig` not installed?** On any system: `getent hosts example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 Key comparison — cache vs truth:
 ```bash

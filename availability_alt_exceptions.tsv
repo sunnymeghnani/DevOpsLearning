@@ -1,4 +1,4 @@
-# availability_alt_exceptions.tsv: the places (module, ## section, word) that show no "Not installed here?" line.
+# availability_alt_exceptions.tsv: the places (module, ## section, word) that show no "`WORD` not installed?" line.
 # A place is a section whose code blocks run a word with a works-everywhere alternative in availability_alt.tsv;
 # every place gets the line unless it has a row here. Checked by `python3 avail_content.py --check` and
 # tests/test_avail_content.py; a row that no longer matches a place fails, as does a place with both.
