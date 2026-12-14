@@ -284,7 +284,7 @@ Proposed by Claude. All of it is decoration.
 - Cards (launchpad, section cards, Next-module card) lift 2px with a slightly stronger shadow or glow on hover and on keyboard focus. Duration about 150 ms.
 - Sections fade and rise in once, the first time they scroll into view (the page already does this with `.js-anim .subm`). A section is never invisible when motion is off, when JavaScript fails, or in print.
 - The rail colour and the theme switch transition in about 200 ms.
-- Nothing loops, pulses or moves by itself. The glow is static.
+- Nothing new loops, pulses or moves by itself. The glow is static. **Owner's decision (14 December):** the three loops the site already has stay (the slow background drift, the top-bar beam and the map banner's spinning tower); they are the only loops allowed, and all three stop under `prefers-reduced-motion: reduce`.
 - Under `prefers-reduced-motion: reduce` every transition and animation above is off and content appears in its final state. This extends the existing reduced-motion block in `site_ui.py`.
 
 ### 8.7 Accessibility, print, phone
