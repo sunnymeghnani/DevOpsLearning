@@ -112,6 +112,21 @@ LABELS = {"bash": "bash", "sh": "sh", "shell": "shell", "console": "console", "z
           "text": "output", "xml": "XML", "diff": "diff", "markdown": "Markdown", "js": "JavaScript",
           "javascript": "JavaScript", "php": "PHP", "groovy": "Groovy", "ruby": "Ruby",
           "jinja": "Jinja", "alloy": "Alloy", "cmd": "cmd", "bat": "cmd"}
+# Diagrams and file trees in a text fence are figures, not sample output: data-fig, no label. A new diagram in a text fence must be added here.
+FIG_FENCES = (   # (module file, the fence's first non-empty line, stripped); tests/test_site_ui.py checks each matches one fence
+    ("45-dokploy-and-self-hosted-paas.md", "clients (Internet / LAN)"),
+    ("45-dokploy-and-self-hosted-paas.md", "developer --push--> GitLab (gitlab.example.com)"),
+    ("47-cicd-gitlab-jenkins-actions-argocd.md", "developer ── git push / merge request ──▶ GitLab  gitlab.example.com (10.20.0.10)"),
+    ("49-observability-stack-problems.md", "+----------------------- dokploy-1  192.0.2.10 / 10.10.0.10 -----------------------+"),
+    ("49-observability-stack-problems.md", "observability/                        # GitLab repo; Dokploy deploys it as a Compose app"),
+    ("53-oss-devops-toolbox.md", "Internet users                                   Admins (laptops, phones)"),
+    ("53-oss-devops-toolbox.md", "node_exporter :9100, cAdvisor :8089 on every VM  <-- scrape -- Prometheus mon-1:9090"),
+    ("53-oss-devops-toolbox.md", "journald, /var/log/*, container json-file logs --> Alloy (every VM) -- push :3100 --> Loki on mon-1"),
+    ("53-oss-devops-toolbox.md", "Wazuh agent (every VM) -- 1515/tcp enrollment, 1514/tcp events --> wazuh-manager on siem-1"),
+    ("53-oss-devops-toolbox.md", "people   --> Authentik (auth.example.com) --> OIDC login for Grafana, GitLab, Harbor, Argo CD, Proxmox"),
+    ("53-oss-devops-toolbox.md", "dokploy-1 : Dokploy database and panel backups --> s3-1 bucket dokploy-backups"),
+    ("53-oss-devops-toolbox.md", "admin laptop -- 51820/udp --> OPNsense wg0 (10.99.0.1) --> firewall rules per VLAN"),
+)
 PROMPT_LINE_RE = re.compile(r"^(\s*(?:\$|PS [^&\n]*?&gt;|[\w.-]+@[\w.-]+:[^$#\n]*[$#])\s)")
 
 
@@ -163,30 +178,26 @@ def _decorate_code(lang, code):
     return "\n".join(out), prompts
 
 
-def decorate_code(body):
+def first_line(code):
+    """The first non-empty line of a code block's escaped HTML text, unescaped and stripped (FIG_FENCES' key)."""
+    return next((l.strip() for l in html.unescape(code).split("\n") if l.strip()), "")
+
+
+def decorate_code(body, fname=None):
+    """fname: the module file, for FIG_FENCES."""
+    figs = {line for f, line in FIG_FENCES if f == fname}
+
     def rep(m):
         lang_raw = m.group(1) or ""
         lang = lang_raw.lower()
         code, prompts = _decorate_code(lang, m.group(2))
         label = LABELS.get(lang, lang) or ("terminal" if prompts else "")
         attr = f' data-lang="{html.escape(label, quote=True)}"' if label else ""
-        if label == "output" and is_figure(code, m.string, m.start()):
+        if label == "output" and figs and first_line(m.group(2)) in figs:
             attr += " data-fig"
         # no class="language-…" on <code>: nothing reads it, and it repeated ~4,300 times
         return f"<pre{attr}><code>{code}</code></pre>"
     return PRE_RE.sub(rep, body)
-
-
-BOX_DRAWING = re.compile("[\u2500-\u257f]")
-
-
-def is_figure(code, text, at):
-    """A text fence that is a diagram or a file tree, not sample output (it gets no "Sample output" label):
-    box-drawing characters, and not directly after another code block. Real output with box drawing (lsblk and
-    Terraform trees, boxed errors, tables) always follows the command that printed it; the two figures follow a
-    heading. ASCII-only diagrams (+--, |, -->) are not caught (Task 8 fix round 1: not widened).
-    text[:at] is the body before the block's <pre>, read only when the block has box drawing."""
-    return bool(BOX_DRAWING.search(code)) and not text[:at].rstrip().endswith("</pre>")
 
 
 # --------------------------------------------------------------------------- #
@@ -215,8 +226,8 @@ def decorate_alt_tips(body):
     return ALT_TIP_RE.sub('<p class="alt-tip">', body)
 
 
-def decorate_body(body, cards=True):
-    body = decorate_code(body)
+def decorate_body(body, cards=True, fname=None):
+    body = decorate_code(body, fname)
     body = decorate_quotes(body)
     body = decorate_alt_tips(body)
     return wrap_submodules(body) if cards else body
@@ -676,7 +687,7 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 #main pre[data-lang="output"] { padding-top: 30px; color: var(--out-fg); background: var(--out-bg);
   border: 1px var(--out-line) var(--out-border); box-shadow: none; }
 #main pre[data-lang="output"]:not([data-fig])::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
-/* a diagram or file tree in a text fence (is_figure) gets no label at all, not even the generic "output" */
+/* a diagram or file tree in a text fence (FIG_FENCES) gets no label at all, not even the generic "output" */
 #main pre[data-fig]::before { content: none; }
 #main pre[data-lang="output"] :is(b, i, u, em) { color: inherit; }
 #main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }

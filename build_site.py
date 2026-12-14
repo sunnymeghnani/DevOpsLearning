@@ -240,7 +240,7 @@ def render_module(fname, title, icon, group):
     if fname in HINTS and fname not in GENERATED_FILES:
         body, hint_missing = insert_hints(body, md.toc_tokens, HINTS[fname], prefix)
     # presentation: submodule cards, terminal-framed code, callouts (see site_ui.py)
-    body = decorate_body(body)
+    body = decorate_body(body, fname=fname)
 
     def prefix_tokens(tokens):
         return [{
