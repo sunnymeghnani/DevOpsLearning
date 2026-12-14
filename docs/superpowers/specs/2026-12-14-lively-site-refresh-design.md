@@ -1,6 +1,6 @@
 # Lively site refresh: design
 
-Date: 14 December 2026. Status: draft for the owner's review, updated the same day with the decisions listed below. Nothing is built yet.
+Date: 14 December 2026. Status: approved by the owner on 14 December 2026 ("Approve the design"), after the decisions listed below. Nothing is built yet.
 
 This is the "whole-site visual refresh" named in `PROGRESS-CHECKPOINT.md` (11 December). It is checked against `docs/constitution.md`. Words in quotes are the owner's. Each item is marked as the **owner's decision**, **proposed by Claude** (seen by the owner, not objected to), or **builder's call** (a point this document settles or hands to the builder).
 
