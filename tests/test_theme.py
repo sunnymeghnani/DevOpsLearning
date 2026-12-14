@@ -126,8 +126,24 @@ class Tokens(unittest.TestCase):
                      "#main .copy-btn (site_ui): Bright --term-btn on --term-glass over --term-bar #1",
                      "#main .copy-btn:hover (site_ui): Glow --term-btn-hi on --term-glass-hi over --term-bg #2",
                      ".lab-panel code (labs_site): Glow --term-cmd on --term-glass over --term-bg",
-                     ".lab-cmd code (labs_site): Bright --term-cmd on --term-well over --term-bg"):
+                     ".lab-cmd code (labs_site): Bright --term-cmd on --term-well over --term-bg",
+                     # Task 6: the header's kicker and title end (--tone in Glow) and its text and chips on the Glow wash
+                     "blue: Glow kicker and title end on the wash", "rose: Bright kicker and title end on --hero-b",
+                     "pink: Glow --hero-fg on the wash", "green: Glow --chip-fg on --chip-bg over the wash"):
             self.assertIn(want, labels)
+
+    def test_icon_on_the_tile_at_its_shade(self):                # Task 6, carried: the tile's inset shade under the icon
+        """The icon is not text (WCAG 1.4.11, 3:1). It is measured where the tile's inset shade (black at its
+        full strength over the tile's dark end) and its white rim (over the light end) change the tile most."""
+        self.assertEqual(T.TILE_SHADE, (("#000000", 0.16), ("#ffffff", 0.3)))
+        css = (ROOT / "site_ui.py").read_text(encoding="utf-8")
+        self.assertIn("inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -8px 14px rgba(0, 0, 0, .16)", css)
+        self.assertEqual(len(T.GRAPHICS), len(T.PALETTE) * 2 * 2)
+        for label, fg, bg in T.GRAPHICS:
+            self.assertGreaterEqual(T.contrast(fg, bg), 3.0, label)
+        labels = [g[0] for g in T.GRAPHICS]
+        self.assertIn("rose: Bright --tile-fg on the shade over --tile-b", labels)
+        self.assertIn("blue: Glow --tile-fg on the rim over --tile-a", labels)
 
     def test_no_colour_literal_outside_the_token_table(self):      # spec 11.2 #3
         for name in FILES:

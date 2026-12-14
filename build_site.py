@@ -39,8 +39,8 @@ from interview_site import (INTERVIEW_PAGES, INTERVIEW_FILES, INTERVIEW_CSS,
                             interview_markdown, backlink_markdown)
 from command_decoder import (DECODER_FILE, DECODER_CSS, DECODER_SCRIPT, decoder_markdown,
                              inject_boxes, key_index, load_cards)
-from site_ui import (LADDER_ID, MINI_TOWER, UI_CSS, UI_SCRIPT, decorate_body, insert_hints, launchpad,
-                     load_hints, module_hero, tone_of)
+from site_ui import (BADGE_GROUPS, LADDER_ID, MINI_TOWER, UI_CSS, UI_SCRIPT, decorate_body, figure_slot, insert_hints,
+                     launchpad, load_hints, module_hero, tone_of)
 from labs_site import LABS_FILE, LABS_CSS, LABS_SCRIPT, labs_markdown, room_count
 from drills_site import DRILLS_FILE, DRILLS_CSS, DRILLS_SCRIPT, drills_markdown, drill_count
 from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
@@ -718,9 +718,10 @@ def build_content(mods, roadmap, prove=None):
         strip = ""
         if prove and m["file"] in prove[1]:
             strip = strip_html(m["file"], prove[1][m["file"]], nodes_by_id, prove[0], map_href)
+        num = " data-num" if m["group"] in BADGE_GROUPS else ""     # numbered section badges (site_ui.BADGE_GROUPS)
         parts.append(f'''
-<section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"], m["file"])}" style="--h-d:{m["est"]}px">
-  {module_hero(m, n_cmds, extra, unit)}
+<section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"], m["file"])}"{num} style="--h-d:{m["est"]}px">
+  {module_hero(m, n_cmds, extra, unit)}{figure_slot(m["file"])}
   {banner}
   {m["body"]}{strip}
 </section>''')
@@ -1314,7 +1315,7 @@ __EXTERNAL_LINKS_JS__
   $$("#navlist .module").forEach(li => modLi.set(li.dataset.mod, li));
   $$("#navlist .subnav a").forEach(a => linkById.set(a.getAttribute("href").slice(1), a));
   let secTops = [], headCache = new Map(), readOffset = 90, dirty = true, spyQueued = false;
-  let curSec = -1, curModLi = null, curLink = null, totopOn = false;
+  let curSec = -1, curModLi = null, curLink = null, curCard = null, totopOn = false;
   const totop = $("#totop");
   function measure() {
     const sy = window.scrollY;
@@ -1369,6 +1370,13 @@ __EXTERNAL_LINKS_JS__
       if (curLink) curLink.classList.remove("current");
       if (link) link.classList.add("current");
       curLink = link; changed = true;
+    }
+    /* the progress rail (site_ui.py): the card that holds the current heading is the one being read */
+    const card = hi >= 0 ? hc.els[hi].closest(".subm") : null;
+    if (card !== curCard) {
+      if (curCard) curCard.classList.remove("is-reading");
+      if (card) card.classList.add("is-reading");
+      curCard = card;
     }
     if (changed) revealInSidebar(curLink || (curModLi && curModLi.querySelector(".mod-btn")));
   }
@@ -2592,7 +2600,7 @@ __EXTERNAL_LINKS_JS__
   }, true);
 
   /* ---------- details panel ---------- */
-  const ICON = { note: "📘", playbook: "🧯", kodekloud: "🎓", course: "🎓", video: "▶️", lab: "🧪", read: "📖", doc: "\u{1F4C4}", book: "📚", link: "🔗", interview: "🎤" };
+  const ICON = { note: "📘", playbook: "🧯", kodekloud: "🎓", course: "🎓", video: "▶️", lab: "🧪", read: "📖", doc: "📄", book: "📚", link: "🔗", interview: "🎤" };
   /* copy via the page's shared helper: clipboard API, else the text in `el` is selected for a manual copy */
   function copyText(str, el, btn) {
     if (window.__handbookCopy) { window.__handbookCopy(str, el, btn); return; }

@@ -82,7 +82,10 @@ class BuiltPage(unittest.TestCase):                 # Docker
         for f, _, icon, _ in build_site.MODULES:
             self.assertIn(icon, site_icons.ICONS, f)
         self.assertIn(site_icons.UI_ICONS["fallback"], site_icons.ICONS)
-        self.assertNotIn("📄", (ROOT / "build_site.py").read_text(encoding="utf-8"))
+        # the fallback is a sprite icon, not the old emoji (the 3D map's study-link emoji are out of scope and stay)
+        import inspect
+        self.assertNotIn("📄", inspect.getsource(build_site.load_modules))
+        self.assertIn('UI_ICONS["fallback"]', inspect.getsource(build_site.load_modules))
 
     def test_no_emoji_in_the_covered_places(self):
         for name, t in self.pages.items():

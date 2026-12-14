@@ -85,12 +85,65 @@ class BuiltPage(unittest.TestCase):
         cls.html = (ROOT / "index.html").read_text(encoding="utf-8")
         cls.art = (ROOT / "artifact.html").read_text(encoding="utf-8")
 
-    def test_every_module_has_a_hero_and_a_tone(self):
-        sections = re.findall(r'<section class="mod-section" id="([^"]+)"[^>]*data-tone="(\w+)"', self.html)
-        self.assertGreater(len(sections), 50)
-        self.assertEqual(self.html.count('<header class="mod-hero tilt">'), len(sections))
-        self.assertEqual(self.html.count("<h1>"), len(sections))
-        self.assertIn('<div id="readbar" aria-hidden="true"></div>', self.html)
+    def test_every_module_has_the_shared_header(self):            # spec 11.2 #12
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            sections = re.findall(r'<section class="mod-section" id="([^"]+)"([^>]*)>', t)
+            self.assertEqual(len(sections), 66, name)
+            for needle in ('<div class="crumb">', '<header class="mod-hero">', '<div class="hero-kicker">',
+                           '<div class="hero-stats">', '<div class="fig-slot"></div>', "<h1>"):
+                self.assertEqual(t.count(needle), 66, (name, needle))
+            self.assertRegex(t, r'<div class="crumb">Command reference › Storage &(amp;)? Disk</div>', name)
+            self.assertIn('<div id="readbar" aria-hidden="true"></div>', t, name)
+
+    def test_badges_only_in_the_four_groups(self):                # spec 11.2 #12
+        import build_site
+        from site_ui import BADGE_GROUPS
+        want = {build_site.section_id(f) for f, _, _, g in build_site.MODULES if g in BADGE_GROUPS}
+        self.assertEqual(len(want), 52)
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):      # both pages
+            got = {i for i, attrs in re.findall(r'<section class="mod-section" id="([^"]+)"([^>]*)>', t)
+                   if re.search(r"\sdata-num(\s|$)", attrs)}
+            self.assertEqual(got, want, name)
+            for off in ("m-readme", "m-command-decoder", "m-labs", "m-drills", "m-interview-guide"):
+                self.assertNotIn(off, got, name)
+            self.assertNotRegex(t, r'style="--h-d:\d+px" data-num', name)            # data-num sits before style
+
+    def test_badge_and_rail_css(self):
+        from site_ui import UI_CSS
+        self.assertIn("counter(sec,decimal-leading-zero)", UI_CSS.replace(" ", ""))
+        self.assertRegex(UI_CSS, r"\[data-num\] ?> ?\.fx-lock\{counter-increment:sec")   # Review Focus 4: a locked card keeps its number
+        # the card counts, not its h2: checked in Chrome 156, a count on the h2 drops the lock's count under the
+        # section's content-visibility (a card after a locked one read 02, not 03)
+        self.assertIn("[data-num] > .subm,[data-num] > .fx-lock{counter-increment:sec}", UI_CSS)
+        self.assertNotRegex(UI_CSS, r"\.subm ?> ?h2[^{]*\{counter-increment")
+        self.assertIn(".subm.is-reading", UI_CSS)
+        self.assertIn(".fig-slot:empty{display:none}", UI_CSS)
+        self.assertRegex(UI_CSS, r"@media \(forced-colors:active\)\{[^@]*\.mod-hero h1")
+        self.assertNotIn("tile-float", UI_CSS)
+        # the badge reuses h2::before, today a diamond that is rotated 45 degrees and spins in: all three states are reset
+        self.assertRegex(UI_CSS, r"\[data-num\] \.subm ?> ?h2::before,\.js-anim \[data-num\] \.subm ?> ?h2::before,"
+                                 r"\.js-anim \[data-num\] \.subm\.in ?> ?h2::before\{transform:none;transition:none\}")
+
+    def test_a_module_without_cards_still_gets_the_header(self):  # Review Focus 4; no built section lacks a card, so this is a made-up module
+        from site_icons import UI_ICONS, icon
+        from site_ui import BADGE_GROUPS, module_hero
+        mod = {"file": "99-new.md", "sec": "m99", "title": "New & odd", "icon": "file-text", "group": "More",
+               "toc": [], "body": "<p>One line.</p>"}
+        out = module_hero(mod, 0)
+        self.assertIn('<div class="crumb">More › New &amp; odd</div>', out)
+        self.assertIn('<header class="mod-hero">', out)
+        self.assertIn("<h1>New &amp; odd</h1>", out)
+        self.assertIn("≈ 1 min read", out)
+        self.assertNotIn("submodule", out)                        # no section chip when there is no section
+        self.assertNotIn("decoded", out)
+        # an unlisted numbered file (group "More", load_modules' fallback icon): its icon is in the tile, and no badges
+        self.assertEqual(UI_ICONS["fallback"], "file-text")
+        self.assertIn(f'<div class="hero-tile">{icon("file-text")}</div>', out)
+        self.assertNotIn("More", BADGE_GROUPS)
+
+    def test_scrollspy_moves_the_reading_class(self):
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            self.assertIn("is-reading", t, name)
 
     def test_sidebar_modules_can_collapse(self):
         # regression (user report, 2026-10-04): an expanded module could never be collapsed again

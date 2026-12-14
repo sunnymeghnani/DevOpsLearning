@@ -9,9 +9,11 @@ index and the text that "copy" puts on the clipboard are unchanged:
     in <i>, "$ command" lines of sample output in <b>, and "← note" annotations in
     <em>, so commands, output and explanations read apart;
   * blockquotes that start with ⚠️ / ✅ / 💡 / ℹ️ … become coloured callouts;
-  * each module opens with a hero card (icon tile, group, stats) and every sidebar
-    group has a colour tone, shared with its modules (a command-reference module has
-    its own: MODULE_TONES; the colours and every theme token are in site_theme.py);
+  * each module opens with a breadcrumb and a header (icon tile, group, title, stats),
+    then an empty figure slot (FIGURES); its cards carry a rail that lights for the
+    section being read, and in BADGE_GROUPS a section number drawn by a CSS counter;
+  * every sidebar group has a colour tone, shared with its modules (a command-reference
+    module has its own: MODULE_TONES; the colours and every theme token are in site_theme.py);
   * the map banner gets a small CSS-3D tower and the home page a launchpad.
 
 Motion respects prefers-reduced-motion; nothing loads from the network.
@@ -41,6 +43,12 @@ MODULE_TONES = {
     "15-kubernetes.md": "violet", "16-aws-cloud.md": "amber", "17-windows.md": "cyan", "20-macos.md": "pink",
     "18-web-http-tls.md": "teal", "19-cheatsheet.md": "green",
 }
+# sidebar groups whose module sections number their cards (spec §8.1): the section tag gets data-num;
+# every other group, and the fallback group "More", keeps the unnumbered diamond
+BADGE_GROUPS = {"Command reference", "Real incidents & playbooks", "Real-world problems & OSS toolbox",
+                "Learn: fresher → senior"}
+# module file -> "How it works" figure HTML, shown in the slot after the header; none ships in this refresh
+FIGURES: dict[str, str] = {}
 
 
 def tone_of(group, fname=None):
@@ -266,11 +274,17 @@ def module_hero(mod, n_cmds, extra_chip=None, unit=("submodule", "submodules")):
         chips.append(extra_chip)
     chips.append((UI_ICONS["time"], _read_time(mod["body"])))
     chips = [f"<span>{icon(name)} {html.escape(text)}</span>" for name, text in chips]
-    return (f'<header class="mod-hero tilt">'
-            f'<div class="hero-tile" aria-hidden="true"><span>{icon(mod["icon"])}</span></div>'
-            f'<div class="hero-text"><div class="hero-kicker">{html.escape(mod["group"])}</div>'
-            f'<h1>{html.escape(mod["title"])}</h1>'
+    group, title = html.escape(mod["group"]), html.escape(mod["title"])
+    # the breadcrumb's group is text, not a link: a group has no page (spec §8.1)
+    return (f'<div class="crumb">{group} › {title}</div>'
+            f'<header class="mod-hero"><div class="hero-tile">{icon(mod["icon"])}</div>'
+            f'<div class="hero-text"><div class="hero-kicker">{group}</div><h1>{title}</h1>'
             f'<div class="hero-stats">{"".join(chips)}</div></div></header>')
+
+
+def figure_slot(fname):
+    """The "How it works" slot after the header: the module's figure, or empty (then CSS hides it)."""
+    return f'<div class="fig-slot">{FIGURES.get(fname, "")}</div>'
 
 
 MINI_TOWER = ('<div class="mini-tower" aria-hidden="true"><div class="mt-spin">'
@@ -438,35 +452,31 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 #main > .mod-section { max-width: 1060px; margin-left: auto; margin-right: auto; }
 .mod-section + .mod-section { border-top: 0; padding-top: 34px; }
 
-/* module hero */
-.mod-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 22px;
-  margin: 2px 0 22px; padding: 24px 26px; border-radius: 20px;
-  border: 1px solid color-mix(in srgb, var(--tone) 32%, var(--card-border));
-  background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 17%, var(--bg2)), var(--bg2) 62%);
-  box-shadow: 0 24px 60px -36px var(--tone), inset 0 1px 0 var(--card-hi); }
-.mod-hero::before { content: ""; position: absolute; z-index: -1; left: -20%; right: -20%; top: 46%; height: 150%;
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--tone) 34%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--tone) 34%, transparent) 1px, transparent 1px);
-  background-size: 30px 30px; transform: perspective(380px) rotateX(62deg); transform-origin: 50% 0;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 62%); mask-image: linear-gradient(to bottom, #000 0%, transparent 62%);
-  opacity: .55; }
-.mod-hero::after { content: ""; position: absolute; z-index: -1; width: 300px; height: 300px; right: -70px; top: -150px; border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--tone) 42%, transparent), transparent 68%); }
-.hero-tile { flex: none; width: 76px; height: 76px; border-radius: 20px; display: grid; place-items: center; font-size: 40px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 42%, var(--bg2)), color-mix(in srgb, var(--tone) 10%, var(--bg2)));
-  box-shadow: 0 16px 30px -14px var(--tone), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -8px 14px rgba(0, 0, 0, .16);
-  transform: perspective(520px) rotateX(var(--rx, 12deg)) rotateY(var(--ry, -16deg)); transition: transform .35s cubic-bezier(.2, .7, .2, 1);
-  animation: tile-float 7s ease-in-out infinite; }
-@keyframes tile-float { 50% { translate: 0 -4px; } }
-.hero-tile span { transform: translateZ(18px); filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .28)); }
+/* module header (spec 8.4): Bright, a band in the module colour with white text; Glow, a dark card with a wash of the
+   module colour from the top-left, an edge and a still glow below. --hero-wash and --tone-glow are 0% in Bright. */
+.crumb { margin: 2px 0 10px; font-size: 12.5px; color: var(--fg-dim); }
+.mod-hero { display: flex; align-items: center; gap: 20px; margin: 0 0 22px; padding: 22px 24px; border-radius: 20px;
+  color: var(--hero-fg, var(--fg)); border: 1px solid color-mix(in srgb, var(--tone) var(--tone-glow), transparent);
+  background: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--tone) var(--hero-wash), transparent), transparent 55%),
+    linear-gradient(135deg, var(--hero-a, var(--tone-a)), var(--hero-b, var(--tone-b)));
+  box-shadow: 0 18px 40px -20px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
+.hero-tile { flex: none; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-size: 32px;
+  color: var(--tile-fg, var(--tone)); background: linear-gradient(145deg, var(--tile-a, var(--tone-a)), var(--tile-b, var(--tone-b)));
+  box-shadow: 0 0 24px -4px color-mix(in srgb, var(--tone) var(--tone-glow), transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -8px 14px rgba(0, 0, 0, .16); }
 .hero-text { min-width: 0; }
-.hero-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; color: var(--tone); }
-.mod-section .mod-hero h1 { margin: 3px 0 10px; font-size: 30px; line-height: 1.2; letter-spacing: -.012em;
-  background: linear-gradient(92deg, var(--fg) 40%, var(--tone)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; color: var(--hero-fg, var(--tone)); }
+.mod-section .mod-hero h1 { margin: 3px 0 10px; font-size: 30px; line-height: 1.2; letter-spacing: -.012em; color: var(--hero-fg, var(--fg)); }
+/* Glow: the title fades from --fg to the module ink; Bright's --hero-fg fills it white over the gradient */
+@supports (background-clip: text) {
+  .mod-section .mod-hero h1 { background: linear-gradient(92deg, var(--fg) 30%, var(--tone)); -webkit-background-clip: text;
+    background-clip: text; -webkit-text-fill-color: var(--hero-fg, transparent); }
+}
+@media (forced-colors: active) { .mod-section .mod-hero h1 { background: none; -webkit-text-fill-color: currentColor; } }
 .hero-stats { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-.hero-stats span { font-size: 12.5px; padding: 3px 11px; border-radius: 999px; color: var(--fg-dim);
-  background: color-mix(in srgb, var(--bg) 62%, transparent); border: 1px solid var(--card-border); white-space: nowrap; }
+.hero-stats span { font-size: 12.5px; padding: 3px 11px; border-radius: 999px; white-space: nowrap; color: var(--chip-fg, var(--tone));
+  background: var(--chip-bg); border: 1px solid color-mix(in srgb, var(--chip-fg, var(--tone)) 22%, transparent); }
+.fig-slot:empty { display: none; }
 
 /* submodule cards */
 .subm { position: relative; margin: 24px 0; padding: 0 26px 14px; border-radius: 18px;
@@ -477,6 +487,21 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 15%, transparent), transparent 70%); }
 .subm > h2::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 12px 0 2px; vertical-align: 3px;
   border-radius: 2px; transform: rotate(45deg); background: var(--tone); box-shadow: 0 0 10px var(--tone); }
+/* section badges (BADGE_GROUPS): a counter in place of the diamond. A card locked in learning mode is hidden, so its
+   lock note (focus_site.py) counts for it and the later numbers do not shift. The card counts, not its h2: with the
+   section's content-visibility (build_site.py), Chrome loses the lock's count when the count sits one level deeper. */
+.mod-section[data-num] { counter-reset: sec; }
+[data-num] > .subm, [data-num] > .fx-lock { counter-increment: sec; }
+[data-num] .subm > h2::before { content: counter(sec, decimal-leading-zero); width: auto; height: auto; min-width: 2.2em;
+  box-sizing: border-box; padding: 5px 6px; margin: 0 12px 0 0; vertical-align: 2px; border-radius: 8px; text-align: center;
+  font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--badge-fg, var(--on-tone));
+  background: linear-gradient(145deg, var(--badge-a, var(--tone-a)), var(--badge-b, var(--tone-b)));
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
+[data-num] .subm > h2::before, .js-anim [data-num] .subm > h2::before, .js-anim [data-num] .subm.in > h2::before { transform: none; transition: none; }
+/* progress rail: every card's left edge, dim; the card holding the scrollspy's current heading (build_site.py) lit */
+.subm::before { content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0;
+  background: linear-gradient(var(--tone-a), var(--tone-b)); opacity: .22; }
+.subm.is-reading::before { opacity: 1; box-shadow: 0 0 10px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
 .subm > hr:last-child { display: none; }
 .js-anim .subm { opacity: 0; transition: opacity .6s ease; }
 .js-anim .subm.in { opacity: 1; }
@@ -613,10 +638,10 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   box-shadow: 0 8px 24px -8px var(--shadow-strong); }
 
 @media (prefers-reduced-motion: reduce) {
-  body::before, .mt-spin, .hero-tile, #topbar::after { animation: none; }
+  body::before, .mt-spin, #topbar::after { animation: none; }
   .js-anim .subm, .js-anim .subm > h2, .js-anim .subm > h2::before { opacity: 1; transition: none; }
   .js-anim .subm > h2 { background-size: 100% 100%; } .js-anim .subm > h2::before { transform: rotate(45deg); }
-  .hero-tile, .lcard, .mod-btn { transition: none; }
+  .lcard, .mod-btn { transition: none; }
   #main p.alt-tip, #main p.alt-tip::before { transition: none; } #main p.alt-tip:hover::before { transform: none; }
 }
 @media print {
@@ -710,22 +735,19 @@ UI_SCRIPT = r"""<script>
     syncLegend();
   }
 
-  /* tilt: hero tiles and launchpad cards lean towards the pointer */
+  /* tilt: launchpad cards lean towards the pointer */
   if (!reduce && window.matchMedia && window.matchMedia("(pointer: fine)").matches) {
     main.addEventListener("pointermove", function (e) {
       var t = e.target.closest && e.target.closest(".tilt");
       if (!t) return;
       var r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      var el = t.classList.contains("mod-hero") ? t.querySelector(".hero-tile") : t;
-      var k = t.classList.contains("mod-hero") ? 22 : 9;
-      if (el) { el.style.setProperty("--ry", ((x - 0.5) * k).toFixed(2) + "deg"); el.style.setProperty("--rx", ((0.5 - y) * k).toFixed(2) + "deg"); }
+      t.style.setProperty("--ry", ((x - 0.5) * 9).toFixed(2) + "deg"); t.style.setProperty("--rx", ((0.5 - y) * 9).toFixed(2) + "deg");
       t.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); t.style.setProperty("--my", (y * 100).toFixed(1) + "%");
     }, { passive: true });
     main.addEventListener("pointerout", function (e) {
       var t = e.target.closest && e.target.closest(".tilt");
       if (!t || (e.relatedTarget && t.contains(e.relatedTarget))) return;
-      var el = t.classList.contains("mod-hero") ? t.querySelector(".hero-tile") : t;
-      if (el) { el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); }
+      t.style.removeProperty("--rx"); t.style.removeProperty("--ry");
     });
   }
 })();

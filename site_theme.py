@@ -14,10 +14,13 @@ ends), and [data-tone="NAME"] points --tone, --tone-a and --tone-b at them.
 PAIRS lists, in both looks, the text pairs of this table (spec §8.2, §8.3 and the components
 that read the new tokens) and, through SWEPT, every rule in the builder sources that draws text
 on a module colour or a tint of one. RINGS lists the focus ring (--accent, which the page's
-focus outlines use) on the page and the card. tests/test_theme.py measures each with contrast().
+focus outlines use) on the page and the card. GRAPHICS lists the one icon drawn on a shaded surface:
+the header tile's icon, at 3:1 (WCAG 1.4.11, not text), where the tile's inset shade and rim
+(TILE_SHADE) change the tile most. tests/test_theme.py measures each with contrast().
 
-Borders are not in RINGS: they are decorative. The card, code-block, output and terminal
-borders (--border, --card-border, --term-border, --out-border) edge surfaces that their own
+Borders are not in RINGS: they are decorative, and so are the glows (--tone-glow) and the
+cards' progress rail, which repeats what the sidebar's current link says. The card, code-block,
+output and terminal borders (--border, --card-border, --term-border, --out-border) edge surfaces that their own
 background already tells apart, so WCAG 1.4.11 asks no 3:1 of them (it asks it only of a
 boundary needed to identify a control or its state). The spec's values measure below 3:1
 (Bright --border on --bg2 1.21, Glow 1.43; Glow --term-border on --term-bg 1.35; Glow
@@ -66,6 +69,20 @@ CHANGED (values that differ from the page before this table)
     --term-well (black at 25%: the lab's command box).
   - command_decoder.py read var(--t-violet, #8b5cf6); the fallback never applied (the token is set
     on :root in both pages) and is gone.
+  Module header, badges and rail (Task 6). No colour value changed.
+  - New tokens, not colours: --hero-wash (Bright 0%, Glow 22%), how much of the module ink the Glow header's
+    top-left wash holds; --tone-glow (Bright 0%, Glow 45%), the strength of the Glow-only edge and glows of
+    the header, tile, badge and rail. 0% leaves Bright without them, so no rule names a theme.
+  - The header's text is measured as drawn: --hero-fg (title, chips' row), the kicker and the title's
+    gradient end (var(--hero-fg, var(--tone))) on both header ends and on the wash at its strongest, and the
+    Glow chips over the wash. Lowest: Glow kicker in the blue ink on the wash 5.13 (26% would give 4.69).
+    The breadcrumb is --fg-dim on the page, the "page text on the ambient light" pairs of SWEPT.
+  - The tile's icon at the inset shade (black at .16 over the tile's dark end, the darkest point; carried
+    from the Task 5 review): all 36 GRAPHICS pass 3:1, lowest Glow blue and rose 3.80 (the tile alone 5.14,
+    5.15), Bright rose 3.84 and pink 3.86, so the shade and the colours stay.
+  - The old header's rules went with it (its grid, its orb, the tilt, tile-float), and with them the SWEPT
+    entries ".mod-hero kicker and title" and ".hero-stats span" and the allow-list's grid mask and icon
+    drop shadow.
   Not measured, by decision: the decorative borders named above.
 """
 
@@ -164,6 +181,7 @@ TOKENS = {
     # module header, icon tile, chips, section badge; None takes the module colour (FALLBACKS)
     "--on-tone": ("#ffffff", "#0b1022"),
     "--hero-a": (None, "#141a33"), "--hero-b": (None, "#0b1022"), "--hero-fg": ("#ffffff", None),
+    "--hero-wash": ("0%", "22%"), "--tone-glow": ("0%", "45%"),    # Glow only: the header's wash, the edge and glows
     "--tile-a": ("#ffffff", None), "--tile-b": ("#eef1f8", None), "--tile-fg": (None, "#0b1022"),
     "--chip-bg": ("#f4f6fb", _rgba(*CHIP_GLOW)), "--chip-fg": (None, "#c9d4f5"),
     "--badge-a": ("#1b2233", None), "--badge-b": ("#1b2233", None), "--badge-fg": ("#ffffff", None),
@@ -206,6 +224,12 @@ def _value(tok, theme, tone):
     return _value(FALLBACKS[tok], theme, tone) if v is None else v
 
 
+def _wash(theme, tone):
+    """The Glow header's top-left wash at its strongest: the module ink at --hero-wash over --hero-a."""
+    pct = float(TOKENS["--hero-wash"][theme].rstrip("%")) / 100
+    return over(_value("--tone", theme, tone), pct, _value("--hero-a", theme, tone))
+
+
 # --------------------------------------------------------------------------- swept rules
 # Every CSS rule in the builder sources that draws text on a module colour or a tint of one.
 # A colour is a token, a #rrggbb, or _mix(a, p, b) = color-mix(in srgb, a p%, b). A mix with
@@ -245,8 +269,6 @@ SWEPT = [   # (rule (file), text colours, background colours (every gradient sto
     (".env-switch [aria-pressed=true] (site_ui)", ("--on-accent",), ("--accent",), None),
     (".module.active > .mod-btn (site_ui)", ("--fg",), (_mix(_TONE, 20, _SIDEBAR),), TONE_INKS),
     (".subnav a.current (site_ui)", (_TONE,), (_mix(_TONE, 12, _SIDEBAR),), TONE_INKS),
-    (".mod-hero kicker and title (site_ui)", (_TONE, "--fg"), (_mix(_TONE, 17, "--bg2"), "--bg2"), TONE_INKS),
-    (".hero-stats span (site_ui)", ("--fg-dim",), (_mix("--bg", 62, _mix(_TONE, 17, "--bg2")),), TONE_INKS),
     (".subm > h2 (site_ui)", ("--fg",), (_mix(_TONE, 15, "--card"),), TONE_INKS),
     (":not(pre) > code (site_ui)", ("--fg",), (_mix(_TONE, 9, "--code-bg"),), TONE_INKS),
     ("#main th (site_ui)", ("--fg",), (_mix(_TONE, 16, "--bg3"), _mix(_TONE, 7, "--bg3")), TONE_INKS),
@@ -317,6 +339,16 @@ def _pairs():
             for fg, bg in (("--hero-fg", "--hero-a"), ("--hero-fg", "--hero-b"), ("--tile-fg", "--tile-a"),
                            ("--tile-fg", "--tile-b"), ("--badge-fg", "--badge-a"), ("--badge-fg", "--badge-b")):
                 pairs.append((f"{name}: {look} {fg} on {bg}", _value(fg, th, name), _value(bg, th, name)))
+            # site_ui.py .mod-hero: the kicker and the h1's gradient end read var(--hero-fg, var(--tone)); the
+            # top-left wash is the module ink at --hero-wash over --hero-a, measured at its strongest
+            wash = _wash(th, name)
+            kicker = TOKENS["--hero-fg"][th] or _value("--tone", th, name)
+            for label, bg in (("--hero-a", _value("--hero-a", th, name)), ("--hero-b", _value("--hero-b", th, name)),
+                              ("the wash", wash)):
+                pairs.append((f"{name}: {look} kicker and title end on {label}", kicker, bg))
+            pairs.append((f"{name}: {look} --hero-fg on the wash", _value("--hero-fg", th, name), wash))
+        pairs.append((f"{name}: Glow --chip-fg on --chip-bg over the wash", TOKENS["--chip-fg"][GLOW],
+                      over(*CHIP_GLOW, _wash(GLOW, name))))
     glow_hero = (TOKENS["--hero-a"][GLOW], TOKENS["--hero-b"][GLOW])
     pairs += [(f"Glow --chip-fg on --chip-bg over {h}", TOKENS["--chip-fg"][GLOW], over(*CHIP_GLOW, bg))
               for h, bg in zip(("--hero-a", "--hero-b"), glow_hero)]
@@ -334,6 +366,14 @@ PAIRS = _pairs()
 RINGS = [(f"{look} --accent on {bg}", TOKENS["--accent"][th], TOKENS[bg][th])
          for th, look in enumerate(THEMES) for bg in ("--bg", "--bg2")]
 
+# site_ui.py .hero-tile: "inset 0 -8px 14px rgba(0, 0, 0, .16)" shades the bottom edge (over the tile's dark end,
+# --tile-b) and "inset 0 1px 0 rgba(255, 255, 255, .3)" lights the top rim (over --tile-a); (colour, strength)
+TILE_SHADE = (("#000000", 0.16), ("#ffffff", 0.3))
+GRAPHICS = [(f"{name}: {look} --tile-fg on the {part} over {end}", _value("--tile-fg", th, name),
+             over(*layer, _value(end, th, name)))
+            for name in PALETTE for th, look in enumerate(THEMES)
+            for part, layer, end in (("shade", TILE_SHADE[0], "--tile-b"), ("rim", TILE_SHADE[1], "--tile-a"))]
+
 
 # --------------------------------------------------------------------------- colour literals that stay
 # tests/test_theme.py finds every #hex and rgb()/rgba() in the builder sources it lists; each must be on a
@@ -346,16 +386,14 @@ _SHADE = ("light and shade that model a raised surface, white rim and black shad
           "in both looks; no text is drawn in a shadow, so no pair to measure")
 LITERAL_ALLOW = [(f, dot, _DOTS) for f in ("site_ui.py", "drills_site.py", "labs_site.py")
                  for dot in ("#ff5f57", "#febc2e", "#28c840")] + [
-    ("site_ui.py", "linear-gradient(to bottom, #000 0%, transparent 62%)",
-     "Mask stencil of the module header's grid: only the alpha of #000 is read, so it is not a colour on screen"),
     ("build_site.py", "linear-gradient(90deg, #000 calc(100% - 64px), transparent)",
      "Mask stencil of the map legend's right-edge fade: only the alpha of #000 is read, so it is not a colour on screen"),
     ("build_site.py", 'return "rgb(" + a.map(',
      "Map canvas: mixes a track's own colour, which is course data, toward --node-hi read from the page; "
      "the rgb() is the computed result, not a theme colour"),
     ("site_ui.py", "inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -8px 14px rgba(0, 0, 0, .16)",
-     "Module header icon tile: " + _SHADE),
-    ("site_ui.py", "drop-shadow(0 6px 8px rgba(0, 0, 0, .28))", "Module header icon tile, the icon's drop shadow: " + _SHADE),
+     "Module header icon tile's top rim and bottom shade: light and shade that model a raised surface, the same in "
+     "both looks; the icon drawn on them is measured at their full strength in GRAPHICS (TILE_SHADE, 3:1)"),
     ("site_ui.py", "color-mix(in srgb, var(--tone) 60%, #000), inset 0 1px 0 rgba(255, 255, 255, .05)",
      "Terminal frame on hover, the module colour darkened with black and a top-edge highlight: " + _SHADE),
     ("site_ui.py", "0 16px 34px -24px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .04)",
