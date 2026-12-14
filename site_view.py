@@ -14,6 +14,14 @@ backnav_site.py saved on the entry (history.state.bnA) names the module instead,
 restores the scroll; the hash always wins when it names one (a saved spot can be stale). Jumps go through the page's jumpTo, which calls
 `__view.reveal(el)` first, so the sidebar, search, cross-references and chips switch the view.
 
+History: a sidebar module button and the end card call `__view.open(id)`, which pushes its own entry `#id` (no saved
+spot: Back shows that module, from its top) and hides the Back pill, which would point into a module no longer shown.
+A search hit without an id pushes `__view.anchorFor(el)`: the nearest h2/h3 id above it in its module, else the module.
+
+End card: one `nav.vw-end` directly after the shown module, drawn by `show` and removed by `suspend`, so it and focus
+mode's `.fx-end` are never on the page together. "Next module" / "‹ Previous" open that module; "Back to top" scrolls to
+the top and focuses the module's h1. On the last module it reads "End of the handbook" and offers Home.
+
 First paint: VIEW_BOOT_JS runs in the theme script in the head (in artifact.html too, before the
 content); its root classes hide all but Home (vw-boot) or every module for a deep link (vw-deep)
 until the view script runs; a load listener drops both. Without JavaScript nothing is hidden.
@@ -83,7 +91,7 @@ __CORE__
   var secs = main ? [].slice.call(main.querySelectorAll(":scope > .mod-section")) : [];
   if (!core || !secs.length) { R.classList.remove("vw-boot", "vw-deep"); return; }
   var order = secs.map(function (s) { return s.id; }), home = order[0], LEGACY = W.__handbookLegacy || {}, cur = null, off = false;
-  var raf = W.requestAnimationFrame || setTimeout;
+  var raf = W.requestAnimationFrame || setTimeout, card = null;
   function st() { return H.state && typeof H.state === "object" ? H.state : {}; }
   /* the #main > .mod-section an element sits in */
   function modOf(el) { var s = el && el.closest && main.contains(el) ? el.closest(".mod-section") : null; return s && s.parentElement === main ? s : null; }
@@ -95,7 +103,36 @@ __CORE__
       else if (!s.hasAttribute(OFF)) s.setAttribute(OFF, "m");
     });
     cur = id;
+    end(id);
     D.dispatchEvent(new Event("handbook-layout"));
+  }
+  function sec(id) { return secs[order.indexOf(id)]; }
+  function make(tag, cls, text, go) {
+    var e = D.createElement(tag);
+    e.className = cls; e.textContent = text;
+    if (tag === "button") e.type = "button";
+    if (go) e.setAttribute("data-go", go);
+    return e;
+  }
+  /* the end card: one at a time, directly after the shown module; names set as text */
+  function end(id) {
+    var n = core.next(order, id), p = core.prev(order, id), c;
+    if (card) card.remove();
+    c = card = D.createElement("nav");
+    c.className = "vw-end no-index";
+    c.setAttribute("aria-label", "Module navigation");
+    if (!n) c.appendChild(make("p", "vw-last", "End of the handbook"));
+    c.appendChild(make("button", "vw-next", n ? "Next module: " + sec(n).getAttribute("data-title") + " ›" : "Home ›", n || home));
+    if (p) c.appendChild(make("button", "vw-prev", "‹ Previous: " + sec(p).getAttribute("data-title"), p));
+    c.appendChild(make("button", "vw-top", "Back to top"));
+    sec(id).after(c);
+  }
+  /* keyboard focus to the module's h1, without scrolling */
+  function head(id) {
+    var h = sec(id).querySelector("h1");
+    if (!h) return;
+    if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
+    try { h.focus({ preventScroll: true }); } catch (_) { /* old browser */ }
   }
   function own(id) { var m = id ? modOf(D.getElementById(id)) : null; return m && m.id; }
   /* core.target on this page: the hash's element, else a saved spot; with the element and its module */
@@ -124,9 +161,33 @@ __CORE__
     var m = modOf(el);
     if (m && m.id !== cur) show(m.id);
   }
-  /* focus mode takes the page: hold nothing */
+  /* a sidebar module button, Next module, Previous: the module from its top, on its own history entry (#id; no
+     saved spot, so Back shows that module); the Back pill would point into a module no longer shown */
+  function open(id) {
+    var s = sec(id);
+    if (!s) return;
+    if (W.__backnav) W.__backnav.hide();
+    if (location.hash !== "#" + id) core.push(history, "#" + id);
+    W.__handbookJump(s);
+    head(id);
+  }
+  /* what a search hit's URL names: its own id, else the nearest h2/h3 id above it in its module, else the module */
+  function anchorFor(el) {
+    var m = modOf(el), a = m ? m.id : "", hs = m ? m.querySelectorAll("h2[id],h3[id]") : [], i;
+    if (el.id) return el.id;
+    for (i = 0; i < hs.length && hs[i].compareDocumentPosition(el) & 4; i++) a = hs[i].id;
+    return a;
+  }
+  main.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".vw-end button"), go = b && b.getAttribute("data-go");
+    if (!b) return;
+    if (go) open(go);
+    else { W.scrollTo(0, 0); head(cur); }
+  });
+  /* focus mode takes the page: hold nothing (and no end card: focus mode draws its own) */
   function suspend() {
     off = true; cur = null;
+    if (card) { card.remove(); card = null; }
     secs.forEach(function (s) { if (s.getAttribute(OFF) === "m") s.removeAttribute(OFF); });
   }
   /* focus mode ended: the hash's module (exit() has just written it), else a saved spot's, else the module of
@@ -139,7 +200,7 @@ __CORE__
   var t0 = sync(true);
   R.classList.remove("vw-boot", "vw-deep");
   if (t0) raf(function () { W.__handbookJump(t0); });
-  W.__view = { reveal: reveal, suspend: suspend, resume: resume, shown: function () { return cur; }, core: core };
+  W.__view = { reveal: reveal, suspend: suspend, resume: resume, open: open, anchorFor: anchorFor, shown: function () { return cur; }, core: core };
 })();
 </script>"""
 

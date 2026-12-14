@@ -76,7 +76,7 @@ class BackNav(unittest.TestCase):
         self.assertIn(r"/^(map([./]|$)|drill\.|lab\.)/", js)                             # their own history
         # map study / job-unlock links and search results go through it
         self.assertIn('if (el && window.__backnav) { window.__backnav.jump(el, "#" + anchor); return; }', self.src)
-        self.assertIn('if (B) { B.jump(d.el, d.el.id ? "#" + d.el.id : "", from, 1); return; }', self.src)
+        self.assertIn('if (B) { B.jump(d.el, a ? "#" + a : "", from, 1); return; }', self.src)   # a: site_view's anchorFor
 
     def test_corrections_keep_replace_state(self):
         src = self.src

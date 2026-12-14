@@ -129,6 +129,30 @@ class Core(NodeCore, unittest.TestCase):
         t = tgt(parse("#m14-b-section"), "m14", spot)
         self.assertEqual(self.run_core("pick", t, "m14", False, None, "m-readme"), "m14")
 
+    def test_sidebar_click_cross_reference_back_shows_module_left(self):   # Review Focus 2; Task 1 review item 1
+        parse = lambda h: self.run_core("parse", h, {"3": "m03"})                                  # noqa: E731
+        decide = lambda h, owner, state: self.run_core("pick", self.run_core("target", parse(h), owner, state), owner, False, "m20", "m-readme")  # noqa: E731
+        # the origin entry after a cross-reference out of m14: backnav saved a spot in m14 on it
+        spot = {"bnK": "1.1", "bnY": 900, "bnA": "m14-sec", "bnO": 12}
+        # sidebar click or Next module: the view pushed "#m14" (open), so the entry names the module left
+        self.assertEqual(decide("#m14", "m14", spot), "m14")
+        # a search hit without an id: the view pushed its anchor (anchorFor), a heading in the hit's module
+        self.assertEqual(decide("#m14-sec", "m14", spot), "m14")
+        # why the push is needed: an entry still naming an earlier module would win over the spot (hash first)
+        self.assertEqual(decide("#m08-dig", "m08", spot), "m08")
+
+    def test_back_onto_an_entry_with_no_hash(self):           # spec 7.3: no hash is Home, top; Task 1 review item 2
+        tgt = lambda state: self.run_core("target", self.run_core("parse", "", {}), None, state)   # noqa: E731
+        # the load entry (state null) or one the view pushed ({}): Home, nothing saved, so the page scrolls to the top
+        for state in (None, {}):
+            t = tgt(state)
+            self.assertEqual(t, {"kind": "home", "id": "", "saved": False}, state)
+            self.assertEqual(self.run_core("pick", t, None, False, "m14", "m-readme"), "m-readme")
+        # a cross-reference left from it: the spot's module, and backnav restores the scroll
+        t = tgt({"bnK": "1.1", "bnY": 640, "bnA": "m-readme-start", "bnO": 0})
+        self.assertEqual(t, {"kind": "id", "id": "m-readme-start", "saved": True})
+        self.assertEqual(self.run_core("pick", t, "m-readme", False, "m14", "m-readme"), "m-readme")
+
     def test_hidden_next_prev(self):
         order = ["a", "b", "c"]
         self.assertEqual(self.run_core("hidden", order, "b"), ["a", "c"])
@@ -259,6 +283,35 @@ class BuiltPage(NodeCore, unittest.TestCase):
             texts = search_texts(main_html(t))
             got = f"{len(texts)} {hashlib.sha256(chr(10).join(texts).encode()).hexdigest()}"
             self.assertEqual(got, (FIX / "search_text_baseline.txt").read_text().strip(), name)
+
+    def test_end_card_strings_and_single_card(self):
+        js = site_view.VIEW_SCRIPT
+        for needle in ('"Next module: "', '"‹ Previous: "', '"Back to top"', '"End of the handbook"', '"Home ›"',
+                       '"aria-label", "Module navigation"', "vw-end no-index", "textContent"):
+            self.assertIn(needle, js, needle)
+        self.assertNotIn("innerHTML", js)
+        self.assertEqual(js.count('"vw-end no-index"'), 1)            # one place builds the card
+        self.assertIn(".remove()", js)                                # the old card goes before a new one is added
+        for name, t in self.pages.items():
+            self.assertNotIn('class="vw-end', t.replace(site_view.VIEW_SCRIPT, ""), name)   # built by script only
+
+    def test_sidebar_and_next_push_history(self):                    # Review Focus 2
+        js = site_view.VIEW_SCRIPT
+        open_body = js.split("function open(")[1].split("\nfunction ")[0]
+        self.assertIn(".hide()", open_body)                           # the stale Back pill goes
+        self.assertIn('core.push(history, "#" + id)', open_body)
+        for name, t in self.pages.items():
+            self.assertIn("window.__view.open(", t, name)             # the sidebar module button
+            self.assertIn("V.anchorFor(d.el)", t, name)               # a search hit without an id
+
+    def test_back_onto_a_saved_spot_shows_its_module_first(self):    # Review Focus 2; spec 7.3 rule 4
+        js = site_view.VIEW_SCRIPT
+        self.assertIn("bnA", js)
+        self.assertNotIn("bnA", js.split("function open(")[1].split("\nfunction ")[0])   # open() saves no spot
+
+    def test_home_from_its_top_is_in_the_page(self):                 # Task 1 review item 3: no hash after load
+        for name, t in self.pages.items():
+            self.assertIn('else if (!initial && t.kind === "home") W.scrollTo(0, 0);', t, name)
 
     def test_budget_and_syntax(self):
         size = len((site_view.VIEW_CSS + site_view.VIEW_SCRIPT + site_view.VIEW_BOOT_JS).encode("utf-8"))

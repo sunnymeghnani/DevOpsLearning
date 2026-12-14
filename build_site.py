@@ -1320,7 +1320,8 @@ __EXTERNAL_LINKS_JS__
       $$("#navlist .module.expanded").forEach(m => { if (m !== li) setExpanded(m, false); });
       userCollapsed.delete(li);
       setExpanded(li, true);
-      jumpTo(document.getElementById(btn.dataset.target.slice(1)));
+      const id = btn.dataset.target.slice(1);   // the module view pushes #id and shows it from its top (site_view.py)
+      if (window.__view && window.__view.open) window.__view.open(id); else jumpTo(document.getElementById(id));
       setDrawer(false);
       return;
     }
@@ -1554,7 +1555,8 @@ __EXTERNAL_LINKS_JS__
     if (envHidden(d.el)) setEnv("both");
     hideResults();
     if (isDrawer()) input.blur();
-    if (B) { B.jump(d.el, d.el.id ? "#" + d.el.id : "", from, 1); return; }   // pushes an entry: Back returns here
+    const V = window.__view, a = V ? V.anchorFor(d.el) : d.el.id;   // no id of its own: the heading above it (site_view.py)
+    if (B) { B.jump(d.el, a ? "#" + a : "", from, 1); return; }   // pushes an entry: Back returns here
     jumpTo(d.el, "center");
     flash(d.el);
   }
