@@ -523,7 +523,7 @@ class BuiltPages(unittest.TestCase):
 
     def test_wired_like_the_labs(self):
         import build_site
-        self.assertIn(("drills.md", "Decision drills", "🎯", "Labs"), build_site.MODULES)
+        self.assertIn(("drills.md", "Decision drills", "target", "Labs"), build_site.MODULES)
         self.assertIn(drills_site.DRILLS_FILE, build_site.GENERATED_FILES)
         self.assertTrue(any(f == drills_site.DRILLS_FILE for f, *_ in build_site.HOME_LINKS))
         for name, page in self.pages.items():
@@ -531,7 +531,7 @@ class BuiltPages(unittest.TestCase):
             self.assertTrue(drills_site.DRILLS_SCRIPT in page, name)
             self.assertEqual(page.count('id="drill-data"'), 1, name)
             self.assertTrue('href="#m-drills"' in page, name)                    # launchpad card and sidebar
-            self.assertTrue(f"🎯 {len(self.ids)} drill" in page, name)
+            self.assertTrue(f'<use href="#i-target"/></svg> {len(self.ids)} drill' in page, name)   # the hero chip
             self.assertTrue('id="map-canvas"' in page, name)                     # the 3D map is still there
 
     def test_every_drill_is_on_the_page(self):

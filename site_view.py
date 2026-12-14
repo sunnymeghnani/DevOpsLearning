@@ -23,7 +23,8 @@ A search hit without an id pushes `__view.anchorFor(el)`: the nearest h2/h3 id a
 
 End card: one `nav.vw-end` directly after the shown module, drawn by `show` and removed by `suspend`, so it and focus
 mode's `.fx-end` are never on the page together. "Next module" / "‹ Previous" open that module; "Back to top" scrolls to
-the top and focuses the module's h1. On the last module it reads "End of the handbook" and offers Home.
+the top and focuses the module's h1. On the last module it reads "End of the handbook" and offers Home. Each button
+leads with its sprite icon (VIEW_ICONS, site_icons.py), built with createElementNS and aria-hidden; the text stays.
 
 First paint: VIEW_BOOT_JS runs in the theme script in the head (in artifact.html too, before the
 content); its root classes hide all but Home (vw-boot) or every module for a deep link (vw-deep)
@@ -33,6 +34,10 @@ VIEW_CORE_JS is the DOM-free core (window.__viewCore; module.exports under node,
 Test hooks: window.__view. The page gets the CSS and script without comments and indentation.
 """
 import re
+
+from site_icons import UI_ICONS
+
+VIEW_ICONS = (UI_ICONS["next"], UI_ICONS["prev"], UI_ICONS["top"])   # drawn by the end card; the sprite carries them
 
 VIEW_BOOT_JS = ('(function () { var c = document.documentElement.classList, h = location.hash; c.add("vw-boot"); '
                 'if (h.length > 1 && !/^#(map([./]|$)|drill\\.|lab\\.)/.test(h)) c.add("vw-deep"); '
@@ -94,7 +99,7 @@ __CORE__
   var secs = main ? [].slice.call(main.querySelectorAll(":scope > .mod-section")) : [];
   if (!core || !secs.length) { R.classList.remove("vw-boot", "vw-deep"); return; }
   var order = secs.map(function (s) { return s.id; }), home = order[0], LEGACY = W.__handbookLegacy || {}, cur = null, off = false;
-  var raf = W.requestAnimationFrame || setTimeout, card = null;
+  var raf = W.requestAnimationFrame || setTimeout, card = null, SVG = "http://www.w3.org/2000/svg";
   function st() { return H.state && typeof H.state === "object" ? H.state : {}; }
   /* the #main > .mod-section an element sits in */
   function modOf(el) { var s = el && el.closest && main.contains(el) ? el.closest(".mod-section") : null; return s && s.parentElement === main ? s : null; }
@@ -110,9 +115,18 @@ __CORE__
     D.dispatchEvent(new Event("handbook-layout"));
   }
   function sec(id) { return secs[order.indexOf(id)]; }
-  function make(tag, cls, text, go) {
+  /* a sprite icon as SVG elements (no markup string), hidden from assistive tech: the text is the label */
+  function ic(name) {
+    var s = D.createElementNS(SVG, "svg"), u = D.createElementNS(SVG, "use");
+    s.setAttribute("class", "ic"); s.setAttribute("aria-hidden", "true");
+    u.setAttribute("href", "#i-" + name);
+    s.appendChild(u);
+    return s;
+  }
+  function make(tag, cls, text, go, icon) {
     var e = D.createElement(tag);
     e.className = cls; e.textContent = text;
+    if (icon) e.prepend(ic(icon));
     if (tag === "button") e.type = "button";
     if (go) e.setAttribute("data-go", go);
     return e;
@@ -125,9 +139,9 @@ __CORE__
     c.className = "vw-end no-index";
     c.setAttribute("aria-label", "Module navigation");
     if (!n) c.appendChild(make("p", "vw-last", "End of the handbook"));
-    c.appendChild(make("button", "vw-next", n ? "Next module: " + sec(n).getAttribute("data-title") + " ›" : "Home ›", n || home));
-    if (p) c.appendChild(make("button", "vw-prev", "‹ Previous: " + sec(p).getAttribute("data-title"), p));
-    c.appendChild(make("button", "vw-top", "Back to top"));
+    c.appendChild(make("button", "vw-next", n ? "Next module: " + sec(n).getAttribute("data-title") + " ›" : "Home ›", n || home, "arrow-right"));
+    if (p) c.appendChild(make("button", "vw-prev", "‹ Previous: " + sec(p).getAttribute("data-title"), p, "arrow-left"));
+    c.appendChild(make("button", "vw-top", "Back to top", null, "arrow-up"));
     sec(id).after(c);
   }
   /* keyboard focus to the module's h1, without scrolling */

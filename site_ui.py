@@ -21,6 +21,7 @@ import re
 from html.parser import HTMLParser
 
 from page_slim import minify_css, minify_script
+from site_icons import UI_ICONS, icon
 
 GROUP_TONES = {
     "Start here": "blue",
@@ -253,18 +254,20 @@ def _read_time(body):
     return f"≈ {mins / 60:.1f} h read".replace(".0 h", " h")
 
 
-def module_hero(mod, n_cmds, extra_chip="", unit=("submodule", "submodules")):
+def module_hero(mod, n_cmds, extra_chip=None, unit=("submodule", "submodules")):
+    """extra_chip: (icon name, chip text) or None. mod["icon"] is a Lucide name (site_icons)."""
     subs = sum(1 for t in mod["toc"] if t["level"] == 2)
     chips = []
     if subs:
-        chips.append(f"<span>📑 {subs} {unit[0] if subs == 1 else unit[1]}</span>")
+        chips.append((UI_ICONS["sections"], f"{subs} {unit[0] if subs == 1 else unit[1]}"))
     if n_cmds:
-        chips.append(f"<span>🔍 {n_cmds} command{'s' if n_cmds != 1 else ''} decoded</span>")
+        chips.append((UI_ICONS["commands"], f"{n_cmds} command{'s' if n_cmds != 1 else ''} decoded"))
     if extra_chip:
-        chips.append(f"<span>{extra_chip}</span>")
-    chips.append(f"<span>⏱ {_read_time(mod['body'])}</span>")
+        chips.append(extra_chip)
+    chips.append((UI_ICONS["time"], _read_time(mod["body"])))
+    chips = [f"<span>{icon(name)} {html.escape(text)}</span>" for name, text in chips]
     return (f'<header class="mod-hero tilt">'
-            f'<div class="hero-tile" aria-hidden="true"><span>{mod["icon"]}</span></div>'
+            f'<div class="hero-tile" aria-hidden="true"><span>{icon(mod["icon"])}</span></div>'
             f'<div class="hero-text"><div class="hero-kicker">{html.escape(mod["group"])}</div>'
             f'<h1>{html.escape(mod["title"])}</h1>'
             f'<div class="hero-stats">{"".join(chips)}</div></div></header>')
@@ -275,11 +278,11 @@ MINI_TOWER = ('<div class="mini-tower" aria-hidden="true"><div class="mt-spin">'
 
 
 def launchpad(links):
-    """links: [(href, icon, title, subtitle, tone)] -> the home page quick-entry grid."""
+    """links: [(href, icon name, title, subtitle, tone)] -> the home page quick-entry grid."""
     cards = "".join(
-        f'<a class="lcard tilt" data-tone="{tone}" href="{href}"><span class="lc-ico" aria-hidden="true">{icon}</span>'
+        f'<a class="lcard tilt" data-tone="{tone}" href="{href}"><span class="lc-ico" aria-hidden="true">{icon(name)}</span>'
         f'<b>{html.escape(title)}</b><small>{html.escape(sub)}</small></a>'
-        for href, icon, title, sub, tone in links)
+        for href, name, title, sub, tone in links)
     return f'<nav class="launch no-index" aria-label="Quick start">{cards}</nav>'
 
 
@@ -372,6 +375,10 @@ def search_texts(html_text):
 UI_CSS = r"""
 /* ======================= visual layer (site_ui.py) ======================= */
 /* theme tokens, tone colours and the [data-tone] rules: site_theme.py */
+
+/* sprite icons (site_icons.py): Lucide line drawings in the colour of their text */
+.ic { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  vertical-align: -.125em; flex: none; }
 
 /* ambient light behind everything (one composited layer; drifts slowly) */
 body::before { content: ""; position: fixed; inset: -15vh -10vw; z-index: -1; pointer-events: none;

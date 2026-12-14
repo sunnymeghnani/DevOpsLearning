@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ("index.html", "artifact.html")
 FILES = ("build_site.py", "site_ui.py", "command_decoder.py", "drills_site.py", "labs_site.py",
-         "site_view.py", "focus_site.py", "backnav_site.py")
+         "site_view.py", "focus_site.py", "backnav_site.py", "site_icons.py")
 LITERAL = re.compile(r"(?<![&\w])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\(")
 sys.path.insert(0, str(ROOT))
 

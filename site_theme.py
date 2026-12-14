@@ -364,4 +364,7 @@ LITERAL_ALLOW = [(f, dot, _DOTS) for f in ("site_ui.py", "drills_site.py", "labs
      "Printed command card: black on white paper whatever look is on screen (21:1), so not a theme colour"),
     ("site_ui.py", "#print-card pre, #print-card code { background: #fff !important; color: #000 !important;",
      "Printed command card's code: black on white paper whatever look is on screen (21:1), so not a theme colour"),
+    ("site_icons.py", 'FAVICON_STROKE = "#',
+     "The favicon's stroke: the browser draws the icon on its own tab strip, outside the page, so it cannot read a "
+     "theme token; one mid blue that holds 3:1 on a white strip (4.08) and on a dark one, #202124 (3.94)"),
 ]

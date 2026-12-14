@@ -608,7 +608,7 @@ class GeneratedPages(unittest.TestCase):
     def test_sidebar_group_and_page(self):
         import build_site
         from site_ui import GROUP_TONES
-        self.assertIn(("labs.md", "Hands-on labs", "🧪", "Labs"), build_site.MODULES)
+        self.assertIn(("labs.md", "Hands-on labs", "flask-conical", "Labs"), build_site.MODULES)
         self.assertIn("Labs", GROUP_TONES)
         for name, page in self.pages.items():
             self.assertIn('<li class="nav-group" data-tone="teal">Labs</li>', page, name)

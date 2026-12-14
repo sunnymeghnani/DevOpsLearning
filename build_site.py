@@ -46,7 +46,8 @@ from drills_site import DRILLS_FILE, DRILLS_CSS, DRILLS_SCRIPT, drills_markdown,
 from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
 from backnav_site import BACKNAV_CSS, BACKNAV_HTML, BACKNAV_SCRIPT
 from focus_site import FOCUS_CSS, FOCUS_SCRIPT
-from site_view import VIEW_BOOT_JS, VIEW_CSS, VIEW_SCRIPT
+from site_view import VIEW_BOOT_JS, VIEW_CSS, VIEW_ICONS, VIEW_SCRIPT
+from site_icons import UI_ICONS, favicon_href, icon, sprite
 from site_theme import tokens_css
 from avail_site import AVAIL_CSS, AVAIL_SCRIPT, data_script as avail_data_script
 from keycmd_site import KEYCMD_CSS, annotate as annotate_key_commands
@@ -59,87 +60,86 @@ ROADMAP = os.path.join(HERE, "roadmap.json")
 HINTS = load_hints(HERE)  # "Safest next step" lines under chosen headings (hints/safest-step.tsv)
 LADDER_FILE = "57-method-protect-risk-ladder.md"
 
-# (file, sidebar title, icon, sidebar group) -- this order is the sidebar AND page order
+# (file, sidebar title, Lucide icon name (site_icons.ICONS), sidebar group) -- this order is the sidebar AND page order
 MODULES = [
-    ("README.md", "Home / Triage", "🏠", "Start here"),
+    ("README.md", "Home / Triage", "house", "Start here"),
     # generated at build time from commands/ (see command_decoder.py)
-    ("command-decoder.md", "Command Decoder: What & Why", "🔍", "Start here"),
-    ("34-roadmap.md", "Zero-to-Hero Roadmap", "🗺️", "Start here"),
-    ("40-career-ladder.md", "Career Ladder: Fresher → Senior", "🎓", "Start here"),
-    ("55-paths-onprem-vs-cloud.md", "On-Prem or Cloud Path", "⚖️", "Start here"),
-    ("54-practice-arena.md", "Practice Arena", "🎮", "Start here"),
-    ("56-sources-and-verification.md", "Sources & Verification", "📚", "Start here"),
+    ("command-decoder.md", "Command Decoder: What & Why", "scan-search", "Start here"),
+    ("34-roadmap.md", "Zero-to-Hero Roadmap", "map", "Start here"),
+    ("40-career-ladder.md", "Career Ladder: Fresher → Senior", "graduation-cap", "Start here"),
+    ("55-paths-onprem-vs-cloud.md", "On-Prem or Cloud Path", "scale", "Start here"),
+    ("54-practice-arena.md", "Practice Arena", "gamepad-2", "Start here"),
+    ("56-sources-and-verification.md", "Sources & Verification", "library", "Start here"),
 
     # hands-on labs: generated at build time from labs/rooms/ (see labs_site.py)
-    ("labs.md", "Hands-on labs", "🧪", "Labs"),
+    ("labs.md", "Hands-on labs", "flask-conical", "Labs"),
     # decision drills: generated at build time from drills/*.json (see drills_site.py)
-    ("drills.md", "Decision drills", "🎯", "Labs"),
+    ("drills.md", "Decision drills", "target", "Labs"),
 
     # interview practice: generated at build time from interview/ (see interview_site.py)
-    ("interview-guide.md", "Interview Practice: How to Use", "🎤", "Interview practice"),
-    ("interview-fresher.md", "Interview: Fresher", "🌱", "Interview practice"),
-    ("interview-junior-mid.md", "Interview: Junior → Mid-level", "🌿", "Interview practice"),
-    ("interview-senior.md", "Interview: Senior", "🌳", "Interview practice"),
-    ("interview-every-stage.md", "Interview: Every Stage", "🪜", "Interview practice"),
+    ("interview-guide.md", "Interview Practice: How to Use", "mic", "Interview practice"),
+    ("interview-fresher.md", "Interview: Fresher", "sprout", "Interview practice"),
+    ("interview-junior-mid.md", "Interview: Junior → Mid-level", "leaf", "Interview practice"),
+    ("interview-senior.md", "Interview: Senior", "tree-deciduous", "Interview practice"),
+    ("interview-every-stage.md", "Interview: Every Stage", "list-checks", "Interview practice"),
 
-    ("57-method-protect-risk-ladder.md", "Method: PROTECT & the Risk Ladder", "🛟", "Real incidents & playbooks"),
-    ("21-case-apache-443-dokploy.md", "Case: Apache vs Dokploy on 443", "🧩", "Real incidents & playbooks"),
-    ("22-playbook-ports-inventory.md", "Who Owns This Port?", "🔌", "Real incidents & playbooks"),
-    ("23-playbook-slow-system.md", "Why Is It Slow?", "🐢", "Real incidents & playbooks"),
-    ("24-playbook-network-speed.md", "Network Speed", "📶", "Real incidents & playbooks"),
-    ("25-playbook-site-down.md", "Site Down: DNS·TLS·Proxy", "🚨", "Real incidents & playbooks"),
-    ("26-playbook-containers-k8s.md", "Docker & K8s Incidents", "🧯", "Real incidents & playbooks"),
-    ("35-deployment-patterns.md", "Deployment Patterns", "🚀", "Real incidents & playbooks"),
+    ("57-method-protect-risk-ladder.md", "Method: PROTECT & the Risk Ladder", "life-buoy", "Real incidents & playbooks"),
+    ("21-case-apache-443-dokploy.md", "Case: Apache vs Dokploy on 443", "puzzle", "Real incidents & playbooks"),
+    ("22-playbook-ports-inventory.md", "Who Owns This Port?", "plug", "Real incidents & playbooks"),
+    ("23-playbook-slow-system.md", "Why Is It Slow?", "turtle", "Real incidents & playbooks"),
+    ("24-playbook-network-speed.md", "Network Speed", "signal", "Real incidents & playbooks"),
+    ("25-playbook-site-down.md", "Site Down: DNS·TLS·Proxy", "siren", "Real incidents & playbooks"),
+    ("26-playbook-containers-k8s.md", "Docker & K8s Incidents", "fire-extinguisher", "Real incidents & playbooks"),
+    ("35-deployment-patterns.md", "Deployment Patterns", "rocket", "Real incidents & playbooks"),
 
     # tool deep dives + problem libraries collected from GitHub issues, forums and docs
-    ("52-devops-day-to-day.md", "DevOps Day to Day", "☕", "Real-world problems & OSS toolbox"),
-    ("45-dokploy-and-self-hosted-paas.md", "Dokploy & Self-Hosted PaaS", "🏗️", "Real-world problems & OSS toolbox"),
-    ("43-traefik-and-reverse-proxies.md", "Traefik & Reverse Proxies", "🚦", "Real-world problems & OSS toolbox"),
-    ("47-cicd-gitlab-jenkins-actions-argocd.md", "CI/CD Toolbox", "🏭", "Real-world problems & OSS toolbox"),
-    ("48-wazuh-and-security-tools.md", "Wazuh & Security Tools", "🕵️", "Real-world problems & OSS toolbox"),
-    ("49-observability-stack-problems.md", "Observability Stack", "🔭", "Real-world problems & OSS toolbox"),
-    ("51-problems-databases-storage-backup.md", "Databases & Backups: Problems", "🗃️", "Real-world problems & OSS toolbox"),
-    ("50-problems-cloud-iac-proxmox.md", "Cloud, IaC & Proxmox: Problems", "🧱", "Real-world problems & OSS toolbox"),
-    ("44-problems-docker-swarm-registry.md", "Docker, Swarm & Harbor: Problems", "⚓", "Real-world problems & OSS toolbox"),
-    ("46-problems-kubernetes.md", "Kubernetes: Problems", "⛵", "Real-world problems & OSS toolbox"),
+    ("52-devops-day-to-day.md", "DevOps Day to Day", "coffee", "Real-world problems & OSS toolbox"),
+    ("45-dokploy-and-self-hosted-paas.md", "Dokploy & Self-Hosted PaaS", "construction", "Real-world problems & OSS toolbox"),
+    ("43-traefik-and-reverse-proxies.md", "Traefik & Reverse Proxies", "traffic-cone", "Real-world problems & OSS toolbox"),
+    ("47-cicd-gitlab-jenkins-actions-argocd.md", "CI/CD Toolbox", "factory", "Real-world problems & OSS toolbox"),
+    ("48-wazuh-and-security-tools.md", "Wazuh & Security Tools", "scan-eye", "Real-world problems & OSS toolbox"),
+    ("49-observability-stack-problems.md", "Observability Stack", "telescope", "Real-world problems & OSS toolbox"),
+    ("51-problems-databases-storage-backup.md", "Databases & Backups: Problems", "database-backup", "Real-world problems & OSS toolbox"),
+    ("50-problems-cloud-iac-proxmox.md", "Cloud, IaC & Proxmox: Problems", "server-cog", "Real-world problems & OSS toolbox"),
+    ("44-problems-docker-swarm-registry.md", "Docker, Swarm & Harbor: Problems", "anchor", "Real-world problems & OSS toolbox"),
+    ("46-problems-kubernetes.md", "Kubernetes: Problems", "sailboat", "Real-world problems & OSS toolbox"),
     # 41, 42 and 53 were written by parallel batches; listed here so the build stays warning-free
-    ("41-problems-linux-systems.md", "Linux & systemd: Problems", "🔧", "Real-world problems & OSS toolbox"),
-    ("42-problems-network-dns-tls-vpn.md", "Network, DNS & TLS: Problems", "🕸️", "Real-world problems & OSS toolbox"),
-    ("53-oss-devops-toolbox.md", "OSS DevOps Toolbox Map", "🛠️", "Real-world problems & OSS toolbox"),
+    ("41-problems-linux-systems.md", "Linux & systemd: Problems", "wrench", "Real-world problems & OSS toolbox"),
+    ("42-problems-network-dns-tls-vpn.md", "Network, DNS & TLS: Problems", "waypoints", "Real-world problems & OSS toolbox"),
+    ("53-oss-devops-toolbox.md", "OSS DevOps Toolbox Map", "hammer", "Real-world problems & OSS toolbox"),
 
-    ("27-learn-linux.md", "Linux", "🐧", "Learn: fresher → senior"),
-    ("28-learn-networking.md", "Networking, DNS & TLS", "🛰️", "Learn: fresher → senior"),
-    ("29-learn-webservers-proxies.md", "Web Servers & Proxies", "🔀", "Learn: fresher → senior"),
-    ("30-learn-docker.md", "Docker", "🚢", "Learn: fresher → senior"),
-    ("31-learn-kubernetes.md", "Kubernetes (CKA)", "🎡", "Learn: fresher → senior"),
-    ("32-learn-performance-observability.md", "Performance & Observability", "📈", "Learn: fresher → senior"),
-    ("33-learn-cicd-iac-sre.md", "CI/CD, IaC & SRE", "🔁", "Learn: fresher → senior"),
-    ("36-learn-cloud-aws.md", "Cloud & AWS", "🌥️", "Learn: fresher → senior"),
-    ("37-learn-security-devsecops.md", "Security & DevSecOps", "🔐", "Learn: fresher → senior"),
-    ("38-learn-databases-ops.md", "Databases for DevOps", "🗄️", "Learn: fresher → senior"),
-    ("39-learn-senior-architecture.md", "Senior: Architecture & Leadership", "🏛️", "Learn: fresher → senior"),
+    ("27-learn-linux.md", "Linux", "terminal", "Learn: fresher → senior"),
+    ("28-learn-networking.md", "Networking, DNS & TLS", "satellite", "Learn: fresher → senior"),
+    ("29-learn-webservers-proxies.md", "Web Servers & Proxies", "shuffle", "Learn: fresher → senior"),
+    ("30-learn-docker.md", "Docker", "ship", "Learn: fresher → senior"),
+    ("31-learn-kubernetes.md", "Kubernetes (CKA)", "ferris-wheel", "Learn: fresher → senior"),
+    ("32-learn-performance-observability.md", "Performance & Observability", "trending-up", "Learn: fresher → senior"),
+    ("33-learn-cicd-iac-sre.md", "CI/CD, IaC & SRE", "repeat", "Learn: fresher → senior"),
+    ("36-learn-cloud-aws.md", "Cloud & AWS", "cloud-sun", "Learn: fresher → senior"),
+    ("37-learn-security-devsecops.md", "Security & DevSecOps", "lock-keyhole", "Learn: fresher → senior"),
+    ("38-learn-databases-ops.md", "Databases for DevOps", "database", "Learn: fresher → senior"),
+    ("39-learn-senior-architecture.md", "Senior: Architecture & Leadership", "landmark", "Learn: fresher → senior"),
 
-    ("01-storage-disk.md", "Storage & Disk", "💾", "Command reference"),
-    ("02-network.md", "Network", "🌐", "Command reference"),
-    ("03-cpu-performance.md", "CPU & Performance", "⚡", "Command reference"),
-    ("04-memory.md", "Memory", "🧠", "Command reference"),
-    ("05-processes.md", "Processes", "🔄", "Command reference"),
-    ("06-logs-journal.md", "Logs & Journal", "📜", "Command reference"),
-    ("07-services-systemd.md", "Services & systemd", "⚙️", "Command reference"),
-    ("08-dns.md", "DNS", "📡", "Command reference"),
-    ("09-ssh-remote-access.md", "SSH & Remote Access", "🔑", "Command reference"),
-    ("10-users-permissions-security.md", "Users & Permissions", "🛡️", "Command reference"),
-    ("11-packages.md", "Packages", "📦", "Command reference"),
-    ("12-time-ntp.md", "Time & NTP", "🕐", "Command reference"),
-    ("13-kernel-system.md", "Kernel & Hardware", "🖥️", "Command reference"),
-    ("14-docker-containers.md", "Docker & Containers", "🐳", "Command reference"),
-    ("15-kubernetes.md", "Kubernetes", "☸️", "Command reference"),
-    ("16-aws-cloud.md", "AWS", "☁️", "Command reference"),
-    ("17-windows.md", "Windows", "🪟", "Command reference"),
-    ("20-macos.md", "macOS", "🍎", "Command reference"),
-    ("18-web-http-tls.md", "Web, HTTP & TLS", "🔒", "Command reference"),
-    # was 🚀 — that icon now belongs to 35 Deployment Patterns, so every module keeps a unique icon
-    ("19-cheatsheet.md", "Cheat Sheet", "📋", "Command reference"),
+    ("01-storage-disk.md", "Storage & Disk", "hard-drive", "Command reference"),
+    ("02-network.md", "Network", "globe", "Command reference"),
+    ("03-cpu-performance.md", "CPU & Performance", "zap", "Command reference"),
+    ("04-memory.md", "Memory", "memory-stick", "Command reference"),
+    ("05-processes.md", "Processes", "refresh-cw", "Command reference"),
+    ("06-logs-journal.md", "Logs & Journal", "scroll-text", "Command reference"),
+    ("07-services-systemd.md", "Services & systemd", "settings", "Command reference"),
+    ("08-dns.md", "DNS", "radio-tower", "Command reference"),
+    ("09-ssh-remote-access.md", "SSH & Remote Access", "key-round", "Command reference"),
+    ("10-users-permissions-security.md", "Users & Permissions", "shield", "Command reference"),
+    ("11-packages.md", "Packages", "package", "Command reference"),
+    ("12-time-ntp.md", "Time & NTP", "clock", "Command reference"),
+    ("13-kernel-system.md", "Kernel & Hardware", "cpu", "Command reference"),
+    ("14-docker-containers.md", "Docker & Containers", "container", "Command reference"),
+    ("15-kubernetes.md", "Kubernetes", "ship-wheel", "Command reference"),
+    ("16-aws-cloud.md", "AWS", "cloud", "Command reference"),
+    ("17-windows.md", "Windows", "app-window", "Command reference"),
+    ("20-macos.md", "macOS", "apple", "Command reference"),
+    ("18-web-http-tls.md", "Web, HTTP & TLS", "lock", "Command reference"),
+    ("19-cheatsheet.md", "Cheat Sheet", "clipboard-list", "Command reference"),
 ]
 
 # Modules that get the "Open the 3D course map" banner (when roadmap.json exists)
@@ -354,7 +354,7 @@ def load_modules(warn):
         if re.fullmatch(r"\d+-[\w.-]+\.md", fname) and fname not in listed:
             warn(f"{fname} is not listed in MODULES — appended under 'More'; "
                  "add it to MODULES in build_site.py to set its title, icon and position")
-            mods.append(render_module(fname, title_from_file(fname), "📄", "More"))
+            mods.append(render_module(fname, title_from_file(fname), UI_ICONS["fallback"], "More"))
     by_file = {m["file"]: m for m in mods}
     known = listed | set(by_file)
     missing_links = {}
@@ -640,12 +640,12 @@ def nav_module(mod):
     # one line per module: the sidebar is ~3,400 links, so every byte of template repeats
     return (f'\n<li class="module" data-mod="{mod["sec"]}" data-tone="{tone_of(mod["group"], mod["file"])}">'
             f'<button class="mod-btn" data-target="#{mod["sec"]}"{expanded}>'
-            f'<span class="mod-icon">{mod["icon"]}</span><span class="mod-name">{html.escape(mod["title"])}</span>'
+            f'<span class="mod-icon">{icon(mod["icon"])}</span><span class="mod-name">{html.escape(mod["title"])}</span>'
             f'{chev}</button>{sub_html}</li>')
 
 
 MAP_NAV = ('\n<li class="nav-extra"><a class="map-nav" href="#map">'
-           '<span class="mod-icon">🧭</span><span class="mod-name">3D course map</span></a></li>')
+           f'<span class="mod-icon">{icon(UI_ICONS["map"])}</span><span class="mod-name">3D course map</span></a></li>')
 
 
 def build_nav(mods, has_map):
@@ -676,16 +676,16 @@ def map_banner(roadmap):
             f'<a class="map-banner-btn" href="{map_href("")}">Open the 3D map →</a></div>')
 
 
-HOME_LINKS = [  # (file, icon, title, subtitle) for the home page launchpad
-    (DECODER_FILE, "🔍", "Command Decoder", "What each command means and why it works: ping vs mtr, netstat vs ss…"),
-    ("57-method-protect-risk-ladder.md", "🛟", "Broken, people waiting?", "Start here: the PROTECT loop, the risk ladder and a printable card"),
-    ("21-case-apache-443-dokploy.md", "🧩", "Apache vs Dokploy on 443", "Your real incident as a step-by-step runbook"),
-    ("22-playbook-ports-inventory.md", "🔌", "Who owns this port?", "Every listener mapped to a process, unit and config"),
-    ("27-learn-linux.md", "🐧", "Learn path: Linux first", "Fresher → senior, each step with why and what next"),
-    ("interview-guide.md", "🎤", "Interview practice", "114 prompts by stage, answers collapsed"),
-    (LABS_FILE, "🧪", "Hands-on labs", "Fix a real incident on a disposable server, checked live"),
-    (DRILLS_FILE, "🎯", "Decision drills", "Play a real outage move by move, then read the post-mortem"),
-    ("54-practice-arena.md", "🎮", "Practice Arena", "166 free-first sites and games to practise safely"),
+HOME_LINKS = [  # (file, title, subtitle) for the home page launchpad; a card shows its module's icon
+    (DECODER_FILE, "Command Decoder", "What each command means and why it works: ping vs mtr, netstat vs ss…"),
+    ("57-method-protect-risk-ladder.md", "Broken, people waiting?", "Start here: the PROTECT loop, the risk ladder and a printable card"),
+    ("21-case-apache-443-dokploy.md", "Apache vs Dokploy on 443", "Your real incident as a step-by-step runbook"),
+    ("22-playbook-ports-inventory.md", "Who owns this port?", "Every listener mapped to a process, unit and config"),
+    ("27-learn-linux.md", "Learn path: Linux first", "Fresher → senior, each step with why and what next"),
+    ("interview-guide.md", "Interview practice", "114 prompts by stage, answers collapsed"),
+    (LABS_FILE, "Hands-on labs", "Fix a real incident on a disposable server, checked live"),
+    (DRILLS_FILE, "Decision drills", "Play a real outage move by move, then read the post-mortem"),
+    ("54-practice-arena.md", "Practice Arena", "166 free-first sites and games to practise safely"),
 ]
 
 
@@ -697,24 +697,24 @@ def build_content(mods, roadmap, prove=None):
     for m in mods:
         banner = map_banner(roadmap) if roadmap and m["file"] in MAP_HOST_FILES else ""
         if m["file"] == "README.md":
-            banner += launchpad([(f'#{by_file[f]["sec"]}', ic, t, sub, tone_of(by_file[f]["group"]))
-                                 for f, ic, t, sub in HOME_LINKS if f in by_file])
+            banner += launchpad([(f'#{by_file[f]["sec"]}', by_file[f]["icon"], t, sub, tone_of(by_file[f]["group"]))
+                                 for f, t, sub in HOME_LINKS if f in by_file])
         domain = BY_MODULE.get(m["file"])
         if domain:
             banner += (f'<p class="source-notice"><a href="#{source_anchor(domain)}">Browse saved sources for this library</a>'
                        ' · Source labels distinguish recorded checks, unverified references and discovery links.</p>')
         n_cmds = len({c for c, _ in m.get("cmd_uses", [])})
-        extra, unit = "", ("submodule", "submodules")
+        extra, unit = None, ("submodule", "submodules")
         if m["file"] == DECODER_FILE:
-            extra = f'🧩 {m["body"].count(chr(60) + "div class=" + chr(34) + "cmd-card" + chr(34))} command cards'
+            extra = ("puzzle", f'{m["body"].count(chr(60) + "div class=" + chr(34) + "cmd-card" + chr(34))} command cards')
             unit = ("family", "families")
         elif m["file"] in INTERVIEW_FILES:
             unit = ("topic", "topics")
         elif m["file"] == LABS_FILE:
-            extra, unit = f"🧪 {room_count(HERE)} rooms", ("section", "sections")
+            extra, unit = ("flask-conical", f"{room_count(HERE)} rooms"), ("section", "sections")
         elif m["file"] == DRILLS_FILE:
             n = drill_count(HERE)
-            extra, unit = f"🎯 {n} drill{'s' if n != 1 else ''}", ("section", "sections")
+            extra, unit = ("target", f"{n} drill{'s' if n != 1 else ''}"), ("section", "sections")
         strip = ""
         if prove and m["file"] in prove[1]:
             strip = strip_html(m["file"], prove[1][m["file"]], nodes_by_id, prove[0], map_href)
@@ -1097,6 +1097,7 @@ __UI_CSS__
 __VIEW_BOOT__
 </script>
 __BODY_OPEN__
+__ICON_SPRITE__
 <a class="skip-link" href="#main">Skip to content</a>
 <header id="topbar">
   <button id="hamburger" class="tb-btn" type="button" title="Table of contents" aria-label="Table of contents" aria-controls="sidebar" aria-expanded="false">☰</button>
@@ -2591,7 +2592,7 @@ __EXTERNAL_LINKS_JS__
   }, true);
 
   /* ---------- details panel ---------- */
-  const ICON = { note: "📘", playbook: "🧯", kodekloud: "🎓", course: "🎓", video: "▶️", lab: "🧪", read: "📖", doc: "📄", book: "📚", link: "🔗", interview: "🎤" };
+  const ICON = { note: "📘", playbook: "🧯", kodekloud: "🎓", course: "🎓", video: "▶️", lab: "🧪", read: "📖", doc: "\u{1F4C4}", book: "📚", link: "🔗", interview: "🎤" };
   /* copy via the page's shared helper: clipboard API, else the text in `el` is selected for a manual copy */
   function copyText(str, el, btn) {
     if (window.__handbookCopy) { window.__handbookCopy(str, el, btn); return; }
@@ -3092,9 +3093,7 @@ VARIANTS = {
                       '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
                       '<meta name="color-scheme" content="light dark">\n'
                       '<title>DevOps Troubleshooting Handbook</title>\n'
-                      '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 '
-                      'viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%A7%B0'
-                      '%3C/text%3E%3C/svg%3E">'),
+                      f'<link rel="icon" href="{favicon_href()}">'),
         "body_open": "</head>\n<body>",
         "doc_end": "</body>\n</html>\n",
         "brand_small": "offline handbook",
@@ -3151,6 +3150,9 @@ def render_page(variant, nav, content, legacy, roadmap, has_map, prove_data=None
         ("__NAV__", nav),
     ):
         page = page.replace(key, val)
+    # the sprite: a symbol for every icon the page draws, and the end card's (drawn by the view script)
+    used = set(re.findall(r'<use href="#i-([a-z0-9-]+)"', page + content)) | set(VIEW_ICONS)
+    page = page.replace("__ICON_SPRITE__", sprite(used), 1)
     # content last: module text must never be scanned for placeholders
     return page.replace("__CONTENT__", content, 1)
 
