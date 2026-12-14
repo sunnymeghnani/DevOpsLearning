@@ -113,7 +113,8 @@ class Tokens(unittest.TestCase):
                      ".map-banner-btn (site_ui): Glow --on-tone on --ta-violet #2",
                      ".lab-card.is-running .lab-badge (labs_site): Glow --on-accent on --t-teal",
                      ".drill-tag (drills_site): Bright --on-accent on --tone [--t-amber]",
-                     "#main blockquote (site_ui): Bright --fg on mix(--tone 12%, --bg2) [--t-rose]"):
+                     "#main blockquote (site_ui): Bright --fg on mix(--tone 12%, --bg2) [--t-rose]",
+                     "::selection (site_ui): Bright --on-accent on --accent", "::selection (site_ui): Glow --on-accent on --accent"):
             self.assertIn(want, labels)
 
     def test_dark_is_written_once_and_selected_three_ways(self):  # spec 11.2 #3; a stored "light" on a dark system stays light
@@ -168,14 +169,15 @@ class BuiltPage(unittest.TestCase):
         self.assertLessEqual(len((site_ui.UI_CSS + site_theme.tokens_css()).encode("utf-8")), 40_000)
 
     def test_swept_rules_in_the_page(self):
-        """Review fix 1: the rules that drew text on a module colour below 4.5:1 now use an ink pair
+        """Review fixes 1 and 2: the rules that drew text on a module colour below 4.5:1 now use an ink pair
         (or, for the hover wash, a lighter tint); site_theme.SWEPT measures them as written here."""
         from page_slim import minify_css
         for rule in (".map-banner-btn { background: linear-gradient(120deg, var(--ta-blue), var(--ta-violet)); color: var(--on-tone);",
                      '.env-switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }',
                      "background: var(--ta-teal); color: var(--on-tone); }",
                      "color: var(--on-accent); border: 1px solid var(--v); background: var(--v); white-space: nowrap; }",
-                     "color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }"):
+                     "color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }",
+                     "::selection { background: var(--accent); color: var(--on-accent); }"):           # review fix 2
             for name, t in self.pages.items():
                 self.assertIn(minify_css(rule), t, name)
 

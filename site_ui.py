@@ -381,7 +381,7 @@ body::before { content: ""; position: fixed; inset: -15vh -10vw; z-index: -1; po
     radial-gradient(44vw 36vh at 62% 98%, var(--glow-c), transparent 70%);
   animation: ambient 46s ease-in-out infinite alternate; will-change: transform; }
 @keyframes ambient { to { transform: translate3d(-3vw, 2.5vh, 0) scale(1.06); } }
-::selection { background: color-mix(in srgb, var(--t-blue) 32%, transparent); }
+::selection { background: var(--accent); color: var(--on-accent); }
 html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) transparent; }
 #sidebar, pre, table, #results { scrollbar-width: thin; }
 

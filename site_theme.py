@@ -34,17 +34,23 @@ CHANGED (values that differ from the page before this table)
   #f4f6fb (near-white solids); Glow --chip-bg CHIP_GLOW (white at 8%).
   For contrast: no token value. Every pair in PAIRS and RINGS measures at least 4.5:1 (3:1 for
   RINGS) with the spec's values and today's values of the tokens the spec does not list.
-  Rules changed instead (review fix 1; the SWEPT pairs below measured them, Glow/Bright lowest):
-  - .map-banner-btn (site_ui.py): white on --t-blue -> --t-violet was 2.13/2.09 in Glow (the
-    lighter Glow inks); now --on-tone on --ta-blue -> --ta-violet, the palette's own ink pair.
-  - .env-switch [aria-pressed=true] (site_ui.py): --accent on a --t-blue tint was 3.88 in Bright;
-    now --on-accent on --accent.
-  - .lab-task-n (labs_site.py): --t-teal on its 18% tint was 4.35 in Bright; now --on-tone on
-    --ta-teal.
+  Rules changed instead (review fixes 1 and 2). Each figure is the lowest ratio of the old rule
+  with this table's tokens, and names the look it was measured in; the SWEPT pairs below measure
+  the new rule in both looks.
+  - .map-banner-btn (site_ui.py): white on --t-blue -> --t-violet was Glow 2.13 at the blue end
+    and Glow 2.09 at the violet end (the lighter Glow inks; Bright was 6.70); now --on-tone on
+    --ta-blue -> --ta-violet, the palette's own ink pair.
+  - .env-switch [aria-pressed=true] (site_ui.py): --accent on a --t-blue tint was Bright 3.88
+    (Glow 4.97); now --on-accent on --accent.
+  - .lab-task-n (labs_site.py): --t-teal on its 18% tint was Bright 4.35 (Glow 6.33); now
+    --on-tone on --ta-teal.
   - .drill-tag (drills_site.py): the verdict colour on its own tint, inside a picked choice's tint,
-    was 4.21 in Bright; now --on-accent on the solid verdict colour, as .drill-best already is.
+    was Bright 4.21 (Glow 5.05); now --on-accent on the solid verdict colour, as .drill-best is.
   - .lcard::after (site_ui.py): the hover wash under the card text was the module colour at 22%,
-    which put Bright --fg-dim at 4.02; it is now 14% (no colour value changed).
+    which put Bright --fg-dim at 4.02 (Glow 5.07); it is now 14% (no colour value changed).
+  - ::selection (site_ui.py): a 32% --t-blue tint under every text colour, which kept its own
+    colour; e.g. --out-label on --out-bg Bright 3.18, --term-dim on --term-bg Glow 3.20, and all
+    nine tone inks on --bg2 in Bright; now --on-accent on --accent (Bright 6.15, Glow 8.67).
   Not measured, by decision: the decorative borders named above.
 """
 
@@ -208,7 +214,7 @@ SWEPT = [   # (rule (file), text colours, background colours (every gradient sto
     (".cmd-chips code (command_decoder)", ("--fg",), (_mix(_TONE, 12, "--bg"),), TONE_INKS),
     (".cmd-card h4 (command_decoder)", (_mix(_TONE, 72, "--fg"),), (_mix("--bg", 70, "--bg2"),), TONE_INKS),
     (".mod-section h3 (site_ui)", (_mix(_TONE, 72, "--fg"),), ("--card",), TONE_INKS),
-    ("::selection (site_ui)", ("--fg",), (_mix("--t-blue", 32, "--bg2"),), None),
+    ("::selection (site_ui)", ("--on-accent",), ("--accent",), None),
     (".env-switch [aria-pressed=true] (site_ui)", ("--on-accent",), ("--accent",), None),
     (".module.active > .mod-btn (site_ui)", ("--fg",), (_mix(_TONE, 20, _SIDEBAR),), TONE_INKS),
     (".subnav a.current (site_ui)", (_TONE,), (_mix(_TONE, 12, _SIDEBAR),), TONE_INKS),
