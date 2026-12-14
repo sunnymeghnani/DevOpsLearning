@@ -47,6 +47,7 @@ from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
 from backnav_site import BACKNAV_CSS, BACKNAV_HTML, BACKNAV_SCRIPT
 from focus_site import FOCUS_CSS, FOCUS_SCRIPT
 from site_view import VIEW_BOOT_JS, VIEW_CSS, VIEW_SCRIPT
+from site_theme import tokens_css
 from avail_site import AVAIL_CSS, AVAIL_SCRIPT, data_script as avail_data_script
 from keycmd_site import KEYCMD_CSS, annotate as annotate_key_commands
 from page_slim import EXTERNAL_LINKS_JS, compact_html, minify_css, minify_js
@@ -637,7 +638,7 @@ def nav_module(mod):
             if sub_html else "")
     expanded = ' aria-expanded="false"' if sub_html else ""
     # one line per module: the sidebar is ~3,400 links, so every byte of template repeats
-    return (f'\n<li class="module" data-mod="{mod["sec"]}" data-tone="{tone_of(mod["group"])}">'
+    return (f'\n<li class="module" data-mod="{mod["sec"]}" data-tone="{tone_of(mod["group"], mod["file"])}">'
             f'<button class="mod-btn" data-target="#{mod["sec"]}"{expanded}>'
             f'<span class="mod-icon">{mod["icon"]}</span><span class="mod-name">{html.escape(mod["title"])}</span>'
             f'{chev}</button>{sub_html}</li>')
@@ -718,7 +719,7 @@ def build_content(mods, roadmap, prove=None):
         if prove and m["file"] in prove[1]:
             strip = strip_html(m["file"], prove[1][m["file"]], nodes_by_id, prove[0], map_href)
         parts.append(f'''
-<section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"])}" style="--h-d:{m["est"]}px">
+<section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"], m["file"])}" style="--h-d:{m["est"]}px">
   {module_hero(m, n_cmds, extra, unit)}
   {banner}
   {m["body"]}{strip}
@@ -767,40 +768,9 @@ MAP_OVERLAY = r"""
 TEMPLATE = r"""__DOC_START__
 <style>
 __SOURCE_CSS__
-/* ===== theme tokens =====================================================
-   Light palette on bare :root; dark palette when the OS prefers dark (unless
-   the reader picked light) and again when the reader picked dark. The theme
-   toggle only sets data-theme on the root element; every colour comes from here.
-   ======================================================================== */
-:root {
-  color-scheme: light;
-  --bg: #f7f9fb; --bg2: #ffffff; --bg3: #eef2f6; --fg: #1c2733; --fg-dim: #576775;
-  --accent: #0b69c7; --accent2: #157347; --border: #d7dfe7; --code-bg: #f0f3f7;
-  --mark: #ffe58f; --danger: #b42318; --on-accent: #ffffff;
-  --accent-soft: rgba(11, 107, 203, .10); --banner-a: rgba(11, 107, 203, .10); --banner-b: rgba(21, 115, 71, .08);
-  --shadow: rgba(16, 32, 52, .16); --shadow-strong: rgba(16, 32, 52, .28); --scrim: rgba(16, 26, 38, .38);
-  --node-hi: #ffffff; --check-ink: #0b1a10;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0f141a; --bg2: #161d26; --bg3: #1d2733; --fg: #d8e1ea; --fg-dim: #8e9cab;
-    --accent: #4da3ff; --accent2: #7ee0a3; --border: #263241; --code-bg: #10171f;
-    --mark: #6b5300; --danger: #ff7b72; --on-accent: #0f141a;
-    --accent-soft: rgba(77, 163, 255, .13); --banner-a: rgba(77, 163, 255, .14); --banner-b: rgba(126, 224, 163, .10);
-    --shadow: rgba(0, 0, 0, .45); --shadow-strong: rgba(0, 0, 0, .55); --scrim: rgba(0, 0, 0, .5);
-    --node-hi: #ffffff; --check-ink: #0b1a10;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0f141a; --bg2: #161d26; --bg3: #1d2733; --fg: #d8e1ea; --fg-dim: #8e9cab;
-  --accent: #4da3ff; --accent2: #7ee0a3; --border: #263241; --code-bg: #10171f;
-  --mark: #6b5300; --danger: #ff7b72; --on-accent: #0f141a;
-  --accent-soft: rgba(77, 163, 255, .13); --banner-a: rgba(77, 163, 255, .14); --banner-b: rgba(126, 224, 163, .10);
-  --shadow: rgba(0, 0, 0, .45); --shadow-strong: rgba(0, 0, 0, .55); --scrim: rgba(0, 0, 0, .5);
-  --node-hi: #ffffff; --check-ink: #0b1a10;
-}
+/* theme tokens (light on :root, dark for a dark system unless the reader picked light, and for a
+   reader who picked dark): one table in site_theme.py. The toggle only sets data-theme on the root. */
+__THEME_TOKENS__
 /* layout tokens: --tb is the topbar height without the notch inset */
 :root { --tb: 54px; --gutter: 16px; --tb-total: var(--tb); }
 
@@ -3161,6 +3131,7 @@ def render_page(variant, nav, content, legacy, roadmap, has_map, prove_data=None
         ("__BODY_OPEN__", v["body_open"]),
         ("__DOC_END__", v["doc_end"]),
         ("__VIEW_BOOT__", VIEW_BOOT_JS),
+        ("__THEME_TOKENS__", tokens_css()),
         ("__SOURCE_CSS__", SOURCE_CSS + INTERVIEW_CSS + DECODER_CSS + LABS_CSS + DRILLS_CSS + PROVE_CSS + BACKNAV_CSS + FOCUS_CSS + KEYCMD_CSS + AVAIL_CSS
                            + VIEW_CSS),
         ("__SOURCE_SCRIPT__", SOURCE_SCRIPT + DECODER_SCRIPT + avail_data_script(HERE) + AVAIL_SCRIPT

@@ -1,0 +1,173 @@
+"""The theme tokens (site_theme.py): one table, two looks (Bright light, Glow dark), a colour per module.
+
+Tokens checks the table against the spec (§8.2, §8.3 and the plan's token table), measures every
+text pair with the WCAG formula and reads the emitted CSS; it imports nothing that needs markdown,
+so it runs on the host. BuiltPage reads the built index.html and artifact.html; it imports
+build_site, which needs the markdown library, so it runs in the Docker gate.
+"""
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = ("index.html", "artifact.html")
+sys.path.insert(0, str(ROOT))
+
+import site_theme  # noqa: E402
+import site_theme as T  # noqa: E402
+import site_ui  # noqa: E402
+from site_ui import GROUP_TONES, MODULE_TONES, tone_of  # noqa: E402
+
+build_site = None   # imported in BuiltPage.setUpClass (build_site needs markdown)
+
+BASE = {"--bg": ("#f6f7fb", "#070b18"), "--bg2": ("#ffffff", "#0e1428"), "--bg3": ("#eef1f8", "#151d38"),
+        "--fg": ("#1b2233", "#e6ecff"), "--fg-dim": ("#5b6478", "#9fb0d8"), "--border": ("#e6e9f2", "#23305a"),
+        "--accent": ("#0b5fc0", "#7db4ff")}
+
+# Written out by hand from the plan's token table (Bright, Glow); None = not defined in that theme.
+# A cell the plan leaves to the builder is BUILDER and is not compared.
+BUILDER = object()
+SPEC_TOKENS = {
+    "--term-bg": ("#10172a", "#050814"), "--term-fg": ("#e6ecff", "#d8e1ff"), "--term-border": (BUILDER, "#1c2647"),
+    "--out-bg": ("#eef1f8", "#050814"), "--out-fg": ("#334155", "#9fb0d8"), "--out-border": ("#e6e9f2", "#2a3766"),
+    "--out-line": ("solid", "dashed"), "--out-label": ("#5b6478", "#8b9bc8"),
+    "--alt-bg": ("#e6fffa", BUILDER), "--alt-fg": ("#134e4a", "#c4f5ec"), "--alt-border": ("#0d9488", "rgba(45,212,191,.45)"),
+    "--card-shadow": ("0 8px 24px -16px rgba(30,40,80,.35)", "none"),
+    "--next-a": ("#1b2233", "#13204a"), "--next-b": ("#1b2233", "#1c1440"), "--next-border": ("#1b2233", "#3b4fa0"),
+    "--next-label": ("#ffd08a", "#8fb4ff"), "--next-name": ("#ffffff", "#e6ecff"),
+    "--on-tone": ("#ffffff", "#0b1022"),
+    "--hero-a": (None, "#141a33"), "--hero-b": (None, "#0b1022"), "--hero-fg": ("#ffffff", None),
+    "--tile-a": (BUILDER, None), "--tile-b": (BUILDER, None), "--tile-fg": (None, "#0b1022"),
+    "--chip-bg": (BUILDER, BUILDER), "--chip-fg": (None, "#c9d4f5"),
+    "--badge-a": ("#1b2233", None), "--badge-b": ("#1b2233", None), "--badge-fg": ("#ffffff", None),
+}
+
+# spec §8.3, all nine rows: Glow ink, Glow gradient (a → b), Bright band (a → b), Bright ink
+_P = """amber  #ffb45e #ffb347 #ff7a18 #c2410c #9a3412 #9a3412
+        blue   #7db4ff #6fb1ff #3b82f6 #1d5fd1 #1e40af #1d4ed8
+        violet #c0a5ff #d0b8ff #9d74fb #6d3fd6 #5b21b6 #6d28d9
+        teal   #4fd8c4 #5eead4 #14b8a6 #0f766e #115e59 #0f6b63
+        rose   #ff8fa3 #ff9fb0 #f43f5e #be123c #9f1239 #be123c
+        green  #7ddf8f #86efac #22c55e #15803d #166534 #166534
+        cyan   #67d4f8 #7dd3fc #0ea5e9 #0369a1 #075985 #075985
+        pink   #f59be0 #f5a8e6 #d946ef #a21caf #86198f #a21caf
+        slate  #b4c0dc #cbd5e1 #94a3b8 #475569 #334155 #475569"""
+SPEC_PALETTE = {row.split()[0]: dict(zip(("glow_ink", "glow_a", "glow_b", "band_a", "band_b", "ink"), row.split()[1:]))
+                for row in _P.splitlines()}
+
+
+class Tokens(unittest.TestCase):
+    def test_spec_values(self):
+        for tok, pair in BASE.items():
+            self.assertEqual(T.TOKENS[tok], pair, tok)
+        for tok, pair in SPEC_TOKENS.items():
+            self.assertIn(tok, T.TOKENS)
+            for theme, want in zip(("Bright", "Glow"), pair):
+                if want is not BUILDER:
+                    self.assertEqual(T.TOKENS[tok][("Bright", "Glow").index(theme)], want, f"{theme} {tok}")
+        self.assertEqual(len(SPEC_PALETTE), 9)
+        for name, row in SPEC_PALETTE.items():
+            self.assertEqual(T.PALETTE[name], row, name)
+        self.assertEqual(SPEC_PALETTE["amber"], {"glow_ink": "#ffb45e", "glow_a": "#ffb347", "glow_b": "#ff7a18",
+                                                 "band_a": "#c2410c", "band_b": "#9a3412", "ink": "#9a3412"})
+        self.assertEqual(list(T.PALETTE), ["amber", "blue", "violet", "teal", "rose", "green", "cyan", "pink", "slate"])
+        self.assertEqual(T.TOKENS["--card"], T.TOKENS["--bg2"])              # the card the reader sees is the card the pairs measure
+        self.assertEqual(T.TOKENS["--card-border"], T.TOKENS["--border"])
+
+    def test_tone_tokens(self):
+        for name, row in T.PALETTE.items():
+            self.assertEqual(T.TOKENS["--t-" + name], (row["ink"], row["glow_ink"]), name)
+            self.assertEqual(T.TOKENS["--ta-" + name], (row["band_a"], row["glow_a"]), name)
+            self.assertEqual(T.TOKENS["--tb-" + name], (row["band_b"], row["glow_b"]), name)
+        css = T.tokens_css()
+        for name in T.PALETTE:
+            self.assertIn(f'[data-tone="{name}"]{{--tone:var(--t-{name});--tone-a:var(--ta-{name});--tone-b:var(--tb-{name})}}', css)
+        self.assertNotIn('[data-tone="sky"]', css)
+        self.assertIn("--t-sky:var(--t-cyan)", css)                    # kept only as an alias
+
+    def test_helpers(self):
+        self.assertAlmostEqual(T.contrast("#000000", "#ffffff"), 21.0, places=1)
+        self.assertAlmostEqual(T.contrast("#ffffff", "#000000"), 21.0, places=1)   # order does not matter
+        self.assertAlmostEqual(T.contrast("#777777", "#ffffff"), 4.48, places=2)
+        self.assertEqual(T.over("#ffffff", 0.0, "#123456"), "#123456")
+        self.assertEqual(T.over("#ffffff", 1.0, "#123456"), "#ffffff")
+        self.assertEqual(T.over("#ffffff", 0.5, "#000000"), "#808080")
+
+    def test_contrast_of_every_pair(self):                       # spec 11.2 #2
+        self.assertAlmostEqual(T.contrast("#000000", "#ffffff"), 21.0, places=1)
+        self.assertGreater(len(T.PAIRS), 90)
+        for label, fg, bg in T.PAIRS:
+            self.assertGreaterEqual(T.contrast(fg, bg), 4.5, label)
+        for label, fg, bg in T.RINGS:
+            self.assertGreaterEqual(T.contrast(fg, bg), 3.0, label)
+        self.assertEqual(len(T.RINGS), 4)
+        labels = [p[0] for p in T.PAIRS]
+        self.assertEqual(len(labels), len(set(labels)))
+        for want in ("Bright --fg-dim on --bg3", "Glow --term-prompt on --term-bg", "Glow --out-label on --out-bg",
+                     "Bright --next-label on --next-a", "Glow --alt-fg on --alt-bg", "rose: Bright ink on --bg3",
+                     "blue: Glow #0b1022 on glow_b", "green: Bright #ffffff on band_a", "pink: Bright ink on --chip-bg",
+                     "Glow --chip-fg on --chip-bg over --hero-b", "slate: Bright --badge-fg on --badge-a",
+                     "violet: Glow --badge-fg on --badge-b"):
+            self.assertIn(want, labels)
+
+    def test_dark_is_written_once_and_selected_three_ways(self):  # spec 11.2 #3; a stored "light" on a dark system stays light
+        css = T.tokens_css()
+        self.assertEqual(css.count(":root{"), 1)
+        self.assertEqual(css.count('@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){'), 1)
+        self.assertEqual(css.count(':root[data-theme="dark"]{'), 1)
+        self.assertEqual(css.count("--bg:"), 3)
+        self.assertEqual(css.count("--hero-a:"), 2)               # undefined in Bright
+        for tok in ("--hero-fg", "--tile-a", "--tile-b", "--badge-a", "--badge-b", "--badge-fg"):   # undefined in Glow
+            self.assertEqual(css.count(tok + ":"), 3, tok)        # :root also applies in dark, so both dark blocks reset it
+            self.assertEqual(css.count(tok + ":initial"), 2, tok)
+        # not a token, but it lives in the blocks this replaces; the ";" keeps "(prefers-color-scheme:dark)" out of the count
+        self.assertEqual(css.count("color-scheme:light;"), 1)
+        self.assertEqual(css.count("color-scheme:dark;"), 2)
+        self.assertEqual(css.count("color-scheme:"), 4)
+        dark = css[css.index("@media"):]
+        light = css[:css.index("@media")]
+        for tok, (bright, glow) in T.TOKENS.items():
+            if bright is not None:
+                self.assertIn(f"{tok}:{bright}", light, tok)
+            if glow is not None and glow != bright:
+                self.assertEqual(dark.count(f"{tok}:{glow}"), 2, tok)
+
+    def test_module_tones(self):
+        want = dict(zip("01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 20 18 19".split(),
+                        "amber blue rose pink green cyan teal violet green rose amber cyan pink blue violet amber cyan pink teal green".split()))
+        got = {f[:2]: tone for f, tone in MODULE_TONES.items()}
+        self.assertEqual(got, want)
+        seq = list(want.values())                                 # sidebar order
+        self.assertTrue(all(a != b for a, b in zip(seq, seq[1:])))
+        self.assertEqual(GROUP_TONES["Command reference"], "cyan")
+        self.assertEqual(tone_of("Command reference", "08-dns.md"), "violet")
+        self.assertEqual(tone_of("Labs"), "teal")
+        self.assertEqual(tone_of("More", "99-new.md"), "slate")
+        for tone in list(GROUP_TONES.values()) + list(MODULE_TONES.values()):
+            self.assertIn(tone, T.PALETTE)                         # every tone the page writes has a rule
+
+
+class BuiltPage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        global build_site
+        import build_site  # noqa: F811
+        cls.pages = {n: (ROOT / n).read_text(encoding="utf-8") for n in PAGES}
+
+    def test_one_token_source_in_the_page(self):
+        for name, t in self.pages.items():
+            self.assertEqual(t.count(site_theme.tokens_css()), 1, name)
+        self.assertNotRegex(build_site.TEMPLATE, r"--bg2?:")
+        self.assertNotRegex(site_ui.UI_CSS, r"--t-blue:")
+        self.assertLessEqual(len((site_ui.UI_CSS + site_theme.tokens_css()).encode("utf-8")), 40_000)
+
+    def test_module_colours_reach_the_page(self):
+        for name, t in self.pages.items():                        # both pages
+            self.assertRegex(t, r'<section class="mod-section" id="m08"[^>]*data-tone="violet"', name)
+            self.assertRegex(t, r'<li class="module" data-mod="m01" data-tone="amber"', name)
+            self.assertNotIn('data-tone="sky"', t, name)          # prove_site.py's cards included
+            self.assertIn('<a class="lcard" data-tone="cyan" href="http', t, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

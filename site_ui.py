@@ -10,7 +10,8 @@ index and the text that "copy" puts on the clipboard are unchanged:
     <em>, so commands, output and explanations read apart;
   * blockquotes that start with ⚠️ / ✅ / 💡 / ℹ️ … become coloured callouts;
   * each module opens with a hero card (icon tile, group, stats) and every sidebar
-    group has a colour tone, shared with its modules;
+    group has a colour tone, shared with its modules (a command-reference module has
+    its own: MODULE_TONES; the colours and every theme token are in site_theme.py);
   * the map banner gets a small CSS-3D tower and the home page a launchpad.
 
 Motion respects prefers-reduced-motion; nothing loads from the network.
@@ -28,12 +29,22 @@ GROUP_TONES = {
     "Real incidents & playbooks": "amber",
     "Real-world problems & OSS toolbox": "rose",
     "Learn: fresher → senior": "teal",
-    "Command reference": "sky",
+    "Command reference": "cyan",
+}
+# command-reference modules each have their own colour (spec §8.3); sidebar neighbours never share one
+MODULE_TONES = {
+    "01-storage-disk.md": "amber", "02-network.md": "blue", "03-cpu-performance.md": "rose", "04-memory.md": "pink",
+    "05-processes.md": "green", "06-logs-journal.md": "cyan", "07-services-systemd.md": "teal", "08-dns.md": "violet",
+    "09-ssh-remote-access.md": "green", "10-users-permissions-security.md": "rose", "11-packages.md": "amber",
+    "12-time-ntp.md": "cyan", "13-kernel-system.md": "pink", "14-docker-containers.md": "blue",
+    "15-kubernetes.md": "violet", "16-aws-cloud.md": "amber", "17-windows.md": "cyan", "20-macos.md": "pink",
+    "18-web-http-tls.md": "teal", "19-cheatsheet.md": "green",
 }
 
 
-def tone_of(group):
-    return GROUP_TONES.get(group, "slate")
+def tone_of(group, fname=None):
+    """A module's own colour, else its group's, else slate (the colours are site_theme.PALETTE)."""
+    return MODULE_TONES.get(fname) or GROUP_TONES.get(group, "slate")
 
 
 # --------------------------------------------------------------------------- #
@@ -360,35 +371,7 @@ def search_texts(html_text):
 
 UI_CSS = r"""
 /* ======================= visual layer (site_ui.py) ======================= */
-:root {
-  --t-blue: #0b6bcb; --t-violet: #7c3aed; --t-amber: #a44c08; --t-rose: #be123c; --t-teal: #0f766e;
-  --t-sky: #0369a1; --t-slate: #475569;
-  --card: rgba(255, 255, 255, .82); --card-border: #dbe3ec; --card-hi: rgba(255, 255, 255, .9);
-  --glow-a: rgba(11, 107, 203, .13); --glow-b: rgba(124, 58, 237, .10); --glow-c: rgba(15, 118, 110, .09);
-  --term-bg: #0e1621; --term-bar: #172231; --term-border: #22303f; --term-fg: #d9e4ef;
-  --term-dim: #7d8fa3; --term-cmd: #f1f6fb; --term-note: #fbbf24; --term-prompt: #4ade80;
-  --tone: var(--t-blue);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --t-blue: #4da3ff; --t-violet: #a78bfa; --t-amber: #fbbf24; --t-rose: #fb7185; --t-teal: #2dd4bf;
-    --t-sky: #38bdf8; --t-slate: #94a3b8;
-    --card: rgba(22, 29, 38, .74); --card-border: #243142; --card-hi: rgba(255, 255, 255, .045);
-    --glow-a: rgba(77, 163, 255, .13); --glow-b: rgba(167, 139, 250, .10); --glow-c: rgba(45, 212, 191, .08);
-    --term-bg: #0a1018; --term-bar: #121b26; --term-border: #1f2b3a;
-  }
-}
-:root[data-theme="dark"] {
-  --t-blue: #4da3ff; --t-violet: #a78bfa; --t-amber: #fbbf24; --t-rose: #fb7185; --t-teal: #2dd4bf;
-  --t-sky: #38bdf8; --t-slate: #94a3b8;
-  --card: rgba(22, 29, 38, .74); --card-border: #243142; --card-hi: rgba(255, 255, 255, .045);
-  --glow-a: rgba(77, 163, 255, .13); --glow-b: rgba(167, 139, 250, .10); --glow-c: rgba(45, 212, 191, .08);
-  --term-bg: #0a1018; --term-bar: #121b26; --term-border: #1f2b3a;
-}
-[data-tone="blue"] { --tone: var(--t-blue); }     [data-tone="violet"] { --tone: var(--t-violet); }
-[data-tone="amber"] { --tone: var(--t-amber); }   [data-tone="rose"] { --tone: var(--t-rose); }
-[data-tone="teal"] { --tone: var(--t-teal); }     [data-tone="sky"] { --tone: var(--t-sky); }
-[data-tone="slate"] { --tone: var(--t-slate); }
+/* theme tokens, tone colours and the [data-tone] rules: site_theme.py */
 
 /* ambient light behind everything (one composited layer; drifts slowly) */
 body::before { content: ""; position: fixed; inset: -15vh -10vw; z-index: -1; pointer-events: none;

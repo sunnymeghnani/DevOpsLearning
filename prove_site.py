@@ -208,7 +208,7 @@ def strip_html(fname, topics, nodes_by_id, catalog, map_href):
         # titles only on the billing warning: the strips repeat on every module page, so they stay lean
         badges = "".join(f'<span class="badge{cls}"' + (f' title="{_esc(tip)}"' if cls else "") + f'>{_esc(txt)}</span>'
                          for txt, cls, tip in site_badges(s))
-        cards.append(f'<a class="lcard" data-tone="sky" href="{_esc(url or s["url"])}" target="_blank" rel="noopener">'
+        cards.append(f'<a class="lcard" data-tone="cyan" href="{_esc(url or s["url"])}" target="_blank" rel="noopener">'
                      f'<small>↗ Outside practice</small><b>{_esc(label)}</b><span class="ps-b">{badges}</span></a>')
     shown = [t for t in topics if t in nodes_by_id][:STRIP_TOPICS]
     chips = "".join(f'<a class="chip" href="{_esc(map_href(t))}">🧭 {_esc(short_title(nodes_by_id[t].get("title", t)))}</a>'
