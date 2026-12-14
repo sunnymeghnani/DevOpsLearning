@@ -17,6 +17,7 @@ Motion respects prefers-reduced-motion; nothing loads from the network.
 """
 import html
 import re
+from html.parser import HTMLParser
 
 from page_slim import minify_css, minify_script
 
@@ -269,6 +270,92 @@ def launchpad(links):
         f'<b>{html.escape(title)}</b><small>{html.escape(sub)}</small></a>'
         for href, icon, title, sub, tone in links)
     return f'<nav class="launch no-index" aria-label="Quick start">{cards}</nav>'
+
+
+# --------------------------------------------------------------------------- #
+# the search index's texts, read the way the page script's buildIndex/textOf do
+# --------------------------------------------------------------------------- #
+INDEXED = {"h2", "h3", "summary", "p", "li", "pre", "td", "th"}
+LI_BLOCKS = {"p", "ul", "ol", "pre", "table", "blockquote", "div"}   # an li's own text leaves these out
+JS_SPACE = re.compile("[\t\n\v\f\r    -     　﻿]+")   # JS \s
+
+
+class _Node:
+    __slots__ = ("tag", "skip", "kids")
+
+    def __init__(self, tag, skip):
+        self.tag, self.skip, self.kids = tag, skip, []
+
+
+class _Tree(HTMLParser):
+    """A plain element tree; `skip` marks an element inside (or being) a .no-index element."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = _Node("", False)
+        self.stack = [self.root]
+
+    def _add(self, tag, attrs):
+        top = self.stack[-1]
+        node = _Node(tag, top.skip or "no-index" in (dict(attrs).get("class") or "").split())
+        top.kids.append(node)
+        return node
+
+    def handle_starttag(self, tag, attrs):
+        node = self._add(tag, attrs)
+        if tag not in VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self._add(tag, attrs)
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        self.stack[-1].kids.append(data)
+
+
+def _text(node):
+    return "".join(k if isinstance(k, str) else _text(k) for k in node.kids)
+
+
+def _first_code(node):
+    for k in node.kids:
+        if not isinstance(k, str):
+            if k.tag == "code":
+                return k
+            found = _first_code(k)
+            if found:
+                return found
+    return None
+
+
+def search_texts(html_text):
+    """The texts the page's search indexes, in page order: each h2, h3, summary, p, li, pre, td and th
+    outside .no-index; a pre's first code, an li's own text without its block children; whitespace
+    collapsed, trimmed and lower-cased; empty texts skipped."""
+    p = _Tree()
+    p.feed(html_text)
+    p.close()
+    out, todo = [], [p.root]
+    while todo:
+        node = todo.pop()
+        if node.tag in INDEXED and not node.skip:
+            if node.tag == "pre":
+                t = _text(_first_code(node) or node)
+            elif node.tag == "li":
+                t = "".join(k if isinstance(k, str) else "" if k.tag in LI_BLOCKS else _text(k) for k in node.kids)
+            else:
+                t = _text(node)
+            t = JS_SPACE.sub(" ", t).strip(" ").lower()
+            if t:
+                out.append(t)
+        todo.extend(k for k in reversed(node.kids) if not isinstance(k, str))
+    return out
 
 
 UI_CSS = r"""
@@ -587,17 +674,20 @@ UI_SCRIPT = r"""<script>
 
   /* reading progress through the current module: top beam + ring on the back-to-top button */
   var bar = document.getElementById("readbar"), totop = document.getElementById("totop");
-  var secs = Array.prototype.slice.call(main.querySelectorAll(":scope > .mod-section"));
+  var all = Array.prototype.slice.call(main.querySelectorAll(":scope > .mod-section")), secs = [];
   var tops = [], dirty = true, queued = false, curTone = "";
   function measure() {
     var sy = window.scrollY;
+    /* only the modules on show: the module view and focus mode hide the others with data-fx-off (site_view.py) */
+    secs = all.filter(function (s) { return !s.hasAttribute("data-fx-off"); });
     tops = secs.map(function (s) { return s.getBoundingClientRect().top + sy; });
     dirty = false;
   }
   function update() {
     queued = false;
-    if (!secs.length || !bar) return;
+    if (!bar) return;
     if (dirty) measure();
+    if (!secs.length) return;
     var y = window.scrollY + window.innerHeight * 0.3, lo = 0, hi = tops.length - 1, i = 0;
     while (lo <= hi) { var mid = (lo + hi) >> 1; if (tops[mid] <= y) { i = mid; lo = mid + 1; } else hi = mid - 1; }
     var start = tops[i], end = i + 1 < tops.length ? tops[i + 1] : start + secs[i].offsetHeight;

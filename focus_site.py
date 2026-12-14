@@ -28,7 +28,8 @@ State lives in the URL hash "#read.TOPIC.ANCHOR" (focus) or "#read.TOPIC.ANCHOR.
 (learning mode; MODULE names the shown module when "Next module" moved on from the topic's own), bare characters only like "#map.ID", so it survives a reload and the claude.ai host frame,
 and plain "#anchor" links keep working exactly as before. Opening pushes one history entry through
 backnav_site.py (Back returns to the map topic); Previous / Next / Show whole module replace it.
-Hidden elements carry data-fx-off="f" (focus) or "l" (lock); the scrollspy skips them.
+Hidden elements carry data-fx-off="f" (focus) or "l" (lock); the scrollspy skips them. The module view
+(site_view.py) owns "m": apply() suspends it, exit() resumes it on the module the reader ends up in.
 """
 from page_slim import minify_css, minify_js
 
@@ -316,6 +317,7 @@ FOCUS_SCRIPT = r"""<script>
   function apply(t, i, whole, mod, moved, at) {
     var L = items(t), x = L[i], rng, keep, path, p, c, home;
     if (!x) return false;
+    if (W.__view) W.__view.suspend();   // the module view steps aside: focus mode owns the page (site_view.py)
     unhide(hid); unlock(); stale = 0;
     if (end) { end.remove(); end = null; }
     if (openedFor !== t) { opened.clear(); openedFor = t; }   // "Open anyway" holds for the topic it was chosen in
@@ -378,6 +380,7 @@ FOCUS_SCRIPT = r"""<script>
     R.classList.remove("fx-on", "fx-sec"); R.style.removeProperty("--fx-h");
     cur = null;
     if (!keepUrl && RX.test(location.hash)) rs("#" + a);
+    if (W.__view) W.__view.resume(a);   // back to one module: the one the reader ends up in (site_view.py)
     layout();
   }
   /* keep the block at the reading line in place while sections above open or close: walk down from #main to

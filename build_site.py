@@ -46,6 +46,7 @@ from drills_site import DRILLS_FILE, DRILLS_CSS, DRILLS_SCRIPT, drills_markdown,
 from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
 from backnav_site import BACKNAV_CSS, BACKNAV_HTML, BACKNAV_SCRIPT
 from focus_site import FOCUS_CSS, FOCUS_SCRIPT
+from site_view import VIEW_BOOT_JS, VIEW_CSS, VIEW_SCRIPT
 from avail_site import AVAIL_CSS, AVAIL_SCRIPT, data_script as avail_data_script
 from keycmd_site import KEYCMD_CSS, annotate as annotate_key_commands
 from page_slim import EXTERNAL_LINKS_JS, compact_html, minify_css, minify_js
@@ -1122,6 +1123,8 @@ __UI_CSS__
 /* apply the saved theme before first paint (storage may be unavailable) */
 (function () { try { var t = window.localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) { /* no storage */ } })();
 (function () { try { var v = window.localStorage.getItem("handbook-env"); if (v === "onprem" || v === "cloud") document.documentElement.setAttribute("data-env", v); } catch (e) { /* no storage */ } })();
+/* the module view's first paint (site_view.py): only Home, or nothing for a deep link, until the view script runs */
+__VIEW_BOOT__
 </script>
 __BODY_OPEN__
 <a class="skip-link" href="#main">Skip to content</a>
@@ -1212,6 +1215,7 @@ __EXTERNAL_LINKS_JS__
 
   /* ---------- jumping: instant scroll, then re-align once lazily rendered sections settle ---------- */
   function jumpTo(el, block) {
+    if (window.__view) window.__view.reveal(el);   // show the target's module first (site_view.py; returns at once for null)
     if (!el) return;
     if (window.__sourcesReveal) window.__sourcesReveal(el);
     for (let parent = el; parent; parent = parent.parentElement) {
@@ -1266,6 +1270,7 @@ __EXTERNAL_LINKS_JS__
 
   /* ---------- old bookmarks (#mod0 … #mod20) -> stable ids ---------- */
   const LEGACY = __LEGACY_JSON__;
+  window.__handbookLegacy = LEGACY;   // the module view maps #modN too (site_view.py)
   const lm = /^#mod(\d+)$/.exec(location.hash);
   if (lm && LEGACY[lm[1]]) {
     try { history.replaceState(null, "", "#" + LEGACY[lm[1]]); } catch (_) { /* ignore */ }
@@ -3153,9 +3158,11 @@ def render_page(variant, nav, content, legacy, roadmap, has_map, prove_data=None
         ("__DOC_START__", v["doc_start"]),
         ("__BODY_OPEN__", v["body_open"]),
         ("__DOC_END__", v["doc_end"]),
-        ("__SOURCE_CSS__", SOURCE_CSS + INTERVIEW_CSS + DECODER_CSS + LABS_CSS + DRILLS_CSS + PROVE_CSS + BACKNAV_CSS + FOCUS_CSS + KEYCMD_CSS + AVAIL_CSS),
+        ("__VIEW_BOOT__", VIEW_BOOT_JS),
+        ("__SOURCE_CSS__", SOURCE_CSS + INTERVIEW_CSS + DECODER_CSS + LABS_CSS + DRILLS_CSS + PROVE_CSS + BACKNAV_CSS + FOCUS_CSS + KEYCMD_CSS + AVAIL_CSS
+                           + VIEW_CSS),
         ("__SOURCE_SCRIPT__", SOURCE_SCRIPT + DECODER_SCRIPT + avail_data_script(HERE) + AVAIL_SCRIPT
-                              + LABS_SCRIPT + DRILLS_SCRIPT + FOCUS_SCRIPT + BACKNAV_SCRIPT),
+                              + LABS_SCRIPT + DRILLS_SCRIPT + VIEW_SCRIPT + FOCUS_SCRIPT + BACKNAV_SCRIPT),
         ("__BACKNAV_HTML__", BACKNAV_HTML),
         ("__EXTERNAL_LINKS_JS__", EXTERNAL_LINKS_JS),
         ("__UI_CSS__", UI_CSS),

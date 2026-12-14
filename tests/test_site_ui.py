@@ -117,6 +117,13 @@ class BuiltPage(unittest.TestCase):
         self.assertNotRegex(self.art, r'<(?:script|link)[^>]+(?:src|href)="https?://')
         self.assertIn("prefers-reduced-motion", self.art)
 
+    def test_refresh_page_cap(self):
+        self.assertLessEqual(len(self.html.encode("utf-8")), 15_680_000)
+
+    def test_reading_progress_skips_hidden_modules(self):
+        from site_ui import UI_SCRIPT
+        self.assertIn("data-fx-off", UI_SCRIPT)
+
 
 if __name__ == "__main__":
     unittest.main()

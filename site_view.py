@@ -1,0 +1,140 @@
+"""The module view: opening a module shows only that module (spec §7.2, §7.3).
+
+Every `#main > .mod-section` except the shown one carries data-fx-off="m"; focus_site.py's
+`[data-fx-off]` rule hides it, and the scrollspy, the Back pill and the reading progress already
+skip such sections. The view only ever sets and removes the value "m": focus mode owns "f" and
+learning-mode locks own "l". While focus mode reads (#read.…) the view is suspended and holds
+nothing; when focus ends it resumes on the module the reader ends up in.
+
+Which module: the hash's element decides (its module), legacy #modN ids map first, a bare or
+unknown hash on load shows Home, and after load a hash that names nothing in a module (the skip
+link's #main, a stale id, #read.… or an overlay's #map/#drill./#lab.) leaves the shown module as
+it is. Back onto a spot that backnav_site.py saved (history.state.bnY/bnA) shows that spot's
+module before backnav restores the scroll. Jumps go through the page's jumpTo, which calls
+`__view.reveal(el)` first, so the sidebar, search, cross-references and chips switch the view.
+
+First paint: VIEW_BOOT_JS runs in the theme script in the head (in artifact.html too, before the
+content); its root classes hide all but Home (vw-boot) or every module for a deep link (vw-deep)
+until the view script runs; a load listener drops both. Without JavaScript nothing is hidden.
+
+VIEW_CORE_JS is the DOM-free core (window.__viewCore; module.exports under node, for the tests).
+Test hooks: window.__view. The page gets the CSS and script without comments and indentation.
+"""
+import re
+
+VIEW_BOOT_JS = ('(function () { var c = document.documentElement.classList, h = location.hash; c.add("vw-boot"); '
+                'if (h.length > 1 && !/^#(map([./]|$)|drill\\.|lab\\.)/.test(h)) c.add("vw-deep"); '
+                'addEventListener("load", function () { c.remove("vw-boot", "vw-deep"); }); })();')
+
+VIEW_CSS = """
+/* module view: until the view script runs (site_view.py); the hiding itself is FOCUS_CSS's [data-fx-off] */
+.vw-boot #main > .mod-section ~ .mod-section, .vw-deep #main > .mod-section { display: none; }
+"""
+
+VIEW_CORE_JS = r"""
+/* the module view's decisions, DOM-free (site_view.py) */
+(function () {
+  "use strict";
+  var OVER = /^#(map([./]|$)|drill\.|lab\.)/;
+  /* kind: home (no or undecodable hash), read (focus mode), overlay (map, drill, lab), id (anything else) */
+  function parse(hash, legacy) {
+    var h = String(hash || ""), id, m;
+    if (h.length < 2) return { kind: "home", id: "" };
+    try { id = decodeURIComponent(h.slice(1)); } catch (_) { return { kind: "home", id: "" }; }
+    if (/^read\./.test(id)) return { kind: "read", id: id };
+    if (OVER.test(h)) return { kind: "overlay", id: id };
+    m = /^mod(\d+)$/.exec(id);
+    return { kind: "id", id: m && legacy && legacy[m[1]] ? legacy[m[1]] : id };
+  }
+  /* the module to show, or null: leave the page as it is (current, the shown module, is for the caller) */
+  function pick(p, owner, initial, current, home) {
+    if (p.kind === "home") return home;
+    if (p.kind === "id" && owner) return owner;
+    return initial ? home : null;
+  }
+  function hidden(order, shown) { return order.filter(function (id) { return id !== shown; }); }
+  function next(order, id) { var i = order.indexOf(id); return i >= 0 && i + 1 < order.length ? order[i + 1] : null; }
+  function prev(order, id) { var i = order.indexOf(id); return i > 0 ? order[i - 1] : null; }
+  /* claude.ai frame, file://: a refused history call must not stop the view */
+  function push(h, url) {
+    if (!h || typeof h.pushState !== "function") return false;
+    try { h.pushState({}, "", url); return true; } catch (_) { return false; }
+  }
+  var core = { parse: parse, pick: pick, hidden: hidden, next: next, prev: prev, push: push };
+  if (typeof window === "undefined") module.exports = core; else window.__viewCore = core;
+})();
+"""
+
+VIEW_SCRIPT = r"""<script>
+__CORE__
+/* One module per view (site_view.py). Test hooks: window.__view. */
+(function () {
+  "use strict";
+  var W = window, D = document, R = D.documentElement, H = history, core = W.__viewCore, main = D.getElementById("main"), OFF = "data-fx-off";
+  var secs = main ? [].slice.call(main.querySelectorAll(":scope > .mod-section")) : [];
+  if (!core || !secs.length) { R.classList.remove("vw-boot", "vw-deep"); return; }
+  var order = secs.map(function (s) { return s.id; }), home = order[0], LEGACY = W.__handbookLegacy || {}, cur = null, off = false;
+  var raf = W.requestAnimationFrame || setTimeout;
+  function st() { return H.state && typeof H.state === "object" ? H.state : {}; }
+  /* the #main > .mod-section an element sits in */
+  function modOf(el) { var s = el && el.closest && main.contains(el) ? el.closest(".mod-section") : null; return s && s.parentElement === main ? s : null; }
+  /* hide every other module that nobody else hides; un-hide only what the view hid */
+  function show(id) {
+    var hide = core.hidden(order, id);
+    secs.forEach(function (s) {
+      if (hide.indexOf(s.id) < 0) { if (s.getAttribute(OFF) === "m") s.removeAttribute(OFF); }
+      else if (!s.hasAttribute(OFF)) s.setAttribute(OFF, "m");
+    });
+    cur = id;
+    D.dispatchEvent(new Event("handbook-layout"));
+  }
+  /* what the URL names: on an entry where backnav_site.py saved a spot (bnY/bnA), that spot (it restores the scroll) */
+  function target() {
+    var s = st(), saved = s.bnY != null, p = saved && s.bnA ? { kind: "id", id: s.bnA } : core.parse(location.hash, LEGACY);
+    var el = p.kind === "id" && p.id ? D.getElementById(p.id) : null, m = modOf(el);
+    return { p: p, el: el, owner: m && m.id, saved: saved };
+  }
+  /* returns the target when it is in the shown module (on load the caller jumps to it once the boot classes go) */
+  function sync(initial) {
+    if (off) return null;
+    var t = target(), id = core.pick(t.p, t.owner, initial, cur, home);
+    if (id && id !== cur) {
+      show(id);
+      if (!initial && !t.saved && t.owner) W.__handbookJump(t.el);
+    }
+    return t.owner && t.owner === cur ? t.el : null;
+  }
+  addEventListener("hashchange", function () { sync(false); });
+  addEventListener("popstate", function () { sync(false); });
+  /* jumpTo calls this first, with null too (a lookup that found nothing): show the target's module, no scroll */
+  function reveal(el) {
+    if (off || !el) return;
+    var m = modOf(el);
+    if (m && m.id !== cur) show(m.id);
+  }
+  /* focus mode takes the page: hold nothing */
+  function suspend() {
+    off = true; cur = null;
+    secs.forEach(function (s) { if (s.getAttribute(OFF) === "m") s.removeAttribute(OFF); });
+  }
+  /* focus mode ended: the hash's module, else the module of fallbackId, else Home */
+  function resume(fallbackId) {
+    off = false;
+    var t = target(), id = core.pick(t.p, t.owner, false, cur, home), f = modOf(fallbackId ? D.getElementById(fallbackId) : null);
+    show(id || (f ? f.id : home));
+  }
+  var t0 = sync(true);
+  R.classList.remove("vw-boot", "vw-deep");
+  if (t0) raf(function () { W.__handbookJump(t0); });
+  W.__view = { reveal: reveal, suspend: suspend, resume: resume, shown: function () { return cur; }, core: core };
+})();
+</script>"""
+
+
+def _compact(src):
+    """Drop /* comments */ and indentation, as backnav_site.py does: readable here, small in the page."""
+    return re.sub(r"\n[ \t]+", "\n", re.sub(r"[ \t]*/\*.*?\*/", "", src, flags=re.S))
+
+
+VIEW_CSS, VIEW_CORE_JS = _compact(VIEW_CSS), _compact(VIEW_CORE_JS)
+VIEW_SCRIPT = _compact(VIEW_SCRIPT).replace("__CORE__", VIEW_CORE_JS.strip(), 1)
