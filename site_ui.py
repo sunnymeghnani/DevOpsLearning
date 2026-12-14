@@ -10,6 +10,7 @@ index and the text that "copy" puts on the clipboard are unchanged:
     <em>, so commands, output and explanations read apart;
   * blockquotes that start with ⚠️ / ✅ / 💡 / ℹ️ … become coloured callouts;
   * each module opens with a breadcrumb and a header (icon tile, group, title, stats),
+    "Jump in by symptom" chips where its symptoms sentence has phrases the search finds,
     then an empty figure slot (FIGURES); its cards carry a rail that lights for the
     section being read, and in BADGE_GROUPS a section number drawn by a CSS counter;
   * every sidebar group has a colour tone, shared with its modules (a command-reference
@@ -386,6 +387,83 @@ def search_texts(html_text):
     return out
 
 
+# --------------------------------------------------------------------------- #
+# "Jump in by symptom" chips (spec 8.1): a chip searches for one phrase of the module's
+# "Typical symptoms:" sentence. The search is an exact-phrase match, so a phrase is kept only
+# when 1 to 40 indexed texts besides that sentence contain it; fewer than 2 kept, no chips.
+# --------------------------------------------------------------------------- #
+SYM_LEAD = "Typical symptoms:"
+SYM_MAX_HITS = 40
+SYM_SRC_RE = re.compile(r"<p>(?=" + SYM_LEAD + ")")     # the module's own sentence, before its first <h2
+
+
+def _norm(text):
+    return JS_SPACE.sub(" ", text).strip(" ").lower()
+
+
+def symptom_phrases(sentence):
+    """The phrases of a "Typical symptoms: a, "b, c", d." text: split on commas outside double quotes,
+    a phrase wholly in quotes loses them, the final full stop and extra spaces go."""
+    text = JS_SPACE.sub(" ", sentence).strip(" ")
+    if not text.startswith(SYM_LEAD):
+        return []
+    text = text[len(SYM_LEAD):].strip(" ").rstrip(".")
+    phrases, cur, quoted = [], "", False
+    for ch in text + ",":
+        if ch == "," and not quoted:
+            p = cur.strip(" ")
+            if len(p) > 1 and p[0] == p[-1] == '"':
+                p = p[1:-1].strip(" ")
+            if p:
+                phrases.append(p)
+            cur = ""
+            continue
+        quoted ^= ch == '"'
+        cur += ch
+    return phrases
+
+
+def _own_sentence(body):
+    """The text of the module's own symptoms sentence (the first <p> that starts with it, before the
+    first <h2), or None."""
+    head = body.split("<h2", 1)[0]
+    m = SYM_SRC_RE.search(head)
+    if not m:
+        return None
+    end = head.find("</p>", m.end())
+    return html.unescape(re.sub(r"<[^>]+>", "", head[m.end():end if end >= 0 else None]))
+
+
+def symptom_chips(mods):
+    """{module file: kept phrases} for each module with 2 or more; reads `file` and `body` of each dict.
+    Hits are counted the way the search matches: one indexed text (search_texts) containing the phrase."""
+    texts = [t for m in mods for t in search_texts(m["body"])]
+    out = {}
+    for m in mods:
+        sentence = _own_sentence(m["body"])
+        if sentence is None:
+            continue
+        own = _norm(sentence)
+        kept = [p for p in symptom_phrases(sentence)
+                if 1 <= sum(1 for t in texts if t != own and _norm(p) in t) <= SYM_MAX_HITS]
+        if len(kept) >= 2:
+            out[m["file"]] = kept
+    return out
+
+
+def symptom_row(phrases):
+    """The chip row; .no-index keeps it out of the search. The page script makes a chip search for its text."""
+    chips = "".join(f'<button type="button" class="sym-chip">{html.escape(p, quote=False)}</button>' for p in phrases)
+    return (f'<div class="sym no-index" role="group" aria-label="Jump in by symptom">'
+            f'<span class="sym-h">{icon(UI_ICONS["search"])} Jump in by symptom</span>{chips}</div>')
+
+
+def mark_symptom_source(body):
+    """class="sym-src" on the module's own symptoms sentence (CSS clips it only under the root class sym-on)."""
+    head, sep, rest = body.partition("<h2")
+    return SYM_SRC_RE.sub('<p class="sym-src">', head, count=1) + sep + rest
+
+
 UI_CSS = r"""
 /* ======================= visual layer (site_ui.py) ======================= */
 /* theme tokens, tone colours and the [data-tone] rules: site_theme.py */
@@ -479,6 +557,18 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 .hero-stats span { font-size: 12.5px; padding: 3px 11px; border-radius: 999px; white-space: nowrap; color: var(--chip-fg, var(--tone));
   background: var(--chip-bg); border: 1px solid color-mix(in srgb, var(--chip-fg, var(--tone)) 22%, transparent); }
 .fig-slot:empty { display: none; }
+/* "Jump in by symptom" (spec 8.4): a tint of the module colour with a matching border; the text is the module ink in
+   Bright and light (--chip-fg) in Glow (pairs in site_theme.SWEPT). The sentence the chips come from is clipped only
+   under the root class sym-on, which the page script sets: without JavaScript it shows as text. */
+.sym { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -6px 0 22px; }
+.sym-h { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; font-size: 12.5px; font-weight: 700; color: var(--fg-dim); }
+.sym-chip { font: inherit; font-size: 13px; line-height: 1.3; padding: 5px 13px; border-radius: 999px; cursor: pointer;
+  color: var(--chip-fg, var(--tone)); background: color-mix(in srgb, var(--tone) 12%, var(--bg2));
+  border: 1px solid color-mix(in srgb, var(--tone) 70%, transparent); }
+.sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2)); border-color: var(--tone); }
+.sym-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sym-on .sym-src { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* submodule cards */
 .subm { position: relative; margin: 24px 0; padding: 0 26px 14px; border-radius: 18px;

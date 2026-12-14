@@ -79,6 +79,25 @@ class Decoration(unittest.TestCase):
         self.assertRegex(UI_CSS, r"prefers-reduced-motion: ?reduce\)[^@]*\.alt-tip")
 
 
+class Symptoms(unittest.TestCase):
+    def test_phrases(self):                        # Review Focus 5
+        from site_ui import symptom_phrases
+        s = ('Typical symptoms: "No space left on device", app can\'t write files, slow I/O,\n'
+             'read-only filesystem, 4xx/5xx errors.')
+        self.assertEqual(symptom_phrases(s), ["No space left on device", "app can't write files", "slow I/O",
+                                              "read-only filesystem", "4xx/5xx errors"])
+        self.assertEqual(symptom_phrases("Nothing here."), [])
+
+    def test_keep_rule(self):
+        from site_ui import symptom_chips
+        own = "<p>Typical symptoms: alpha beta, gamma delta, rare thing, too common.</p>"
+        mods = [{"file": "01-a.md", "body": own},                                   # keeps two of its four
+                {"file": "02-b.md", "body": "<p>alpha beta again</p>" + "<p>gamma delta</p>" * 40 + "<p>too common</p>" * 41},
+                {"file": "03-c.md", "body": "<p>Typical symptoms: lonely one, never seen.</p><p>lonely one here</p>"}]
+        # "rare thing": only in its own sentence; "too common": 41 hits; 03 is left with one phrase, so no chips
+        self.assertEqual(symptom_chips(mods), {"01-a.md": ["alpha beta", "gamma delta"]})
+
+
 class BuiltPage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -186,6 +205,36 @@ class BuiltPage(unittest.TestCase):
             self.assertNotIn(tag, self.art[:5000])
         self.assertNotRegex(self.art, r'<(?:script|link)[^>]+(?:src|href)="https?://')
         self.assertIn("prefers-reduced-motion", self.art)
+
+    def test_symptom_chips_in_the_page(self):          # spec 11.2 #9
+        from site_ui import search_texts, UI_CSS
+        for name, page in (("index.html", self.html), ("artifact.html", self.art)):          # both pages
+            texts = search_texts(page[page.index('<main id="main"'):page.index("</main>")])
+            with_line = with_chips = 0
+            for sec in page.split('<section class="mod-section"')[1:]:
+                row = re.search(r'<div class="sym no-index".*?</div>', sec, re.S)
+                own = re.search(r"<p[^>]*>(Typical symptoms:.*?)</p>", sec, re.S)
+                with_line += bool(own)
+                if not row:
+                    continue
+                with_chips += 1
+                self.assertIsNotNone(own, name)                              # chips only where the line exists
+                self.assertIn('<p class="sym-src">Typical symptoms:', sec)
+                self.assertLess(sec.index("</header>"), row.start(), name)   # spec 8.1 order: header, chips, figure slot
+                self.assertLess(row.start(), sec.index('<div class="fig-slot">'), name)
+                chips = [html.unescape(c) for c in re.findall(r'<button type="button" class="sym-chip">(.*?)</button>', row.group(0))]
+                self.assertGreaterEqual(len(chips), 2)
+                sentence = " ".join(html.unescape(re.sub(r"<[^>]+>", "", own.group(1))).lower().split())
+                for c in chips:
+                    hits = sum(1 for x in texts if c.lower() in x and x != sentence)
+                    self.assertTrue(1 <= hits <= 40, (name, c, hits))
+                    self.assertIn(c.lower(), sentence)                       # Review Focus 5: the phrase as the page has it
+            self.assertEqual(with_line, 11, name)                            # the sentence is still in all 11 modules
+            self.assertGreater(with_chips, 0, name)                          # 9 on 14 December (m08 and m10 keep the sentence)
+            self.assertIn('e.target.closest(".sym-chip")', page, name)
+            self.assertIn('classList.add("sym-on")', page, name)             # set by script: without JavaScript the sentence shows
+        self.assertRegex(UI_CSS, r"\.sym-on \.sym-src\{")
+        self.assertNotRegex(UI_CSS, r"(?<!\.sym-on )\.sym-src\{[^}]*(clip|position:absolute)")
 
     def test_refresh_page_cap(self):
         self.assertLessEqual(len(self.html.encode("utf-8")), 15_680_000)

@@ -129,7 +129,12 @@ class Tokens(unittest.TestCase):
                      ".lab-cmd code (labs_site): Bright --term-cmd on --term-well over --term-bg",
                      # Task 6: the header's kicker and title end (--tone in Glow) and its text and chips on the Glow wash
                      "blue: Glow kicker and title end on the wash", "rose: Bright kicker and title end on --hero-b",
-                     "pink: Glow --hero-fg on the wash", "green: Glow --chip-fg on --chip-bg over the wash"):
+                     "pink: Glow --hero-fg on the wash", "green: Glow --chip-fg on --chip-bg over the wash",
+                     # Task 7: the symptom chips, at rest and on hover (Bright: the module ink; Glow: --chip-fg)
+                     ".sym-chip (site_ui): Bright --chip-fg on mix(--tone 12%, --bg2) [--t-rose]",
+                     ".sym-chip (site_ui): Glow --chip-fg on mix(--tone 12%, --bg2) [--t-amber]",
+                     ".sym-chip:hover (site_ui): Bright --chip-fg on mix(--tone 16%, --bg2) [--t-pink]",
+                     ".sym-chip:hover (site_ui): Glow --chip-fg on mix(--tone 16%, --bg2) [--t-slate]"):
             self.assertIn(want, labels)
 
     def test_icon_on_the_tile_at_its_shade(self):                # Task 6, carried: the tile's inset shade under the icon
@@ -228,7 +233,10 @@ class BuiltPage(unittest.TestCase):
                      "#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-glass-hi);",
                      "#main .copy-btn:hover { color: var(--term-btn-hi); background: var(--term-glass-hi); }",
                      ".lab-panel code { background: var(--term-glass);",
-                     "border-radius: 10px; background: var(--term-well);"):
+                     "border-radius: 10px; background: var(--term-well);",
+                     # Task 7: the symptom chips
+                     "color: var(--chip-fg, var(--tone)); background: color-mix(in srgb, var(--tone) 12%, var(--bg2));",
+                     ".sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2));"):
             for name, t in self.pages.items():
                 self.assertIn(minify_css(rule), t, name)
 

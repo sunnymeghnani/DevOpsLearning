@@ -292,6 +292,9 @@ SWEPT = [   # (rule (file), text colours, background colours (every gradient sto
      (_on("--term-glass-hi", "--term-bar"), _on("--term-glass-hi", "--term-bg")), None),
     (".lab-panel code (labs_site)", ("--term-cmd",), (_on("--term-glass", "--term-bg"),), None),
     (".lab-cmd code (labs_site)", ("--term-cmd",), (_on("--term-well", "--term-bg"),), None),
+    # Task 7: the "Jump in by symptom" chips; --chip-fg is the module ink in Bright (FALLBACKS), #c9d4f5 in Glow
+    (".sym-chip (site_ui)", ("--chip-fg",), (_mix(_TONE, 12, "--bg2"),), TONE_INKS),
+    (".sym-chip:hover (site_ui)", ("--chip-fg",), (_mix(_TONE, 16, "--bg2"),), TONE_INKS),
 ]
 
 
@@ -304,7 +307,10 @@ def _eval(c, theme, tone):
         return over(_eval(a, theme, tone), pct / 100, _eval(b, theme, tone))
     if c.startswith("#"):
         return c
-    return _eval(tone, theme, None) if c == _TONE else TOKENS[c][theme]
+    if c == _TONE:
+        return _eval(tone, theme, None)
+    v = TOKENS[c][theme]
+    return _eval(FALLBACKS[c], theme, tone) if v is None else v      # var(--x, var(--fallback)) as drawn
 
 
 def _label(c):

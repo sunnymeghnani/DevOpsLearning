@@ -40,7 +40,7 @@ from interview_site import (INTERVIEW_PAGES, INTERVIEW_FILES, INTERVIEW_CSS,
 from command_decoder import (DECODER_FILE, DECODER_CSS, DECODER_SCRIPT, decoder_markdown,
                              inject_boxes, key_index, load_cards)
 from site_ui import (BADGE_GROUPS, LADDER_ID, MINI_TOWER, UI_CSS, UI_SCRIPT, decorate_body, figure_slot, insert_hints,
-                     launchpad, load_hints, module_hero, tone_of)
+                     launchpad, load_hints, mark_symptom_source, module_hero, symptom_chips, symptom_row, tone_of)
 from labs_site import LABS_FILE, LABS_CSS, LABS_SCRIPT, labs_markdown, room_count
 from drills_site import DRILLS_FILE, DRILLS_CSS, DRILLS_SCRIPT, drills_markdown, drill_count
 from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
@@ -691,7 +691,7 @@ HOME_LINKS = [  # (file, title, subtitle) for the home page launchpad; a card sh
 
 def build_content(mods, roadmap, prove=None):
     """prove: (catalog, module file -> topic ids) for the end-of-module "Prove it" strips."""
-    parts = []
+    secs = []
     nodes_by_id = {n["id"]: n for n in roadmap["nodes"]} if roadmap else {}
     by_file = {m["file"]: m for m in mods}
     for m in mods:
@@ -718,12 +718,19 @@ def build_content(mods, roadmap, prove=None):
         strip = ""
         if prove and m["file"] in prove[1]:
             strip = strip_html(m["file"], prove[1][m["file"]], nodes_by_id, prove[0], map_href)
+        secs.append((m, module_hero(m, n_cmds, extra, unit), f'''{figure_slot(m["file"])}
+  {banner}
+  {m["body"]}{strip}'''))
+    # "Jump in by symptom" chips: hits are counted over every section as the page will have it (site_ui.symptom_chips)
+    chips = symptom_chips([{"file": m["file"], "body": compact_html(head + rest)} for m, head, rest in secs])
+    parts = []
+    for m, head, rest in secs:
+        if m["file"] in chips:      # spec 8.1 order: crumb and header, chips, figure slot
+            head, rest = head + symptom_row(chips[m["file"]]), mark_symptom_source(rest)
         num = " data-num" if m["group"] in BADGE_GROUPS else ""     # numbered section badges (site_ui.BADGE_GROUPS)
         parts.append(f'''
 <section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"], m["file"])}"{num} style="--h-d:{m["est"]}px">
-  {module_hero(m, n_cmds, extra, unit)}{figure_slot(m["file"])}
-  {banner}
-  {m["body"]}{strip}
+  {head}{rest}
 </section>''')
     # whitespace between block tags, entity spellings, link boilerplate (page_slim.compact_html)
     return compact_html("".join(parts))
@@ -1545,6 +1552,13 @@ __EXTERNAL_LINKS_JS__
   });
   input.addEventListener("focus", buildIndex);
   input.addEventListener("input", () => { buildIndex(); clearTimeout(qTimer); qTimer = setTimeout(search, 110); });
+  /* "Jump in by symptom" chips (site_ui.symptom_row): a chip searches for its phrase, focus in the box. The
+     sentence they come from is clipped only under sym-on, set here: without JavaScript it shows as text. */
+  main.addEventListener("click", e => {
+    const b = e.target.closest(".sym-chip");
+    if (b) { input.value = b.textContent; input.focus(); buildIndex(); search(); }
+  });
+  document.documentElement.classList.add("sym-on");
   input.addEventListener("keydown", e => {
     if (e.key === "Escape") { hideResults(); input.blur(); return; }
     const items = box.querySelectorAll("a.result");
@@ -1569,7 +1583,7 @@ __EXTERNAL_LINKS_JS__
     if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
     e.preventDefault(); input.focus();
   });
-  document.addEventListener("click", e => { if (!e.target.closest("#search")) hideResults(); });
+  document.addEventListener("click", e => { if (!e.target.closest("#search, .sym-chip")) hideResults(); });
 })();
 </script>
 
