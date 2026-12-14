@@ -104,7 +104,20 @@ class Tokens(unittest.TestCase):
             self.assertGreaterEqual(T.contrast(fg, bg), 4.5, label)
         for label, fg, bg in T.RINGS:
             self.assertGreaterEqual(T.contrast(fg, bg), 3.0, label)
-        self.assertEqual(len(T.RINGS), 4)
+        rings = [r[0] for r in T.RINGS]
+        self.assertEqual(len(rings), len(set(rings)))
+        for want in ("Bright --accent on --bg", "Glow --accent on --bg2",
+                     # Task 8: the pressed switch (an --accent fill) shows an --on-accent ring inside its edge
+                     ".env-switch [aria-pressed=true]:focus-visible (site_ui): Bright --on-accent on --accent",
+                     ".env-switch [aria-pressed=true]:focus-visible (site_ui): Glow --on-accent on --accent",
+                     ".env-switch button:focus-visible (site_ui): Bright --accent on --bg3 #2",
+                     # the copy button's ring is its own label colour (currentColor), on the bar it sits on
+                     "#main .copy-btn:focus-visible (site_ui): Bright --term-btn on --term-bar #1",
+                     "#main .copy-btn:focus-visible (site_ui): Glow --term-btn-hi on --term-bg #2",
+                     "#main pre[data-lang=output] .copy-btn:focus-visible (site_ui): Bright --out-fg on --out-bg",
+                     ".vw-end button:focus-visible (site_view): Bright --next-label on --next-a #1",
+                     ".vw-end button:focus-visible (site_view): Glow --next-label on --next-b #2"):
+            self.assertIn(want, rings)
         labels = [p[0] for p in T.PAIRS]
         self.assertEqual(len(labels), len(set(labels)))
         for want in ("Bright --fg-dim on --bg3", "Glow --term-prompt on --term-bg", "Glow --out-label on --out-bg",
@@ -134,8 +147,18 @@ class Tokens(unittest.TestCase):
                      ".sym-chip (site_ui): Bright --chip-fg on mix(--tone 12%, --bg2) [--t-rose]",
                      ".sym-chip (site_ui): Glow --chip-fg on mix(--tone 12%, --bg2) [--t-amber]",
                      ".sym-chip:hover (site_ui): Bright --chip-fg on mix(--tone 16%, --bg2) [--t-pink]",
-                     ".sym-chip:hover (site_ui): Glow --chip-fg on mix(--tone 16%, --bg2) [--t-slate]"):
+                     ".sym-chip:hover (site_ui): Glow --chip-fg on mix(--tone 16%, --bg2) [--t-slate]",
+                     # Task 8: the copy button's label at rest, measured as drawn (the whole button at COPY_REST)
+                     "#main .copy-btn at rest (site_ui): Bright mix(--term-btn 85%, --term-bar) on "
+                     "mix(--term-glass over --term-bar 85%, --term-bar)",
+                     "#main .copy-btn at rest (site_ui): Glow mix(--term-btn 85%, --term-bg) on "
+                     "mix(--term-glass over --term-bg 85%, --term-bg)",
+                     "#main pre[data-lang=output] .copy-btn at rest (site_ui): Bright mix(--out-fg 85%, --out-bg) on --out-bg",
+                     "#main p.alt-tip (site_ui): Bright --alt-fg on --alt-bg", "#main p.alt-tip (site_ui): Glow --t-teal on --alt-bg",
+                     ".vw-end button:hover (site_view): Bright --next-label on mix(--next-label 10%, --next-a) #1",
+                     ".vw-end button:hover (site_view): Glow --next-name on mix(--next-label 10%, --next-b) #2"):
             self.assertIn(want, labels)
+        self.assertEqual(T.COPY_REST, 0.85)
 
     def test_icon_on_the_tile_at_its_shade(self):                # Task 6, carried: the tile's inset shade under the icon
         """The icon is not text (WCAG 1.4.11, 3:1). It is measured where the tile's inset shade (black at its
@@ -143,12 +166,42 @@ class Tokens(unittest.TestCase):
         self.assertEqual(T.TILE_SHADE, (("#000000", 0.16), ("#ffffff", 0.3)))
         css = (ROOT / "site_ui.py").read_text(encoding="utf-8")
         self.assertIn("inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -8px 14px rgba(0, 0, 0, .16)", css)
-        self.assertEqual(len(T.GRAPHICS), len(T.PALETTE) * 2 * 2)
+        self.assertEqual(len([g for g in T.GRAPHICS if "--tile-fg" in g[0]]), len(T.PALETTE) * 2 * 2)
         for label, fg, bg in T.GRAPHICS:
             self.assertGreaterEqual(T.contrast(fg, bg), 3.0, label)
         labels = [g[0] for g in T.GRAPHICS]
         self.assertIn("rose: Bright --tile-fg on the shade over --tile-b", labels)
         self.assertIn("blue: Glow --tile-fg on the rim over --tile-a", labels)
+
+    def test_icons_in_their_module_colour(self):                   # Task 8: sidebar rows and launchpad cards, 3:1
+        for label, fg, bg in T.GRAPHICS:
+            self.assertGreaterEqual(T.contrast(fg, bg), 3.0, label)
+        labels = [g[0] for g in T.GRAPHICS]
+        for want in (".mod-btn .mod-icon (site_ui): Bright --tone on mix(--tone 13%, mix(--bg2 84%, --bg)) #1 [--t-amber]",
+                     ".mod-btn .mod-icon (site_ui): Glow --tone on mix(--tone 20%, mix(--tone 20%, mix(--bg2 84%, --bg))) #3 [--t-rose]",
+                     ".lc-ico (site_ui): Bright --tone on mix(--tone 34%, --bg2) #1 [--t-pink]",
+                     ".lc-ico (site_ui): Glow --tone on mix(--tone 10%, --bg2) #2 [--t-slate]"):
+            self.assertIn(want, labels)
+
+    def test_control_boundaries(self):                             # Task 8 carry: WCAG 1.4.11, both looks
+        """The edge that identifies a control, at 3:1 against what is on each side of it: the search box, the top
+        bar's buttons (the theme switch among them), the on-premise/cloud switch, the symptom chips, the end card's
+        buttons and the copy button. The cards' and code blocks' borders stay decorative (see site_theme)."""
+        self.assertGreater(len(T.CONTROLS), 100)
+        for label, fg, bg in T.CONTROLS:
+            self.assertGreaterEqual(T.contrast(fg, bg), 3.0, label)
+        labels = [c[0] for c in T.CONTROLS]
+        self.assertEqual(len(labels), len(set(labels)))
+        self.assertEqual(T.EDGE, T._mix("--fg-dim", 80, "--bg2"))
+        for want in ("#q, .tb-btn, .env-switch edge (build_site): Bright mix(--fg-dim 80%, --bg2) on --bg3 #4",
+                     "#q, .tb-btn, .env-switch edge (build_site): Glow mix(--fg-dim 80%, --bg2) on mix(--bg2 76%, --bg) #1",
+                     ".env-switch [aria-pressed=true] fill (site_ui): Bright --accent on mix(--bg 60%, mix(--bg2 76%, --bg)) #1",
+                     ".sym-chip edge (site_ui): Bright mix(--tone 70%, mix(--tone 12%, --bg2)) on --bg #1 [--t-cyan]",
+                     ".sym-chip edge (site_ui): Glow mix(--tone 70%, mix(--tone 12%, --bg2)) on mix(--tone 12%, --bg2) #2 [--t-slate]",
+                     ".vw-end button edge (site_view): Glow mix(--next-label 60%, --next-b) on --next-b",
+                     "#main .copy-btn edge at rest (site_ui): Bright mix(--term-dim 85%, --term-bar) on --term-bar",
+                     "#main pre[data-lang=output] .copy-btn edge at rest (site_ui): Bright mix(--out-label 85%, --out-bg) on --out-bg"):
+            self.assertIn(want, labels)
 
     def test_no_colour_literal_outside_the_token_table(self):      # spec 11.2 #3
         for name in FILES:
@@ -230,13 +283,23 @@ class BuiltPage(unittest.TestCase):
                      "color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }",
                      "::selection { background: var(--accent); color: var(--on-accent); }",            # review fix 2
                      # Task 4: the literals these rules held are now terminal tokens, measured in SWEPT
-                     "#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-glass-hi);",
+                     "#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-dim);",
                      "#main .copy-btn:hover { color: var(--term-btn-hi); background: var(--term-glass-hi); }",
                      ".lab-panel code { background: var(--term-glass);",
                      "border-radius: 10px; background: var(--term-well);",
                      # Task 7: the symptom chips
                      "color: var(--chip-fg, var(--tone)); background: color-mix(in srgb, var(--tone) 12%, var(--bg2));",
-                     ".sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2));"):
+                     ".sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2));",
+                     # Task 8: what CONTROLS, RINGS, GRAPHICS and the new SWEPT rows measure
+                     "border: 1px solid color-mix(in srgb, var(--tone) 70%, transparent); }",
+                     ".sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2)); border-color: var(--tone); }",
+                     "opacity: .85; }", "#main .copy-btn:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }",
+                     '#main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }',
+                     ".env-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }",
+                     "border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2));",
+                     "color: var(--alt-fg); background: var(--alt-bg);",
+                     ".mod-btn .mod-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; font-size: 15px; color: var(--tone);",
+                     "color: var(--tone); background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 34%, var(--bg2)), color-mix(in srgb, var(--tone) 10%, var(--bg2)));"):
             for name, t in self.pages.items():
                 self.assertIn(minify_css(rule), t, name)
 

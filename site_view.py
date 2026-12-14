@@ -23,8 +23,10 @@ A search hit without an id pushes `__view.anchorFor(el)`: the nearest h2/h3 id a
 
 End card: one `nav.vw-end` directly after the shown module, drawn by `show` and removed by `suspend`, so it and focus
 mode's `.fx-end` are never on the page together. "Next module" / "‹ Previous" open that module; "Back to top" scrolls to
-the top and focuses the module's h1. On the last module it reads "End of the handbook" and offers Home. Each button
-leads with its sprite icon (VIEW_ICONS, site_icons.py), built with createElementNS and aria-hidden; the text stays.
+the top and focuses the module's h1. On the last module it reads "End of the handbook" and offers Home. A button's
+label ("Next module: ", "‹ Previous: ") is a span.vw-l before the name, so the two take their own colours; the text
+reads as before. "Back to top" leads with its sprite icon (VIEW_ICONS, site_icons.py), built with createElementNS and
+aria-hidden; the buttons whose text carries ‹ or › have no icon, so the arrow is not said twice (Task 8 ruling).
 
 First paint: VIEW_BOOT_JS runs in the theme script in the head (in artifact.html too, before the
 content); its root classes hide all but Home (vw-boot) or every module for a deep link (vw-deep)
@@ -35,9 +37,10 @@ Test hooks: window.__view. The page gets the CSS and script without comments and
 """
 import re
 
+from page_slim import minify_css
 from site_icons import UI_ICONS
 
-VIEW_ICONS = (UI_ICONS["next"], UI_ICONS["prev"], UI_ICONS["top"])   # drawn by the end card; the sprite carries them
+VIEW_ICONS = (UI_ICONS["top"],)   # drawn by the end card ("Back to top"); the sprite carries it
 
 VIEW_BOOT_JS = ('(function () { var c = document.documentElement.classList, h = location.hash; c.add("vw-boot"); '
                 'if (h.length > 1 && !/^#(map([./]|$)|drill\\.|lab\\.)/.test(h)) c.add("vw-deep"); '
@@ -46,6 +49,28 @@ VIEW_BOOT_JS = ('(function () { var c = document.documentElement.classList, h = 
 VIEW_CSS = """
 /* module view: until the view script runs (site_view.py); the hiding itself is FOCUS_CSS's [data-fx-off] */
 .vw-boot #main > .mod-section ~ .mod-section, .vw-deep #main > .mod-section { display: none; }
+/* the end card (spec 8.2, 8.5): the --next-* card in both looks (dark in Bright too); text, edges and rings are
+   measured in site_theme (PAIRS, SWEPT, CONTROLS, RINGS). Bright: --card-shadow; Glow: a glow of its border colour
+   (--tone-glow is 0% in Bright). On a phone the buttons stack, 44px high. */
+.vw-end { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; max-width: 1060px; margin: 6px auto 40px;
+  padding: 16px 18px; border-radius: 16px; color: var(--next-name); border: 1px solid var(--next-border);
+  background: linear-gradient(90deg, var(--next-a), var(--next-b)); box-shadow: var(--card-shadow);
+  filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--next-border) var(--tone-glow), transparent));
+  transition: transform .15s, box-shadow .15s, filter .15s, background-color .2s; }
+.vw-end button { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 40px; padding: 8px 14px;
+  border-radius: 12px; font: inherit; text-align: left; cursor: pointer; color: var(--next-name); background: none;
+  border: 1px solid color-mix(in srgb, var(--next-label) 60%, transparent); transition: background-color .15s, border-color .15s; }
+.vw-end button:hover { border-color: var(--next-label); background: color-mix(in srgb, var(--next-label) 10%, transparent); }
+.vw-end button:focus-visible { outline: 2px solid var(--next-label); outline-offset: 2px; }
+.vw-end .vw-next { flex: 1 1 260px; font-size: 17px; font-weight: 700; }
+.vw-l { font-size: 12.5px; font-weight: 600; color: var(--next-label); }
+.vw-end .vw-top { flex-direction: row; align-items: center; gap: 7px; }
+.vw-last { flex-basis: 100%; margin: 0; font-weight: 700; color: var(--next-label); }
+@media (hover: hover) { .vw-end:hover { transform: translateY(-2px); box-shadow: var(--card-shadow), var(--card-shadow);
+  filter: drop-shadow(0 16px 24px color-mix(in srgb, var(--next-border) var(--tone-glow), transparent)); } }
+.vw-end:focus-within { transform: translateY(-2px); box-shadow: var(--card-shadow), var(--card-shadow); }
+@media (max-width: 900px) { .vw-end { flex-direction: column; } .vw-end button { min-height: 44px; } .vw-end .vw-next { flex: none; } }
+@media (prefers-reduced-motion: reduce) { .vw-end, .vw-end button { transition: none; } }
 """
 
 VIEW_CORE_JS = r"""
@@ -123,9 +148,11 @@ __CORE__
     s.appendChild(u);
     return s;
   }
-  function make(tag, cls, text, go, icon) {
+  /* label: a span.vw-l before the text ("Next module: " + name), so the two can take their own colours */
+  function make(tag, cls, text, go, icon, label) {
     var e = D.createElement(tag);
     e.className = cls; e.textContent = text;
+    if (label) e.prepend(make("span", "vw-l", label));
     if (icon) e.prepend(ic(icon));
     if (tag === "button") e.type = "button";
     if (go) e.setAttribute("data-go", go);
@@ -139,8 +166,8 @@ __CORE__
     c.className = "vw-end no-index";
     c.setAttribute("aria-label", "Module navigation");
     if (!n) c.appendChild(make("p", "vw-last", "End of the handbook"));
-    c.appendChild(make("button", "vw-next", n ? "Next module: " + sec(n).getAttribute("data-title") + " ›" : "Home ›", n || home, "arrow-right"));
-    if (p) c.appendChild(make("button", "vw-prev", "‹ Previous: " + sec(p).getAttribute("data-title"), p, "arrow-left"));
+    c.appendChild(make("button", "vw-next", n ? sec(n).getAttribute("data-title") + " ›" : "Home ›", n || home, null, n && "Next module: "));
+    if (p) c.appendChild(make("button", "vw-prev", sec(p).getAttribute("data-title"), p, null, "‹ Previous: "));
     c.appendChild(make("button", "vw-top", "Back to top", null, "arrow-up"));
     sec(id).after(c);
   }
@@ -230,5 +257,5 @@ def _compact(src):
     return re.sub(r"\n[ \t]+", "\n", re.sub(r"[ \t]*/\*.*?\*/", "", src, flags=re.S))
 
 
-VIEW_CSS, VIEW_CORE_JS = _compact(VIEW_CSS), _compact(VIEW_CORE_JS)
+VIEW_CSS, VIEW_CORE_JS = minify_css(VIEW_CSS) + "\n", _compact(VIEW_CORE_JS)
 VIEW_SCRIPT = _compact(VIEW_SCRIPT).replace("__CORE__", VIEW_CORE_JS.strip(), 1)

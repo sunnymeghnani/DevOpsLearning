@@ -17,7 +17,7 @@ import site_icons  # noqa: E402
 build_site = None   # imported in BuiltPage.setUpClass (build_site needs markdown)
 
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
-VIEW_ICONS = ("arrow-right", "arrow-left", "arrow-up")   # the end card's, drawn by the view script
+VIEW_ICONS = ("arrow-up",)   # the end card's, drawn by the view script: only "Back to top"; the others' text carries ‹ or ›
 
 
 class Data(unittest.TestCase):                      # host-runnable
@@ -60,6 +60,9 @@ class Data(unittest.TestCase):                      # host-runnable
         self.assertEqual(tuple(site_view.VIEW_ICONS), VIEW_ICONS)
         for name in VIEW_ICONS:
             self.assertTrue(f'"{name}"' in js, name)
+        # Task 8 ruling: a button whose text already carries ‹ or › gets no arrow icon (no doubled cue)
+        for name in ("arrow-right", "arrow-left"):
+            self.assertFalse(f'"{name}"' in js, name)
         self.assertFalse("innerHTML" in js)
 
 

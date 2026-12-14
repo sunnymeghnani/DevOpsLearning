@@ -804,7 +804,7 @@ a[data-missing] { color: var(--fg-dim); text-decoration: underline dotted; curso
 .brand-text { overflow: hidden; text-overflow: ellipsis; }
 #topbar .brand small { color: var(--fg-dim); font-weight: 400; margin-left: 6px; }
 .tb-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  height: 38px; min-width: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border);
+  height: 38px; min-width: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2));
   background: none; color: var(--fg); font: inherit; font-size: 15px; cursor: pointer; white-space: nowrap; }
 .tb-btn:hover { background: var(--bg3); }
 .tb-btn:focus-visible, #q:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -863,7 +863,7 @@ a[data-missing] { color: var(--fg-dim); text-decoration: underline dotted; curso
 /* ---------- search ---------- */
 #search { flex: 1 1 200px; max-width: 520px; position: relative; min-width: 0; }
 #q { width: 100%; height: 38px; padding: 0 12px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+  border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2)); background: var(--bg); color: var(--fg); font: inherit; }
 #q:focus { outline: 2px solid var(--accent); border-color: transparent; }
 #results { position: absolute; top: 44px; left: 0; right: 0; max-height: min(70vh, 560px);
   overflow-y: auto; overscroll-behavior: contain; background: var(--bg2); border: 1px solid var(--border);
@@ -1005,7 +1005,7 @@ html.map-open, html.map-open body { overflow: hidden; }
 /* details panel */
 .mp-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 /* on-prem / cloud selector + switchable content blocks */
-.env-switch { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.env-switch { display: inline-flex; flex: none; border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2)); border-radius: 8px; overflow: hidden; }
 .env-switch button { background: none; border: 0; color: var(--fg-dim); font: inherit; font-size: 12.5px; line-height: 1.2; padding: 6px 9px; cursor: pointer; white-space: nowrap; }
 .env-switch button + button { border-left: 1px solid var(--border); }
 .env-switch button:hover { color: var(--fg); background: var(--bg3); }

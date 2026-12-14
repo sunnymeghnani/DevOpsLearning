@@ -485,6 +485,8 @@ body::before { content: ""; position: fixed; inset: -15vh -10vw; z-index: -1; po
   animation: ambient 46s ease-in-out infinite alternate; will-change: transform; }
 @keyframes ambient { to { transform: translate3d(-3vw, 2.5vh, 0) scale(1.06); } }
 ::selection { background: var(--accent); color: var(--on-accent); }
+/* the theme switch: the page and the text colour follow in 200 ms (the cards: .subm, .lcard; the end card: site_view) */
+body { transition: background-color .2s, color .2s; }
 html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) transparent; }
 #sidebar, pre, table, #results { scrollbar-width: thin; }
 
@@ -511,6 +513,10 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   box-shadow: 0 0 20px -4px var(--t-violet); transform: translateY(-1px); }
 .env-switch { border-radius: 10px; background: color-mix(in srgb, var(--bg) 60%, transparent); }
 .env-switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* the switch clips its buttons (overflow: hidden), so the ring sits inside the edge; on the pressed one, a solid
+   --accent, an --accent ring would not show: it is --on-accent there, 4px in (site_theme.RINGS) */
+.env-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.env-switch button[aria-pressed="true"]:focus-visible { outline-color: var(--on-accent); outline-offset: -4px; }
 
 /* sidebar: glass column, group tones, icon tiles */
 #sidebar { background: color-mix(in srgb, var(--bg2) 84%, transparent); }
@@ -520,12 +526,12 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 .nav-group::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 45%, transparent), transparent); }
 .mod-btn { transition: background .15s, transform .15s; }
 .mod-btn:hover { transform: translateX(2px); }
-.mod-btn .mod-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; font-size: 15px;
+.mod-btn .mod-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; font-size: 15px; color: var(--tone);
   background: color-mix(in srgb, var(--tone) 13%, transparent); transition: box-shadow .2s, background .2s; }
 .module.active > .mod-btn { color: var(--fg);
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 20%, transparent), transparent 85%);
   box-shadow: inset 3px 0 0 var(--tone); }
-.module.active > .mod-btn .mod-icon { background: color-mix(in srgb, var(--tone) 26%, transparent); box-shadow: 0 0 14px -3px var(--tone); }
+.module.active > .mod-btn .mod-icon { background: color-mix(in srgb, var(--tone) 20%, transparent); box-shadow: 0 0 14px -3px var(--tone); }
 .subnav { border-left-color: color-mix(in srgb, var(--tone) 35%, var(--border)); }
 .subnav a.current { color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); box-shadow: inset 2px 0 0 var(--tone); }
 
@@ -576,8 +582,11 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 
 /* submodule cards */
 .subm { position: relative; margin: 24px 0; padding: 0 26px 14px; border-radius: 18px;
-  background: var(--card); border: 1px solid var(--card-border);
-  box-shadow: inset 0 1px 0 var(--card-hi), 0 22px 46px -34px var(--shadow-strong), 0 2px 6px -4px var(--shadow); }
+  background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--card-shadow);
+  transition: transform .15s, box-shadow .15s, background-color .2s, border-color .2s; }
+/* Glow: the card's glow comes from the module colour (--tone-glow is 0% in Bright, where --card-shadow is the shadow) */
+.subm::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: box-shadow .15s;
+  box-shadow: 0 18px 40px -30px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
 .subm > h2 { margin: 0 -26px 14px; padding: 17px 26px 13px; border-radius: 18px 18px 0 0; font-size: 21px;
   border-bottom: 1px solid var(--card-border);
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 15%, transparent), transparent 70%); }
@@ -599,10 +608,10 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 .fx-sec [data-num] .subm > h2::before { display: none; }
 /* progress rail: every card's left edge, dim; the card holding the scrollspy's current heading (build_site.py) lit */
 .subm::before { content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0;
-  background: linear-gradient(var(--tone-a), var(--tone-b)); opacity: .22; }
+  background: linear-gradient(var(--tone-a), var(--tone-b)); opacity: .22; transition: opacity .2s, box-shadow .2s; }
 .subm.is-reading::before { opacity: 1; box-shadow: 0 0 10px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
 .subm > hr:last-child { display: none; }
-.js-anim .subm { opacity: 0; transition: opacity .6s ease; }
+.js-anim .subm { opacity: 0; transition: opacity .6s ease, transform .15s, box-shadow .15s, background-color .2s; }
 .js-anim .subm.in { opacity: 1; }
 .js-anim .subm > h2 { background-size: 0% 100%; background-repeat: no-repeat; transition: background-size .9s cubic-bezier(.2, .7, .2, 1) .1s; }
 .js-anim .subm.in > h2 { background-size: 100% 100%; }
@@ -614,8 +623,8 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent), 0 0 10px var(--tone); }
 .mod-section > p:first-of-type { font-size: 16px; line-height: 1.68; }
 #main pre { transition: border-color .2s ease, box-shadow .2s ease; }
-#main pre:hover { border-color: color-mix(in srgb, var(--tone) 50%, var(--term-border));
-  box-shadow: 0 18px 38px -24px color-mix(in srgb, var(--tone) 60%, #000), inset 0 1px 0 rgba(255, 255, 255, .05); }
+/* code stays calm: no module colour on a command block, not even on hover */
+#main pre:not([data-lang="output"]):hover { border-color: var(--term-dim); box-shadow: 0 18px 38px -24px var(--shadow-strong); }
 .mod-section ul > li::marker { color: var(--tone); }
 .mod-section hr { border: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--border) 15%, var(--border) 85%, transparent); }
 .mod-section p a, .mod-section li a, .mod-section td a { text-decoration: none;
@@ -641,13 +650,24 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 #main pre b { font-weight: 650; color: var(--term-cmd); }
 #main pre b u { text-decoration: none; font-weight: 700; color: var(--term-prompt); }
 #main pre em { font-style: normal; color: var(--term-note); }
-#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-glass-hi); opacity: .55; }
+/* the copy button at rest is the whole button at .85 (site_theme.COPY_REST: label and edge measured as drawn); the
+   base .copy-btn:focus-visible loses to this rule's opacity, so focus has its own rule, with a ring in the label colour */
+#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-dim);
+  opacity: .85; }
 #main pre:hover .copy-btn { opacity: 1; }
 #main .copy-btn:hover { color: var(--term-btn-hi); background: var(--term-glass-hi); }
+#main .copy-btn:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }
+/* sample output (spec 8.5): a flat block, no window bar or dots, a dashed (Glow) or solid (Bright) edge, labelled
+   "Sample output"; the hook stays data-lang="output" (LABELS). Unlabelled blocks keep the terminal window. */
+#main pre[data-lang="output"] { padding-top: 30px; color: var(--out-fg); background: var(--out-bg);
+  border: 1px var(--out-line) var(--out-border); box-shadow: none; }
+#main pre[data-lang="output"]::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
+#main pre[data-lang="output"] :is(b, i, u, em) { color: inherit; }
+#main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }
 
 /* tables */
 #main table { width: fit-content; border-collapse: separate; border-spacing: 0; border: 1px solid var(--card-border); border-radius: 12px;
-  background: color-mix(in srgb, var(--bg2) 70%, transparent); box-shadow: 0 10px 26px -22px var(--shadow-strong); }
+  background: color-mix(in srgb, var(--bg2) 70%, transparent); box-shadow: var(--card-shadow); }
 #main th, #main td { border: 0; border-top: 1px solid var(--card-border); }
 #main th + th, #main td + td { border-left: 1px solid var(--card-border); }
 #main thead tr:first-child th, #main table > tr:first-child > * { border-top: 0; }
@@ -664,9 +684,10 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
 #main blockquote.ssn { padding: 4px 12px; margin: 6px 0 12px; font-size: 13.5px; }
 #main blockquote.ssn p { margin: 0; }
 #main p.alt-tip { position: relative; margin: 6px 0 14px; padding: 6px 12px 6px 34px; border-radius: 10px; font-size: 13.5px;
-  line-height: 1.55; color: var(--fg-dim); border: 1px solid color-mix(in srgb, var(--t-teal) 26%, var(--card-border));
-  border-left: 3px solid var(--t-teal); transition: transform .18s ease, box-shadow .18s ease;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--t-teal) 10%, var(--bg2)), color-mix(in srgb, var(--bg2) 70%, transparent) 80%); }
+  line-height: 1.55; color: var(--alt-fg); background: var(--alt-bg);
+  /* Bright: the left border only; Glow adds a teal edge (--tone-glow, 0% in Bright, is the Glow-only edge strength) */
+  border: 1px solid color-mix(in srgb, var(--t-teal) var(--tone-glow), transparent); border-left: 4px solid var(--alt-border);
+  transition: transform .18s ease, box-shadow .18s ease; }
 #main p.alt-tip::before { content: ""; position: absolute; left: 11px; top: 8px; width: 16px; height: 16px; background-color: var(--t-teal);
   --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5h11M10 2l3 3-3 3M14 11H3M6 8l-3 3 3 3'/%3E%3C/svg%3E");
   -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; transition: transform .18s ease; }
@@ -718,17 +739,32 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
 .launch { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: -6px 0 22px; perspective: 900px; }
 .lcard { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 3px; padding: 14px 16px 15px;
   border-radius: 16px; color: var(--fg); background: var(--card); border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--card-border));
-  box-shadow: inset 0 1px 0 var(--card-hi), 0 18px 34px -28px var(--tone);
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .3s cubic-bezier(.2, .7, .2, 1), box-shadow .3s; }
+  box-shadow: var(--card-shadow); filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--tone) calc(var(--tone-glow) / 2), transparent));
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .15s, box-shadow .15s, filter .15s, background-color .2s; }
 .lcard::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .3s;
   background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }
-.lcard:hover { text-decoration: none; box-shadow: inset 0 1px 0 var(--card-hi), 0 22px 40px -24px var(--tone); }
+.lcard:hover { text-decoration: none; }
 .lcard:hover::after { opacity: 1; }
 .lc-ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; font-size: 21px; margin-bottom: 6px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 34%, var(--bg2)), color-mix(in srgb, var(--tone) 10%, var(--bg2)));
+  color: var(--tone); background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 34%, var(--bg2)), color-mix(in srgb, var(--tone) 10%, var(--bg2)));
   box-shadow: 0 8px 18px -10px var(--tone); }
 .lcard b { font-size: 15px; }
 .lcard small { color: var(--fg-dim); font-size: 12.8px; line-height: 1.45; }
+
+/* lift (spec 8.6): 2px up with a stronger shadow or glow, on hover (where a pointer hovers) and on keyboard focus.
+   Bright doubles --card-shadow; in Glow "none, none" is invalid, so no shadow there, as at rest: the glow grows instead. */
+@media (hover: hover) {
+  .subm:hover { transform: translateY(-2px); }
+  .lcard:hover { transform: translateY(-2px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+  .subm:hover, .lcard:hover { box-shadow: var(--card-shadow), var(--card-shadow); }
+  .subm:hover::after { box-shadow: 0 22px 46px -22px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
+  .lcard:hover { filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--tone) var(--tone-glow), transparent)); }
+}
+.subm:focus-within { transform: translateY(-2px); }
+.lcard:focus-visible { transform: translateY(-2px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.subm:focus-within, .lcard:focus-visible { box-shadow: var(--card-shadow), var(--card-shadow); }
+.subm:focus-within::after { box-shadow: 0 22px 46px -22px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
+.lcard:focus-visible { filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--tone) var(--tone-glow), transparent)); }
 
 /* back to top: progress ring for the current module */
 #totop { border: 0; color: var(--fg);
@@ -740,7 +776,7 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   body::before, .mt-spin, #topbar::after { animation: none; }
   .js-anim .subm, .js-anim .subm > h2, .js-anim .subm > h2::before { opacity: 1; transition: none; }
   .js-anim .subm > h2 { background-size: 100% 100%; } .js-anim .subm > h2::before { transform: rotate(45deg); }
-  .lcard, .mod-btn { transition: none; }
+  body, .subm, .subm::before, .subm::after, #main pre, .lcard, .mod-btn { transition: none; }
   #main p.alt-tip, #main p.alt-tip::before { transition: none; } #main p.alt-tip:hover::before { transform: none; }
 }
 @media print {

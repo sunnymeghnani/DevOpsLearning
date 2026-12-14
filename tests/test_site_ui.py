@@ -109,6 +109,104 @@ class Symptoms(unittest.TestCase):
         self.assertEqual(heard, [])
 
 
+TEMPLATE_MOTION_BEFORE = 7    # transition/animation declarations in TEMPLATE's <style> before Task 8 (counted at 636c8b5)
+
+
+class Looks(unittest.TestCase):                    # Task 8: component looks (spec 8.2, 8.4 to 8.6)
+    def test_sample_output_reads_apart_from_commands(self):
+        from site_ui import UI_CSS, LABELS, decorate_code
+        css = UI_CSS
+        self.assertEqual(LABELS["text"], "output")                                  # the hook does not change
+        self.assertIn('pre[data-lang="output"]::before{content:"Sample output"', css)
+        rule = re.search(r'#main pre\[data-lang="output"\]\{([^}]*)\}', css).group(1)
+        for tok in ("var(--out-bg)", "var(--out-fg)", "var(--out-line)", "var(--out-border)"):
+            self.assertIn(tok, rule)
+        self.assertNotIn("var(--tone", rule)                                        # code stays calm
+        body = '<pre><code class="language-text">ok\n</code></pre>'
+        self.assertIn('<pre data-lang="output"><code>ok\n</code></pre>', decorate_code(body))
+
+    def test_callout_cards_and_end_card_use_their_tokens(self):
+        from site_ui import UI_CSS
+        import site_view
+        alt = re.search(r"#main p\.alt-tip\{([^}]*)\}", UI_CSS).group(1)
+        for tok in ("var(--alt-bg)", "var(--alt-fg)", "var(--alt-border)"):
+            self.assertIn(tok, alt)
+        self.assertIn("var(--card-shadow)", UI_CSS)
+        for tok in ("var(--next-a)", "var(--next-b)", "var(--next-border)", "var(--next-label)", "var(--next-name)"):
+            self.assertIn(tok, site_view.VIEW_CSS)
+        self.assertNotRegex(site_view.VIEW_CSS, r"#[0-9a-fA-F]{3,8}\b")
+
+    def test_no_new_transition_in_the_template(self):             # Task 9's motion test reads UI_CSS and VIEW_CSS only
+        import build_site
+        css = re.search(r"<style>(.*?)</style>", build_site.TEMPLATE, re.S).group(1)
+        self.assertEqual(len(re.findall(r"(?<![-\w])(?:transition|animation)\s*:", css)), TEMPLATE_MOTION_BEFORE)
+
+    def test_commands_stay_calm_and_cards_take_the_card_shadow(self):
+        from site_ui import UI_CSS
+        hover = re.search(r'#main pre:not\(\[data-lang="output"\]\):hover\{([^}]*)\}', UI_CSS).group(1)
+        self.assertNotIn("--tone", hover)                                           # no module colour on a command block
+        self.assertNotRegex(UI_CSS, r"#main pre:hover\{")                           # sample output keeps its flat edge
+        for sel in (".subm", ".lcard", "#main table"):
+            self.assertRegex(UI_CSS, re.escape(sel) + r"\{[^}]*box-shadow:var\(--card-shadow\)", sel)
+        # the Glow glow under a section card comes from the module colour at --tone-glow (0% in Bright)
+        self.assertRegex(UI_CSS, r"\.subm::after\{[^}]*color-mix\(in srgb,var\(--tone\) var\(--tone-glow\),transparent\)")
+        # the sidebar row's icon and the launchpad icon are drawn in the module / group colour
+        self.assertRegex(UI_CSS, r"\.mod-btn \.mod-icon\{[^}]*color:var\(--tone\)")
+        self.assertRegex(UI_CSS, r"\.lc-ico\{[^}]*color:var\(--tone\)")
+
+    def test_lift_and_reduced_motion(self):                         # spec 8.6
+        from site_ui import UI_CSS
+        import site_view
+        hover = re.search(r"@media \(hover:hover\)\{(.*?)\}\}", UI_CSS).group(1)
+        for sel in (".lcard:hover", ".subm:hover"):
+            self.assertIn(sel, hover)
+        self.assertIn("translateY(-2px)", hover)
+        for sel in (".lcard:focus-visible", ".subm:focus-within"):
+            self.assertIn(sel, UI_CSS)
+        self.assertRegex(site_view.VIEW_CSS, r"@media \(hover:hover\)\{\.vw-end:hover")
+        self.assertIn(".vw-end:focus-within", site_view.VIEW_CSS)
+        reduce = re.search(r"@media \(prefers-reduced-motion:reduce\)\{(.*?)\}\}", UI_CSS).group(1)
+        for sel in ("body", ".subm::before", ".subm::after", "#main pre"):
+            self.assertRegex(reduce, r"(^|[,}])" + re.escape(sel) + r"[,{]", sel)
+        self.assertRegex(site_view.VIEW_CSS, r"@media \(prefers-reduced-motion:reduce\)\{[^@]*\.vw-end[^}]*transition:none")
+        # the theme switch: page and card backgrounds and the text colour, 200 ms, written here and not in TEMPLATE
+        self.assertRegex(UI_CSS, r"(^|\})body\{transition:background-color \.2s,color \.2s\}")
+
+    def test_end_card_layout(self):
+        import site_view
+        css = site_view.VIEW_CSS
+        phone = re.search(r"@media \(max-width:900px\)\{(.*?)\}\}", css).group(1)
+        self.assertIn("min-height:44px", phone)                                     # touch targets, and they stack
+        self.assertIn("flex-direction:column", phone)
+        self.assertIn(".vw-end .vw-next{flex:none", phone)                          # stacked, its 260px basis would be a height
+        self.assertRegex(css, r"\.vw-end button:focus-visible\{outline:2px solid var\(--next-label\)")
+        self.assertRegex(css, r"\.vw-end \.vw-top\{[^}]*gap:")                               # icon and text apart
+
+    def test_copy_button_reads_at_rest_and_shows_on_focus(self):   # Task 8 carry: .55 put the label near 3.4:1
+        from site_ui import UI_CSS
+        import site_theme
+        rest = re.search(r"#main \.copy-btn\{([^}]*)\}", UI_CSS).group(1)
+        self.assertIn(f"opacity:{site_theme.COPY_REST:g}".replace("0.", "."), rest)
+        # the base .copy-btn:focus-visible lost to #main .copy-btn's opacity; this one wins and adds a ring
+        self.assertIn("#main .copy-btn:focus-visible{opacity:1;outline:2px solid currentColor;outline-offset:1px}", UI_CSS)
+        out = re.search(r'#main pre\[data-lang="output"\] \.copy-btn\{([^}]*)\}', UI_CSS).group(1)
+        for tok in ("color:var(--out-fg)", "background:var(--out-bg)", "border-color:var(--out-label)"):
+            self.assertIn(tok, out)
+
+    def test_pressed_switch_shows_its_focus_ring(self):            # Task 8 carry: --accent ring on an --accent fill
+        from site_ui import UI_CSS
+        self.assertIn(".env-switch button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}", UI_CSS)
+        self.assertIn('.env-switch button[aria-pressed="true"]:focus-visible{outline-color:var(--on-accent);outline-offset:-4px}',
+                      UI_CSS)
+
+    def test_control_edges_hold_three_to_one(self):                # Task 8 carry: --border measured 1.21 / 1.43
+        import build_site
+        edge = "border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2))"
+        for sel in (".tb-btn {", "#q {", ".env-switch {"):
+            rule = build_site.TEMPLATE.split("\n" + sel, 1)[1].split("}", 1)[0]
+            self.assertIn(edge, rule, sel)
+
+
 class BuiltPage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
