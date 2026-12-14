@@ -275,8 +275,8 @@ html.lab-on, html.lab-on body { overflow: hidden; }
 .lab-panel h3 { margin: 0 0 8px; color: var(--term-cmd); font-size: 18px; }
 .lab-panel p { margin: 8px 0; color: var(--term-fg); }
 .lab-panel small { color: var(--term-dim); }
-.lab-panel code { background: rgba(255, 255, 255, .06); border: 1px solid var(--term-border); color: var(--term-cmd); border-radius: 5px; padding: 1px 5px; }
-.lab-cmd { display: flex; align-items: center; gap: 8px; margin: 12px 0; padding: 9px 12px; border-radius: 10px; background: rgba(0, 0, 0, .25); border: 1px solid var(--term-border); }
+.lab-panel code { background: var(--term-glass); border: 1px solid var(--term-border); color: var(--term-cmd); border-radius: 5px; padding: 1px 5px; }
+.lab-cmd { display: flex; align-items: center; gap: 8px; margin: 12px 0; padding: 9px 12px; border-radius: 10px; background: var(--term-well); border: 1px solid var(--term-border); }
 .lab-cmd code { flex: 1; border: 0 !important; background: none !important; overflow-x: auto; white-space: nowrap; }
 .lab-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--term-border); border-top-color: var(--term-prompt); animation: lab-rot .9s linear infinite; margin-bottom: 10px; }
 @keyframes lab-rot { to { transform: rotate(360deg); } }

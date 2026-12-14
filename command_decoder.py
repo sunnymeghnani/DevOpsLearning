@@ -447,7 +447,7 @@ def fill_used_in(body_html, used_in):
 DECODER_CSS = """
 .cmd-sec { position:relative; margin:4px 0 18px; padding:9px 14px; border-radius:12px; border:1px solid transparent;
   background: linear-gradient(var(--bg2), var(--bg2)) padding-box,
-              linear-gradient(115deg, var(--tone, var(--accent)), color-mix(in srgb, var(--t-violet, #8b5cf6) 70%, transparent) 40%, var(--border) 75%) border-box; }
+              linear-gradient(115deg, var(--tone, var(--accent)), color-mix(in srgb, var(--t-violet) 70%, transparent) 40%, var(--border) 75%) border-box; }
 .cmd-sec > summary { cursor:pointer; font-weight:650; font-size:14px; }
 .cmd-sec[open] { box-shadow:0 16px 40px -26px var(--tone, var(--accent)); }
 .cmd-sec .cmd-chips { margin:8px 0 2px; display:flex; flex-wrap:wrap; gap:6px; font-size:0; }
@@ -464,7 +464,7 @@ DECODER_CSS = """
   background:var(--card, var(--bg2)); border:1px solid var(--card-border, var(--border));
   box-shadow: inset 0 1px 0 var(--card-hi, transparent), 0 16px 34px -28px var(--shadow-strong); }
 .cmd-card::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px;
-  background:linear-gradient(var(--tone, var(--accent)), var(--t-violet, #8b5cf6)); }
+  background:linear-gradient(var(--tone, var(--accent)), var(--t-violet)); }
 .cmd-card > h3, .cmd-card > h4 { margin-top:14px; }
 .cmd-card table { font-size:13.5px; }
 .cmd-meta { font-size:13px; color:var(--fg-dim); margin:-4px 0 10px; display:flex; flex-wrap:wrap; gap:4px 14px; }

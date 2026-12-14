@@ -5,12 +5,16 @@ text pair with the WCAG formula and reads the emitted CSS; it imports nothing th
 so it runs on the host. BuiltPage reads the built index.html and artifact.html; it imports
 build_site, which needs the markdown library, so it runs in the Docker gate.
 """
+import re
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ("index.html", "artifact.html")
+FILES = ("build_site.py", "site_ui.py", "command_decoder.py", "drills_site.py", "labs_site.py",
+         "site_view.py", "focus_site.py", "backnav_site.py")
+LITERAL = re.compile(r"(?<![&\w])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\(")
 sys.path.insert(0, str(ROOT))
 
 import site_theme  # noqa: E402
@@ -114,8 +118,34 @@ class Tokens(unittest.TestCase):
                      ".lab-card.is-running .lab-badge (labs_site): Glow --on-accent on --t-teal",
                      ".drill-tag (drills_site): Bright --on-accent on --tone [--t-amber]",
                      "#main blockquote (site_ui): Bright --fg on mix(--tone 12%, --bg2) [--t-rose]",
-                     "::selection (site_ui): Bright --on-accent on --accent", "::selection (site_ui): Glow --on-accent on --accent"):
+                     "::selection (site_ui): Bright --on-accent on --accent", "::selection (site_ui): Glow --on-accent on --accent",
+                     # Task 4: text on the retinted accent tints and on the terminal frame's new tokens
+                     ".fx-end (focus_site): Bright --fg on --accent-soft over --glow-a over --bg #2",
+                     ".drill-c:hover (drills_site): Glow --fg on --accent-soft over --card",
+                     "page text on the ambient light (site_ui body::before): Bright --fg-dim on --glow-a over --bg #1",
+                     "#main .copy-btn (site_ui): Bright --term-btn on --term-glass over --term-bar #1",
+                     "#main .copy-btn:hover (site_ui): Glow --term-btn-hi on --term-glass-hi over --term-bg #2",
+                     ".lab-panel code (labs_site): Glow --term-cmd on --term-glass over --term-bg",
+                     ".lab-cmd code (labs_site): Bright --term-cmd on --term-well over --term-bg"):
             self.assertIn(want, labels)
+
+    def test_no_colour_literal_outside_the_token_table(self):      # spec 11.2 #3
+        for name in FILES:
+            for n, line in enumerate((ROOT / name).read_text(encoding="utf-8").splitlines(), 1):
+                if LITERAL.search(line):
+                    ok = [r for f, needle, r in T.LITERAL_ALLOW if f == name and needle in line]
+                    self.assertTrue(ok, f"{name}:{n}: {line.strip()[:120]}")
+        for f, needle, reason in T.LITERAL_ALLOW:
+            self.assertGreater(len(reason), 15, needle)
+            self.assertIn(needle, (ROOT / f).read_text(encoding="utf-8"), f"stale allow-list entry: {needle}")
+
+    def test_accent_tints_are_made_from_the_accent(self):
+        """The ledger's carried pointer: the tints that were made from the old accent are made from --accent."""
+        for tok in ("--accent-soft", "--banner-a", "--glow-a"):
+            for th, look in enumerate(T.THEMES):
+                m = re.fullmatch(r"rgba\((\d+),(\d+),(\d+),(\.\d+)\)", T.TOKENS[tok][th])
+                self.assertTrue(m, f"{look} {tok}")
+                self.assertEqual(tuple(map(int, m.groups()[:3])), T._rgb(T.TOKENS["--accent"][th]), f"{look} {tok}")
 
     def test_dark_is_written_once_and_selected_three_ways(self):  # spec 11.2 #3; a stored "light" on a dark system stays light
         css = T.tokens_css()
@@ -177,7 +207,12 @@ class BuiltPage(unittest.TestCase):
                      "background: var(--ta-teal); color: var(--on-tone); }",
                      "color: var(--on-accent); border: 1px solid var(--v); background: var(--v); white-space: nowrap; }",
                      "color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }",
-                     "::selection { background: var(--accent); color: var(--on-accent); }"):           # review fix 2
+                     "::selection { background: var(--accent); color: var(--on-accent); }",            # review fix 2
+                     # Task 4: the literals these rules held are now terminal tokens, measured in SWEPT
+                     "#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-glass-hi);",
+                     "#main .copy-btn:hover { color: var(--term-btn-hi); background: var(--term-glass-hi); }",
+                     ".lab-panel code { background: var(--term-glass);",
+                     "border-radius: 10px; background: var(--term-well);"):
             for name, t in self.pages.items():
                 self.assertIn(minify_css(rule), t, name)
 

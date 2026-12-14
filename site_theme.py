@@ -51,6 +51,21 @@ CHANGED (values that differ from the page before this table)
   - ::selection (site_ui.py): a 32% --t-blue tint under every text colour, which kept its own
     colour; e.g. --out-label on --out-bg Bright 3.18, --term-dim on --term-bg Glow 3.20, and all
     nine tone inks on --bg2 in Bright; now --on-accent on --accent (Bright 6.15, Glow 8.67).
+  Colour literals pointed at tokens (Task 4; LITERAL_ALLOW lists the ones that stay, with reasons).
+  - Retinted from the spec's --accent: --accent-soft, --banner-a and --glow-a were tints of the old
+    accent (rgba(11,107,203) Bright, rgba(77,163,255) Glow); they are now ACCENT at the same
+    strengths (.10/.13, .10/.14, .13/.13). Lowest text ratio on them, old tint -> new tint (SWEPT):
+    page text on --glow-a over --bg, --fg-dim Bright 4.64 -> 4.57 (Glow 7.61 -> 7.41); .fx-end --fg
+    on --accent-soft over --glow-a over --bg Bright 10.97 -> 10.71 (Glow 11.29 -> 10.61);
+    .drill-c:hover --fg on --accent-soft over --card Bright 13.79 -> 13.69 (Glow 12.65 -> 12.28).
+    --banner-b, --glow-b and --glow-c are not accent tints (old accent2, violet and teal) and keep
+    today's values; the text on --glow-b/--glow-c is measured with --glow-a's.
+  - New tokens holding today's literals, the same in both looks (no colour on screen changed):
+    --term-btn #9fb2c6 and --term-btn-hi #ffffff (the code block's copy button and its hover),
+    --term-glass and --term-glass-hi (white at 6% and 12%: the copy button, the lab panel's code),
+    --term-well (black at 25%: the lab's command box).
+  - command_decoder.py read var(--t-violet, #8b5cf6); the fallback never applied (the token is set
+    on :root in both pages) and is gone.
   Not measured, by decision: the decorative borders named above.
 """
 
@@ -102,6 +117,7 @@ def _rgba(c, alpha):
 
 
 GLOW_CARD = "#0e1428"
+ACCENT = ("#0b5fc0", "#7db4ff")          # spec §8.2 --accent (Bright, Glow); its tints below are made from it
 CHIP_GLOW = ("#ffffff", 0.08)            # Glow chips: translucent white on the header
 ALT_GLOW = ("#2dd4bf", 0.12)             # Glow works-everywhere callout: a teal tint on the card
 
@@ -109,12 +125,13 @@ TOKENS = {
     # base (spec §8.2)
     "--bg": ("#f6f7fb", "#070b18"), "--bg2": ("#ffffff", GLOW_CARD), "--bg3": ("#eef1f8", "#151d38"),
     "--fg": ("#1b2233", "#e6ecff"), "--fg-dim": ("#5b6478", "#9fb0d8"), "--border": ("#e6e9f2", "#23305a"),
-    "--accent": ("#0b5fc0", "#7db4ff"),
+    "--accent": ACCENT,
     # base, not in the spec: today's values
     "--accent2": ("#157347", "#7ee0a3"), "--code-bg": ("#f0f3f7", "#10171f"), "--mark": ("#ffe58f", "#6b5300"),
     "--danger": ("#b42318", "#ff7b72"), "--on-accent": ("#ffffff", "#0f141a"),
-    "--accent-soft": ("rgba(11,107,203,.10)", "rgba(77,163,255,.13)"),
-    "--banner-a": ("rgba(11,107,203,.10)", "rgba(77,163,255,.14)"),
+    # tints of the accent at today's strengths, made from the spec's --accent (they were made from the old one)
+    "--accent-soft": (_rgba(ACCENT[0], .10), _rgba(ACCENT[1], .13)),
+    "--banner-a": (_rgba(ACCENT[0], .10), _rgba(ACCENT[1], .14)),
     "--banner-b": ("rgba(21,115,71,.08)", "rgba(126,224,163,.10)"),
     "--shadow": ("rgba(16,32,52,.16)", "rgba(0,0,0,.45)"), "--shadow-strong": ("rgba(16,32,52,.28)", "rgba(0,0,0,.55)"),
     "--scrim": ("rgba(16,26,38,.38)", "rgba(0,0,0,.5)"),
@@ -123,13 +140,18 @@ TOKENS = {
     "--card": ("#ffffff", GLOW_CARD), "--card-border": ("#e6e9f2", "#23305a"),
     "--card-hi": ("rgba(255,255,255,.9)", "rgba(255,255,255,.045)"),
     "--card-shadow": ("0 8px 24px -16px rgba(30,40,80,.35)", "none"),
-    "--glow-a": ("rgba(11,107,203,.13)", "rgba(77,163,255,.13)"),
+    "--glow-a": (_rgba(ACCENT[0], .13), _rgba(ACCENT[1], .13)),
     "--glow-b": ("rgba(124,58,237,.10)", "rgba(167,139,250,.10)"),
     "--glow-c": ("rgba(15,118,110,.09)", "rgba(45,212,191,.08)"),
     # command blocks (dark in both looks); the other --term-* keep today's values
     "--term-bg": ("#10172a", "#050814"), "--term-fg": ("#e6ecff", "#d8e1ff"), "--term-border": ("#26314f", "#1c2647"),
     "--term-bar": ("#172231", "#121b26"), "--term-dim": ("#7d8fa3", "#7d8fa3"), "--term-cmd": ("#f1f6fb", "#f1f6fb"),
     "--term-note": ("#fbbf24", "#fbbf24"), "--term-prompt": ("#4ade80", "#4ade80"),
+    # the frame's copy button and the lab terminal (today's literals, now tokens): button text, glass, a darker well
+    "--term-btn": ("#9fb2c6", "#9fb2c6"), "--term-btn-hi": ("#ffffff", "#ffffff"),
+    "--term-glass": ("rgba(255,255,255,.06)", "rgba(255,255,255,.06)"),
+    "--term-glass-hi": ("rgba(255,255,255,.12)", "rgba(255,255,255,.12)"),
+    "--term-well": ("rgba(0,0,0,.25)", "rgba(0,0,0,.25)"),
     # sample output blocks
     "--out-bg": ("#eef1f8", "#050814"), "--out-fg": ("#334155", "#9fb0d8"), "--out-border": ("#e6e9f2", "#2a3766"),
     "--out-line": ("solid", "dashed"), "--out-label": ("#5b6478", "#8b9bc8"),
@@ -187,10 +209,15 @@ def _value(tok, theme, tone):
 # --------------------------------------------------------------------------- swept rules
 # Every CSS rule in the builder sources that draws text on a module colour or a tint of one.
 # A colour is a token, a #rrggbb, or _mix(a, p, b) = color-mix(in srgb, a p%, b). A mix with
-# "transparent" is written as a mix onto the surface under it. "--tone" stands for each colour
-# the rule is drawn in: one of TONE_INKS (the nine --t-NAME) or of VERDICTS (drills_site.py --v).
+# "transparent" is written as a mix onto the surface under it. _on(tok, b) is a token whose value is
+# rgba(...) laid over b. "--tone" stands for each colour the rule is drawn in: one of TONE_INKS (the
+# nine --t-NAME) or of VERDICTS (drills_site.py --v).
 def _mix(a, pct, b):
     return ("mix", a, pct, b)
+
+
+def _on(tok, b):
+    return ("on", tok, b)
 
 
 TONE_INKS = tuple("--t-" + n for n in PALETTE)
@@ -231,10 +258,25 @@ SWEPT = [   # (rule (file), text colours, background colours (every gradient sto
      (_mix("--t-blue", 16, "--bg2"), _mix("--t-violet", 12, "--bg2"), _mix("--t-teal", 10, "--bg2")), None),
     (".lcard:hover, .ps-grid .lcard small (site_ui, prove_site)", ("--fg", "--fg-dim", _TONE),
      (_mix(_TONE, 14, "--card"),), TONE_INKS),
+    # Task 4: text on the accent tints (retinted from --accent) and on the terminal tokens that replaced literals.
+    # build_site.py's .subnav a.current (--accent-soft) and .map-banner (--banner-a/b) are not here: site_ui.py's
+    # rules of the same names set their colour and background, so those two backgrounds are never drawn.
+    (".fx-end (focus_site)", ("--fg",), (_on("--accent-soft", "--bg"), _on("--accent-soft", _on("--glow-a", "--bg"))), None),
+    (".drill-c:hover (drills_site)", ("--fg",), (_on("--accent-soft", "--card"),), None),
+    ("page text on the ambient light (site_ui body::before)", ("--fg", "--fg-dim", "--accent"),
+     (_on("--glow-a", "--bg"), _on("--glow-b", "--bg"), _on("--glow-c", "--bg")), None),
+    ("#main .copy-btn (site_ui)", ("--term-btn",), (_on("--term-glass", "--term-bar"), _on("--term-glass", "--term-bg")), None),
+    ("#main .copy-btn:hover (site_ui)", ("--term-btn-hi",),
+     (_on("--term-glass-hi", "--term-bar"), _on("--term-glass-hi", "--term-bg")), None),
+    (".lab-panel code (labs_site)", ("--term-cmd",), (_on("--term-glass", "--term-bg"),), None),
+    (".lab-cmd code (labs_site)", ("--term-cmd",), (_on("--term-well", "--term-bg"),), None),
 ]
 
 
 def _eval(c, theme, tone):
+    if isinstance(c, tuple) and c[0] == "on":
+        *rgb, alpha = TOKENS[c[1]][theme][len("rgba("):-1].split(",")
+        return over("#" + "".join(f"{int(v):02x}" for v in rgb), float(alpha), _eval(c[2], theme, tone))
     if isinstance(c, tuple):
         _, a, pct, b = c
         return over(_eval(a, theme, tone), pct / 100, _eval(b, theme, tone))
@@ -244,6 +286,8 @@ def _eval(c, theme, tone):
 
 
 def _label(c):
+    if isinstance(c, tuple) and c[0] == "on":
+        return f"{c[1]} over {_label(c[2])}"
     return f"mix({_label(c[1])} {c[2]}%, {_label(c[3])})" if isinstance(c, tuple) else c
 
 
@@ -289,3 +333,35 @@ def _pairs():
 PAIRS = _pairs()
 RINGS = [(f"{look} --accent on {bg}", TOKENS["--accent"][th], TOKENS[bg][th])
          for th, look in enumerate(THEMES) for bg in ("--bg", "--bg2")]
+
+
+# --------------------------------------------------------------------------- colour literals that stay
+# tests/test_theme.py finds every #hex and rgb()/rgba() in the builder sources it lists; each must be on a
+# line named here (file, a substring of the line, the reason). A literal stays only where it is not a theme
+# colour and no text is drawn in it: window dots, mask stencils, light and shade that are the same in both
+# looks, the map's data colours, and print. Every colour text is drawn in or on is a token in TOKENS.
+_DOTS = ("The terminal frame's three window dots (close, minimise, zoom): the fixed macOS palette, the same "
+         "in both looks, drawn on the dark --term-bar with no text on them")
+_SHADE = ("light and shade that model a raised surface, white rim and black shadow at a fixed strength, the same "
+          "in both looks; no text is drawn in a shadow, so no pair to measure")
+LITERAL_ALLOW = [(f, dot, _DOTS) for f in ("site_ui.py", "drills_site.py", "labs_site.py")
+                 for dot in ("#ff5f57", "#febc2e", "#28c840")] + [
+    ("site_ui.py", "linear-gradient(to bottom, #000 0%, transparent 62%)",
+     "Mask stencil of the module header's grid: only the alpha of #000 is read, so it is not a colour on screen"),
+    ("build_site.py", "linear-gradient(90deg, #000 calc(100% - 64px), transparent)",
+     "Mask stencil of the map legend's right-edge fade: only the alpha of #000 is read, so it is not a colour on screen"),
+    ("build_site.py", 'return "rgb(" + a.map(',
+     "Map canvas: mixes a track's own colour, which is course data, toward --node-hi read from the page; "
+     "the rgb() is the computed result, not a theme colour"),
+    ("site_ui.py", "inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -8px 14px rgba(0, 0, 0, .16)",
+     "Module header icon tile: " + _SHADE),
+    ("site_ui.py", "drop-shadow(0 6px 8px rgba(0, 0, 0, .28))", "Module header icon tile, the icon's drop shadow: " + _SHADE),
+    ("site_ui.py", "color-mix(in srgb, var(--tone) 60%, #000), inset 0 1px 0 rgba(255, 255, 255, .05)",
+     "Terminal frame on hover, the module colour darkened with black and a top-edge highlight: " + _SHADE),
+    ("site_ui.py", "0 16px 34px -24px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .04)",
+     "Terminal frame's drop shadow and top-edge highlight: " + _SHADE),
+    ("site_ui.py", "body.printing-card #print-card { display: block; color: #000; background: #fff; }",
+     "Printed command card: black on white paper whatever look is on screen (21:1), so not a theme colour"),
+    ("site_ui.py", "#print-card pre, #print-card code { background: #fff !important; color: #000 !important;",
+     "Printed command card's code: black on white paper whatever look is on screen (21:1), so not a theme colour"),
+]

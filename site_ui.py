@@ -510,9 +510,9 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 #main pre b { font-weight: 650; color: var(--term-cmd); }
 #main pre b u { text-decoration: none; font-weight: 700; color: var(--term-prompt); }
 #main pre em { font-style: normal; color: var(--term-note); }
-#main .copy-btn { top: 4px; right: 8px; color: #9fb2c6; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); opacity: .55; }
+#main .copy-btn { top: 4px; right: 8px; color: var(--term-btn); background: var(--term-glass); border-color: var(--term-glass-hi); opacity: .55; }
 #main pre:hover .copy-btn { opacity: 1; }
-#main .copy-btn:hover { color: #fff; background: rgba(255, 255, 255, .12); }
+#main .copy-btn:hover { color: var(--term-btn-hi); background: var(--term-glass-hi); }
 
 /* tables */
 #main table { width: fit-content; border-collapse: separate; border-spacing: 0; border: 1px solid var(--card-border); border-radius: 12px;
