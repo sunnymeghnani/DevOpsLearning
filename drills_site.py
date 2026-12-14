@@ -453,7 +453,7 @@ html.drill-open, html.drill-open body { overflow: hidden; }
 .drill-c.is-picked { opacity: 1; border-width: 2px; padding: 9px 11px; border-color: var(--v); background: color-mix(in srgb, var(--v) 12%, var(--card)); }
 .drill-c.is-picked .drill-n { background: var(--v); color: var(--bg); }
 .drill-tag { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 1px 9px;
-  color: var(--v); border: 1px solid color-mix(in srgb, var(--v) 45%, transparent); background: color-mix(in srgb, var(--v) 12%, transparent); white-space: nowrap; }
+  color: var(--on-accent); border: 1px solid var(--v); background: var(--v); white-space: nowrap; }
 .v-best { --v: var(--accent2); } .v-good { --v: var(--t-teal); } .v-risky { --v: var(--t-amber); } .v-bad { --v: var(--danger); }
 .drill-res { margin-top: 14px; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--v) 45%, var(--card-border));
   background: linear-gradient(120deg, color-mix(in srgb, var(--v) 11%, var(--bg2)), var(--bg2) 70%); }

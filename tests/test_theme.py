@@ -107,7 +107,13 @@ class Tokens(unittest.TestCase):
                      "Bright --next-label on --next-a", "Glow --alt-fg on --alt-bg", "rose: Bright ink on --bg3",
                      "blue: Glow #0b1022 on glow_b", "green: Bright #ffffff on band_a", "pink: Bright ink on --chip-bg",
                      "Glow --chip-fg on --chip-bg over --hero-b", "slate: Bright --badge-fg on --badge-a",
-                     "violet: Glow --badge-fg on --badge-b"):
+                     "violet: Glow --badge-fg on --badge-b",
+                     # review fix 1: rules elsewhere that draw text on a module colour (site_theme.SWEPT)
+                     ".map-banner-btn (site_ui): Glow --on-tone on --ta-blue #1",
+                     ".map-banner-btn (site_ui): Glow --on-tone on --ta-violet #2",
+                     ".lab-card.is-running .lab-badge (labs_site): Glow --on-accent on --t-teal",
+                     ".drill-tag (drills_site): Bright --on-accent on --tone [--t-amber]",
+                     "#main blockquote (site_ui): Bright --fg on mix(--tone 12%, --bg2) [--t-rose]"):
             self.assertIn(want, labels)
 
     def test_dark_is_written_once_and_selected_three_ways(self):  # spec 11.2 #3; a stored "light" on a dark system stays light
@@ -160,6 +166,18 @@ class BuiltPage(unittest.TestCase):
         self.assertNotRegex(build_site.TEMPLATE, r"--bg2?:")
         self.assertNotRegex(site_ui.UI_CSS, r"--t-blue:")
         self.assertLessEqual(len((site_ui.UI_CSS + site_theme.tokens_css()).encode("utf-8")), 40_000)
+
+    def test_swept_rules_in_the_page(self):
+        """Review fix 1: the rules that drew text on a module colour below 4.5:1 now use an ink pair
+        (or, for the hover wash, a lighter tint); site_theme.SWEPT measures them as written here."""
+        from page_slim import minify_css
+        for rule in (".map-banner-btn { background: linear-gradient(120deg, var(--ta-blue), var(--ta-violet)); color: var(--on-tone);",
+                     '.env-switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }',
+                     "background: var(--ta-teal); color: var(--on-tone); }",
+                     "color: var(--on-accent); border: 1px solid var(--v); background: var(--v); white-space: nowrap; }",
+                     "color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }"):
+            for name, t in self.pages.items():
+                self.assertIn(minify_css(rule), t, name)
 
     def test_module_colours_reach_the_page(self):
         for name, t in self.pages.items():                        # both pages

@@ -11,8 +11,18 @@ PALETTE is spec §8.3: nine colours, each with Glow ink, a Glow gradient, a Brig
 Bright ink. Per colour the page gets --t-NAME (ink), --ta-NAME and --tb-NAME (gradient or band
 ends), and [data-tone="NAME"] points --tone, --tone-a and --tone-b at them.
 
-PAIRS lists every text colour and the background it sits on, as the page draws them, in both
-looks; RINGS lists focus rings and boundaries. tests/test_theme.py measures each with contrast().
+PAIRS lists, in both looks, the text pairs of this table (spec §8.2, §8.3 and the components
+that read the new tokens) and, through SWEPT, every rule in the builder sources that draws text
+on a module colour or a tint of one. RINGS lists the focus ring (--accent, which the page's
+focus outlines use) on the page and the card. tests/test_theme.py measures each with contrast().
+
+Borders are not in RINGS: they are decorative. The card, code-block, output and terminal
+borders (--border, --card-border, --term-border, --out-border) edge surfaces that their own
+background already tells apart, so WCAG 1.4.11 asks no 3:1 of them (it asks it only of a
+boundary needed to identify a control or its state). The spec's values measure below 3:1
+(Bright --border on --bg2 1.21, Glow 1.43; Glow --term-border on --term-bg 1.35; Glow
+--out-border on --out-bg 1.75) and stay, as the owner approved them. Boundaries that identify
+a control are measured where those controls are styled (Task 8 of the refresh plan).
 
 CHANGED (values that differ from the page before this table)
   By the spec: the seven base tokens (§8.2); the --t-* tone inks (§8.3, one ink per theme
@@ -22,8 +32,20 @@ CHANGED (values that differ from the page before this table)
   Builder's values the plan left open: Bright --term-border #26314f; Glow --alt-bg is ALT_GLOW
   flattened onto the Glow card by over(); Bright --tile-a/--tile-b #ffffff/#eef1f8 and --chip-bg
   #f4f6fb (near-white solids); Glow --chip-bg CHIP_GLOW (white at 8%).
-  For contrast: none. Every pair in PAIRS and RINGS measures at least 4.5:1 (3:1 for RINGS)
-  with the spec's values and today's values of the tokens the spec does not list.
+  For contrast: no token value. Every pair in PAIRS and RINGS measures at least 4.5:1 (3:1 for
+  RINGS) with the spec's values and today's values of the tokens the spec does not list.
+  Rules changed instead (review fix 1; the SWEPT pairs below measured them, Glow/Bright lowest):
+  - .map-banner-btn (site_ui.py): white on --t-blue -> --t-violet was 2.13/2.09 in Glow (the
+    lighter Glow inks); now --on-tone on --ta-blue -> --ta-violet, the palette's own ink pair.
+  - .env-switch [aria-pressed=true] (site_ui.py): --accent on a --t-blue tint was 3.88 in Bright;
+    now --on-accent on --accent.
+  - .lab-task-n (labs_site.py): --t-teal on its 18% tint was 4.35 in Bright; now --on-tone on
+    --ta-teal.
+  - .drill-tag (drills_site.py): the verdict colour on its own tint, inside a picked choice's tint,
+    was 4.21 in Bright; now --on-accent on the solid verdict colour, as .drill-best already is.
+  - .lcard::after (site_ui.py): the hover wash under the card text was the module colour at 22%,
+    which put Bright --fg-dim at 4.02; it is now 14% (no colour value changed).
+  Not measured, by decision: the decorative borders named above.
 """
 
 BRIGHT, GLOW = 0, 1
@@ -156,6 +178,69 @@ def _value(tok, theme, tone):
     return _value(FALLBACKS[tok], theme, tone) if v is None else v
 
 
+# --------------------------------------------------------------------------- swept rules
+# Every CSS rule in the builder sources that draws text on a module colour or a tint of one.
+# A colour is a token, a #rrggbb, or _mix(a, p, b) = color-mix(in srgb, a p%, b). A mix with
+# "transparent" is written as a mix onto the surface under it. "--tone" stands for each colour
+# the rule is drawn in: one of TONE_INKS (the nine --t-NAME) or of VERDICTS (drills_site.py --v).
+def _mix(a, pct, b):
+    return ("mix", a, pct, b)
+
+
+TONE_INKS = tuple("--t-" + n for n in PALETTE)
+VERDICTS = ("--accent2", "--t-teal", "--t-amber", "--danger")
+_SIDEBAR = _mix("--bg2", 84, "--bg")                    # #sidebar: --bg2 at 84% over the page
+_TONE = "--tone"
+SWEPT = [   # (rule (file), text colours, background colours (every gradient stop), colours drawn in)
+    (".map-banner-btn (site_ui)", ("--on-tone",), ("--ta-blue", "--ta-violet"), None),
+    (".lab-card.is-running .lab-badge (labs_site)", ("--on-accent",), ("--t-teal",), None),
+    (".lab-badge, .drill-best, .mp-done.is-done, .lab-task.is-passed .lab-task-n, .mbtn.is-hot (labs, drills, build)",
+     ("--on-accent",), ("--accent2",), None),
+    (".drill-big.is-over (drills_site)", ("--on-accent",), ("--danger",), None),
+    (".lab-task-n (labs_site)", ("--on-tone",), ("--ta-teal",), None),
+    (".drill-sit, .lab-brief (drills, labs)", ("--fg", "--fg-dim"), (_mix("--t-amber", 10, "--bg2"),), None),
+    (".drill-c.is-picked .drill-n (drills_site)", ("--bg",), (_TONE,), VERDICTS),
+    (".drill-c.is-picked (drills_site)", ("--fg",), (_mix(_TONE, 12, "--card"),), VERDICTS),
+    (".drill-tag (drills_site)", ("--on-accent",), (_TONE,), VERDICTS),
+    (".drill-res (drills_site)", ("--fg", "--fg-dim"), (_mix(_TONE, 11, "--bg2"),), VERDICTS),
+    (".lab-status (labs_site)", ("--fg", "--fg-dim"), (_mix(_TONE, 12, "--bg2"),), TONE_INKS),
+    (".mp-job.is-open (build_site)", ("--fg", "--fg-dim", "--accent"), (_mix(_TONE, 9, "--bg2"),), TONE_INKS),
+    (".cmd-chips code (command_decoder)", ("--fg",), (_mix(_TONE, 12, "--bg"),), TONE_INKS),
+    (".cmd-card h4 (command_decoder)", (_mix(_TONE, 72, "--fg"),), (_mix("--bg", 70, "--bg2"),), TONE_INKS),
+    (".mod-section h3 (site_ui)", (_mix(_TONE, 72, "--fg"),), ("--card",), TONE_INKS),
+    ("::selection (site_ui)", ("--fg",), (_mix("--t-blue", 32, "--bg2"),), None),
+    (".env-switch [aria-pressed=true] (site_ui)", ("--on-accent",), ("--accent",), None),
+    (".module.active > .mod-btn (site_ui)", ("--fg",), (_mix(_TONE, 20, _SIDEBAR),), TONE_INKS),
+    (".subnav a.current (site_ui)", (_TONE,), (_mix(_TONE, 12, _SIDEBAR),), TONE_INKS),
+    (".mod-hero kicker and title (site_ui)", (_TONE, "--fg"), (_mix(_TONE, 17, "--bg2"), "--bg2"), TONE_INKS),
+    (".hero-stats span (site_ui)", ("--fg-dim",), (_mix("--bg", 62, _mix(_TONE, 17, "--bg2")),), TONE_INKS),
+    (".subm > h2 (site_ui)", ("--fg",), (_mix(_TONE, 15, "--card"),), TONE_INKS),
+    (":not(pre) > code (site_ui)", ("--fg",), (_mix(_TONE, 9, "--code-bg"),), TONE_INKS),
+    ("#main th (site_ui)", ("--fg",), (_mix(_TONE, 16, "--bg3"), _mix(_TONE, 7, "--bg3")), TONE_INKS),
+    ("#main tbody tr:hover td (site_ui)", ("--fg", "--accent"), (_mix(_TONE, 8, "--bg2"),), TONE_INKS),
+    ("#main blockquote (site_ui)", ("--fg", "--accent"), (_mix(_TONE, 12, "--bg2"),), TONE_INKS),
+    ("#main p.alt-tip (site_ui)", ("--fg-dim", "--t-teal"), (_mix("--t-teal", 10, "--bg2"),), None),
+    ("#main p.alt-tip > code (site_ui)", ("--fg",), (_mix("--t-teal", 8, "--code-bg"),), None),
+    (".map-banner (site_ui)", ("--fg", "--fg-dim"),
+     (_mix("--t-blue", 16, "--bg2"), _mix("--t-violet", 12, "--bg2"), _mix("--t-teal", 10, "--bg2")), None),
+    (".lcard:hover, .ps-grid .lcard small (site_ui, prove_site)", ("--fg", "--fg-dim", _TONE),
+     (_mix(_TONE, 14, "--card"),), TONE_INKS),
+]
+
+
+def _eval(c, theme, tone):
+    if isinstance(c, tuple):
+        _, a, pct, b = c
+        return over(_eval(a, theme, tone), pct / 100, _eval(b, theme, tone))
+    if c.startswith("#"):
+        return c
+    return _eval(tone, theme, None) if c == _TONE else TOKENS[c][theme]
+
+
+def _label(c):
+    return f"mix({_label(c[1])} {c[2]}%, {_label(c[3])})" if isinstance(c, tuple) else c
+
+
 def _pairs():
     pairs = []
     for th, look in enumerate(THEMES):
@@ -185,6 +270,13 @@ def _pairs():
     glow_hero = (TOKENS["--hero-a"][GLOW], TOKENS["--hero-b"][GLOW])
     pairs += [(f"Glow --chip-fg on --chip-bg over {h}", TOKENS["--chip-fg"][GLOW], over(*CHIP_GLOW, bg))
               for h, bg in zip(("--hero-a", "--hero-b"), glow_hero)]
+    for rule, fgs, bgs, tones in SWEPT:
+        for th, look in enumerate(THEMES):
+            for tone in tones or (None,):
+                for fg in fgs:
+                    for end, bg in enumerate(bgs):
+                        pairs.append((f"{rule}: {look} {_label(fg)} on {_label(bg)}" + (f" #{end + 1}" if len(bgs) > 1 else "")
+                                      + (f" [{tone}]" if tone else ""), _eval(fg, th, tone), _eval(bg, th, tone)))
     return pairs
 
 

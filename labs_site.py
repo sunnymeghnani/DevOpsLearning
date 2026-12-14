@@ -289,7 +289,7 @@ html.lab-on, html.lab-on body { overflow: hidden; }
 .lab-task-head { display: flex; align-items: center; gap: 10px; }
 .lab-task-head h3 { margin: 0; font-size: 16px; flex: 1; min-width: 0; color: var(--fg); }
 .lab-task-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800;
-  background: color-mix(in srgb, var(--t-teal) 18%, var(--bg3)); color: var(--t-teal); }
+  background: var(--ta-teal); color: var(--on-tone); }
 .lab-task-pts { font-size: 12.5px; font-weight: 700; color: var(--fg-dim); white-space: nowrap; }
 .lab-task-lock { display: none; margin: 8px 0 0 36px; font-size: 13px; color: var(--fg-dim); }
 .lab-task.is-locked { opacity: .62; }

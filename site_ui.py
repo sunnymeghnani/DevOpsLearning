@@ -407,7 +407,7 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
               linear-gradient(120deg, var(--t-blue), var(--t-violet), var(--t-teal)) border-box;
   box-shadow: 0 0 20px -4px var(--t-violet); transform: translateY(-1px); }
 .env-switch { border-radius: 10px; background: color-mix(in srgb, var(--bg) 60%, transparent); }
-.env-switch button[aria-pressed="true"] { background: linear-gradient(135deg, color-mix(in srgb, var(--t-blue) 22%, var(--bg3)), var(--bg3)); }
+.env-switch button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* sidebar: glass column, group tones, icon tiles */
 #sidebar { background: color-mix(in srgb, var(--bg2) 84%, transparent); }
@@ -563,7 +563,7 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   border: 1px solid color-mix(in srgb, var(--t-violet) 30%, var(--card-border));
   background: linear-gradient(120deg, color-mix(in srgb, var(--t-blue) 16%, var(--bg2)), color-mix(in srgb, var(--t-violet) 12%, var(--bg2)) 55%, color-mix(in srgb, var(--t-teal) 10%, var(--bg2)));
   box-shadow: 0 22px 50px -34px var(--t-violet); }
-.map-banner-btn { background: linear-gradient(120deg, var(--t-blue), var(--t-violet)); color: #fff;
+.map-banner-btn { background: linear-gradient(120deg, var(--ta-blue), var(--ta-violet)); color: var(--on-tone);
   box-shadow: 0 8px 22px -10px var(--t-violet); transition: transform .2s, box-shadow .2s; }
 .map-banner-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -10px var(--t-violet); filter: none; }
 .mini-tower { flex: none; width: 128px; height: 108px; perspective: 520px; }
@@ -590,7 +590,7 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   box-shadow: inset 0 1px 0 var(--card-hi), 0 18px 34px -28px var(--tone);
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .3s cubic-bezier(.2, .7, .2, 1), box-shadow .3s; }
 .lcard::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .3s;
-  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--tone) 22%, transparent), transparent 65%); }
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%); }
 .lcard:hover { text-decoration: none; box-shadow: inset 0 1px 0 var(--card-hi), 0 22px 40px -24px var(--tone); }
 .lcard:hover::after { opacity: 1; }
 .lc-ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; font-size: 21px; margin-bottom: 6px;
