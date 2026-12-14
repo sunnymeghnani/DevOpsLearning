@@ -106,6 +106,29 @@ class Core(NodeCore, unittest.TestCase):
             self.assertEqual(pick(P(kind), None, False, "m01", "m-readme"), None)
             self.assertEqual(pick(P(kind), None, True, None, "m-readme"), "m-readme")
 
+    def test_target_hash_first_then_saved_spot(self):     # fix round 1: a saved spot can be stale
+        spot, none = {"bnY": 402, "bnA": "m03-x"}, {}
+        tgt = lambda p, owner, state: self.run_core("target", p, owner, state)  # noqa: E731
+        parse = lambda h: self.run_core("parse", h, {"3": "m03"})                # noqa: E731
+        # the hash names an element in a module: it wins over the saved spot (backnav still restores: saved)
+        self.assertEqual(tgt(parse("#m08-dig"), "m08", spot), {"kind": "id", "id": "m08-dig", "saved": True})
+        self.assertEqual(tgt(parse("#mod3"), "m03", spot)["id"], "m03")
+        # the hash names nothing in a module: the saved spot decides
+        for h in ("", "#read.dns.m08-dig", "#map.dns", "#drill.x", "#lab.x", "#main", "#gone"):
+            self.assertEqual(tgt(parse(h), None, spot), {"kind": "id", "id": "m03-x", "saved": True}, h)
+        # no spot (or an empty one): the hash as parsed, and no usable hash gives Home
+        self.assertEqual(tgt(parse(""), None, {"bnY": 0, "bnA": ""}), {"kind": "home", "id": "", "saved": True})
+        for state in (none, None, {"bn": "1.1"}):
+            t = tgt(parse(""), None, state)
+            self.assertEqual(t, {"kind": "home", "id": "", "saved": False}, state)
+            self.assertEqual(self.run_core("pick", t, None, False, "m01", "m-readme"), "m-readme")
+        t = tgt(parse("#gone"), None, none)
+        self.assertEqual(self.run_core("pick", t, None, True, None, "m-readme"), "m-readme")      # on load: Home
+        self.assertEqual(self.run_core("pick", t, None, False, "m01", "m-readme"), None)          # after: stay
+        # the reviewer's path: leaving focus mode writes #a (module B) on an entry whose saved spot is in module A
+        t = tgt(parse("#m14-b-section"), "m14", spot)
+        self.assertEqual(self.run_core("pick", t, "m14", False, None, "m-readme"), "m14")
+
     def test_hidden_next_prev(self):
         order = ["a", "b", "c"]
         self.assertEqual(self.run_core("hidden", order, "b"), ["a", "c"])

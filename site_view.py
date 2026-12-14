@@ -9,8 +9,9 @@ nothing; when focus ends it resumes on the module the reader ends up in.
 Which module: the hash's element decides (its module), legacy #modN ids map first, a bare or
 unknown hash on load shows Home, and after load a hash that names nothing in a module (the skip
 link's #main, a stale id, #read.… or an overlay's #map/#drill./#lab.) leaves the shown module as
-it is. Back onto a spot that backnav_site.py saved (history.state.bnY/bnA) shows that spot's
-module before backnav restores the scroll. Jumps go through the page's jumpTo, which calls
+it is. When the hash names no element in a module (no hash, #read.…, an overlay), a spot that
+backnav_site.py saved on the entry (history.state.bnA) names the module instead, before backnav
+restores the scroll; the hash always wins when it names one (a saved spot can be stale). Jumps go through the page's jumpTo, which calls
 `__view.reveal(el)` first, so the sidebar, search, cross-references and chips switch the view.
 
 First paint: VIEW_BOOT_JS runs in the theme script in the head (in artifact.html too, before the
@@ -52,6 +53,14 @@ VIEW_CORE_JS = r"""
     if (p.kind === "id" && owner) return owner;
     return initial ? home : null;
   }
+  /* what the view goes by: the hash when it names an element in a module (owner: that module), else the spot
+     backnav_site.py saved on this entry (bnA), which can be stale, so only then; saved: backnav restores the
+     scroll on this entry, the view does not jump */
+  function target(p, owner, state) {
+    var s = state || {}, saved = s.bnY != null;
+    if (!(p.kind === "id" && owner) && saved && s.bnA) p = { kind: "id", id: s.bnA };
+    return { kind: p.kind, id: p.id, saved: saved };
+  }
   function hidden(order, shown) { return order.filter(function (id) { return id !== shown; }); }
   function next(order, id) { var i = order.indexOf(id); return i >= 0 && i + 1 < order.length ? order[i + 1] : null; }
   function prev(order, id) { var i = order.indexOf(id); return i > 0 ? order[i - 1] : null; }
@@ -60,7 +69,7 @@ VIEW_CORE_JS = r"""
     if (!h || typeof h.pushState !== "function") return false;
     try { h.pushState({}, "", url); return true; } catch (_) { return false; }
   }
-  var core = { parse: parse, pick: pick, hidden: hidden, next: next, prev: prev, push: push };
+  var core = { parse: parse, target: target, pick: pick, hidden: hidden, next: next, prev: prev, push: push };
   if (typeof window === "undefined") module.exports = core; else window.__viewCore = core;
 })();
 """
@@ -88,19 +97,22 @@ __CORE__
     cur = id;
     D.dispatchEvent(new Event("handbook-layout"));
   }
-  /* what the URL names: on an entry where backnav_site.py saved a spot (bnY/bnA), that spot (it restores the scroll) */
+  function own(id) { var m = id ? modOf(D.getElementById(id)) : null; return m && m.id; }
+  /* core.target on this page: the hash's element, else a saved spot; with the element and its module */
   function target() {
-    var s = st(), saved = s.bnY != null, p = saved && s.bnA ? { kind: "id", id: s.bnA } : core.parse(location.hash, LEGACY);
-    var el = p.kind === "id" && p.id ? D.getElementById(p.id) : null, m = modOf(el);
-    return { p: p, el: el, owner: m && m.id, saved: saved };
+    var p = core.parse(location.hash, LEGACY), t = core.target(p, p.kind === "id" ? own(p.id) : null, st());
+    var m = modOf(t.el = t.kind === "id" && t.id ? D.getElementById(t.id) : null);
+    t.owner = m && m.id;
+    return t;
   }
   /* returns the target when it is in the shown module (on load the caller jumps to it once the boot classes go) */
   function sync(initial) {
     if (off) return null;
-    var t = target(), id = core.pick(t.p, t.owner, initial, cur, home);
+    var t = target(), id = core.pick(t, t.owner, initial, cur, home);
     if (id && id !== cur) {
       show(id);
       if (!initial && !t.saved && t.owner) W.__handbookJump(t.el);
+      else if (!initial && t.kind === "home") W.scrollTo(0, 0);   /* no hash: Home from its top (spec 7.3) */
     }
     return t.owner && t.owner === cur ? t.el : null;
   }
@@ -117,10 +129,11 @@ __CORE__
     off = true; cur = null;
     secs.forEach(function (s) { if (s.getAttribute(OFF) === "m") s.removeAttribute(OFF); });
   }
-  /* focus mode ended: the hash's module, else the module of fallbackId, else Home */
+  /* focus mode ended: the hash's module (exit() has just written it), else a saved spot's, else the module of
+     fallbackId, else Home */
   function resume(fallbackId) {
     off = false;
-    var t = target(), id = core.pick(t.p, t.owner, false, cur, home), f = modOf(fallbackId ? D.getElementById(fallbackId) : null);
+    var t = target(), id = core.pick(t, t.owner, false, cur, home), f = modOf(fallbackId ? D.getElementById(fallbackId) : null);
     show(id || (f ? f.id : home));
   }
   var t0 = sync(true);
