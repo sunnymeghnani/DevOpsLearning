@@ -112,20 +112,74 @@ LABELS = {"bash": "bash", "sh": "sh", "shell": "shell", "console": "console", "z
           "text": "output", "xml": "XML", "diff": "diff", "markdown": "Markdown", "js": "JavaScript",
           "javascript": "JavaScript", "php": "PHP", "groovy": "Groovy", "ruby": "Ruby",
           "jinja": "Jinja", "alloy": "Alloy", "cmd": "cmd", "bat": "cmd"}
-# Diagrams and file trees in a text fence are figures, not sample output: data-fig, no label. A new diagram in a text fence must be added here.
-FIG_FENCES = (   # (module file, the fence's first non-empty line, stripped); tests/test_site_ui.py checks each matches one fence
-    ("45-dokploy-and-self-hosted-paas.md", "clients (Internet / LAN)"),
-    ("45-dokploy-and-self-hosted-paas.md", "developer --push--> GitLab (gitlab.example.com)"),
-    ("47-cicd-gitlab-jenkins-actions-argocd.md", "developer ── git push / merge request ──▶ GitLab  gitlab.example.com (10.20.0.10)"),
-    ("49-observability-stack-problems.md", "+----------------------- dokploy-1  192.0.2.10 / 10.10.0.10 -----------------------+"),
-    ("49-observability-stack-problems.md", "observability/                        # GitLab repo; Dokploy deploys it as a Compose app"),
-    ("53-oss-devops-toolbox.md", "Internet users                                   Admins (laptops, phones)"),
-    ("53-oss-devops-toolbox.md", "node_exporter :9100, cAdvisor :8089 on every VM  <-- scrape -- Prometheus mon-1:9090"),
-    ("53-oss-devops-toolbox.md", "journald, /var/log/*, container json-file logs --> Alloy (every VM) -- push :3100 --> Loki on mon-1"),
-    ("53-oss-devops-toolbox.md", "Wazuh agent (every VM) -- 1515/tcp enrollment, 1514/tcp events --> wazuh-manager on siem-1"),
-    ("53-oss-devops-toolbox.md", "people   --> Authentik (auth.example.com) --> OIDC login for Grafana, GitLab, Harbor, Argo CD, Proxmox"),
-    ("53-oss-devops-toolbox.md", "dokploy-1 : Dokploy database and panel backups --> s3-1 bucket dokploy-backups"),
-    ("53-oss-devops-toolbox.md", "admin laptop -- 51820/udp --> OPNsense wg0 (10.99.0.1) --> firewall rules per VLAN"),
+# A text fence that is not command output must be listed here: it gets data-nolabel and no "Sample output" label.
+# Key: (module file, the fence's first non-empty line, stripped), never a line number; kind: diagram, tree, config,
+# table, card or message. tests/test_site_ui.py checks each key matches exactly one fence of its module.
+UNLABELLED_FENCES = (
+    ('09-ssh-remote-access.md', '# ~/.ssh/config', 'config'),
+    ('42-problems-network-dns-tls-vpn.md', '# Preferred: split-horizon DNS on the LAN resolver (OPNsense: Services > Unbound DNS > Overrides,', 'config'),
+    ('42-problems-network-dns-tls-vpn.md', '// Primary: /etc/bind/named.conf.local (create the key with: tsig-keygen xfr-key, shared by both servers)', 'config'),
+    ('42-problems-network-dns-tls-vpn.md', '# unbound.conf (OPNsense: Services > Unbound DNS > Query Forwarding plus the custom options;', 'config'),
+    ('42-problems-network-dns-tls-vpn.md', '# server.conf: modern negotiation (2.5+ servers); old clients only during a short migration window', 'config'),
+    ('45-dokploy-and-self-hosted-paas.md', 'clients (Internet / LAN)', 'diagram'),
+    ('45-dokploy-and-self-hosted-paas.md', 'developer --push--> GitLab (gitlab.example.com)', 'diagram'),
+    ('47-cicd-gitlab-jenkins-actions-argocd.md', 'developer ── git push / merge request ──▶ GitLab  gitlab.example.com (10.20.0.10)', 'diagram'),
+    ('47-cicd-gitlab-jenkins-actions-argocd.md', '# /etc/apt/apt.conf.d/52unattended-upgrades-local on runner VMs: reboot only in a quiet window', 'config'),
+    ('49-observability-stack-problems.md', '+----------------------- dokploy-1  192.0.2.10 / 10.10.0.10 -----------------------+', 'diagram'),
+    ('49-observability-stack-problems.md', 'observability/                        # GitLab repo; Dokploy deploys it as a Compose app', 'tree'),
+    ('49-observability-stack-problems.md', '# PromQL: an explicit zero when nothing matched, and a window that follows the zoom level', 'config'),
+    ('49-observability-stack-problems.md', '# Remove the duplicate job first, then join explicitly and copy only the label you need', 'config'),
+    ('49-observability-stack-problems.md', 'grafana-piechart-panel      -> core "Pie chart" panel', 'table'),
+    ('49-observability-stack-problems.md', 'Rule > Configure no data and error handling:', 'config'),
+    ('49-observability-stack-problems.md', '{{ define "custom.title" }}[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.host }} on {{ .CommonLabels.host }}{{ end }}{{ end }}', 'config'),
+    ('49-observability-stack-problems.md', '# Fluent Bit es output for Elasticsearch 8+ and OpenSearch 2.x (comments must sit on their own lines)', 'config'),
+    ('50-problems-cloud-iac-proxmox.md', 'inventories/', 'tree'),
+    ('50-problems-cloud-iac-proxmox.md', '# Switch (vendor syntax differs): the uplink port is a trunk,', 'config'),
+    ('52-devops-day-to-day.md', "Summary:   Added Traefik route app.example.com -> app:3000 with a Let's Encrypt certificate (OPS-1423).", 'message'),
+    ('52-devops-day-to-day.md', 'Reply: You already have log access through prod-readonly (journalctl, docker logs).', 'message'),
+    ('52-devops-day-to-day.md', 'Leaver checklist (OPS-1450): SSO/LDAP account disabled · VPN profile revoked · SSH keys removed (playbook above)', 'card'),
+    ('52-devops-day-to-day.md', '1. Fix the public A record: app.example.com -> 203.0.113.10 (TTL 300). Wait one old TTL.', 'card'),
+    ('52-devops-day-to-day.md', '1. Send the partner the exact egress IP(s) and port, with a ticket reference, and ask them to confirm.', 'card'),
+    ('52-devops-day-to-day.md', "Reply: The fix is merged (a41f9c2) but its pipeline failed at test:unit; I'm on it in OPS-1462.", 'message'),
+    ('52-devops-day-to-day.md', 'First error                                         Family        Next move', 'table'),
+    ('52-devops-day-to-day.md', 'Reply: Slow since 10:02 because the backup job saturated the disk on dokploy-1.', 'message'),
+    ('52-devops-day-to-day.md', 'Reply: The bill rose $1,500; about 80% is NAT data processing since the image-pull job added on 9 Sep (OPS-1480).', 'message'),
+    ('52-devops-day-to-day.md', '1. Find the limit during the test: here Postgres hit max_connections (100) with 3 web replicas x 40 pool slots.', 'card'),
+    ('52-devops-day-to-day.md', '[10:30 UTC] Checkout errors: INVESTIGATING -> MITIGATING', 'message'),
+    ('52-devops-day-to-day.md', '1. Acknowledge and note it: "HostHighLoad dokploy-2: nightly backup, no user impact (healthz 200, 0.28 s). Not acting."', 'card'),
+    ('52-devops-day-to-day.md', '1. Demote HostHighLoad to ticket-only (entry 9.1).', 'card'),
+    ('52-devops-day-to-day.md', 'Is there an incident channel?            no      -> create #inc-20261004-checkout', 'table'),
+    ('52-devops-day-to-day.md', 'IC, out loud in the call: "I\'m incident commander. Operations lead: Priya. Comms: Sam. Scribe: Lee.', 'message'),
+    ('52-devops-day-to-day.md', 'Postmortem OPS-1502: checkout errors, 2026-10-04 (blameless)', 'card'),
+    ('52-devops-day-to-day.md', 'Change OPS-1511: Traefik security-headers middleware on all routers', 'card'),
+    ('52-devops-day-to-day.md', 'Mon-Fri interruptions: 61   (DM 34, #dev-help 19, in person 8)', 'card'),
+    ('52-devops-day-to-day.md', '1. One door: #ops-requests with a four-line form (what, why, by when, owner). DMs get a friendly redirect:', 'card'),
+    ('52-devops-day-to-day.md', '"Edge p95 is 2.31 s and app p95 is 2.24 s, while the host is 83% idle with no iowait,', 'message'),
+    ('52-devops-day-to-day.md', 'Request                      Asked by       Real deadline           Impact if late          Effort', 'table'),
+    ('52-devops-day-to-day.md', '"I can do the Harbor upgrade and team B\'s staging this week. The dashboards start on the 20th', 'message'),
+    ('52-devops-day-to-day.md', 'Runbook: ShopCheckoutErrors          Owner: team-shop / ops      Last tested: 2026-09-18 (game day)', 'card'),
+    ('52-devops-day-to-day.md', 'System             Can fix it alone       Docs        Last time someone else did it', 'table'),
+    ('52-devops-day-to-day.md', '2026-10-04 OPS-1477 "site is slow"', 'card'),
+    ('52-devops-day-to-day.md', 'Started:        10:05', 'card'),
+    ('52-devops-day-to-day.md', '"I\'m stuck on OPS-1533: pushes to Harbor fail in CI with x509 unknown authority.', 'message'),
+    ('52-devops-day-to-day.md', "1. Stop. Hands off the keyboard. Don't try to undo it quietly.", 'card'),
+    ('52-devops-day-to-day.md', '"21:47 UTC: I ran TRUNCATE orders_archive on db-prod-1 thinking I was on staging.', 'message'),
+    ('53-oss-devops-toolbox.md', 'Internet users                                   Admins (laptops, phones)', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'browser', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'git push -> gitlab-1 (443 HTTPS, 22 SSH)', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'node_exporter :9100, cAdvisor :8089 on every VM  <-- scrape -- Prometheus mon-1:9090', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'journald, /var/log/*, container json-file logs --> Alloy (every VM) -- push :3100 --> Loki on mon-1', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'Wazuh agent (every VM) -- 1515/tcp enrollment, 1514/tcp events --> wazuh-manager on siem-1', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'people   --> Authentik (auth.example.com) --> OIDC login for Grafana, GitLab, Harbor, Argo CD, Proxmox', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'dokploy-1 : Dokploy database and panel backups --> s3-1 bucket dokploy-backups', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'admin laptop -- 51820/udp --> OPNsense wg0 (10.99.0.1) --> firewall rules per VLAN', 'diagram'),
+    ('53-oss-devops-toolbox.md', 'sum by (router) (count_over_time({job="traefik", host="dokploy-1"} | json | DownstreamStatus >= 500 [5m]))', 'config'),
+    ('54-practice-arena.md', 'date:        2026-10-06 · SadServers, easy, tag nginx · 28 min · no hints', 'card'),
+    ('54-practice-arena.md', '2026-10-07 | SadServers     | easy, tag dns       | 30 min | 1 hint | notes/2026-10-07-dns.md', 'table'),
+    ('57-method-protect-risk-ladder.md', 'PROTECT: troubleshoot anything, hurt nobody', 'card'),
+    ('57-method-protect-risk-ladder.md', '[PLANNED] DNS server move, Tue 14:00 to Thu 14:00 UTC. No interruption is expected.', 'message'),
+    ('57-method-protect-risk-ladder.md', '[DECISION 10:42 UTC] Next step: restart the database on db01 (single instance).', 'message'),
+    ('57-method-protect-risk-ladder.md', '[DONE 14:05 UTC] DNS move complete. The old address was retired at 13:42; the new server has', 'message'),
 )
 PROMPT_LINE_RE = re.compile(r"^(\s*(?:\$|PS [^&\n]*?&gt;|[\w.-]+@[\w.-]+:[^$#\n]*[$#])\s)")
 
@@ -179,13 +233,13 @@ def _decorate_code(lang, code):
 
 
 def first_line(code):
-    """The first non-empty line of a code block's escaped HTML text, unescaped and stripped (FIG_FENCES' key)."""
+    """The first non-empty line of a code block's escaped HTML text, unescaped and stripped (UNLABELLED_FENCES' key)."""
     return next((l.strip() for l in html.unescape(code).split("\n") if l.strip()), "")
 
 
 def decorate_code(body, fname=None):
-    """fname: the module file, for FIG_FENCES."""
-    figs = {line for f, line in FIG_FENCES if f == fname}
+    """fname: the module file, for UNLABELLED_FENCES."""
+    quiet = {line for f, line, _ in UNLABELLED_FENCES if f == fname}
 
     def rep(m):
         lang_raw = m.group(1) or ""
@@ -193,8 +247,8 @@ def decorate_code(body, fname=None):
         code, prompts = _decorate_code(lang, m.group(2))
         label = LABELS.get(lang, lang) or ("terminal" if prompts else "")
         attr = f' data-lang="{html.escape(label, quote=True)}"' if label else ""
-        if label == "output" and figs and first_line(m.group(2)) in figs:
-            attr += " data-fig"
+        if label == "output" and quiet and first_line(m.group(2)) in quiet:
+            attr += " data-nolabel"
         # no class="language-…" on <code>: nothing reads it, and it repeated ~4,300 times
         return f"<pre{attr}><code>{code}</code></pre>"
     return PRE_RE.sub(rep, body)
@@ -686,9 +740,9 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
    "Sample output"; the hook stays data-lang="output" (LABELS). Unlabelled blocks keep the terminal window. */
 #main pre[data-lang="output"] { padding-top: 30px; color: var(--out-fg); background: var(--out-bg);
   border: 1px var(--out-line) var(--out-border); box-shadow: none; }
-#main pre[data-lang="output"]:not([data-fig])::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
-/* a diagram or file tree in a text fence (FIG_FENCES) gets no label at all, not even the generic "output" */
-#main pre[data-fig]::before { content: none; }
+#main pre[data-lang="output"]:not([data-nolabel])::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
+/* a text fence that is not command output (UNLABELLED_FENCES) gets no label at all, not even the generic "output" */
+#main pre[data-nolabel]::before { content: none; }
 #main pre[data-lang="output"] :is(b, i, u, em) { color: inherit; }
 #main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }
 

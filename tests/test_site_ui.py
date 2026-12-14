@@ -117,8 +117,8 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         from site_ui import UI_CSS, LABELS, decorate_code
         css = UI_CSS
         self.assertEqual(LABELS["text"], "output")                                  # the hook does not change
-        # fix rounds 1 and 2: the label skips diagrams and file trees (data-fig, site_ui.FIG_FENCES); the hook is unchanged
-        self.assertIn('pre[data-lang="output"]:not([data-fig])::before{content:"Sample output"', css)
+        # fix rounds 1-3: the label skips text fences that are not output (data-nolabel, site_ui.UNLABELLED_FENCES)
+        self.assertIn('pre[data-lang="output"]:not([data-nolabel])::before{content:"Sample output"', css)
         rule = re.search(r'#main pre\[data-lang="output"\]\{([^}]*)\}', css).group(1)
         for tok in ("var(--out-bg)", "var(--out-fg)", "var(--out-line)", "var(--out-border)"):
             self.assertIn(tok, rule)
@@ -137,20 +137,21 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
             self.assertIn(tok, site_view.VIEW_CSS)
         self.assertNotRegex(site_view.VIEW_CSS, r"#[0-9a-fA-F]{3,8}\b")
 
-    def test_diagrams_get_no_sample_output_label(self):           # Task 8 fix rounds 1 and 2: an explicit list
-        from site_ui import FIG_FENCES, UI_CSS, decorate_code
-        f, line = FIG_FENCES[4]                                                        # 49's repository tree
+    def test_only_output_gets_the_sample_output_label(self):      # Task 8 fix rounds 1-3: an explicit list
+        from site_ui import UNLABELLED_FENCES, UI_CSS, decorate_code
+        f, line, _ = next(e for e in UNLABELLED_FENCES if e[2] == "tree" and e[0].startswith("49-"))   # 49's repository tree
         fence = '<h3>x</h3>\n<pre><code class="language-text">' + html.escape(line, quote=False) + "\n├── a.yml\n</code></pre>"
-        self.assertIn('<pre data-lang="output" data-fig><code>', decorate_code(fence, f))
-        self.assertNotIn("data-fig", decorate_code(fence, "02-network.md"))         # the key is (module file, first line)
-        self.assertNotIn("data-fig", decorate_code(fence))
-        other = '<pre><code class="language-text">\n  sda\n├─sda1  1M part\n</code></pre>'   # box drawing alone is not a figure
+        self.assertIn('<pre data-lang="output" data-nolabel><code>', decorate_code(fence, f))
+        self.assertNotIn("data-nolabel", decorate_code(fence, "02-network.md"))     # the key is (module file, first line)
+        self.assertNotIn("data-nolabel", decorate_code(fence))
+        other = '<pre><code class="language-text">\n  sda\n├─sda1  1M part\n</code></pre>'   # box drawing alone does nothing
         self.assertIn('<pre data-lang="output"><code>', decorate_code(other, f))
-        self.assertNotIn("data-fig", decorate_code(other, f))
-        self.assertEqual(len(FIG_FENCES), 12)
-        self.assertEqual(len(set(FIG_FENCES)), 12)
-        self.assertIn('pre[data-lang="output"]:not([data-fig])::before{content:"Sample output"', UI_CSS)
-        self.assertIn('#main pre[data-fig]::before{content:none}', UI_CSS)
+        self.assertNotIn("data-nolabel", decorate_code(other, f))
+        self.assertEqual(len(UNLABELLED_FENCES), 64)                               # pin: the fix-round-3 count
+        self.assertEqual(len({(f, line) for f, line, _ in UNLABELLED_FENCES}), 64)
+        self.assertLessEqual({k for *_, k in UNLABELLED_FENCES}, {"diagram", "tree", "config", "message", "card", "table"})
+        self.assertIn('pre[data-lang="output"]:not([data-nolabel])::before{content:"Sample output"', UI_CSS)
+        self.assertIn('#main pre[data-nolabel]::before{content:none}', UI_CSS)
 
     def test_no_new_transition_in_the_template(self):             # Task 9's motion test reads UI_CSS and VIEW_CSS only
         import build_site
@@ -372,35 +373,39 @@ class BuiltPage(unittest.TestCase):
         self.assertRegex(UI_CSS, r"\.sym-on \.sym-src\{")
         self.assertNotRegex(UI_CSS, r"(?<!\.sym-on )\.sym-src\{[^}]*(clip|position:absolute)")
 
-    def test_each_figure_key_matches_one_fence(self):           # Task 8 fix round 2: guard against content edits
-        """Each FIG_FENCES key (module file, first non-empty line) must match exactly one text fence of its module in
-        the built page: 0 means an edit moved or reworded the diagram, more than 1 means a second fence now starts
-        the same way. Either way a fence would be silently relabelled."""
+    def test_each_unlabelled_key_matches_one_fence(self):        # Task 8 fix rounds 2-3: guard against content edits
+        """Each UNLABELLED_FENCES key (module file, first non-empty line) must match exactly one text fence of its
+        module in the built page: 0 means an edit moved or reworded the fence, more than 1 means a second fence now
+        starts the same way. Either way a fence would be silently relabelled."""
         import build_site
-        from site_ui import FIG_FENCES, first_line
+        from site_ui import UNLABELLED_FENCES, first_line
         for name, t in (("index.html", self.html), ("artifact.html", self.art)):
-            for f, line in FIG_FENCES:
-                sec = re.search(rf'<section class="mod-section" id="{build_site.section_id(f)}".*?(?=<section class="mod-section"|</main>)',
-                                t, re.S).group(0)
-                blocks = [a for a, code in re.findall(r'<pre( data-lang="output"[^>]*)><code>(.*?)</code></pre>', sec, re.S)
-                          if first_line(code) == line]
-                self.assertEqual(blocks, [' data-lang="output" data-fig'], (name, f, line))
+            blocks = {}
+            for f, line, _ in UNLABELLED_FENCES:
+                if f not in blocks:
+                    sec = re.search(rf'<section class="mod-section" id="{build_site.section_id(f)}".*?(?=<section class="mod-section"|</main>)',
+                                    t, re.S).group(0)
+                    blocks[f] = re.findall(r'<pre( data-lang="output"[^>]*)><code>(.*?)</code></pre>', sec, re.S)
+                hits = [a for a, code in blocks[f] if first_line(code) == line]
+                self.assertEqual(hits, [' data-lang="output" data-nolabel'], (name, f, line))
 
-    def test_figures_carry_no_sample_output_label(self):         # Task 8 fix rounds 1 and 2
-        """The twelve FIG_FENCES carry data-fig (no label, CSS :not([data-fig])) and nothing else does; real output with
-        box drawing (an lsblk tree, Terraform's boxed errors, a pveum table, a terraform providers tree) keeps it."""
-        from site_ui import FIG_FENCES, first_line
+    def test_only_output_carries_the_sample_output_label(self):  # Task 8 fix rounds 1-3
+        """The UNLABELLED_FENCES carry data-nolabel (no label, CSS :not([data-nolabel])) and nothing else does; real
+        output, with box drawing (an lsblk tree, Terraform's boxed errors, a pveum table, a providers tree) or next
+        to unlabelled fences in module 52 (a ticket tally, vmstat), keeps it."""
+        from site_ui import UNLABELLED_FENCES, first_line
         outputs = ("├─sda1                      1M part", "│ Error: Error acquiring the state lock",
-                   "│ tokenid │ comment │ expire │ privsep │", "Providers required by configuration:")
+                   "│ tokenid │ comment │ expire │ privsep │", "Providers required by configuration:",
+                   "access-request        38 tickets  19.0 h", "procs -----------memory---------- ---swap--")
         for name, t in (("index.html", self.html), ("artifact.html", self.art)):
             pres = re.findall(r"<pre([^>]*)><code>(.*?)</code></pre>", t, re.S)
-            tagged = sorted(first_line(code) for attrs, code in pres if "data-fig" in attrs)
-            self.assertEqual(tagged, sorted(line for _, line in FIG_FENCES), name)
-            self.assertTrue(all(attrs == ' data-lang="output" data-fig' for attrs, code in pres if "data-fig" in attrs), name)
+            tagged = sorted(first_line(code) for attrs, code in pres if "data-nolabel" in attrs)
+            self.assertEqual(tagged, sorted(line for _, line, _ in UNLABELLED_FENCES), name)
+            self.assertTrue(all(attrs == ' data-lang="output" data-nolabel' for attrs, code in pres if "data-nolabel" in attrs), name)
             for needle in outputs:
                 hits = [attrs for attrs, code in pres if needle in html.unescape(code)]
                 self.assertIn(' data-lang="output"', hits, (name, needle))     # labelled sample output where it is one
-                self.assertFalse(any("data-fig" in a for a in hits), (name, needle))
+                self.assertFalse(any("data-nolabel" in a for a in hits), (name, needle))
 
     def test_refresh_page_cap(self):
         self.assertLessEqual(len(self.html.encode("utf-8")), 15_680_000)
