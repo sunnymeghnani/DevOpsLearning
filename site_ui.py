@@ -472,6 +472,8 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   .mod-section .mod-hero h1 { background: linear-gradient(92deg, var(--fg) 30%, var(--tone)); -webkit-background-clip: text;
     background-clip: text; -webkit-text-fill-color: var(--hero-fg, transparent); }
 }
+/* selected, the title is --on-accent on --accent (::selection) also where the selection keeps the fill colour */
+.mod-section .mod-hero h1::selection { -webkit-text-fill-color: var(--on-accent); }
 @media (forced-colors: active) { .mod-section .mod-hero h1 { background: none; -webkit-text-fill-color: currentColor; } }
 .hero-stats { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .hero-stats span { font-size: 12.5px; padding: 3px 11px; border-radius: 999px; white-space: nowrap; color: var(--chip-fg, var(--tone));
@@ -498,6 +500,9 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   background: linear-gradient(145deg, var(--badge-a, var(--tone-a)), var(--badge-b, var(--tone-b)));
   box-shadow: 0 0 12px -2px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
 [data-num] .subm > h2::before, .js-anim [data-num] .subm > h2::before, .js-anim [data-num] .subm.in > h2::before { transform: none; transition: none; }
+/* reading one section (focus_site.py sets fx-sec) hides the other cards without a lock note, so the count would
+   restart at 01: no number there rather than a wrong one (learning mode and the normal view keep theirs) */
+.fx-sec [data-num] .subm > h2::before { display: none; }
 /* progress rail: every card's left edge, dim; the card holding the scrollspy's current heading (build_site.py) lit */
 .subm::before { content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0;
   background: linear-gradient(var(--tone-a), var(--tone-b)); opacity: .22; }

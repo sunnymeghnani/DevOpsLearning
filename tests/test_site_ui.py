@@ -143,7 +143,24 @@ class BuiltPage(unittest.TestCase):
 
     def test_scrollspy_moves_the_reading_class(self):
         for name, t in (("index.html", self.html), ("artifact.html", self.art)):
-            self.assertIn("is-reading", t, name)
+            self.assertIn("const card = hi >= 0 ? hc.els[hi].closest(\".subm\") : null;", t, name)
+            self.assertIn('if (curCard) curCard.classList.remove("is-reading");', t, name)
+            self.assertIn('if (card) card.classList.add("is-reading");', t, name)
+
+    def test_section_reading_hides_the_number(self):
+        # review fix 1: reading one section (focus_site.py root class fx-sec) hides the other cards with
+        # data-fx-off="f" and no lock note, so the card shown would read 01 whatever its place
+        rule = ".fx-sec [data-num] .subm > h2::before{display:none}"
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            self.assertEqual(t.count(rule), 1, name)
+            self.assertIn('R.classList.toggle("fx-sec", !whole);', t, name)   # section reading only, not learning mode
+
+    def test_selected_title_keeps_the_selection_ink(self):
+        # review fix 3: the title's fill is transparent in Glow; selected, it is --on-accent on --accent (measured)
+        rule = ".mod-section .mod-hero h1::selection{-webkit-text-fill-color:var(--on-accent)}"
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            self.assertEqual(t.count(rule), 1, name)
+            self.assertIn("::selection{background:var(--accent);color:var(--on-accent)}", t, name)
 
     def test_sidebar_modules_can_collapse(self):
         # regression (user report, 2026-10-04): an expanded module could never be collapsed again
