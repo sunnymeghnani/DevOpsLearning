@@ -143,7 +143,8 @@ class Core(NodeCore, unittest.TestCase):
 
     def test_back_onto_an_entry_with_no_hash(self):           # spec 7.3: no hash is Home, top; Task 1 review item 2
         tgt = lambda state: self.run_core("target", self.run_core("parse", "", {}), None, state)   # noqa: E731
-        # the load entry (state null) or one the view pushed ({}): Home, nothing saved, so the page scrolls to the top
+        # the load entry (state null) or one the view pushed ({}): Home, and nothing saved, so backnav restores nothing;
+        # the scroll on Back is the browser's own restore (controller's ruling, Task 2 fix round 1), not the top
         for state in (None, {}):
             t = tgt(state)
             self.assertEqual(t, {"kind": "home", "id": "", "saved": False}, state)
@@ -309,7 +310,9 @@ class BuiltPage(NodeCore, unittest.TestCase):
         self.assertIn("bnA", js)
         self.assertNotIn("bnA", js.split("function open(")[1].split("\nfunction ")[0])   # open() saves no spot
 
-    def test_home_from_its_top_is_in_the_page(self):                 # Task 1 review item 3: no hash after load
+    def test_home_scroll_line_is_in_the_page(self):                  # Task 1 review item 3: the line is carried, no more
+        # it decides the scroll only for a hash change to Home that is not a history traversal (an emptied or
+        # undecodable hash, a href="#" link); on Back the browser's restore wins (Task 2 fix round 1, measured)
         for name, t in self.pages.items():
             self.assertIn('else if (!initial && t.kind === "home") W.scrollTo(0, 0);', t, name)
 

@@ -14,8 +14,11 @@ backnav_site.py saved on the entry (history.state.bnA) names the module instead,
 restores the scroll; the hash always wins when it names one (a saved spot can be stale). Jumps go through the page's jumpTo, which calls
 `__view.reveal(el)` first, so the sidebar, search, cross-references and chips switch the view.
 
-History: a sidebar module button and the end card call `__view.open(id)`, which pushes its own entry `#id` (no saved
-spot: Back shows that module, from its top) and hides the Back pill, which would point into a module no longer shown.
+History: a sidebar module button and the end card call `__view.open(id)`, which shows the module from its top, pushes
+its own entry `#id` and hides the Back pill, which would point into a module no longer shown. It saves no spot: Back
+or Forward onto such an entry shows the module it names, and the scroll is the browser's own restore (where the reader
+was on that entry), as on any entry backnav_site.py did not mark. "From its top" holds for a new switch (sidebar, Next
+or Previous module, a link), not for history traversal; the view never forces the top on Back.
 A search hit without an id pushes `__view.anchorFor(el)`: the nearest h2/h3 id above it in its module, else the module.
 
 End card: one `nav.vw-end` directly after the shown module, drawn by `show` and removed by `suspend`, so it and focus
@@ -149,7 +152,9 @@ __CORE__
     if (id && id !== cur) {
       show(id);
       if (!initial && !t.saved && t.owner) W.__handbookJump(t.el);
-      else if (!initial && t.kind === "home") W.scrollTo(0, 0);   /* no hash: Home from its top (spec 7.3) */
+      else if (!initial && t.kind === "home") W.scrollTo(0, 0);   /* these two decide the scroll only for a hash change
+        that is not a history traversal (a typed hash, a native link, an emptied or undecodable hash: Home from its top,
+        spec 7.3); on Back/Forward the browser's own scroll restore wins, and the view does not fight it */
     }
     return t.owner && t.owner === cur ? t.el : null;
   }
@@ -162,7 +167,8 @@ __CORE__
     if (m && m.id !== cur) show(m.id);
   }
   /* a sidebar module button, Next module, Previous: the module from its top, on its own history entry (#id; no
-     saved spot, so Back shows that module); the Back pill would point into a module no longer shown */
+     saved spot: Back shows that module, at the browser's restored scroll); the Back pill would point into a module
+     no longer shown */
   function open(id) {
     var s = sec(id);
     if (!s) return;
