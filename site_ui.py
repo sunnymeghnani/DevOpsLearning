@@ -170,9 +170,23 @@ def decorate_code(body):
         code, prompts = _decorate_code(lang, m.group(2))
         label = LABELS.get(lang, lang) or ("terminal" if prompts else "")
         attr = f' data-lang="{html.escape(label, quote=True)}"' if label else ""
+        if label == "output" and is_figure(code, m.string, m.start()):
+            attr += " data-fig"
         # no class="language-…" on <code>: nothing reads it, and it repeated ~4,300 times
         return f"<pre{attr}><code>{code}</code></pre>"
     return PRE_RE.sub(rep, body)
+
+
+BOX_DRAWING = re.compile("[\u2500-\u257f]")
+
+
+def is_figure(code, text, at):
+    """A text fence that is a diagram or a file tree, not sample output (it gets no "Sample output" label):
+    box-drawing characters, and not directly after another code block. Real output with box drawing (lsblk and
+    Terraform trees, boxed errors, tables) always follows the command that printed it; the two figures follow a
+    heading. ASCII-only diagrams (+--, |, -->) are not caught (Task 8 fix round 1: not widened).
+    text[:at] is the body before the block's <pre>, read only when the block has box drawing."""
+    return bool(BOX_DRAWING.search(code)) and not text[:at].rstrip().endswith("</pre>")
 
 
 # --------------------------------------------------------------------------- #
@@ -661,7 +675,9 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
    "Sample output"; the hook stays data-lang="output" (LABELS). Unlabelled blocks keep the terminal window. */
 #main pre[data-lang="output"] { padding-top: 30px; color: var(--out-fg); background: var(--out-bg);
   border: 1px var(--out-line) var(--out-border); box-shadow: none; }
-#main pre[data-lang="output"]::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
+#main pre[data-lang="output"]:not([data-fig])::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
+/* a diagram or file tree in a text fence (is_figure) gets no label at all, not even the generic "output" */
+#main pre[data-fig]::before { content: none; }
 #main pre[data-lang="output"] :is(b, i, u, em) { color: inherit; }
 #main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }
 

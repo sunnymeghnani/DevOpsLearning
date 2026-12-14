@@ -1007,7 +1007,7 @@ html.map-open, html.map-open body { overflow: hidden; }
 /* on-prem / cloud selector + switchable content blocks */
 .env-switch { display: inline-flex; flex: none; border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2)); border-radius: 8px; overflow: hidden; }
 .env-switch button { background: none; border: 0; color: var(--fg-dim); font: inherit; font-size: 12.5px; line-height: 1.2; padding: 6px 9px; cursor: pointer; white-space: nowrap; }
-.env-switch button + button { border-left: 1px solid var(--border); }
+.env-switch button + button { border-left: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2)); }
 .env-switch button:hover { color: var(--fg); background: var(--bg3); }
 .env-switch button[aria-pressed="true"] { background: var(--bg3); color: var(--accent); font-weight: 700; }
 .env { border-left: 3px solid var(--border); padding: 2px 0 2px 14px; margin: 16px 0; }

@@ -92,6 +92,8 @@ CHANGED (values that differ from the page before this table)
     lowest Bright 3.36 on --bg3. The symptom chip's edge (the module colour at 70%) and its hover edge pass as they
     were (lowest Bright 3.02, teal, against its own tint). The end card's buttons: --next-label at 60% (50% was Glow 2.97). The copy button's
     edge was white at 12% (1.46 Bright, 1.42 Glow, on the bar); it is --term-dim (and --out-label on sample output).
+    Fix round 1: the divider between the switch's buttons (build_site.py) was --border too, 1.15 Bright and 1.50
+    Glow against the switch; it is EDGE as well (lowest Bright 3.36 on a hovered --bg3).
   - Copy button at rest (carried from Task 4): opacity .55 put its label at Bright 2.94 on the bar as drawn; it is
     COPY_REST, .85 (Bright 4.95); on sample output the label is --out-fg, as --out-label at .85 was Bright 3.86.
     Focus now shows it whole with a ring in the label's colour (its old :focus-visible lost to #main .copy-btn).
@@ -417,6 +419,9 @@ _CHIP = _mix(_TONE, 12, "--bg2")                         # .sym-chip at rest
 EDGE = _mix("--fg-dim", 80, "--bg2")
 CONTROLS = _measure([   # (control (file), edge colours, colours on either side of it, colours drawn in)
     ("#q, .tb-btn, .env-switch edge (build_site)", (EDGE,), (_TOPBAR, "--bg", "--bg2", "--bg3", _SWITCH), None),
+    # fix round 1: the divider between the switch's buttons was --border too (1.15 Bright, 1.50 Glow); it sits
+    # between two button backgrounds: the switch's own in the top bar or the map panel, or a hovered --bg3
+    (".env-switch button + button divider (build_site)", (EDGE,), (_SWITCH, _mix("--bg", 60, "--bg2"), "--bg3"), None),
     ("#map-btn edge (site_ui)", ("--t-blue", "--t-violet", "--t-teal"), (_TOPBAR, "--bg2", "--bg3"), None),
     # the pressed one is told apart by its solid fill, next to the switch's own background (top bar, map panel)
     (".env-switch [aria-pressed=true] fill (site_ui)", ("--accent",), (_SWITCH, _mix("--bg", 60, "--bg2")), None),

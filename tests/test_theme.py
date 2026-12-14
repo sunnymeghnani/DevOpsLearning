@@ -196,6 +196,8 @@ class Tokens(unittest.TestCase):
         for want in ("#q, .tb-btn, .env-switch edge (build_site): Bright mix(--fg-dim 80%, --bg2) on --bg3 #4",
                      "#q, .tb-btn, .env-switch edge (build_site): Glow mix(--fg-dim 80%, --bg2) on mix(--bg2 76%, --bg) #1",
                      ".env-switch [aria-pressed=true] fill (site_ui): Bright --accent on mix(--bg 60%, mix(--bg2 76%, --bg)) #1",
+                     ".env-switch button + button divider (build_site): Bright mix(--fg-dim 80%, --bg2) on --bg3 #3",
+                     ".env-switch button + button divider (build_site): Glow mix(--fg-dim 80%, --bg2) on mix(--bg 60%, --bg2) #2",
                      ".sym-chip edge (site_ui): Bright mix(--tone 70%, mix(--tone 12%, --bg2)) on --bg #1 [--t-cyan]",
                      ".sym-chip edge (site_ui): Glow mix(--tone 70%, mix(--tone 12%, --bg2)) on mix(--tone 12%, --bg2) #2 [--t-slate]",
                      ".vw-end button edge (site_view): Glow mix(--next-label 60%, --next-b) on --next-b",

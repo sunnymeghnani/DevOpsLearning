@@ -117,7 +117,8 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         from site_ui import UI_CSS, LABELS, decorate_code
         css = UI_CSS
         self.assertEqual(LABELS["text"], "output")                                  # the hook does not change
-        self.assertIn('pre[data-lang="output"]::before{content:"Sample output"', css)
+        # fix round 1: the label skips diagrams and file trees (data-fig, site_ui.is_figure); the hook is unchanged
+        self.assertIn('pre[data-lang="output"]:not([data-fig])::before{content:"Sample output"', css)
         rule = re.search(r'#main pre\[data-lang="output"\]\{([^}]*)\}', css).group(1)
         for tok in ("var(--out-bg)", "var(--out-fg)", "var(--out-line)", "var(--out-border)"):
             self.assertIn(tok, rule)
@@ -135,6 +136,20 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         for tok in ("var(--next-a)", "var(--next-b)", "var(--next-border)", "var(--next-label)", "var(--next-name)"):
             self.assertIn(tok, site_view.VIEW_CSS)
         self.assertNotRegex(site_view.VIEW_CSS, r"#[0-9a-fA-F]{3,8}\b")
+
+    def test_diagrams_get_no_sample_output_label(self):           # Task 8 fix round 1
+        from site_ui import UI_CSS, decorate_code
+        tree = "observability/\n├── docker-compose.yml\n└── agents/\n"
+        cmd = '<pre><code class="language-bash">lsblk\n</code></pre>\n'
+        # after a heading: a figure; directly after its command: real output (lsblk, terraform trees, boxed errors)
+        self.assertIn('<pre data-lang="output" data-fig><code>' + tree,
+                      decorate_code('<h3>The repository layout</h3>\n<pre><code class="language-text">' + tree + "</code></pre>"))
+        out = decorate_code(cmd + '<pre><code class="language-text">sda\n├─sda1  1M part\n</code></pre>')
+        self.assertIn('<pre data-lang="output"><code>sda', out)
+        self.assertNotIn("data-fig", out)
+        self.assertNotIn("data-fig", decorate_code('<p>x</p><pre><code class="language-text">ok 1/1\n</code></pre>'))
+        self.assertNotIn("data-fig", decorate_code('<p>x</p><pre><code class="language-bash">tree # ├──\n</code></pre>'))
+        self.assertIn('#main pre[data-fig]::before{content:none}', UI_CSS)
 
     def test_no_new_transition_in_the_template(self):             # Task 9's motion test reads UI_CSS and VIEW_CSS only
         import build_site
@@ -180,9 +195,11 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         self.assertIn("flex-direction:column", phone)
         self.assertIn(".vw-end .vw-next{flex:none", phone)                          # stacked, its 260px basis would be a height
         self.assertRegex(css, r"\.vw-end button:focus-visible\{outline:2px solid var\(--next-label\)")
-        self.assertRegex(css, r"\.vw-end \.vw-top\{[^}]*gap:")                               # icon and text apart
+        self.assertRegex(css, r"\.vw-end \.vw-top\{[^}]*gap:")
+        self.assertIn('"vw-l"', site_view.VIEW_SCRIPT)                              # the label span before the name
+        self.assertIn(".vw-l{", css)                               # icon and text apart
 
-    def test_copy_button_reads_at_rest_and_shows_on_focus(self):   # Task 8 carry: .55 put the label near 3.4:1
+    def test_copy_button_reads_at_rest_and_shows_on_focus(self):   # Task 8 carry: .55 put the label at 2.94 as drawn
         from site_ui import UI_CSS
         import site_theme
         rest = re.search(r"#main \.copy-btn\{([^}]*)\}", UI_CSS).group(1)
@@ -202,9 +219,9 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
     def test_control_edges_hold_three_to_one(self):                # Task 8 carry: --border measured 1.21 / 1.43
         import build_site
         edge = "border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2))"
-        for sel in (".tb-btn {", "#q {", ".env-switch {"):
+        for sel in (".tb-btn {", "#q {", ".env-switch {", ".env-switch button + button {"):
             rule = build_site.TEMPLATE.split("\n" + sel, 1)[1].split("}", 1)[0]
-            self.assertIn(edge, rule, sel)
+            self.assertIn(edge.split("border: ")[1], rule, sel)               # border, or the divider's border-left
 
 
 class BuiltPage(unittest.TestCase):
@@ -353,6 +370,24 @@ class BuiltPage(unittest.TestCase):
             self.assertIn('classList.add("sym-on")', page, name)             # set by script: without JavaScript the sentence shows
         self.assertRegex(UI_CSS, r"\.sym-on \.sym-src\{")
         self.assertNotRegex(UI_CSS, r"(?<!\.sym-on )\.sym-src\{[^}]*(clip|position:absolute)")
+
+    def test_figures_carry_no_sample_output_label(self):         # Task 8 fix round 1
+        """The two text fences with box drawing that follow a heading (47-cicd…md:50, 49-observability…md:126) are
+        figures; the eleven that follow their command (lsblk, Terraform, pveum, trivy, amtool) stay sample output."""
+        figures = ("developer ── git push / merge request ──▶ GitLab", "observability/                        # GitLab")
+        outputs = ("├─sda1                      1M part", "│ Error: Error acquiring the state lock",
+                   "│ tokenid │ comment │ expire │ privsep │", "Providers required by configuration:")
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            fig = re.findall(r"<pre([^>]*)><code>(.*?)</code></pre>", t, re.S)
+            tagged = [code for attrs, code in fig if "data-fig" in attrs]
+            self.assertEqual(len(tagged), 2, name)
+            self.assertTrue(all(attrs == ' data-lang="output" data-fig' for attrs, code in fig if "data-fig" in attrs), name)
+            for needle in figures:
+                self.assertTrue(any(needle in html.unescape(c) for c in tagged), (name, needle))
+            for needle in outputs:
+                hits = [attrs for attrs, code in fig if needle in html.unescape(code)]
+                self.assertIn(' data-lang="output"', hits, (name, needle))     # labelled sample output where it is one
+                self.assertFalse(any("data-fig" in a for a in hits), (name, needle))
 
     def test_refresh_page_cap(self):
         self.assertLessEqual(len(self.html.encode("utf-8")), 15_680_000)
