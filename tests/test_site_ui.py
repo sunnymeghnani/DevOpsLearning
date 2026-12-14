@@ -97,6 +97,17 @@ class Symptoms(unittest.TestCase):
         # "rare thing": only in its own sentence; "too common": 41 hits; 03 is left with one phrase, so no chips
         self.assertEqual(symptom_chips(mods), {"01-a.md": ["alpha beta", "gamma delta"]})
 
+    def test_warns_when_the_sentence_is_not_one_search_text(self):   # fix round 1: it would count as its own hit
+        from site_ui import symptom_chips
+        heard = []
+        hidden = {"file": "05-e.md", "body": '<div class="no-index"><p>Typical symptoms: alpha beta, gamma.</p></div>'}
+        symptom_chips([hidden], heard.append)
+        self.assertEqual(len(heard), 1)
+        self.assertIn("05-e.md", heard[0])
+        heard.clear()
+        symptom_chips([{"file": "01-a.md", "body": "<p>Typical symptoms: alpha beta, gamma.</p>"}], heard.append)
+        self.assertEqual(heard, [])
+
 
 class BuiltPage(unittest.TestCase):
     @classmethod
@@ -212,6 +223,8 @@ class BuiltPage(unittest.TestCase):
             texts = search_texts(page[page.index('<main id="main"'):page.index("</main>")])
             with_line = with_chips = 0
             for sec in page.split('<section class="mod-section"')[1:]:
+                if re.match(r' id="m(08|10)"', sec):
+                    self.assertNotIn("sym-src", sec, name)                   # fewer than 2 chips: the sentence stays
                 row = re.search(r'<div class="sym no-index".*?</div>', sec, re.S)
                 own = re.search(r"<p[^>]*>(Typical symptoms:.*?)</p>", sec, re.S)
                 with_line += bool(own)
@@ -230,8 +243,15 @@ class BuiltPage(unittest.TestCase):
                     self.assertTrue(1 <= hits <= 40, (name, c, hits))
                     self.assertIn(c.lower(), sentence)                       # Review Focus 5: the phrase as the page has it
             self.assertEqual(with_line, 11, name)                            # the sentence is still in all 11 modules
-            self.assertGreater(with_chips, 0, name)                          # 9 on 14 December (m08 and m10 keep the sentence)
+            self.assertEqual(with_chips, 9, name)                            # 14 December: all 11 but m08 and m10
+            self.assertEqual(page.count('<div class="sym no-index"'), 9, name)
             self.assertIn('e.target.closest(".sym-chip")', page, name)
+            # fix round 1: the chip's own click must not close the results it opens
+            self.assertIn('if (!e.target.closest("#search, .sym-chip")) hideResults();', page, name)
+            # fix round 1: a hit on the clipped sentence lands on and flashes the chip row
+            self.assertIn('const row = d.el.classList.contains("sym-src") && root.classList.contains("sym-on") && '
+                          'd.el.closest(".mod-section").querySelector(".sym");\nif (row) d = { el: row };\n'
+                          'if (envHidden(d.el))', page, name)
             self.assertIn('classList.add("sym-on")', page, name)             # set by script: without JavaScript the sentence shows
         self.assertRegex(UI_CSS, r"\.sym-on \.sym-src\{")
         self.assertNotRegex(UI_CSS, r"(?<!\.sym-on )\.sym-src\{[^}]*(clip|position:absolute)")

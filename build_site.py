@@ -689,8 +689,8 @@ HOME_LINKS = [  # (file, title, subtitle) for the home page launchpad; a card sh
 ]
 
 
-def build_content(mods, roadmap, prove=None):
-    """prove: (catalog, module file -> topic ids) for the end-of-module "Prove it" strips."""
+def build_content(mods, roadmap, prove=None, warn=None):
+    """prove: (catalog, module file -> topic ids) for the end-of-module "Prove it" strips; warn: the build's warn()."""
     secs = []
     nodes_by_id = {n["id"]: n for n in roadmap["nodes"]} if roadmap else {}
     by_file = {m["file"]: m for m in mods}
@@ -722,7 +722,7 @@ def build_content(mods, roadmap, prove=None):
   {banner}
   {m["body"]}{strip}'''))
     # "Jump in by symptom" chips: hits are counted over every section as the page will have it (site_ui.symptom_chips)
-    chips = symptom_chips([{"file": m["file"], "body": compact_html(head + rest)} for m, head, rest in secs])
+    chips = symptom_chips([{"file": m["file"], "body": compact_html(head + rest)} for m, head, rest in secs], warn)
     parts = []
     for m, head, rest in secs:
         if m["file"] in chips:      # spec 8.1 order: crumb and header, chips, figure slot
@@ -1538,6 +1538,9 @@ __EXTERNAL_LINKS_JS__
   function go(d) {
     const B = window.__backnav, from = B && B.here();   // where the reader was, before the env switch moves it
     if (window.__focus) window.__focus.exit();          // search is reference reading: no focus, no locks
+    // a symptoms sentence clipped under sym-on (site_ui.py .sym-src): land on and flash its module's chip row
+    const row = d.el.classList.contains("sym-src") && root.classList.contains("sym-on") && d.el.closest(".mod-section").querySelector(".sym");
+    if (row) d = { el: row };
     if (envHidden(d.el)) setEnv("both");
     hideResults();
     if (isDrawer()) input.blur();
@@ -3229,7 +3232,7 @@ def main(argv=None):
         with open(args.roadmap, encoding="utf-8-sig") as f:
             raw_nodes = [n for n in (json.load(f).get("nodes") or []) if isinstance(n, dict) and n.get("id")]
         prove = (topic_ladders(roadmap, HERE, warn), module_topics(raw_nodes))
-    content = build_content(mods, roadmap if has_map else None, prove)
+    content = build_content(mods, roadmap if has_map else None, prove, warn)
 
     outputs = [("index", args.out)]
     if args.artifact_out:

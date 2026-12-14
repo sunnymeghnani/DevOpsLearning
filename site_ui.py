@@ -434,16 +434,20 @@ def _own_sentence(body):
     return html.unescape(re.sub(r"<[^>]+>", "", head[m.end():end if end >= 0 else None]))
 
 
-def symptom_chips(mods):
+def symptom_chips(mods, warn=None):
     """{module file: kept phrases} for each module with 2 or more; reads `file` and `body` of each dict.
-    Hits are counted the way the search matches: one indexed text (search_texts) containing the phrase."""
-    texts = [t for m in mods for t in search_texts(m["body"])]
+    Hits are counted the way the search matches: one indexed text (search_texts) containing the phrase.
+    warn(msg), if given, hears of a sentence the search does not index as one text (it would count as a hit)."""
+    per_mod = [search_texts(m["body"]) for m in mods]
+    texts = [t for ts in per_mod for t in ts]
     out = {}
-    for m in mods:
+    for m, own_texts in zip(mods, per_mod):
         sentence = _own_sentence(m["body"])
         if sentence is None:
             continue
         own = _norm(sentence)
+        if warn and own not in own_texts:
+            warn(f"{m['file']}: its Typical symptoms sentence is not one search text, so it may count as its own chip hit")
         kept = [p for p in symptom_phrases(sentence)
                 if 1 <= sum(1 for t in texts if t != own and _norm(p) in t) <= SYM_MAX_HITS]
         if len(kept) >= 2:
