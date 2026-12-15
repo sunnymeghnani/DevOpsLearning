@@ -2,7 +2,59 @@
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 15 December: read this first
+## Update, 15 December (evening): read this first
+
+**Part 4, works-everywhere lines in the module text, is DONE locally and NOT pushed.** The owner reviews it first; nothing goes to GitHub until the owner says go. The lively site refresh (the next section) is pushed: `origin/main` is at 6771848.
+
+- **Design:** `docs/superpowers/specs/2026-12-01-availability-content-pass-design.md`. **Plan:** `docs/superpowers/plans/2026-12-08-availability-content-pass.md`. **Full record:** `recent_updated.md` §40.
+- **Ledger** (git-ignored, on this drive): `.superpowers/sdd/2026-12-08-availability-content-pass/progress.md`. It has every ruling, the batch reviews (`batch-N-review.md`), `task-11-report.md` and the deferred Minor findings.
+
+**Git:**
+- Local `main` is **14 commits ahead** of `origin/main`. That is the count once the commit that carries this section lands; it was 13 before it. Check with `git rev-list --count origin/main..HEAD`.
+- Part 4's commits since the push: `6771848..42734c7`, then the records commit.
+  - Placement fixes in `avail_content.py`: 8c7ce0e, 3614c56, b595233, d6d0321, 76ba3ba.
+  - Batches 2 to 8: d75d88c, 330f985, 969531d, 9fd1960, b6d7705, 635cce8, 62f9c2d.
+  - Guard closed and `index.html` rebuilt: 42734c7.
+- Part 4's earlier commits are already on GitHub, from b1700b1 to 965254a: the plan (b1700b1), the four items parked from part 3 (dd86004), the tool (3b314ed, e533d1f), the pilot (849a15f, cacbc25), the owner's pilot decisions (bc87034, 79708a5, 3d54399, 01e8dce), the callout style (e5ea3e2) and the page refresh (98b9e90).
+- The working tree has two old untracked verify reports (`reports/verify/verify-2026-11-17-partial.*`); leave them.
+
+**Numbers** (from the ledger's Task 11 report):
+- 195 places in 37 modules: 101 lines, 90 `not-applicable`, 4 `covered`, 0 prose corrections. `availability_alt_exceptions.tsv` has 94 rows.
+- `index.html`: 15,686,172 bytes (+21,790 over 15,664,382). The standing cap is 15,950,000, so about 264 KB of headroom is left.
+- Docker gate: 66 modules, no warnings, 623 tests OK (5 skipped).
+- `python3 avail_content.py --check` is clean; `--todo` prints nothing.
+
+**The owner's decisions:**
+- 11 December: the lead-in names the command, and the line goes after the output's explanation.
+- 15 December: no line where `dig` is read for an AAAA record (24 §14, 42 §5, 43 §6, 45 §6).
+
+**Tool fixes made before the batches were applied:** (a) a lead-in nested in a list keeps its table; (b) a bracketed note under an output fence is part of the output; (c) a run of "→" paragraphs is one explanation.
+
+**Alpine `top` finding:** BusyBox `top` on Alpine 3.24.4 shows no steal field. So 23 §13 and 36 §4, which read `vmstat` only for steal, are `not-applicable`.
+
+**Still open inside part 4:** the plan's Task 13, the final whole-branch review, has not run. Its input is the deferred Minor list in the ledger. If it changes a module or code file, the gate and the numbers above must be redone.
+
+**Next, in order:**
+1. The owner reviews part 4; then the push.
+2. The owner looks at the lines that are true but thin (the list below) and says which to keep.
+3. The owner decides on the 28 words without an alternative, and on `sudo`. The design leaves this until the owner has seen this pass.
+4. Two content notes found in review, outside part 4's scope:
+   - 36:2498 says steal is "visible in `top`". That is untrue on Alpine's BusyBox `top`.
+   - 26:2400 refers to `findmnt` before the block that first runs it (26:2407).
+5. Teaching pages for Spec Kit and Anatomy (design with the owner). Notes: `.superpowers/research/2026-12-14-speckit-anatomy-notes.md`.
+6. The Anatomy DNS figure pilot. Installing Anatomy needs the owner's OK. The page has about 264 KB of headroom.
+
+**"True but thin" lines, for the owner** (21 lines, as module:line; each is correct on all five systems, but adds little where it stands; the batch drafts in the ledger hold a ready exception row for most of them):
+- `resolvectl`, where the block only asks for the status or the DNS servers, so only the note answers the step: 26:1778, 30:2962, 31:3125, 36:813, 39:404, 42:1773.
+- `resolvectl`, a near repeat of a `getent` command the block already runs: 23:2412, 24:1671, 25:1251, 27:4327, 52:825.
+- `pidstat`, where the block already runs `top` or the text prefers a rolling view to a snapshot: 19:131, 23:336, 32:793.
+- `ethtool`, where the step reads speed or duplex and only the note gives the speed: 19:149, 23:662.
+- `lsblk`: 16:110 (follows a bullet about serial numbers, which the alternative does not show), 36:2862 (the reader must convert 1 KiB blocks to GB).
+- `networkctl`: 28:1201 (the step wants the gateway; the block's own `ip route` gives it).
+- `dig`: 42:1775 (the explanation never reads the answer).
+- `findmnt`: 51:182 (the explanation is about other commands).
+
+## Update, 15 December (earlier), the lively refresh: kept for history; it is pushed now, and its "Next" and "Git" lines are superseded by the section above
 
 **The lively site refresh is complete and committed locally, not pushed.** The owner asked to push to GitHub only after reviewing it ("after completeion push it to github", then "but make sure to review me first"). So nothing goes to GitHub until the owner has looked and says go.
 
@@ -112,7 +164,7 @@ Design: `docs/superpowers/specs/2026-12-14-lively-site-refresh-design.md`. Plan:
   - The probe's VM images and the runner image `devops-handbook-vm:local` live in each machine's own Docker, so the first probe run on Ubuntu downloads them again (about 2.5 GB for five systems) and rebuilds the runner image.
   - The served site on port 8173 (`docker compose up -d --build`) is per machine too.
   - Before any push: sign in once with `gh auth login --web --git-protocol https` (install `gh` first).
-- **Small items parked for part 4** (all in the ledger): the notes snapshot watches only a word's own cells, so a note that names another command (`ss` names `netstat`) is not flagged when that command's cells change; `probe --notes-reviewed` shows a raw traceback in one unlikely error case; the snapshot test's message wording for a removed word; one `DOCKER.md` sentence still says the probe VMs are online.
+- **Small items parked for part 4** (all in the ledger): the notes snapshot watches only a word's own cells, so a note that names another command (`ss` names `netstat`) is not flagged when that command's cells change; `probe --notes-reviewed` shows a raw traceback in one unlikely error case; the snapshot test's message wording for a removed word; one `DOCKER.md` sentence still says the probe VMs are online. (All four were done in part 4, Task 1, commit dd86004.)
 
 ## Update, 29 November (evening): kept for history; the part-3 status in it is superseded by the section above
 

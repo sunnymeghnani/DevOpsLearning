@@ -356,6 +356,27 @@ python3 labs/vm/vmctl.py probe --notes-reviewed     # rewrites availability_alt_
 
 Editing a note does not need a new proof, because the proof covers only the alternative and its values.
 
+**The module lines repeat the note.** Since part 4, a module section that runs one of 13 of these words shows
+the word's alternative and its note in the text, as one line after the code block and its explanation: a bold
+lead-in that names the command, "On any system:", the alternative as inline code, and the note in round
+brackets. A section that gets no line has a row in `availability_alt_exceptions.tsv` (repository root) with the
+reason. `avail_content.py` (repository root) finds the places and guards them, and `tests/test_avail_content.py`
+runs the guard in the Docker gate. Design: `docs/superpowers/specs/2026-12-01-availability-content-pass-design.md`.
+
+- **When a note or an alternative changes in `availability_alt.tsv`,** the guard fails for every module line
+  that still carries the old text. The old note is a unique string (the 13 notes all differ), so replace it
+  with the new note across the module files. For a changed alternative, replace the command in those lines
+  too, and keep any value a line has filled in for a capital placeholder. Then run the check:
+
+  ```bash
+  python3 avail_content.py --check     # prints each finding; exit 1 when there are any. No VM, no container
+  ```
+
+- **When a new section runs one of the words,** the guard fails until that place has a line or a row in the
+  exceptions file. `python3 avail_content.py --todo` lists such places, with the line to add and the line
+  number it goes after; `python3 avail_content.py` prints every place with the module, heading and word ready
+  to copy into an exception row.
+
 ## Cleanup
 
 Every VM's overlay is deleted when the VM stops; the run directory and the runner container are removed at
