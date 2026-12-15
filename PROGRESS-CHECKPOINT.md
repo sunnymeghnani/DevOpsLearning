@@ -2,6 +2,17 @@
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
+## Shutdown save, 15 December 18:20: resume here
+
+- Part 4 is complete and committed up to `a6aa13d`, and nothing is pushed (14 commits ahead of `origin/main`). The final review (Task 13) said **Ready**: 0 Critical, 0 Important, 8 Minor. See `.superpowers/sdd/2026-12-08-availability-content-pass/final-review.md`.
+- **Stopped mid-way at shutdown: the one fix wave, code part (Opus).** The work is UNCOMMITTED in `avail_content.py`, `labs/vm/vmctl.py`, `tests/test_alt.py` and `tests/test_avail_content.py`. A copy is in the ledger folder as `fixwave-wip.patch`; the red log is `fixwave-red.log`. It was not finished, not reviewed and not gated (its gate run was cancelled).
+- **Next session:**
+  1. Finish or redo that code part: final review Minors 1 and 2, plus Task 1 M1 (the ruling is in the ledger). Gate it, confirm `index.html` is unchanged, and commit.
+  2. Docs part (Fable): Task 13 status in the records, add 13:24 to the thin list (22), and "13 words" in the design.
+  3. One scoped re-review.
+  4. Close the ledger.
+  5. Show the owner the review pack, and push only on the owner's go.
+
 ## Update, 15 December (evening): read this first
 
 **Part 4, works-everywhere lines in the module text, is DONE locally and NOT pushed.** The owner reviews it first; nothing goes to GitHub until the owner says go. The lively site refresh (the next section) is pushed: `origin/main` is at 6771848.
