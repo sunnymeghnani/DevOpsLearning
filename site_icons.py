@@ -9,7 +9,12 @@ icon(name) is the markup a page uses: an aria-hidden <svg class="ic"> with one <
 for each name the page uses; the .ic rule in site_ui.UI_CSS sets the stroke (currentColor, width 2,
 round caps and joins), so the drawing takes the colour of its text. favicon_href() draws the wrench as
 paths in a data: URI (no emoji in <text>, which looks different on every system).
+
+ICONS holds 73 icons; the built pages draw 72 of them (file-text is drawn only for a module missing from
+build_site.MODULES, UI_ICONS["fallback"]). licence_comment() is Lucide's LICENSE (ISC, with the Feather MIT notice),
+read from THIRD_PARTY.md: build_site puts it as an HTML comment right before the sprite, so it is in every copy.
 """
+from pathlib import Path
 from urllib.parse import quote
 
 LUCIDE_VERSION = "1.91.0"
@@ -18,8 +23,6 @@ ICONS = {   # Lucide name -> the inner elements of its 24x24 <svg>, unchanged
     "anchor": '<path d="M12 6v16"/><path d="m19 13 2-1a9 9 0 0 1-18 0l2 1"/><path d="M9 11h6"/><circle cx="12" cy="4" r="2"/>',
     "app-window": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M14 4v4"/><path d="M18 4v4"/><path d="M2 8h20"/>',
     "apple": '<path d="M12 6.528V3a1 1 0 0 1 1-1"/><path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21"/>',
-    "arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
-    "arrow-right": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
     "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
     "clipboard-list": '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
     "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -93,8 +96,8 @@ ICONS = {   # Lucide name -> the inner elements of its 24x24 <svg>, unchanged
 }
 
 # interface icons (the module icons are the third field of build_site.MODULES)
-UI_ICONS = {"sections": "list", "commands": "square-terminal", "time": "timer", "next": "arrow-right",
-            "prev": "arrow-left", "top": "arrow-up", "search": "search", "map": "compass", "fallback": "file-text"}
+UI_ICONS = {"sections": "list", "commands": "square-terminal", "time": "timer", "top": "arrow-up", "search": "search",
+            "map": "compass", "fallback": "file-text"}
 
 # The favicon is an image outside the page: it cannot read a theme token. A mid blue between the two looks'
 # accents that holds 3:1 against a light and a dark browser tab strip (site_theme.LITERAL_ALLOW).
@@ -113,6 +116,15 @@ def sprite(names):
     return ('<svg style="display:none">'
             + "".join(f'<symbol id="i-{n}" viewBox="0 0 24 24">{ICONS[n]}</symbol>' for n in sorted(set(names)))
             + "</svg>")
+
+
+def licence_comment():
+    """Lucide's LICENSE, verbatim from THIRD_PARTY.md's text block, as one HTML comment (it has no "-->")."""
+    note = (Path(__file__).resolve().parent / "THIRD_PARTY.md").read_text(encoding="utf-8")
+    text = note.split("```text\n", 1)[1].split("```", 1)[0]
+    if "-->" in text or "<!--" in text:
+        raise ValueError("the licence text would end the comment early")
+    return "<!--\n" + text + "-->"
 
 
 def favicon_href():

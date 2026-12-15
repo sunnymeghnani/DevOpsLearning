@@ -39,15 +39,16 @@ from interview_site import (INTERVIEW_PAGES, INTERVIEW_FILES, INTERVIEW_CSS,
                             interview_markdown, backlink_markdown)
 from command_decoder import (DECODER_FILE, DECODER_CSS, DECODER_SCRIPT, decoder_markdown,
                              inject_boxes, key_index, load_cards)
-from site_ui import (BADGE_GROUPS, LADDER_ID, MINI_TOWER, UI_CSS, UI_SCRIPT, decorate_body, figure_slot, insert_hints,
-                     launchpad, load_hints, mark_symptom_source, module_hero, symptom_chips, symptom_row, tone_of)
+from site_ui import (BADGE_GROUPS, HOME_CREDIT, LADDER_ID, MINI_TOWER, UI_CSS, UI_SCRIPT, decorate_body, figure_slot,
+                     insert_hints, launchpad, load_hints, mark_symptom_source, module_hero, number_badges, symptom_chips,
+                     symptom_row, symptoms_of, tone_of)
 from labs_site import LABS_FILE, LABS_CSS, LABS_SCRIPT, labs_markdown, room_count
 from drills_site import DRILLS_FILE, DRILLS_CSS, DRILLS_SCRIPT, drills_markdown, drill_count
 from prove_site import PROVE_CSS, module_topics, strip_html, topic_ladders
 from backnav_site import BACKNAV_CSS, BACKNAV_HTML, BACKNAV_SCRIPT
 from focus_site import FOCUS_CSS, FOCUS_SCRIPT
 from site_view import VIEW_BOOT_JS, VIEW_CSS, VIEW_ICONS, VIEW_SCRIPT
-from site_icons import UI_ICONS, favicon_href, icon, sprite
+from site_icons import UI_ICONS, favicon_href, icon, licence_comment, sprite
 from site_theme import tokens_css
 from avail_site import AVAIL_CSS, AVAIL_SCRIPT, data_script as avail_data_script
 from keycmd_site import KEYCMD_CSS, annotate as annotate_key_commands
@@ -718,6 +719,8 @@ def build_content(mods, roadmap, prove=None, warn=None):
         strip = ""
         if prove and m["file"] in prove[1]:
             strip = strip_html(m["file"], prove[1][m["file"]], nodes_by_id, prove[0], map_href)
+        if m["file"] == "README.md":
+            strip += HOME_CREDIT     # the icons' credit, one line at Home's end (I7)
         secs.append((m, module_hero(m, n_cmds, extra, unit), f'''{figure_slot(m["file"])}
   {banner}
   {m["body"]}{strip}'''))
@@ -726,10 +729,13 @@ def build_content(mods, roadmap, prove=None, warn=None):
     parts = []
     for m, head, rest in secs:
         if m["file"] in chips:      # spec 8.1 order: crumb and header, chips, figure slot
-            head, rest = head + symptom_row(chips[m["file"]]), mark_symptom_source(rest)
-        num = " data-num" if m["group"] in BADGE_GROUPS else ""     # numbered section badges (site_ui.BADGE_GROUPS)
+            kept = chips[m["file"]]  # every other symptom of the sentence is listed as text in the same row (I6)
+            others = [p for p in symptoms_of(compact_html(head + rest)) if p not in kept]
+            head, rest = head + symptom_row(kept, others), mark_symptom_source(rest)
+        if m["group"] in BADGE_GROUPS:   # section badges: the heading's own leading number (site_ui.number_badges)
+            rest = number_badges(rest)
         parts.append(f'''
-<section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"], m["file"])}"{num} style="--h-d:{m["est"]}px">
+<section class="mod-section" id="{m["sec"]}" data-title="{html.escape(m["title"])}" data-tone="{tone_of(m["group"], m["file"])}" style="--h-d:{m["est"]}px">
   {head}{rest}
 </section>''')
     # whitespace between block tags, entity spellings, link boilerplate (page_slim.compact_html)
@@ -3189,7 +3195,7 @@ def render_page(variant, nav, content, legacy, roadmap, has_map, prove_data=None
         page = page.replace(key, val)
     # the sprite: a symbol for every icon the page draws, and the end card's (drawn by the view script)
     used = set(re.findall(r'<use href="#i-([a-z0-9-]+)"', page + content)) | set(VIEW_ICONS)
-    page = page.replace("__ICON_SPRITE__", sprite(used), 1)
+    page = page.replace("__ICON_SPRITE__", licence_comment() + sprite(used), 1)   # Lucide's notice in every copy
     # content last: module text must never be scanned for placeholders
     return page.replace("__CONTENT__", content, 1)
 

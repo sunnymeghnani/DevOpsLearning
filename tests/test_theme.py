@@ -156,7 +156,14 @@ class Tokens(unittest.TestCase):
                      "#main pre[data-lang=output] .copy-btn at rest (site_ui): Bright mix(--out-fg 85%, --out-bg) on --out-bg",
                      "#main p.alt-tip (site_ui): Bright --alt-fg on --alt-bg", "#main p.alt-tip (site_ui): Glow --t-teal on --alt-bg",
                      ".vw-end button:hover (site_view): Bright --next-label on mix(--next-label 10%, --next-a) #1",
-                     ".vw-end button:hover (site_view): Glow --next-name on mix(--next-label 10%, --next-b) #2"):
+                     ".vw-end button:hover (site_view): Glow --next-name on mix(--next-label 10%, --next-b) #2",
+                     # final fix wave: the section badge (the heading's own number), the plain-text symptoms, the credit
+                     "amber: Bright section badge .subm > h2 > b: --badge-fg on --badge-a",
+                     "violet: Glow section badge .subm > h2 > b: --badge-fg on --badge-b",
+                     ".sym-t (site_ui): Bright --fg-dim on --glow-a over --bg #1",
+                     ".sym-t (site_ui): Glow --fg-dim on --bg #4",
+                     ".credit (site_ui): Bright --fg-dim on --glow-c over --bg #3",
+                     ".credit (site_ui): Glow --fg-dim on --bg #4"):
             self.assertIn(want, labels)
         self.assertEqual(T.COPY_REST, 0.85)
 

@@ -10,9 +10,11 @@ index and the text that "copy" puts on the clipboard are unchanged:
     <em>, so commands, output and explanations read apart;
   * blockquotes that start with ⚠️ / ✅ / 💡 / ℹ️ … become coloured callouts;
   * each module opens with a breadcrumb and a header (icon tile, group, title, stats),
-    "Jump in by symptom" chips where its symptoms sentence has phrases the search finds,
-    then an empty figure slot (FIGURES); its cards carry a rail that lights for the
-    section being read, and in BADGE_GROUPS a section number drawn by a CSS counter;
+    "Jump in by symptom" chips where its symptoms sentence has phrases the search finds
+    (its other symptoms as text in the same row), then an empty figure slot (FIGURES); its
+    cards carry a rail that lights for the section being read, and in BADGE_GROUPS a card
+    whose heading starts with its own number ("4. The risk ladder") draws that number as a
+    badge (number_badges: the same characters, wrapped in <b>);
   * every sidebar group has a colour tone, shared with its modules (a command-reference
     module has its own: MODULE_TONES; the colours and every theme token are in site_theme.py);
   * the map banner gets a small CSS-3D tower and the home page a launchpad.
@@ -44,8 +46,9 @@ MODULE_TONES = {
     "15-kubernetes.md": "violet", "16-aws-cloud.md": "amber", "17-windows.md": "cyan", "20-macos.md": "pink",
     "18-web-http-tls.md": "teal", "19-cheatsheet.md": "green",
 }
-# sidebar groups whose module sections number their cards (spec §8.1): the section tag gets data-num;
-# every other group, and the fallback group "More", keeps the unnumbered diamond
+# sidebar groups whose cards show their heading's own number as a badge (spec §8.1; owner, 15 December: the badge is
+# the heading's number, a heading without one has none); every other group, and the fallback group "More", keeps the
+# diamond
 BADGE_GROUPS = {"Command reference", "Real incidents & playbooks", "Real-world problems & OSS toolbox",
                 "Learn: fresher → senior"}
 # module file -> "How it works" figure HTML, shown in the slot after the header; none ships in this refresh
@@ -284,6 +287,16 @@ ALT_TIP_RE = re.compile(r"<p>(?=<strong><code>[a-z_]+</code> not installed\?</st
 
 def decorate_alt_tips(body):
     return ALT_TIP_RE.sub('<p class="alt-tip">', body)
+
+
+# a card's heading that starts with its own section number: "<div class="subm"><h2 id=…>4. The risk ladder"
+BADGE_RE = re.compile(r'(<div class="subm"><h2\b[^>]*>)(\d+\.)(?= )')
+
+
+def number_badges(body):
+    """The heading's own leading number wrapped in <b> (CSS draws it as the badge, in place of the diamond): the text,
+    the id and the search text keep the same characters, and a screen reader reads the number once, as before."""
+    return BADGE_RE.sub(r"\1<b>\2</b>", body)
 
 
 def decorate_body(body, cards=True, fname=None):
@@ -540,11 +553,24 @@ def symptom_chips(mods, warn=None):
     return out
 
 
-def symptom_row(phrases):
-    """The chip row; .no-index keeps it out of the search. The page script makes a chip search for its text."""
+def symptoms_of(body):
+    """Every phrase of the module's own symptoms sentence, in its order ([] without one)."""
+    sentence = _own_sentence(body)
+    return symptom_phrases(sentence) if sentence is not None else []
+
+
+def symptom_row(phrases, rest=()):
+    """The chip row; .no-index keeps it out of the search. The page script makes a chip search for its text.
+    rest: the sentence's other symptoms (the search cannot use them), listed as plain text after the chips (I6)."""
     chips = "".join(f'<button type="button" class="sym-chip">{html.escape(p, quote=False)}</button>' for p in phrases)
+    more = f'<span class="sym-t">{html.escape(" · ".join(rest), quote=False)}</span>' if rest else ""
     return (f'<div class="sym no-index" role="group" aria-label="Jump in by symptom">'
-            f'<span class="sym-h">{icon(UI_ICONS["search"])} Jump in by symptom</span>{chips}</div>')
+            f'<span class="sym-h">{icon(UI_ICONS["search"])} Jump in by symptom</span>{chips}{more}</div>')
+
+
+# Home's last line: the icons' credit (the full Lucide notice is a comment next to the sprite, site_icons.licence_comment)
+HOME_CREDIT = '<p class="credit no-index">Icons: Lucide (ISC licence)</p>'
+
 
 
 def mark_symptom_source(body):
@@ -662,6 +688,8 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   border: 1px solid color-mix(in srgb, var(--tone) 70%, transparent); }
 .sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2)); border-color: var(--tone); }
 .sym-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sym-t { font-size: 13px; color: var(--fg-dim); }
+.credit { margin: 28px 0 0; font-size: 12.5px; color: var(--fg-dim); }
 .sym-on .sym-src { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
@@ -677,20 +705,13 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
   background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 15%, transparent), transparent 70%); }
 .subm > h2::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 12px 0 2px; vertical-align: 3px;
   border-radius: 2px; transform: rotate(45deg); background: var(--tone); box-shadow: 0 0 10px var(--tone); }
-/* section badges (BADGE_GROUPS): a counter in place of the diamond. A card locked in learning mode is hidden, so its
-   lock note (focus_site.py) counts for it and the later numbers do not shift. The card counts, not its h2: with the
-   section's content-visibility (build_site.py), Chrome loses the lock's count when the count sits one level deeper. */
-.mod-section[data-num] { counter-reset: sec; }
-[data-num] > .subm, [data-num] > .fx-lock { counter-increment: sec; }
-[data-num] .subm > h2::before { content: counter(sec, decimal-leading-zero); width: auto; height: auto; min-width: 2.2em;
-  box-sizing: border-box; padding: 5px 6px; margin: 0 12px 0 0; vertical-align: 2px; border-radius: 8px; text-align: center;
-  font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--badge-fg, var(--on-tone));
-  background: linear-gradient(145deg, var(--badge-a, var(--tone-a)), var(--badge-b, var(--tone-b)));
+/* section badges (BADGE_GROUPS): the heading's own leading number (number_badges wraps it in a <b>) drawn as a badge in
+   place of the diamond. It is the heading's text, so it is read once, prints as text and is right in any one section. */
+.subm > h2:has(> b:first-child)::before { display: none; }
+.subm > h2 > b:first-child { display: inline-block; min-width: 2.2em; box-sizing: border-box; padding: 5px 6px; margin-right: 4px;
+  vertical-align: 2px; border-radius: 8px; text-align: center; font: 700 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--badge-fg, var(--on-tone)); background: linear-gradient(145deg, var(--badge-a, var(--tone-a)), var(--badge-b, var(--tone-b)));
   box-shadow: 0 0 12px -2px color-mix(in srgb, var(--tone) var(--tone-glow), transparent); }
-[data-num] .subm > h2::before, .js-anim [data-num] .subm > h2::before, .js-anim [data-num] .subm.in > h2::before { transform: none; transition: none; }
-/* reading one section (focus_site.py sets fx-sec) hides the other cards without a lock note, so the count would
-   restart at 01: no number there rather than a wrong one (learning mode and the normal view keep theirs) */
-.fx-sec [data-num] .subm > h2::before { display: none; }
 /* progress rail: every card's left edge, dim; the card holding the scrollspy's current heading (build_site.py) lit */
 .subm::before { content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; width: 3px; border-radius: 0 3px 3px 0;
   background: linear-gradient(var(--tone-a), var(--tone-b)); opacity: .22; transition: opacity .2s, box-shadow .2s; }
@@ -905,7 +926,6 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   #main pre[data-lang]::before { width: auto; height: auto; margin-bottom: 4px; transform: none!important; }
   #main a { text-decoration: underline; }
   .sym-on .sym-src { position: static; width: auto; height: auto; margin: 1em 0; overflow: visible; clip: auto; white-space: normal; }
-  [data-num] > .fx-lock { display: block!important; visibility: hidden; height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
   #main p.alt-tip { background: none; border: 0; padding: 0; color: inherit; } #main p.alt-tip::before { display: none; }
   .js-anim .subm { opacity: 1 !important; }
   body.printing-card > *:not(#print-card) { display: none !important; }

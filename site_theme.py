@@ -327,6 +327,10 @@ SWEPT = [   # (rule (file), text colours, background colours (every gradient sto
     ("#main pre[data-lang=output] .copy-btn at rest (site_ui)", (_mix("--out-fg", _REST, "--out-bg"),), ("--out-bg",), None),
     (".vw-end button:hover (site_view)", ("--next-name", "--next-label"),
      (_mix("--next-label", 10, "--next-a"), _mix("--next-label", 10, "--next-b")), None),
+    # final fix wave: the symptoms the search cannot use, as text in the chip row (I6), and Home's icon credit (I7):
+    # page text on the page, under the ambient light at its three glows and without it
+    (".sym-t (site_ui)", ("--fg-dim",), (_on("--glow-a", "--bg"), _on("--glow-b", "--bg"), _on("--glow-c", "--bg"), "--bg"), None),
+    (".credit (site_ui)", ("--fg-dim",), (_on("--glow-a", "--bg"), _on("--glow-b", "--bg"), _on("--glow-c", "--bg"), "--bg"), None),
 ]
 
 
@@ -385,6 +389,11 @@ def _pairs():
                   (f"{name}: Bright ink on #ffffff", row["ink"], "#ffffff"),
                   (f"{name}: Bright ink on --bg3", row["ink"], TOKENS["--bg3"][BRIGHT]),
                   (f"{name}: Bright ink on --chip-bg", row["ink"], TOKENS["--chip-bg"][BRIGHT])]
+        # the section badge (I2: the heading's own number, .subm > h2 > b), at both ends of its gradient
+        for th, look in enumerate(THEMES):
+            for bg in ("--badge-a", "--badge-b"):
+                pairs.append((f"{name}: {look} section badge .subm > h2 > b: --badge-fg on {bg}",
+                              _value("--badge-fg", th, name), _value(bg, th, name)))
         # header text, icon tile and badge as drawn, fallbacks resolved (both ends of each gradient)
         for th, look in enumerate(THEMES):
             for fg, bg in (("--hero-fg", "--hero-a"), ("--hero-fg", "--hero-b"), ("--tile-fg", "--tile-a"),

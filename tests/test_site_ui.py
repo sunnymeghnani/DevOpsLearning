@@ -98,6 +98,43 @@ class Symptoms(unittest.TestCase):
         # "rare thing": only in its own sentence; "too common": 41 hits; 03 is left with one phrase, so no chips
         self.assertEqual(symptom_chips(mods), {"01-a.md": ["alpha beta", "gamma delta"]})
 
+    def test_row_lists_the_other_symptoms_as_text(self):           # I6 (owner: chips plus the rest as text)
+        from site_ui import search_texts, symptom_row
+        row = symptom_row(["slow I/O", "read-only filesystem"], ["No space left on device", "app can't write & read"])
+        self.assertEqual(row.count('class="sym-chip"'), 2)
+        self.assertIn('<span class="sym-t">No space left on device · app can\'t write &amp; read</span></div>', row)
+        self.assertLess(row.rindex("sym-chip"), row.index("sym-t"))          # chips first, then the rest, one row
+        self.assertTrue(row.startswith('<div class="sym no-index"'))
+        self.assertEqual(search_texts(row), [])                               # out of the search index
+        self.assertNotIn("sym-t", symptom_row(["a b", "c d"], []))            # nothing else to list: no text
+
+    def test_header_row_slot_and_credit_stay_out_of_search(self):  # M8: Review Focus 3 guard
+        from site_ui import HOME_CREDIT, figure_slot, module_hero, search_texts, symptom_row
+        mod = {"file": "01-x.md", "sec": "m01", "title": "Disk", "icon": "hard-drive", "group": "Command reference",
+               "toc": [{"level": 2}], "body": "<p>One line.</p>"}
+        chrome = (module_hero(mod, 3, ("puzzle", "4 command cards")) + symptom_row(["a b", "c d"], ["e f"])
+                  + figure_slot("01-x.md") + HOME_CREDIT)
+        self.assertEqual(search_texts(chrome), [])
+        self.assertEqual(search_texts("<p>x</p>" + chrome), ["x"])            # the guard reads text where it should
+        self.assertIn("no-index", HOME_CREDIT)
+        self.assertIn("Icons: Lucide (ISC licence)", HOME_CREDIT)
+
+    def test_badge_is_the_heading_own_number(self):                 # I2 (owner: badge = heading's number)
+        from site_ui import number_badges, search_texts
+        body = ('<p>Lead.</p><div class="subm"><h2 id="m57-4-the-risk-ladder">4. The risk ladder</h2><p>x</p></div>'
+                '<div class="subm"><h2 id="m57-12-a">12. A <code>b</code></h2></div>'
+                '<div class="subm"><h2 id="m57-how">How to use</h2></div>'
+                '<div class="subm"><h2 id="m57-2026">2026 plans</h2></div><h2 id="loose">3. Not a card</h2>')
+        out = number_badges(body)
+        self.assertIn('<h2 id="m57-4-the-risk-ladder"><b>4.</b> The risk ladder</h2>', out)
+        self.assertIn('<h2 id="m57-12-a"><b>12.</b> A <code>b</code></h2>', out)
+        self.assertIn('<h2 id="m57-how">How to use</h2>', out)                # no number of its own: no badge
+        self.assertIn('<h2 id="m57-2026">2026 plans</h2>', out)               # a year is not a section number
+        self.assertIn('<h2 id="loose">3. Not a card</h2>', out)               # only a card's heading
+        self.assertEqual(search_texts(out), search_texts(body))               # same characters, same search text
+        self.assertEqual(re.sub(r"<[^>]+>", "", out), re.sub(r"<[^>]+>", "", body))
+        self.assertEqual(out.count("<b>"), 2)
+
     def test_warns_when_the_sentence_is_not_one_search_text(self):   # fix round 1: it would count as its own hit
         from site_ui import symptom_chips
         heard = []
@@ -372,24 +409,14 @@ class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
             self.assertIn(one, sels, one)
         self.assertIn("border-color:#555!important", body)        # beats th + th, the callout's left edge, .alt-tip code
 
-    def test_print_keeps_the_badge_numbers(self):                       # carry (Review Focus 4): lock + print
-        """A card locked in learning mode is hidden ([data-fx-off], screen and print); its lock note counts for it on
-        screen. focus_site.py hides the note in print, and a display:none box does not count, so every later badge
-        would print one lower. In a numbered section the note stays in print as an empty, invisible box: it counts."""
+    def test_badge_numbers_need_no_print_rule(self):                    # I2: the heading's own number prints as text
         from site_ui import UI_CSS
         import focus_site, site_view
-        printed = [(s, b) for s, b, _, pr in css_rules(UI_CSS + site_view.VIEW_CSS + focus_site.FOCUS_CSS) if pr]
-        self.assertTrue(any(".fx-lock" in s.split(",") and "display:none" in b for s, b in printed))   # why
-        lock = [b for s, b in printed if s == "[data-num] > .fx-lock"]
-        self.assertEqual(len(lock), 1)                    # (0,2,0) beats focus_site's .fx-lock (0,1,0), both !important
-        for decl in ("display:block!important", "visibility:hidden", "height:0", "overflow:hidden", "margin:0",
-                     "padding:0", "border:0"):
-            self.assertIn(decl, lock[0], decl)
-        for s, b in printed:
-            self.assertNotIn("counter-", b, s)            # print never counts differently
-            if "display:none" in b:                       # ... and never hides a card, which would skip a number
-                for one in s.split(","):
-                    self.assertNotRegex(one.strip(), r"(^|[ >+~])\.subm(\.[\w-]+|\[[^\]]*\])*$", one)
+        css = UI_CSS + site_view.VIEW_CSS + focus_site.FOCUS_CSS
+        self.assertTrue("counter" not in css)                     # no CSS counter anywhere
+        self.assertTrue("data-num" not in css)
+        printed = [s for s, b, _, pr in css_rules(UI_CSS) if pr]
+        self.assertFalse(any(".fx-lock" in s for s in printed), printed)   # the 0px counting box is gone
 
     def test_keyboard_and_phone_rules(self):
         from site_ui import UI_CSS
@@ -465,34 +492,37 @@ class BuiltPage(unittest.TestCase):
             self.assertRegex(t, r'<div class="crumb">Command reference › Storage &(amp;)? Disk</div>', name)
             self.assertIn('<div id="readbar" aria-hidden="true"></div>', t, name)
 
-    def test_badges_only_in_the_four_groups(self):                # spec 11.2 #12
+    def test_badges_are_the_headings_own_numbers(self):           # I2; spec 11.2 #12 (owner, 15 December)
         import build_site
         from site_ui import BADGE_GROUPS
         want = {build_site.section_id(f) for f, _, _, g in build_site.MODULES if g in BADGE_GROUPS}
         self.assertEqual(len(want), 52)
         for name, t in (("index.html", self.html), ("artifact.html", self.art)):      # both pages
-            got = {i for i, attrs in re.findall(r'<section class="mod-section" id="([^"]+)"([^>]*)>', t)
-                   if re.search(r"\sdata-num(\s|$)", attrs)}
-            self.assertEqual(got, want, name)
-            for off in ("m-readme", "m-command-decoder", "m-labs", "m-drills", "m-interview-guide"):
-                self.assertNotIn(off, got, name)
-            self.assertNotRegex(t, r'style="--h-d:\d+px" data-num', name)            # data-num sits before style
+            self.assertIsNone(re.search(r'<section class="mod-section"[^>]*\sdata-num', t), name)   # the counter's hook is gone
+            badged = numbered = 0
+            for sid, sec in re.findall(r'<section class="mod-section" id="([^"]+)"(.*?)</section>', t, re.S):
+                for head in re.findall(r'<div class="subm"><h2[^>]*>(.*?)</h2>', sec, re.S):
+                    b = re.match(r"<b>(\d+\.)</b> ", head)
+                    if sid in want and re.match(r"(<b>)?\d+\.(</b>)? ", head):
+                        numbered += 1
+                        self.assertIsNotNone(b, (name, sid, head[:60]))        # its own number is the badge
+                    elif b:
+                        self.fail((name, sid, head[:60]))                      # no badge anywhere else
+                    badged += bool(b)
+            self.assertEqual(badged, numbered, name)
+            self.assertGreater(badged, 600, name)                                  # 605 on 15 December
+        from site_ui import UI_CSS
+        self.assertTrue("counter" not in UI_CSS)
+        self.assertRegex(UI_CSS, r"\.subm ?> ?h2:has\(> ?b:first-child\)::before\{display:none\}")   # no diamond beside it
+        self.assertRegex(UI_CSS, r"\.subm ?> ?h2 ?> ?b:first-child\{[^}]*var\(--badge-fg,var\(--on-tone\)\)")
 
     def test_badge_and_rail_css(self):
         from site_ui import UI_CSS
-        self.assertIn("counter(sec,decimal-leading-zero)", UI_CSS.replace(" ", ""))
-        self.assertRegex(UI_CSS, r"\[data-num\] ?> ?\.fx-lock\{counter-increment:sec")   # Review Focus 4: a locked card keeps its number
-        # the card counts, not its h2: checked in Chrome 156, a count on the h2 drops the lock's count under the
-        # section's content-visibility (a card after a locked one read 02, not 03)
-        self.assertIn("[data-num] > .subm,[data-num] > .fx-lock{counter-increment:sec}", UI_CSS)
-        self.assertNotRegex(UI_CSS, r"\.subm ?> ?h2[^{]*\{counter-increment")
         self.assertIn(".subm.is-reading", UI_CSS)
         self.assertIn(".fig-slot:empty{display:none}", UI_CSS)
         self.assertRegex(UI_CSS, r"@media \(forced-colors:active\)\{[^@]*\.mod-hero h1")
         self.assertNotIn("tile-float", UI_CSS)
-        # the badge reuses h2::before, today a diamond that is rotated 45 degrees and spins in: all three states are reset
-        self.assertRegex(UI_CSS, r"\[data-num\] \.subm ?> ?h2::before,\.js-anim \[data-num\] \.subm ?> ?h2::before,"
-                                 r"\.js-anim \[data-num\] \.subm\.in ?> ?h2::before\{transform:none;transition:none\}")
+        self.assertTrue(".fx-sec [data-num]" not in UI_CSS)       # the heading's own number is right in one section too
 
     def test_a_module_without_cards_still_gets_the_header(self):  # Review Focus 4; no built section lacks a card, so this is a made-up module
         from site_icons import UI_ICONS, icon
@@ -511,19 +541,18 @@ class BuiltPage(unittest.TestCase):
         self.assertIn(f'<div class="hero-tile">{icon("file-text")}</div>', out)
         self.assertNotIn("More", BADGE_GROUPS)
 
+    def test_home_credits_the_icons(self):                        # I7: one line, out of the search
+        from site_ui import HOME_CREDIT
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            home = re.search(r'<section class="mod-section" id="m-readme".*?</section>', t, re.S).group(0)
+            self.assertEqual(home.count(HOME_CREDIT), 1, name)
+            self.assertEqual(t.count(HOME_CREDIT), 1, name)
+
     def test_scrollspy_moves_the_reading_class(self):
         for name, t in (("index.html", self.html), ("artifact.html", self.art)):
             self.assertIn("const card = hi >= 0 ? hc.els[hi].closest(\".subm\") : null;", t, name)
             self.assertIn('if (curCard) curCard.classList.remove("is-reading");', t, name)
             self.assertIn('if (card) card.classList.add("is-reading");', t, name)
-
-    def test_section_reading_hides_the_number(self):
-        # review fix 1: reading one section (focus_site.py root class fx-sec) hides the other cards with
-        # data-fx-off="f" and no lock note, so the card shown would read 01 whatever its place
-        rule = ".fx-sec [data-num] .subm > h2::before{display:none}"
-        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
-            self.assertEqual(t.count(rule), 1, name)
-            self.assertIn('R.classList.toggle("fx-sec", !whole);', t, name)   # section reading only, not learning mode
 
     def test_selected_title_keeps_the_selection_ink(self):
         # review fix 3: the title's fill is transparent in Glow; selected, it is --on-accent on --accent (measured)
@@ -563,34 +592,41 @@ class BuiltPage(unittest.TestCase):
             head = t.encode("utf-8")[:1024]
             self.assertTrue(b'<meta charset="utf-8">' in head, name)  # browsers look in the first 1024 bytes
 
-    def test_symptom_chips_in_the_page(self):          # spec 11.2 #9
-        from site_ui import search_texts, UI_CSS
+    def test_symptom_chips_in_the_page(self):          # spec 11.2 #9; derived from each module's own sentence (I5, I6)
+        from site_ui import search_texts, symptom_phrases, UI_CSS
         for name, page in (("index.html", self.html), ("artifact.html", self.art)):          # both pages
-            texts = search_texts(page[page.index('<main id="main"'):page.index("</main>")])
-            with_line = with_chips = 0
-            for sec in page.split('<section class="mod-section"')[1:]:
-                if re.match(r' id="m(08|10)"', sec):
-                    self.assertNotIn("sym-src", sec, name)                   # fewer than 2 chips: the sentence stays
+            main = page[page.index('<main id="main"'):page.index("</main>")]
+            texts = search_texts(main)
+            rows = 0
+            for sec in main.split('<section class="mod-section"')[1:]:           # the last one ends at </main>
                 row = re.search(r'<div class="sym no-index".*?</div>', sec, re.S)
-                own = re.search(r"<p[^>]*>(Typical symptoms:.*?)</p>", sec, re.S)
-                with_line += bool(own)
+                own = re.search(r"<p[^>]*>(Typical symptoms:.*?)</p>", sec.split("<h2", 1)[0], re.S)
                 if not row:
+                    self.assertNotIn("sym-src", sec, name)                   # no row: the sentence stays as text
                     continue
-                with_chips += 1
-                self.assertIsNotNone(own, name)                              # chips only where the line exists
+                rows += 1
+                self.assertIsNotNone(own, name)                              # a row only where the line exists
                 self.assertIn('<p class="sym-src">Typical symptoms:', sec)
                 self.assertLess(sec.index("</header>"), row.start(), name)   # spec 8.1 order: header, chips, figure slot
                 self.assertLess(row.start(), sec.index('<div class="fig-slot">'), name)
                 chips = [html.unescape(c) for c in re.findall(r'<button type="button" class="sym-chip">(.*?)</button>', row.group(0))]
+                rest = re.findall(r'<span class="sym-t">(.*?)</span>', row.group(0))
+                rest = html.unescape(rest[0]).split(" · ") if rest else []
                 self.assertGreaterEqual(len(chips), 2)
-                sentence = " ".join(html.unescape(re.sub(r"<[^>]+>", "", own.group(1))).lower().split())
+                text = html.unescape(re.sub(r"<[^>]+>", "", own.group(1)))
+                phrases = symptom_phrases(text)
+                self.assertEqual(sorted(chips + rest), sorted(phrases), name)    # every symptom shows: chip or text
+                self.assertEqual(chips, [p for p in phrases if p in chips], name)    # in the sentence's order
+                self.assertEqual(rest, [p for p in phrases if p not in chips], name)
+                sentence = " ".join(text.lower().split())
                 for c in chips:
                     hits = sum(1 for x in texts if c.lower() in x and x != sentence)
                     self.assertTrue(1 <= hits <= 40, (name, c, hits))
-                    self.assertIn(c.lower(), sentence)                       # Review Focus 5: the phrase as the page has it
-            self.assertEqual(with_line, 11, name)                            # the sentence is still in all 11 modules
-            self.assertEqual(with_chips, 9, name)                            # 14 December: all 11 but m08 and m10
-            self.assertEqual(page.count('<div class="sym no-index"'), 9, name)
+                for r in rest:                                               # a text one is a phrase the search cannot use
+                    hits = sum(1 for x in texts if r.lower() in x and x != sentence)
+                    self.assertFalse(1 <= hits <= 40, (name, r, hits))
+            self.assertGreater(rows, 0, name)
+            self.assertEqual(page.count('<div class="sym no-index"'), rows, name)
             self.assertIn('e.target.closest(".sym-chip")', page, name)
             # fix round 1: the chip's own click must not close the results it opens
             self.assertIn('if (!e.target.closest("#search, .sym-chip")) hideResults();', page, name)

@@ -38,10 +38,26 @@ class Data(unittest.TestCase):                      # host-runnable
             self.assertIn(needle, note)
         for name in site_icons.ICONS:
             self.assertIn(f"`{name}`", note, name)
+        # M7: the count is what the repo carries, and the note says which of them the pages draw
+        self.assertIn(f"Icons used ({len(site_icons.ICONS)})", note)
+        self.assertIn("The built pages draw 72 of them", note)
+        for gone in ("arrow-left", "arrow-right"):
+            self.assertNotIn(f"`{gone}`", note, gone)
+
+    def test_licence_notice_is_the_third_party_text(self):          # I7: carried in the pages verbatim
+        note = (ROOT / "THIRD_PARTY.md").read_text(encoding="utf-8")
+        text = re.search(r"```text\n(.*?)```", note, re.S).group(1)
+        c = site_icons.licence_comment()
+        self.assertEqual(c, "<!--\n" + text + "-->")
+        self.assertIn("ISC License", c)
+        self.assertIn("The MIT License (MIT)", c)                      # the Feather notice too
+        self.assertNotIn("-->", c[:-3])                                # the comment cannot end early
 
     def test_names_version_and_favicon(self):
         self.assertEqual(site_icons.LUCIDE_VERSION, "1.91.0")
-        self.assertEqual(len(site_icons.ICONS), 75)
+        self.assertEqual(len(site_icons.ICONS), 73)                        # M7: arrow-left and arrow-right dropped
+        self.assertNotIn("next", site_icons.UI_ICONS)
+        self.assertNotIn("prev", site_icons.UI_ICONS)
         self.assertLessEqual(set(site_icons.UI_ICONS.values()), set(site_icons.ICONS))
         fav = site_icons.favicon_href()
         self.assertTrue(fav.startswith("data:image/svg+xml,"), fav[:40])
@@ -80,6 +96,14 @@ class BuiltPage(unittest.TestCase):                 # Docker
             self.assertTrue(uses and uses <= symbols, (name, sorted(uses - symbols)))
             self.assertEqual(symbols, uses | {"i-" + n for n in VIEW_ICONS}, name)   # no unused symbol; the end card's are drawn by script
             self.assertEqual(t.count('<svg style="display:none">'), 1, name)
+            self.assertEqual(len(symbols), 72, name)                                  # M7: what THIRD_PARTY.md says
+            self.assertEqual(set(site_icons.ICONS) - {s[2:] for s in symbols}, {"file-text"}, name)   # the fallback
+
+    def test_licence_notice_sits_next_to_the_sprite(self):                # I7 (owner: add it to the pages)
+        for name, t in self.pages.items():
+            c = site_icons.licence_comment()
+            self.assertEqual(t.count(c), 1, name)
+            self.assertTrue(c + '<svg style="display:none">' in t, name)
 
     def test_module_icons_and_fallback(self):                             # Review Focus 4
         for f, _, icon, _ in build_site.MODULES:
