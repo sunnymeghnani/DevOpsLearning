@@ -16,8 +16,9 @@ past its sample output and past the prose that explains it.
     an output fence ("(Discard columns removed for width.)") belongs to the output.
   * The explanation: the paragraphs, list items, table rows, quotes and blank lines that follow, up to the
     next fence, heading or end of the section; the line goes after the last of them. A label (such as
-    "Run:") that introduces the next fence stays with its fence: the line goes before it. A sample-output
-    fence met there (after an introduction such as "The answer section:") is crossed too, with its prose.
+    "Run:") that introduces the next fence stays with its fence: the line goes before it. A run of "→"
+    paragraphs is one explanation, as a "-" list is. A sample-output fence met there (after an introduction
+    such as "The answer section:") is crossed too, with its prose.
 Two words of one block get their lines one after the other, in the order the words first appear.
 
     python3 avail_content.py                      the table: one row per place (module, heading, word, blocks,
@@ -253,15 +254,21 @@ def _is_note(rows: list[str], j: int) -> bool:
     return rows[j - 1].lstrip().startswith("(") and rows[last - 1].rstrip().endswith(")")
 
 
+def _is_arrow(line: str) -> bool:
+    """A paragraph of an arrow list: "→ ens3 is up and routable."."""
+    return line.lstrip().startswith("→")
+
+
 def _placement(rows: list[str], close: int) -> tuple[int, int]:
     """(where the added line goes, the line the walk stopped on) for the block whose closing fence is `close`.
     The walk crosses the block's sample-output run (and a note in brackets right under an output fence: it
     is not the explanation), then takes the first explanation: one block of non-blank lines, plus the block
     after it when the first ends with ":" (a lead such as "Key columns:") and no fence follows, and so on
-    while the block taken ends with ":" too (a list item that leads a table). When the explanation ends with
-    ":" right before a fence, it is that fence's label: the line goes before it (after the lead, or right
-    after the output). A sample-output fence right after the explanation
-    is crossed too, and the walk starts again past it; any other fence stops the walk. A ":" test ignores
+    while the block taken ends with ":" too (a list item that leads a table). A run of "→" paragraphs is one
+    explanation, as a "-" list is: the walk takes them all (a "→ …:" paragraph with its table). When the
+    explanation ends with ":" right before a fence, it is that fence's label: the line goes before it (after
+    the lead, or right after the output). A sample-output fence right after the explanation is crossed too,
+    and the walk starts again past it; any other fence stops the walk. A ":" test ignores
     trailing * and _ ("**What it means:**"). A first block that is one bold line not ending with ":"
     ("**Hands-on lab**") is a pseudo-heading: the walk ends before it. Otherwise the line goes after the
     explanation."""
@@ -278,9 +285,11 @@ def _placement(rows: list[str], close: int) -> tuple[int, int]:
         start, last = j, _prose_block(rows, j)
         if start == last and BOLD_LINE_RE.match(rows[j - 1].strip()) and not _ends_colon(rows[j - 1]):
             return pos, j                                    # a bold pseudo-heading ends the walk like a heading
-        k = _next_nonblank(rows, last)
-        while _ends_colon(rows[last - 1]) and k is not None and not _ends_prose(rows[k - 1]):
-            start, last = k, _prose_block(rows, k)           # a lead and the block it introduces, perhaps a lead too
+        k, arrows = _next_nonblank(rows, last), _is_arrow(rows[j - 1])
+        while k is not None and not _ends_prose(rows[k - 1]) and (
+                _ends_colon(rows[last - 1]) or (arrows and _is_arrow(rows[k - 1]))):
+            start, last = k, _prose_block(rows, k)           # a lead and the block it introduces (perhaps a lead),
+            arrows = arrows or _is_arrow(rows[k - 1])        # or the next paragraph of a "→" run
             k = _next_nonblank(rows, last)
         stop = k or len(rows) + 1
         intro = _ends_colon(rows[last - 1])

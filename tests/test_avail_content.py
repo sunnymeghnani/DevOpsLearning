@@ -189,6 +189,15 @@ class Finder(unittest.TestCase):
         self.assertEqual(C.insert_after(cmd + out + ["", "(Trimmed by hand", "for width.)"] + explained, 3), 15)
         self.assertEqual(C.insert_after(cmd + ["", "(Run it as root.)", "", "Later."], 3), 5)   # no output: prose
 
+    def test_a_run_of_arrow_paragraphs_is_one_explanation(self):
+        cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
+        out = ["", F, "93.184.216.34", F]                               # 4..7
+        arrows = ["", "**What it means:**", "", "→ One.", "", "→ Two", "goes on.", "", "→ It points to:", "",
+                  "| x | y |", "|---|---|", "| 1 | 2 |", "", "Where else:", "", "| p |", "", "**Why:** x"]
+        self.assertEqual(C.insert_after(cmd + out + arrows, 3), 20)    # the last arrow and its table (18..20)
+        self.assertEqual(C.insert_after(cmd + ["", "→ One.", "", "→ Two.", "", "Later."], 3), 7)
+        self.assertEqual(C.insert_after(cmd + ["", "Prose.", "", "→ Not under a lead.", ""], 3), 5)
+
     def test_two_words_in_one_block_keep_first_appearance_order(self):
         block = text(F + "bash", "vmstat 1 5; iostat -xz 1 3", "iostat -d", F)
         self.assertEqual(C.block_words(block, WORDS), ["vmstat", "iostat"])
