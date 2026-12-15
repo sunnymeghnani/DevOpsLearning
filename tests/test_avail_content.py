@@ -175,6 +175,12 @@ class Finder(unittest.TestCase):
         self.assertEqual(C.insert_after(cmd + out + ["", "What it means.", "", "## Next"], 3), 9)
         self.assertEqual(C.insert_after(cmd + out + ["", "Run:", F + "bash", "id", F], 3), 7)
 
+    def test_a_lead_inside_the_explanation_keeps_its_table(self):
+        cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
+        table = ["| x | y |", "|---|---|", "| 1 | 2 |"]
+        nested = ["", "**What it means:**", "", "- a", "- Other causes:", ""] + table + ["", "Later."]
+        self.assertEqual(C.insert_after(cmd + nested, 3), 12)          # after the table (10..12), not the lead
+
     def test_two_words_in_one_block_keep_first_appearance_order(self):
         block = text(F + "bash", "vmstat 1 5; iostat -xz 1 3", "iostat -d", F)
         self.assertEqual(C.block_words(block, WORDS), ["vmstat", "iostat"])
