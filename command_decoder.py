@@ -455,6 +455,7 @@ DECODER_CSS = """
 .cmd-sec .cmd-chips a code { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12.8px; transition:transform .15s, box-shadow .15s;
   color:var(--fg); background:color-mix(in srgb, var(--tone, var(--accent)) 12%, var(--bg)); border:1px solid color-mix(in srgb, var(--tone, var(--accent)) 35%, var(--border)); }
 .cmd-sec .cmd-chips a:hover code { transform:translateY(-1px); box-shadow:0 6px 14px -8px var(--tone, var(--accent)); }
+@media (prefers-reduced-motion: reduce) { .cmd-sec .cmd-chips a code { transition:none; } }
 .cmd-fill .cmd-card, .subm .cmd-card { margin:12px 0; background:color-mix(in srgb, var(--bg) 70%, transparent); }
 .cmd-fill .cmd-card h4 { margin:12px 0 6px; font-size:16px; color:color-mix(in srgb, var(--tone, var(--accent)) 72%, var(--fg)); }
 .cmd-fill .cmd-full { font-size:12.5px; font-weight:500; text-decoration:none; margin-left:8px; padding:1px 8px; border-radius:999px;

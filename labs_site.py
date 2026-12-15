@@ -342,7 +342,7 @@ html.lab-on, html.lab-on body { overflow: hidden; }
   .lab-left { border-right: 0; border-bottom: 1px solid var(--border); padding: 14px 16px 30px; }
   .lab-meter { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .lab-app[data-state="checking"] .lab-dot, .lab-spin { animation: none; } .lab-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lab-app[data-state="checking"] .lab-dot, .lab-spin { animation: none; } .lab-card, .lab-meter i { transition: none; } }
 """
 
 
@@ -676,7 +676,7 @@ LABS_SCRIPT = r"""<script>
         if (now.passed) {
           toast("Task passed · +" + li.getAttribute("data-points") + " points");
           if (S.session.complete) { msg.textContent = "All tasks passed. Press Finish to record the room."; msg.className = "lab-task-msg is-ok"; }
-          if (next) next.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          if (next) next.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "nearest" });
         } else {
           msg.className = "lab-task-msg is-bad";
           msg.textContent = missing ? "Answer every question, then check again." : "Not yet: see the marks above.";
@@ -704,7 +704,7 @@ LABS_SCRIPT = r"""<script>
       el(".lab-pts").textContent = r.points + " / " + r.total_points + " pts";
       el('[data-act="finish"]').disabled = true; el('[data-act="reset"]').disabled = true;
       el(".lab-left").querySelectorAll(".lab-task input, .lab-check-btn").forEach(function (x) { x.disabled = true; });
-      res.scrollIntoView({ behavior: "smooth", block: "start" });
+      res.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" });
       refreshRooms().catch(function () {});
     }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
@@ -726,6 +726,8 @@ LABS_SCRIPT = r"""<script>
     else if (a === "theme" && window.__handbookToggleTheme) window.__handbookToggleTheme();
   }
   var toastT = 0;
+  /* reduced motion: scroll at once, not smoothly (as drills_site.py) */
+  function calm() { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) { return false; } }
   function toast(text, bad) {
     var t = document.querySelector(".lab-toast");
     if (!t) { t = document.createElement("div"); t.className = "lab-toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }

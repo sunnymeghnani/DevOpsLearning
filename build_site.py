@@ -1148,6 +1148,7 @@ __EXTERNAL_LINKS_JS__
   const raf = window.requestAnimationFrame ? cb => window.requestAnimationFrame(cb) : cb => setTimeout(cb, 16);
   const idle = window.requestIdleCallback ? cb => window.requestIdleCallback(cb, { timeout: 80 }) : cb => setTimeout(cb, 1);
   const mq = q => (window.matchMedia ? window.matchMedia(q) : null);
+  const calm = () => !!(mq("(prefers-reduced-motion: reduce)") || {}).matches;   // reduced motion: no smooth scrolling
   const onMQ = (m, fn) => { if (!m) return; if (m.addEventListener) m.addEventListener("change", fn); else if (m.addListener) m.addListener(fn); };
 
   /* ---------- storage: may be unavailable (private mode, sandboxed frames) ---------- */
@@ -1323,7 +1324,7 @@ __EXTERNAL_LINKS_JS__
     const st = sidebar.scrollTop, h = sidebar.clientHeight, r = el.offsetTop;
     if (r < st + 60 || r > st + h - 80) {
       const top = Math.max(0, r - h / 2);
-      if (instant || !sidebar.scrollTo) sidebar.scrollTop = top; else sidebar.scrollTo({ top, behavior: "smooth" });
+      if (instant || !sidebar.scrollTo) sidebar.scrollTop = top; else sidebar.scrollTo({ top, behavior: calm() ? "auto" : "smooth" });
     }
   }
 
@@ -1447,7 +1448,7 @@ __EXTERNAL_LINKS_JS__
     ro.observe(topbar);
   }
   queueSpy();
-  totop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+  totop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }));
 
   /* ---------- copy buttons: added as code blocks come near the viewport ---------- */
   function addCopyBtn(pre) {

@@ -296,7 +296,7 @@ class BuiltPage(unittest.TestCase):
                      "border: 1px solid color-mix(in srgb, var(--tone) 70%, transparent); }",
                      ".sym-chip:hover { background: color-mix(in srgb, var(--tone) 16%, var(--bg2)); border-color: var(--tone); }",
                      "opacity: .85; }", "#main .copy-btn:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }",
-                     '#main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }',
+                     '#main pre[data-lang="output"]:not([data-nolabel]) .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }',
                      ".env-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }",
                      "border: 1px solid color-mix(in srgb, var(--fg-dim) 80%, var(--bg2));",
                      "color: var(--alt-fg); background: var(--alt-bg);",

@@ -709,7 +709,7 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 .mod-section > p:first-of-type { font-size: 16px; line-height: 1.68; }
 #main pre { transition: border-color .2s ease, box-shadow .2s ease; }
 /* code stays calm: no module colour on a command block, not even on hover */
-#main pre:not([data-lang="output"]):hover { border-color: var(--term-dim); box-shadow: 0 18px 38px -24px var(--shadow-strong); }
+#main pre:not([data-lang="output"]:not([data-nolabel])):hover { border-color: var(--term-dim); box-shadow: 0 18px 38px -24px var(--shadow-strong); }
 .mod-section ul > li::marker { color: var(--tone); }
 .mod-section hr { border: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--border) 15%, var(--border) 85%, transparent); }
 .mod-section p a, .mod-section li a, .mod-section td a { text-decoration: none;
@@ -743,14 +743,15 @@ html { scrollbar-color: color-mix(in srgb, var(--fg-dim) 45%, transparent) trans
 #main .copy-btn:hover { color: var(--term-btn-hi); background: var(--term-glass-hi); }
 #main .copy-btn:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }
 /* sample output (spec 8.5): a flat block, no window bar or dots, a dashed (Glow) or solid (Bright) edge, labelled
-   "Sample output"; the hook stays data-lang="output" (LABELS). Unlabelled blocks keep the terminal window. */
-#main pre[data-lang="output"] { padding-top: 30px; color: var(--out-fg); background: var(--out-bg);
+   "Sample output"; the hook stays data-lang="output" (LABELS). A text fence that is not output (data-nolabel,
+   UNLABELLED_FENCES) keeps the plain code style, the terminal window, on screen and in print. */
+#main pre[data-lang="output"]:not([data-nolabel]) { padding-top: 30px; color: var(--out-fg); background: var(--out-bg);
   border: 1px var(--out-line) var(--out-border); box-shadow: none; }
 #main pre[data-lang="output"]:not([data-nolabel])::before { content: "Sample output"; transform: translate(0, -24px); color: var(--out-label); }
 /* a text fence that is not command output (UNLABELLED_FENCES) gets no label at all, not even the generic "output" */
 #main pre[data-nolabel]::before { content: none; }
-#main pre[data-lang="output"] :is(b, i, u, em) { color: inherit; }
-#main pre[data-lang="output"] .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }
+#main pre[data-lang="output"]:not([data-nolabel]) :is(b, i, u, em) { color: inherit; }
+#main pre[data-lang="output"]:not([data-nolabel]) .copy-btn { color: var(--out-fg); background: var(--out-bg); border-color: var(--out-label); }
 
 /* tables */
 #main table { width: fit-content; border-collapse: separate; border-spacing: 0; border: 1px solid var(--card-border); border-radius: 12px;
@@ -884,8 +885,8 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
 }
 /* print (spec 8.7): the shown module only (the view's [data-fx-off] holds in print), black on white, no glow, band,
    shadow or chrome; the module colour is a thin rule under the title; commands and output keep an edge, dashed for
-   output; the symptoms sentence prints as text. A locked card's note (focus_site.py hides it in print) stays as an empty
-   box in a numbered section, so it still counts and the badges print as the screen shows them. */
+   output (not an unlabelled fence); table, inline-code and callout edges are the same grey; the symptoms sentence prints
+   as text. */
 @media print {
   body::before, #readbar, #topbar, #sidebar, #scrim, #totop, .backnav, .vw-end, .sym, .subm::before, .hero-tile, .copy-btn,
   .card-print-btn { display: none!important; }
@@ -896,7 +897,8 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   .mod-hero { padding: 0; border: 0; border-radius: 0; }
   .mod-section .mod-hero h1 { border-bottom: 2px solid var(--tone); padding-bottom: 6px; }
   .subm { padding: 0; border: 0; border-radius: 0; } .subm > h2 { margin: 0 0 10px; padding: 0 0 6px; }
-  #main pre { border: 1px solid #555; } #main pre[data-lang="output"] { border: 1px dashed #555; } #main hr { border-top: 1px solid #555; }
+  #main pre { border: 1px solid #555; } #main pre[data-lang="output"]:not([data-nolabel]) { border: 1px dashed #555; } #main hr { border-top: 1px solid #555; }
+  #main table, #main th, #main td, #main blockquote, #main :not(pre) > code { border-color: #555!important; }
   #main pre, #main pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* no window bar on paper: the code label (and "Sample output") sits as a line at the top of the block, untransformed */
   #main pre, #main pre[data-lang] { padding: 10px 14px; }

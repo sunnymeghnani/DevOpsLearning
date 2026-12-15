@@ -141,7 +141,7 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         self.assertEqual(LABELS["text"], "output")                                  # the hook does not change
         # fix rounds 1-4: the label skips text fences that are not output (data-nolabel, site_ui.UNLABELLED_FENCES)
         self.assertIn('pre[data-lang="output"]:not([data-nolabel])::before{content:"Sample output"', css)
-        rule = re.search(r'#main pre\[data-lang="output"\]\{([^}]*)\}', css).group(1)
+        rule = re.search(r'#main pre\[data-lang="output"\]:not\(\[data-nolabel\]\)\{([^}]*)\}', css).group(1)   # M2
         for tok in ("var(--out-bg)", "var(--out-fg)", "var(--out-line)", "var(--out-border)"):
             self.assertIn(tok, rule)
         self.assertNotIn("var(--tone", rule)                                        # code stays calm
@@ -175,6 +175,20 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         self.assertIn('pre[data-lang="output"]:not([data-nolabel])::before{content:"Sample output"', UI_CSS)
         self.assertIn('#main pre[data-nolabel]::before{content:none}', UI_CSS)
 
+    def test_unlabelled_fences_keep_the_code_style(self):          # M2, spec 8.5: no output look, screen or print
+        from site_ui import UI_CSS
+        look = re.compile(r"--out-|dashed|padding-top:30px|box-shadow:none|color:inherit")
+        scoped = 0
+        for sel, body, _, pr in css_rules(UI_CSS):
+            for one in sel.split(","):
+                if '[data-lang="output"]' in one and "copy-btn" not in one.replace(":not(", "") and look.search(body):
+                    self.assertIn(':not([data-nolabel])', one, (one, body))
+                    scoped += 1
+                if '[data-lang="output"] .copy-btn' in one:
+                    self.assertIn(':not([data-nolabel])', one, one)
+        self.assertGreaterEqual(scoped, 3)                       # the block, its b/i/u/em, the print edge
+        self.assertIn('#main pre:not([data-lang="output"]:not([data-nolabel])):hover{', UI_CSS)   # the code hover too
+
     def test_no_new_transition_in_the_template(self):             # Task 9's motion test reads UI_CSS and VIEW_CSS only
         import build_site
         css = re.search(r"<style>(.*?)</style>", build_site.TEMPLATE, re.S).group(1)
@@ -182,7 +196,7 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
 
     def test_commands_stay_calm_and_cards_take_the_card_shadow(self):
         from site_ui import UI_CSS
-        hover = re.search(r'#main pre:not\(\[data-lang="output"\]\):hover\{([^}]*)\}', UI_CSS).group(1)
+        hover = re.search(r'#main pre:not\(\[data-lang="output"\]:not\(\[data-nolabel\]\)\):hover\{([^}]*)\}', UI_CSS).group(1)
         self.assertNotIn("--tone", hover)                                           # no module colour on a command block
         self.assertNotRegex(UI_CSS, r"#main pre:hover\{")                           # sample output keeps its flat edge
         for sel in (".subm", ".lcard", "#main table"):
@@ -230,7 +244,7 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         self.assertIn(f"opacity:{site_theme.COPY_REST:g}".replace("0.", "."), rest)
         # the base .copy-btn:focus-visible lost to #main .copy-btn's opacity; this one wins and adds a ring
         self.assertIn("#main .copy-btn:focus-visible{opacity:1;outline:2px solid currentColor;outline-offset:1px}", UI_CSS)
-        out = re.search(r'#main pre\[data-lang="output"\] \.copy-btn\{([^}]*)\}', UI_CSS).group(1)
+        out = re.search(r'#main pre\[data-lang="output"\]:not\(\[data-nolabel\]\) \.copy-btn\{([^}]*)\}', UI_CSS).group(1)
         for tok in ("color:var(--out-fg)", "background:var(--out-bg)", "border-color:var(--out-label)"):
             self.assertIn(tok, out)
 
@@ -331,7 +345,7 @@ class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
         self.assertIn(".mod-section .mod-hero h1::selection{-webkit-text-fill-color:var(--on-accent)}", UI_CSS)
         # commands and output keep a visible edge, dashed for output, and long lines wrap instead of being cut
         self.assertRegex(UI_CSS, r"@media print\{[^@]*#main pre\{[^}]*border:1px solid #555")
-        self.assertRegex(UI_CSS, r'@media print\{[^@]*#main pre\[data-lang="output"\]\{border:1px dashed #555')
+        self.assertRegex(UI_CSS, r'@media print\{[^@]*#main pre\[data-lang="output"\]:not\(\[data-nolabel\]\)\{border:1px dashed #555')
         self.assertRegex(UI_CSS, r"@media print\{[^@]*#main pre,#main pre code\{white-space:pre-wrap")
         # links keep an underline (on screen it is a background, which the reset removes); rules keep a line
         printed = dict((s, b) for s, b in rules)
@@ -348,6 +362,15 @@ class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
         self.assertRegex(UI_CSS, r'pre\[data-lang="output"\]:not\(\[data-nolabel\]\)::before\{[^}]*transform:translate')
         # the PROTECT card's print rules are as they were
         self.assertIn("body.printing-card > *:not(#print-card){display:none !important}", UI_CSS)
+
+    def test_print_borders_are_grey(self):                              # M10: as pre's, on white paper
+        from site_ui import UI_CSS
+        printed = [(s.split(","), b) for s, b, _, pr in css_rules(UI_CSS) if pr and "border-color:#555" in b]
+        self.assertEqual(len(printed), 1)
+        sels, body = printed[0]
+        for one in ("#main table", "#main th", "#main td", "#main blockquote", "#main :not(pre) > code"):
+            self.assertIn(one, sels, one)
+        self.assertIn("border-color:#555!important", body)        # beats th + th, the callout's left edge, .alt-tip code
 
     def test_print_keeps_the_badge_numbers(self):                       # carry (Review Focus 4): lock + print
         """A card locked in learning mode is hidden ([data-fx-off], screen and print); its lock note counts for it on
@@ -619,6 +642,24 @@ class BuiltPage(unittest.TestCase):
     def test_reading_progress_skips_hidden_modules(self):
         from site_ui import UI_SCRIPT
         self.assertIn("data-fx-off", UI_SCRIPT)
+
+    def test_every_motion_in_the_page_stops(self):                # M1: the whole page's CSS, every file's block
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            css = "".join(re.findall(r"<style>(.*?)</style>", t, re.S))
+            rules = css_rules(css)
+            # the page's own modules' CSS is not minified (backnav_site, labs_site ...): "animation: none" too
+            off = {(one.strip(), p) for s, b, reduce, _ in rules if reduce for p in ("transition", "animation")
+                   if re.search(r"(?<![-\w])" + p + r":\s*none", b) for one in s.split(",")}
+            moving = {(one.strip(), p) for s, b, reduce, pr in rules if not reduce and not pr
+                      for p in re.findall(r"(?<![-\w])(transition|animation):(?!\s*none)", b) for one in s.split(",")}
+            for m in ((".lab-meter i", "transition"), (".cmd-sec .cmd-chips a code", "transition")):
+                self.assertIn(m, moving, m)                          # the sweep sees the two the review found
+            self.assertEqual(sorted(moving - off), [], name)
+            # smooth scrolling is chosen only when the reader has not asked for less motion
+            smooth = re.findall(r'.{0,40}"smooth"', t)
+            self.assertGreaterEqual(len(smooth), 5, name)             # sidebar, back to top, two in labs, drills
+            for m in smooth:
+                self.assertRegex(m, r'\? ?"auto" ?: ?"smooth"', (name, m))
 
 
 if __name__ == "__main__":
