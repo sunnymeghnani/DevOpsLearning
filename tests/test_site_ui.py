@@ -117,7 +117,7 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         from site_ui import UI_CSS, LABELS, decorate_code
         css = UI_CSS
         self.assertEqual(LABELS["text"], "output")                                  # the hook does not change
-        # fix rounds 1-3: the label skips text fences that are not output (data-nolabel, site_ui.UNLABELLED_FENCES)
+        # fix rounds 1-4: the label skips text fences that are not output (data-nolabel, site_ui.UNLABELLED_FENCES)
         self.assertIn('pre[data-lang="output"]:not([data-nolabel])::before{content:"Sample output"', css)
         rule = re.search(r'#main pre\[data-lang="output"\]\{([^}]*)\}', css).group(1)
         for tok in ("var(--out-bg)", "var(--out-fg)", "var(--out-line)", "var(--out-border)"):
@@ -147,8 +147,8 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         other = '<pre><code class="language-text">\n  sda\n├─sda1  1M part\n</code></pre>'   # box drawing alone does nothing
         self.assertIn('<pre data-lang="output"><code>', decorate_code(other, f))
         self.assertNotIn("data-nolabel", decorate_code(other, f))
-        self.assertEqual(len(UNLABELLED_FENCES), 64)                               # pin: the fix-round-3 count
-        self.assertEqual(len({(f, line) for f, line, _ in UNLABELLED_FENCES}), 64)
+        self.assertEqual(len(UNLABELLED_FENCES), 70)                               # pin: the fix-round-4 count
+        self.assertEqual(len({(f, line) for f, line, _ in UNLABELLED_FENCES}), 70)
         self.assertLessEqual({k for *_, k in UNLABELLED_FENCES}, {"diagram", "tree", "config", "message", "card", "table"})
         self.assertIn('pre[data-lang="output"]:not([data-nolabel])::before{content:"Sample output"', UI_CSS)
         self.assertIn('#main pre[data-nolabel]::before{content:none}', UI_CSS)
