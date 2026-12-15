@@ -265,15 +265,20 @@ class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
         import build_site, site_view
         self.assertEqual(UI_CSS.count("prefers-reduced-motion"), 1)
         self.assertEqual(site_view.VIEW_CSS.count("prefers-reduced-motion"), 1)
-        rules = css_rules(UI_CSS)
-        off = {one for s, body, reduce, _ in rules if reduce and "transition:none" in body for one in s.split(",")}
-        # the template's own transitions (sidebar drawer, chevron, copy button) stop too; .jb-pop has its own rule,
-        # and .flash is a colour fade that marks the jump target, not a movement
         css = minify_css(re.sub(r"__[A-Z_]+__", "", re.search(r"<style>(.*?)</style>", build_site.TEMPLATE, re.S).group(1)))
-        for sel, body, reduce, pr in css_rules(css):
-            if not reduce and re.search(r"(?<![-\w])transition:(?!none)", body):
-                for one in sel.split(","):
-                    self.assertIn(one, off, one)
+
+        def stopped(rules):                               # (selector, property) set to none under reduced motion
+            return {(one, p) for s, body, reduce, _ in rules if reduce for p in ("transition", "animation")
+                    if re.search(r"(?<![-\w])" + p + ":none", body) for one in s.split(",")}
+        # every transition and animation in the template stops: in UI_CSS's block, or in a template block of its own
+        off = stopped(css_rules(UI_CSS)) | stopped(css_rules(css))
+        moving = [(one, p) for s, body, reduce, _ in css_rules(css) if not reduce
+                  for p in re.findall(r"(?<![-\w])(transition|animation):(?!none)", body) for one in s.split(",")]
+        self.assertIn((".flash", "animation"), moving)                # the check sees animations, not only transitions
+        for one, p in moving:
+            self.assertIn((one, p), off, (one, p))
+        self.assertIn(("#sidebar", "transition"), off)
+        self.assertIn((".flash", "animation"), off)
 
     def test_print_shows_one_module_plainly(self):                  # spec 11.2 #11
         from site_ui import UI_CSS
@@ -328,6 +333,19 @@ class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
         self.assertRegex(UI_CSS, r"@media print\{[^@]*#main pre\{[^}]*border:1px solid #555")
         self.assertRegex(UI_CSS, r'@media print\{[^@]*#main pre\[data-lang="output"\]\{border:1px dashed #555')
         self.assertRegex(UI_CSS, r"@media print\{[^@]*#main pre,#main pre code\{white-space:pre-wrap")
+        # links keep an underline (on screen it is a background, which the reset removes); rules keep a line
+        printed = dict((s, b) for s, b in rules)
+        self.assertIn("text-decoration:underline", printed["#main a"])
+        self.assertIn("border-top:1px solid #555", printed["#main hr"])
+        self.assertRegex(UI_CSS, r"\.mod-section p a,[^{]*\{[^}]*background:linear-gradient")   # why: the screen underline
+        # no window bar on paper: the 38px (30px for output) top padding goes, on every block, and the label that was
+        # translated up into the bar is a plain line at the top of the block instead, so it stays inside the edge
+        self.assertIn("padding:10px 14px", printed["#main pre,#main pre[data-lang]"])
+        label = printed["#main pre[data-lang]::before"]
+        for decl in ("transform:none!important", "height:auto", "width:auto"):
+            self.assertIn(decl, label, decl)
+        # !important: the "Sample output" label's own translate sits on a selector of higher specificity
+        self.assertRegex(UI_CSS, r'pre\[data-lang="output"\]:not\(\[data-nolabel\]\)::before\{[^}]*transform:translate')
         # the PROTECT card's print rules are as they were
         self.assertIn("body.printing-card > *:not(#print-card){display:none !important}", UI_CSS)
 

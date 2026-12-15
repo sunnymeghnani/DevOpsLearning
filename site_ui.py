@@ -871,9 +871,10 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   .subm::before { left: 3px; } .subm > h3::before { left: -12px; }
 }
 /* the one reduced-motion block (spec 8.6): every transition and animation in this file, and the template's drawer,
-   chevron and copy button; site_view.py's end card has its own line. The three loops stop. */
+   chevron, copy button and jump flash (no static cue: .flash is never removed); site_view.py's end card has its own
+   line. The three loops stop. */
 @media (prefers-reduced-motion: reduce) {
-  body::before, .mt-spin, #topbar::after { animation: none; }
+  body::before, .mt-spin, #topbar::after, .flash { animation: none; }
   .js-anim .subm, .js-anim .subm > h2, .js-anim .subm > h2::before { opacity: 1; transition: none; }
   .js-anim .subm > h2 { background-size: 100% 100%; } .js-anim .subm > h2::before { transform: rotate(45deg); }
   body, .subm, .subm::before, .subm::after, #main pre, .lcard, .lcard::after, .mod-btn, .mod-btn .mod-icon, #map-btn,
@@ -895,8 +896,12 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
   .mod-hero { padding: 0; border: 0; border-radius: 0; }
   .mod-section .mod-hero h1 { border-bottom: 2px solid var(--tone); padding-bottom: 6px; }
   .subm { padding: 0; border: 0; border-radius: 0; } .subm > h2 { margin: 0 0 10px; padding: 0 0 6px; }
-  #main pre { border: 1px solid #555; } #main pre[data-lang="output"] { border: 1px dashed #555; }
+  #main pre { border: 1px solid #555; } #main pre[data-lang="output"] { border: 1px dashed #555; } #main hr { border-top: 1px solid #555; }
   #main pre, #main pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* no window bar on paper: the code label (and "Sample output") sits as a line at the top of the block, untransformed */
+  #main pre, #main pre[data-lang] { padding: 10px 14px; }
+  #main pre[data-lang]::before { width: auto; height: auto; margin-bottom: 4px; transform: none!important; }
+  #main a { text-decoration: underline; }
   .sym-on .sym-src { position: static; width: auto; height: auto; margin: 1em 0; overflow: visible; clip: auto; white-space: normal; }
   [data-num] > .fx-lock { display: block!important; visibility: hidden; height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
   #main p.alt-tip { background: none; border: 0; padding: 0; color: inherit; } #main p.alt-tip::before { display: none; }

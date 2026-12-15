@@ -498,8 +498,8 @@ LITERAL_ALLOW = [(f, dot, _DOTS) for f in ("site_ui.py", "drills_site.py", "labs
      "Printed module (spec 8.7): black on white paper whatever look is on screen (21:1), so not a theme colour"),
     ("site_ui.py", "#main *, #main ::before, #main ::after { color: #000!important; -webkit-text-fill-color: #000!important;",
      "Printed module's text, labels and badges: black ink on white paper in both looks (21:1), so not a theme colour"),
-    ("site_ui.py", '#main pre { border: 1px solid #555; } #main pre[data-lang="output"] { border: 1px dashed #555; }',
-     "Printed command and output edges: one mid grey on white paper in both looks (7.46:1, over the 3:1 boundary)"),
+    ("site_ui.py", '#main pre { border: 1px solid #555; } #main pre[data-lang="output"] { border: 1px dashed #555; } #main hr { border-top: 1px solid #555; }',
+     "Printed command and output edges and section rules: one mid grey on white paper in both looks (7.46:1, over 3:1)"),
     ("site_icons.py", 'FAVICON_STROKE = "#',
      "The favicon's stroke: the browser draws the icon on its own tab strip, outside the page, so it cannot read a "
      "theme token; one mid blue that holds 3:1 on a white strip (4.08) and on a dark one, #202124 (3.94)"),
