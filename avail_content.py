@@ -59,8 +59,6 @@ WINDOWS_LANGS = ("powershell", "ps1", "pwsh", "cmd", "bat")
 EXC_FILE = "availability_alt_exceptions.tsv"
 EXC_KINDS = ("covered", "not-applicable")
 EXC_REASON_MAX = 110
-# modules whose places are not required yet; each content batch removes its own modules
-PENDING = ()
 
 ALT_FILE = "availability_alt.tsv"
 TSV_FILE = "availability.tsv"
@@ -385,7 +383,7 @@ def parse_exceptions(text: str) -> list[dict]:
     return out
 
 
-def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
+def check(texts, alt_rows, exceptions) -> list[str]:
     """The guard's findings, one per problem, as "module: heading: word: what is wrong" ("-" for a word that
     cannot be told); [] when clean. The rules are listed in the task brief and the design (§5.3)."""
     texts = list(texts)
@@ -406,9 +404,6 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
         elif prev is not None and key < prev:
             say(*key, "exception out of order: rows are sorted by module, heading, word")
         prev = key
-        if e["module"] in pending:
-            say(*key, "exception in a pending module: its places are not handled yet")
-            continue
         if key not in place_keys:
             say(*key, "the exception matches no place")
             continue
@@ -444,10 +439,6 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
         opened = {b.open: b for _, line, body in secs for b in _blocks(line + 1, body)}
         has_line = {}
         for n, heading, word, command, note in lines:
-            shown = word or "-"
-            if module in pending:
-                say(module, heading, shown, f"line {n}: an added line in a pending module")
-                continue
             if OLD_LEAD.strip("*") in rows[n - 1]:
                 say(module, heading, "-", f"line {n}: old lead-in {OLD_LEAD}: the lead-in now names the word")
                 continue
@@ -486,8 +477,6 @@ def check(texts, alt_rows, exceptions, pending=()) -> list[str]:
                                                f"and its explanation (blocks at lines "
                                                f"{', '.join(map(str, p.blocks))})")
 
-        if module in pending:
-            continue
         for p in mod_places:
             n = has_line.get((sec_of(p.blocks[0]), p.word))
             exc = (p.module, p.heading, p.word) in excepted
@@ -533,7 +522,7 @@ def _prose_lines(rows: list[str], start: int, end: int, word: str) -> list[int]:
             if outside and not _is_candidate(line) and pat.search(line)]
 
 
-def table(texts, alt_rows, exceptions, pending=()) -> list[list[str]]:
+def table(texts, alt_rows, exceptions) -> list[list[str]]:
     """One row per place: module, heading, word, blocks, after, state, prose lines, suggested line."""
     texts = list(texts)
     scope = scope_rows(alt_rows)
@@ -558,7 +547,7 @@ def table(texts, alt_rows, exceptions, pending=()) -> list[list[str]]:
             elif (module, p.heading, p.word) in kinds:
                 state = "exception:" + kinds[module, p.heading, p.word]
             else:
-                state = "pending" if module in pending else "todo"
+                state = "todo"
             prose = _prose_lines(rows, sec[0] + 1, sec[1], p.word)
             out.append([module, p.heading, p.word, ",".join(map(str, p.blocks)), str(p.after), state,
                         ",".join(map(str, prose)) or "-", render_line(scope[p.word])])
@@ -595,14 +584,14 @@ def main(argv=None) -> int:
     alt_rows = P.parse_alt(_read(HERE, ALT_FILE), P.parse_tsv(_read(HERE, TSV_FILE))[1])
     exceptions = parse_exceptions(_read(HERE, EXC_FILE))
     if args.check:
-        found = check(texts, alt_rows, exceptions, PENDING)
+        found = check(texts, alt_rows, exceptions)
         for f in found:
             print(f)
         return 1 if found else 0
-    for row in table(texts, alt_rows, exceptions, PENDING):
+    for row in table(texts, alt_rows, exceptions):
         if args.module and row[0] not in args.module:
             continue
-        if args.todo and row[5] not in ("todo", "pending"):
+        if args.todo and row[5] != "todo":
             continue
         print("\t".join(row))
     return 0

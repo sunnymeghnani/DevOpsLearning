@@ -251,8 +251,8 @@ class Lines(unittest.TestCase):
 
 
 class Guard(unittest.TestCase):
-    def assertFindings(self, md, n, exceptions=(), rows=ROWS, pending=(), contains=""):
-        found = C.check([(M, md)], rows, list(exceptions), pending)
+    def assertFindings(self, md, n, exceptions=(), rows=ROWS, contains=""):
+        found = C.check([(M, md)], rows, list(exceptions))
         self.assertEqual(len(found), n, "\n".join(found))
         if contains:
             self.assertIn(contains, found[0])
@@ -405,12 +405,6 @@ class Guard(unittest.TestCase):
         self.assertFindings(md, 1, contains="heading")
         self.assertFindings(text("## Notes", "", "a", "## Notes", "", "b"), 0)
 
-    def test_pending_module(self):
-        md = text("## Names", "", *self.names, "", "## Disks", "", *self.disks)
-        self.assertFindings(md, 0, pending=(M,))
-        self.assertFindings(text("## Names", "", *self.names, "", DIG_LINE), 1, pending=(M,), contains="pending")
-        self.assertFindings(md, 1, [exc("disks", "lsblk")], pending=(M,), contains="pending")
-
     def test_same_code(self):
         old = text("## Names", "", *self.names, "", "Prose.")
         self.assertTrue(C.same_code(old, text("## Names", "", *self.names, "", DIG_LINE, "", "Prose.")))
@@ -454,14 +448,8 @@ class Committed(unittest.TestCase):
         self.assertTrue(read(C.EXC_FILE).startswith("#"))
 
     def test_every_place_is_handled(self):
-        found = C.check(self.texts, self.alt_rows, C.parse_exceptions(read(C.EXC_FILE)), pending=C.PENDING)
+        found = C.check(self.texts, self.alt_rows, C.parse_exceptions(read(C.EXC_FILE)))
         self.assertEqual(found, [], "\n".join(found))
-
-    def test_pending_names_real_modules(self):
-        with_places = {p.module for p in C.places(self.texts, self.words)}
-        for name in C.PENDING:
-            self.assertIn(name, with_places)
-        self.assertEqual(len(C.PENDING), len(set(C.PENDING)))
 
 
 if __name__ == "__main__":
