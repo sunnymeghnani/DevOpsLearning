@@ -861,6 +861,8 @@ in section 5, and [Storage](01-storage-disk.md)), then start Docker. If
 dockerd may have started on an empty directory: images and volumes "vanished".
 Mount the disk (check `/etc/fstab`) before starting Docker.
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Why this step (now):** these are the three external dependencies that most
 often break after a reboot or an upgrade, and each one is a single read-only check.
 
@@ -1773,6 +1775,8 @@ lists only a loopback cache (dnsmasq or unbound on `127.0.0.1`), dockerd logs
 `No non-localhost DNS nameservers are left in resolv.conf. Using default external servers`
 (`sudo journalctl -u docker | grep -i nameservers`).
 
+**`resolvectl` not installed?** On any system: `getent hosts HOST` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
 **Why this step (now):** the fix must point Docker at servers that can answer
 both internal and external names from the container's position. You can only
 choose them once you know how the host resolves.
@@ -2418,6 +2422,8 @@ drwxr-x--- 2 999 999 4096 Oct  3 09:10 /srv/shop/data
 that tries to `chown` the data directory at startup (Postgres and many official
 images do), fails. Only the export's owning UID (999 here) can write.
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Why this step (now):** NFS adds a second permission system on another machine;
 local `chown` cannot fix it.
 
@@ -2952,6 +2958,8 @@ latency, and the writable layer has grown to 6.2 GB. High `wbytes` in `io.stat`,
 and a growing writable layer mean the app writes into its container filesystem.
 Overlay2 copies a whole file up on its first write, and every write goes through
 the overlay. Write-heavy paths (uploads, caches, SQLite, logs) belong on volumes.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Why this step (now):** after CPU and memory, I/O is the third resource with
 a per-container limit and pressure file.
@@ -3855,6 +3863,8 @@ curl -s --resolve shop.example.com:443:203.0.113.10 https://shop.example.com/ver
 **What it means:** public DNS still points to 198.51.100.40, the old server,
 while the new Traefik host (203.0.113.10) serves 1.4.3. Users still talk to the
 old server until DNS changes and caches expire (the TTL).
+
+**`dig` not installed?** On any system: `getent hosts shop.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Why this step (now):** a migration from Apache to Dokploy usually changes the
 server; the deploy can be perfect and invisible.

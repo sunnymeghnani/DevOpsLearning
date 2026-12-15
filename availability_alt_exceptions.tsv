@@ -44,3 +44,14 @@
 23-playbook-slow-system.md	5 disk i o	pidstat	not-applicable	pidstat -d 1 5 shows per-process disk I/O, which the alternative's note says it does not give
 23-playbook-slow-system.md	6 network caused slowness	dig	not-applicable	dig @192.0.2.53 tests each upstream server directly with a timeout; the alternative cannot choose a server
 23-playbook-slow-system.md	7 application level slowness	pidstat	not-applicable	pidstat -w -p PID 1 5 counts one process's context switches per second; the alternative is one CPU snapshot
+24-playbook-network-speed.md	14 scenario a downloads from one site are slow	dig	not-applicable	dig +short A and AAAA list each address family's records separately; the alternative has no record type
+24-playbook-network-speed.md	19 scenario f new server is slower than the old one	ethtool	not-applicable	the step diffs driver (-i), offloads (-k), queues (-l) and rings (-g), none of which the alternative shows
+24-playbook-network-speed.md	7 core method contention and limits steps 10 14	dig	not-applicable	every dig line reads Query time or asks a chosen @server; the alternative has no timing or choice of server
+24-playbook-network-speed.md	7 core method contention and limits steps 10 14	ethtool	not-applicable	ethtool -l shows the NIC's channel (queue) counts; the alternative has link state and error counters only
+24-playbook-network-speed.md	8 safe tuning buffers bbr mtu and offloads	ethtool	not-applicable	ethtool -k and -K read and set NIC offloads; the alternative has link state and error counters only
+24-playbook-network-speed.md	9 aws instance limits ena azs and nat	ethtool	not-applicable	ethtool -i names the driver and -S is read for the ENA allowance counters; the alternative reads only *_errors
+25-playbook-site-down.md	2 the layered walk step by step	dig	not-applicable	dig is the DNS-only side compared with getent ahosts (Step 1), then asks @server and +trace (Step 2)
+25-playbook-site-down.md	2 the layered walk step by step	lsof	not-applicable	lsof -nP -iTCP:443 -sTCP:LISTEN finds who listens on a port; the alternative cannot search by port
+25-playbook-site-down.md	4 dns scenarios	dig	not-applicable	every dig asks a chosen @server, reads status, TTL, NS or SOA, tests search domains, or is set against getent
+26-playbook-containers-k8s.md	3 docker ports host and firewall	lsof	not-applicable	lsof -nP -iTCP:443 -sTCP:LISTEN finds who listens on a port; the alternative cannot search by port
+26-playbook-containers-k8s.md	9 kubernetes services ingress and dns	dig	not-applicable	dig +search +showsearch runs in a kubectl run pod to list the search-list queries; getent shows none of them

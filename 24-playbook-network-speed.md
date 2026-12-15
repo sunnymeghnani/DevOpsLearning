@@ -954,6 +954,8 @@ Oct 03 08:14:05 web01 kernel: igb 0000:03:00.0 eno1: igb: eno1 NIC Link is Up 10
 - **RX `missed`, `fifo`, `overrun`, or driver counters such as `rx_missed_errors`, `rx_no_buffer_count`** → the NIC received the frame but the host did not empty the ring buffer fast enough: ring too small or a CPU/softirq bottleneck (Step 13).
 - **RX `dropped`** in `ip -s link` → dropped by the kernel after the NIC (unknown protocol, VLAN not configured, `rp_filter`, socket backlog). A slowly rising `dropped` with nothing else is often harmless broadcast/multicast noise; compare the rate against total packets.
 
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
+
 Healthy looks like: expected speed (`1000Mb/s`, `10000Mb/s`), `Duplex: Full`, all error counters 0 (or not increasing while you watch), and no link flaps in the log.
 
 | Duplex-mismatch symptom | Why it happens |
@@ -1665,6 +1667,8 @@ $ for i in $(seq 1 20); do ...; done
 - `dig @192.0.2.53` times out → the first upstream is dead or blocked (firewall, wrong IP in netplan, VPN-only server).
 - In the loop, `0 ms` are cache hits, `12 ms` a normal miss, and the occasional **2000+ ms** is a lookup that hit the dead server first. Users experience this as "random slowness".
 - `resolvectl statistics` with very few cache hits → every request goes upstream; check that apps are not bypassing the stub (for example by pointing straight at an upstream).
+
+**`resolvectl` not installed?** On any system: `getent hosts app.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 Common causes of slow (not failing) DNS:
 
@@ -2799,6 +2803,8 @@ backup01:   Speed: 100Mb/s    Duplex: Full   Auto-negotiation: on   Link detecte
 pair, a 100 Mbit/s-only switch port or patch panel, or a misbehaving NIC. Step 7
 explains how to read the counters (CRC errors point to the cable).
 
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
+
 **Why this step (now):** the number from B1 points straight at a link-speed fault, and this check is read-only and takes seconds on both ends.
 
 **Next step:** if a link is at 100 Mbit/s or half duplex → replace cable/patch port, set the switch port to auto, verify with `ethtool`, then Step B3 to confirm. If both are at 1000/Full → Step B3.
@@ -2868,6 +2874,8 @@ writes ~40 MB/s and sits at 99.6% util with 41 ms write waits. Even with a perfe
 network the copy cannot beat ~40 MB/s: the backup disk (a slow RAID rebuild, an
 SMR drive, a degraded array, a nearly full filesystem) is the bottleneck. See
 [Storage & disk](01-storage-disk.md) and [Why is the system slow?](23-playbook-slow-system.md).
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Why this step (now):** once the network is proven fast, the disks are the next most common bottleneck, and they are often forgotten because "it is a network copy".
 

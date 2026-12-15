@@ -366,6 +366,8 @@ $ dig @192.0.2.53 app.example.com
 - `dig @192.0.2.53` timing out confirms it independently of systemd-resolved. Repeat with `@192.0.2.54`: if one works, you have one dead resolver.
 - In `dig +trace`, the last section, answered by the zone's own nameserver, is the truth. If the trace answer differs from your resolver's, your resolver's cache is stale (§4.3).
 
+**`resolvectl` not installed?** On any system: `getent hosts app.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
 **Why this step (now):** Step 1 showed resolution fails. The next question is
 **which hop** in the resolver chain fails: the local stub, the configured
 upstream, or the authoritative data. Asking each one directly with `dig @SERVER`
@@ -1245,6 +1247,8 @@ resolve the name. The resolvectl message classifies the failure:
 - `No appropriate name servers or networks for name found` = no DNS server is configured on any link → Step 2.
 - `All attempts to contact name servers or networks failed` = servers configured, none answered → Step 3.
 - `'app.example.com' not found` = a server answered NXDOMAIN → Step 4.
+
+**`resolvectl` not installed?** On any system: `getent hosts app.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Why this step (now):** the three resolvectl messages correspond to three
 different fixes (config, network, zone data). Spending ten seconds here stops
