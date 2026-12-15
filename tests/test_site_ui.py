@@ -196,7 +196,7 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
             self.assertIn(tok, site_view.VIEW_CSS)
         self.assertNotRegex(site_view.VIEW_CSS, r"#[0-9a-fA-F]{3,8}\b")
 
-    def test_only_output_gets_the_sample_output_label(self):      # Task 8 fix rounds 1-3: an explicit list
+    def test_only_output_gets_the_sample_output_label(self):      # Task 8 fix rounds 1-4: an explicit list
         from site_ui import UNLABELLED_FENCES, UI_CSS, decorate_code
         f, line, _ = next(e for e in UNLABELLED_FENCES if e[2] == "tree" and e[0].startswith("49-"))   # 49's repository tree
         fence = '<h3>x</h3>\n<pre><code class="language-text">' + html.escape(line, quote=False) + "\n├── a.yml\n</code></pre>"
@@ -654,7 +654,7 @@ class BuiltPage(unittest.TestCase):
                 hits = [a for a, code in blocks[f] if first_line(code) == line]
                 self.assertEqual(hits, [' data-lang="output" data-nolabel'], (name, f, line))
 
-    def test_only_output_carries_the_sample_output_label(self):  # Task 8 fix rounds 1-3
+    def test_only_output_carries_the_sample_output_label(self):  # Task 8 fix rounds 1-4
         """The UNLABELLED_FENCES carry data-nolabel (no label, CSS :not([data-nolabel])) and nothing else does; real
         output, with box drawing (an lsblk tree, Terraform's boxed errors, a pveum table, a providers tree) or next
         to unlabelled fences in module 52 (a ticket tally, vmstat), keeps it."""
@@ -672,8 +672,8 @@ class BuiltPage(unittest.TestCase):
                 self.assertIn(' data-lang="output"', hits, (name, needle))     # labelled sample output where it is one
                 self.assertFalse(any("data-nolabel" in a for a in hits), (name, needle))
 
-    def test_refresh_page_cap(self):
-        self.assertLessEqual(len(self.html.encode("utf-8")), 15_680_000)
+    def test_page_hard_cap(self):                                  # I5: the standing cap (15,680,000 was the refresh's own)
+        self.assertLessEqual(len(self.html.encode("utf-8")), 15_950_000)
 
     def test_reading_progress_skips_hidden_modules(self):
         from site_ui import UI_SCRIPT
