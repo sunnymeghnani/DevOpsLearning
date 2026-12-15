@@ -52,7 +52,7 @@ Design: `docs/superpowers/specs/2026-12-14-lively-site-refresh-design.md`. Plan:
 
 **Git:** local `main` is 104 commits ahead of `origin/main`.
 
-## Update, 11 December: read this first
+## Update, 11 December: kept for history; superseded by the 15 December section above
 
 **Part 4, works-everywhere lines in the module text, is IN PROGRESS** (committed locally, nothing pushed). Design: `docs/superpowers/specs/2026-12-01-availability-content-pass-design.md` (approved 8 December; the owner's pilot decisions are its §11). Plan: `docs/superpowers/plans/2026-12-08-availability-content-pass.md`. The build ledger (git-ignored, on this drive) is `.superpowers/sdd/2026-12-08-availability-content-pass/progress.md`: read it first, it has every ruling and the exact next step.
 
