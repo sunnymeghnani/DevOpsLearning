@@ -1499,6 +1499,8 @@ drwxr-xr-x deploy   deploy   public
 -rw-r--r-- deploy   deploy   index.php
 ```
 
+**`namei` not installed?** On any system: `ls -ld / /DIR /DIR/FILE` (same mode, owner and group columns, but you name each directory of the path yourself, from / down)
+
 **Hands-on lab (test VM only)**
 
 **Step 1.** In site-a's directory create `.htaccess` with `Redirect 301 /old /new`.

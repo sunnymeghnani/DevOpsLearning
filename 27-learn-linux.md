@@ -674,6 +674,8 @@ Apache logs without sudo — that is the Ubuntu way to give a colleague log acce
 → `namei -l` is the fastest answer to "why 403 / Permission denied?": one line with
 a missing `x` in the path is the culprit.
 
+**`namei` not installed?** On any system: `ls -ld / /DIR /DIR/FILE` (same mode, owner and group columns, but you name each directory of the path yourself, from / down)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — Build.** Create a tiny site and read it as the web server user:
@@ -927,6 +929,8 @@ $ sudo find / -xdev -perm -4000 -type f 2>/dev/null
 
 → Save this list on a clean server. A new setuid file in `/tmp`, `/home` or `/var/www`
 during an incident is a red flag for compromise.
+
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **Hands-on lab (test VM only)**
 
@@ -3610,6 +3614,8 @@ rw,relatime
 "Avail" smaller than "Size − Used", and why root processes keep writing after users
 get "No space left".
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 > ⚠️ Never run `fsck`/`e2fsck`/`xfs_repair` on a **mounted** read-write filesystem — it
 > corrupts it. Safer: `sudo fsck -n DEVICE` (read-only check) on an unmounted device, or
 > let it run at boot / from rescue mode.
@@ -4215,6 +4221,8 @@ IDX LINK            TYPE     OPERATIONAL SETUP
 → `routable` + `configured` = networkd manages ens18 and it has a route out. Docker's
 bridges are `unmanaged` — Docker owns them, not netplan.
 
+**`networkctl` not installed?** On any system: `ip addr` (the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state)
+
 **Hands-on lab (test VM only)**
 
 > ⚠️ Do this from the hypervisor console, not over SSH. On real servers always use
@@ -4315,6 +4323,8 @@ Current DNS Server: 192.0.2.53
        DNS Servers: 192.0.2.53 192.0.2.54
         DNS Domain: example.com
 ```
+
+**`resolvectl` not installed?** On any system: `getent hosts app.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Hands-on lab (test VM only)**
 
@@ -7789,6 +7799,8 @@ apache2 1123 root    8w   REG  252,0 9120334  1322 /var/log/apache2/app1-access.
 (here the nightly logrotate reload); Apache writes its real logs to its own files. The
 vhost's `ErrorLog`/`CustomLog` lines and the open files agree: `app1` logs to
 `app1-error.log` and `app1-access.log` under `/var/log/apache2/`.
+
+**`lsof` not installed?** On any system: `ls -l /proc/1123/fd` (the open files of one process; another user's process needs root; cannot search by port or by file)
 
 **Why this step (now):** the exit-test answer is a command you can paste:
 `sudo tail -f /var/log/apache2/app1-error.log`, plus `journalctl -u apache2` for

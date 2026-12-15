@@ -713,6 +713,8 @@ net.ipv4.ip_forward = 0
 → This node is not ready: Ubuntu Server's installer created `/swap.img`, `br_netfilter` is not
 loaded (so the bridge sysctl does not even exist yet), and forwarding is off.
 
+**`hostnamectl` not installed?** On any system: `uname -nrm; grep PRETTY_NAME /etc/os-release` (hostname, kernel, architecture and OS name; no virtualization, chassis or machine ID lines)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — identity and name resolution (all nodes).**
@@ -3119,6 +3121,8 @@ $ sudo tcpdump -ni cali4f3a9b2c1d0 port 53         # the client pod's host-side 
 
 → The search-domain expansion in action: three NXDOMAIN rounds before the real query. That is the
 "no view of the packets" blind spot from your Ops Ladder, closed with the same tool.
+
+**`resolvectl` not installed?** On any system: `getent hosts HOST` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Hands-on lab (test VM only)**
 

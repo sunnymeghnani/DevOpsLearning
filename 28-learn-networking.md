@@ -563,6 +563,8 @@ $ ip link show ens18
 - `link/ether bc:24:11:...` is this NIC's MAC. `brd ff:ff:...` is the
   broadcast address.
 
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
+
 **Hands-on lab (test VM only)**
 
 ```bash
@@ -1195,6 +1197,8 @@ default via 192.0.2.1 dev ens18 proto static
   below goes to 192.0.2.1. `proto static` means it came from config (netplan),
   not DHCP (`proto dhcp`).
 - `linkdown` on docker0 is harmless: no containers on the default bridge.
+
+**`networkctl` not installed?** On any system: `ip addr` (the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state)
 
 A minimal netplan static configuration (Ubuntu 22.04+; `gateway4:` is
 deprecated, use `routes:`):
@@ -2870,6 +2874,8 @@ app.example.com.	300	IN	A	203.0.113.10
   an error, the delegation (NS records at the registrar) is broken. The zone
   itself might be fine.
 
+**`dig` not installed?** On any system: `getent hosts app.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 **Hands-on lab (test VM only)**: walk the tree yourself and compare cache vs authority.
 
 ```bash
@@ -3270,6 +3276,8 @@ app.example.com: 203.0.113.10                    -- link: ens18
 
 - `Data from: network` means a cache miss that went upstream. Run it again
   and you'll see `Data from: cache`.
+
+**`resolvectl` not installed?** On any system: `getent hosts app.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Hands-on lab (test VM only)**: the Ops Ladder DNS drill. Break resolution
 three ways and diagnose each with the four tools your notes were missing:
@@ -4505,6 +4513,8 @@ dig +short app.example.com                           # does public DNS point at 
 dig +short app.example.com CAA                       # is Let's Encrypt allowed?
 curl -sv http://app.example.com/.well-known/acme-challenge/test 2>&1 | grep -E 'Connected|< HTTP|< Server'   # who answers on :80?
 ```
+
+**`dig` not installed?** On any system: `getent hosts app.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 Traefik's static configuration for HTTP-01 looks like this (Dokploy generates
 an equivalent file for you):

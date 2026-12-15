@@ -55,3 +55,18 @@
 25-playbook-site-down.md	4 dns scenarios	dig	not-applicable	every dig asks a chosen @server, reads status, TTL, NS or SOA, tests search domains, or is set against getent
 26-playbook-containers-k8s.md	3 docker ports host and firewall	lsof	not-applicable	lsof -nP -iTCP:443 -sTCP:LISTEN finds who listens on a port; the alternative cannot search by port
 26-playbook-containers-k8s.md	9 kubernetes services ingress and dns	dig	not-applicable	dig +search +showsearch runs in a kubectl run pod to list the search-list queries; getent shows none of them
+27-learn-linux.md	1 shell basics and the filesystem hierarchy	lsof	not-applicable	lsof +L1 searches every process for deleted files still held open; the alternative lists one known process
+27-learn-linux.md	13 text processing toolkit	lsblk	not-applicable	lsblk -J is run for its JSON output, fed to jq; /proc/partitions is plain text with no JSON form
+27-learn-linux.md	14 logs and log rotation	lsof	covered	the five-places list gives sudo ls -l /proc/PID/fd beside lsof -p PID; the same topic's lab, Step 2, uses it
+27-learn-linux.md	8 storage and filesystems	lsblk	not-applicable	lsblk -f and -o are read for the tree, filesystem, UUID, model and mount point, which /proc/partitions lacks
+27-learn-linux.md	8 storage and filesystems	lsof	not-applicable	lsof +L1 searches every process for deleted files still held open; the alternative lists one known process
+27-learn-linux.md	8 storage and filesystems	vmstat	not-applicable	vmstat 1 5 is read for si/so over five seconds in the swap topic; the alternative has no such columns
+27-learn-linux.md	9 networking configuration on ubuntu basics	dig	not-applicable	dig +short is the DNS-only answer set against the block's own getent ahosts; the step is the comparison
+28-learn-networking.md	14 packet capture and syscall tracing	resolvectl	not-applicable	the block only runs resolvectl flush-caches, to force an upstream query; the alternative clears no cache
+28-learn-networking.md	15 one request every layer	resolvectl	not-applicable	resolvectl dns ens18 sets a link's DNS server to break resolution; the alternative changes nothing
+28-learn-networking.md	6 transport tcp udp ports and sockets	lsof	not-applicable	lsof -nP -iTCP:443 -sTCP:LISTEN finds who listens on a port; the alternative cannot search by port
+28-learn-networking.md	8 dns in depth	networkctl	not-applicable	the only use is networkctl reconfigure ens18, which re-applies the link's setup; ip addr changes nothing
+29-learn-webservers-proxies.md	1 reverse proxy fundamentals	lsof	not-applicable	lsof -nP -iTCP:443 -sTCP:LISTEN finds who listens on a port; the alternative cannot search by port
+30-learn-docker.md	15 the debugging toolkit	dig	not-applicable	dig runs inside a netshoot container on dokploy-network, against Docker's embedded DNS, not on the host
+31-learn-kubernetes.md	7 services	dig	not-applicable	dig runs inside a netshoot pod, against the cluster DNS; the host's resolver does not know Service names
+31-learn-kubernetes.md	9 cluster dns	dig	not-applicable	dig runs inside a netshoot pod, against the cluster DNS; the host's resolver does not know Service names

@@ -2959,6 +2959,8 @@ Current DNS Server: 192.0.2.53
 → `ExtServers` is the line that matters during an incident: these are the upstreams the
 embedded DNS forwards to. If it says `[8.8.8.8 8.8.4.4]` on an on-prem host, you found the bug.
 
+**`resolvectl` not installed?** On any system: `getent hosts HOST` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — Break it: an unreachable upstream.** Point Docker at a documentation address that
