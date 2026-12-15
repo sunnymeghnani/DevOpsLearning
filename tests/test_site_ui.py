@@ -496,10 +496,16 @@ class BuiltPage(unittest.TestCase):
 
     def test_artifact_contract_still_holds(self):
         self.assertTrue(self.art.startswith("<title>"))
+        self.assertTrue(self.art.startswith("<title>DevOps Field Handbook</title>\n"), self.art[:80])   # the host's first line
         for tag in ("<!DOCTYPE", "<html", "<head", "<body"):
             self.assertNotIn(tag, self.art[:5000])
         self.assertNotRegex(self.art, r'<(?:script|link)[^>]+(?:src|href)="https?://')
         self.assertIn("prefers-reduced-motion", self.art)
+
+    def test_both_pages_declare_utf8_early(self):                 # C1 (owner): artifact.html read as Windows-1252
+        for name, t in (("index.html", self.html), ("artifact.html", self.art)):
+            head = t.encode("utf-8")[:1024]
+            self.assertTrue(b'<meta charset="utf-8">' in head, name)  # browsers look in the first 1024 bytes
 
     def test_symptom_chips_in_the_page(self):          # spec 11.2 #9
         from site_ui import search_texts, UI_CSS

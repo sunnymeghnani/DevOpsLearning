@@ -3124,9 +3124,9 @@ VARIANTS = {
         "brand_small": "offline handbook",
     },
     # claude.ai artifact: the host wraps the page, so no doctype/html/head/body;
-    # <title> must be the very first line, then <style> and the content.
+    # <title> must be the very first line, then the charset (within the first 1024 bytes), <style> and the content.
     "artifact": {
-        "doc_start": "<title>DevOps Field Handbook</title>",
+        "doc_start": '<title>DevOps Field Handbook</title>\n<meta charset="utf-8">',   # C1: else read as Windows-1252
         "body_open": "",
         "doc_end": "",
         "brand_small": "field handbook",
