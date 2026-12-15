@@ -1228,7 +1228,7 @@ __EXTERNAL_LINKS_JS__
   addEventListener("hashchange", () => {
     let id = "";
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (_) { return; }
-    if (!id || /^map(?:[./]|$)/.test(id) || (history.state && history.state.bnY != null)) return;   // Back onto a saved spot: backnav (or the browser) restores it
+    if (!id || /^map(?:[./]|$)/.test(id) || (history.state && (history.state.bnY != null || history.state.vwY != null))) return;   // Back onto a saved spot: backnav or the view (site_view.py vwY) restores it
     const el = document.getElementById(id);
     if (el && main.contains(el)) settleOn(el, { block: "start" });
   });
@@ -1300,7 +1300,8 @@ __EXTERNAL_LINKS_JS__
       userCollapsed.delete(li);
       setExpanded(li, true);
       const id = btn.dataset.target.slice(1);   // the module view pushes #id and shows it from its top (site_view.py)
-      if (window.__view && window.__view.open) window.__view.open(id); else jumpTo(document.getElementById(id));
+      // desktop: focus stays on this button (a disclosure; Tab goes on into its sub-links); the drawer closes: the h1
+      if (window.__view && window.__view.open) window.__view.open(id, !isDrawer()); else jumpTo(document.getElementById(id));
       setDrawer(false);
       return;
     }

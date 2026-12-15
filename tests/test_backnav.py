@@ -82,7 +82,8 @@ class BackNav(unittest.TestCase):
         src = self.src
         self.assertIn('history.replaceState(history.state, "", hsh)', src)                # map topic hash
         self.assertIn('history.replaceState(null, "", "#" + LEGACY[lm[1]])', src)         # old bookmarks
-        self.assertIn('history.state && history.state.bnY != null', src)                  # Back: no snap to the hash
+        # Back: no snap to the hash onto a spot backnav saved, or the module view's own (site_view.py vwY, I4)
+        self.assertIn('history.state && (history.state.bnY != null || history.state.vwY != null)', src)
         self.assertIn("jumpTo.stop = () => { settleToken++; };", src)
         self.assertIn("H.replaceState(Object.assign({}, st(), o), \"\")", self.js)        # origin note: same URL
         self.assertEqual(self.js.count("pushState"), 1)

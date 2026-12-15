@@ -14,11 +14,15 @@ backnav_site.py saved on the entry (history.state.bnA) names the module instead,
 restores the scroll; the hash always wins when it names one (a saved spot can be stale). Jumps go through the page's jumpTo, which calls
 `__view.reveal(el)` first, so the sidebar, search, cross-references and chips switch the view.
 
-History: a sidebar module button and the end card call `__view.open(id)`, which shows the module from its top, pushes
-its own entry `#id` and hides the Back pill, which would point into a module no longer shown. It saves no spot: Back
-or Forward onto such an entry shows the module it names, and the scroll is the browser's own restore (where the reader
-was on that entry), as on any entry backnav_site.py did not mark. "From its top" holds for a new switch (sidebar, Next
-or Previous module, a link), not for history traversal; the view never forces the top on Back.
+History: a sidebar module button and the end card call `__view.open(id, keep)`, which shows the module from its top,
+pushes its own entry `#id` and hides the Back pill, which would point into a module no longer shown. Before it pushes,
+it saves where the reader was on the entry being left: history.state.vwY = scrollY, merged into what is there
+(core.mark; backnav_site.py's keys stay). Back or Forward onto an entry with a vwY shows its module, then scrolls back
+to that spot (sync); an entry backnav marked is restored by backnav, and any other gets the browser's own restore.
+"From its top" holds for a new switch (sidebar, Next or Previous module, a link), not for history traversal.
+Focus: the end card's buttons move keyboard focus to the new module's h1; the sidebar passes keep on the desktop
+layout, so focus stays on the module button (a disclosure: Tab goes on into its sub-links), and moves to the h1 only
+from the phone drawer, which closes.
 A search hit without an id pushes `__view.anchorFor(el)`: the nearest h2/h3 id above it in its module, else the module.
 
 End card: one `nav.vw-end` directly after the shown module, drawn by `show` and removed by `suspend`, so it and focus
@@ -88,8 +92,8 @@ VIEW_CORE_JS = r"""
     m = /^mod(\d+)$/.exec(id);
     return { kind: "id", id: m && legacy && legacy[m[1]] ? legacy[m[1]] : id };
   }
-  /* the module to show, or null: leave the page as it is (current, the shown module, is for the caller) */
-  function pick(p, owner, initial, current, home) {
+  /* the module to show, or null: leave the page as it is */
+  function pick(p, owner, initial, home) {
     if (p.kind === "home") return home;
     if (p.kind === "id" && owner) return owner;
     return initial ? home : null;
@@ -102,6 +106,9 @@ VIEW_CORE_JS = r"""
     if (!(p.kind === "id" && owner) && saved && s.bnA) p = { kind: "id", id: s.bnA };
     return { kind: p.kind, id: p.id, saved: saved };
   }
+  /* the entry being left keeps the reader's spot (vwY) next to backnav's keys; spot: what Back restores, else null */
+  function mark(s, y) { return Object.assign({}, s, { vwY: y }); }
+  function spot(s) { return s && typeof s.vwY === "number" ? s.vwY : null; }
   function hidden(order, shown) { return order.filter(function (id) { return id !== shown; }); }
   function next(order, id) { var i = order.indexOf(id); return i >= 0 && i + 1 < order.length ? order[i + 1] : null; }
   function prev(order, id) { var i = order.indexOf(id); return i > 0 ? order[i - 1] : null; }
@@ -110,7 +117,7 @@ VIEW_CORE_JS = r"""
     if (!h || typeof h.pushState !== "function") return false;
     try { h.pushState({}, "", url); return true; } catch (_) { return false; }
   }
-  var core = { parse: parse, target: target, pick: pick, hidden: hidden, next: next, prev: prev, push: push };
+  var core = { parse: parse, target: target, pick: pick, mark: mark, spot: spot, hidden: hidden, next: next, prev: prev, push: push };
   if (typeof window === "undefined") module.exports = core; else window.__viewCore = core;
 })();
 """
@@ -189,13 +196,15 @@ __CORE__
   /* returns the target when it is in the shown module (on load the caller jumps to it once the boot classes go) */
   function sync(initial) {
     if (off) return null;
-    var t = target(), id = core.pick(t, t.owner, initial, cur, home);
+    var t = target(), id = core.pick(t, t.owner, initial, home), y = core.spot(st());
     if (id && id !== cur) {
       show(id);
-      if (!initial && !t.saved && t.owner) W.__handbookJump(t.el);
+      if (!initial && y != null) { W.scrollTo(0, y); raf(function () { W.scrollTo(0, y); }); }   /* Back onto an entry
+        open() left: the module, then where the reader was (again next frame, after the browser's own restore) */
+      else if (!initial && !t.saved && t.owner) W.__handbookJump(t.el);
       else if (!initial && t.kind === "home") W.scrollTo(0, 0);   /* these two decide the scroll only for a hash change
         that is not a history traversal (a typed hash, a native link, an emptied or undecodable hash: Home from its top,
-        spec 7.3); on Back/Forward the browser's own scroll restore wins, and the view does not fight it */
+        spec 7.3); an entry backnav marked (t.saved) is restored by backnav */
     }
     return t.owner && t.owner === cur ? t.el : null;
   }
@@ -207,16 +216,19 @@ __CORE__
     var m = modOf(el);
     if (m && m.id !== cur) show(m.id);
   }
-  /* a sidebar module button, Next module, Previous: the module from its top, on its own history entry (#id; no
-     saved spot: Back shows that module, at the browser's restored scroll); the Back pill would point into a module
-     no longer shown */
-  function open(id) {
+  /* a sidebar module button, Next module, Previous: the module from its top, on its own history entry (#id); the
+     entry left keeps the reader's spot (vwY), so Back returns there; the Back pill would point into a module no longer
+     shown. keep: focus stays where it is (the sidebar on the desktop layout) */
+  function open(id, keep) {
     var s = sec(id);
     if (!s) return;
     if (W.__backnav) W.__backnav.hide();
-    if (location.hash !== "#" + id) core.push(history, "#" + id);
+    if (location.hash !== "#" + id) {
+      try { H.replaceState(core.mark(st(), W.scrollY), ""); } catch (_) { /* file:// */ }
+      core.push(H, "#" + id);
+    }
     W.__handbookJump(s);
-    head(id);
+    if (!keep) head(id);
   }
   /* what a search hit's URL names: its own id, else the nearest h2/h3 id above it in its module, else the module */
   function anchorFor(el) {
@@ -241,7 +253,7 @@ __CORE__
      fallbackId, else Home */
   function resume(fallbackId) {
     off = false;
-    var t = target(), id = core.pick(t, t.owner, false, cur, home), f = modOf(fallbackId ? D.getElementById(fallbackId) : null);
+    var t = target(), id = core.pick(t, t.owner, false, home), f = modOf(fallbackId ? D.getElementById(fallbackId) : null);
     show(id || (f ? f.id : home));
   }
   var t0 = sync(true);

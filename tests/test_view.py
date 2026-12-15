@@ -96,13 +96,13 @@ class Core(NodeCore, unittest.TestCase):
     def test_pick(self):                      # Review Focus 1
         P = lambda kind, id="": {"kind": kind, "id": id}  # noqa: E731
         pick = lambda *a: self.run_core("pick", *a)        # noqa: E731
-        self.assertEqual(pick(P("id", "m08-dig"), "m08", False, "m01", "m-readme"), "m08")
-        self.assertEqual(pick(P("id", "main"), None, False, "m01", "m-readme"), None)      # skip link: stay
-        self.assertEqual(pick(P("id", "gone"), None, True, None, "m-readme"), "m-readme")  # on load: Home
-        self.assertEqual(pick(P("home"), None, False, "m01", "m-readme"), "m-readme")
+        self.assertEqual(pick(P("id", "m08-dig"), "m08", False, "m-readme"), "m08")
+        self.assertEqual(pick(P("id", "main"), None, False, "m-readme"), None)      # skip link: stay
+        self.assertEqual(pick(P("id", "gone"), None, True, "m-readme"), "m-readme")  # on load: Home
+        self.assertEqual(pick(P("home"), None, False, "m-readme"), "m-readme")
         for kind in ("read", "overlay"):
-            self.assertEqual(pick(P(kind), None, False, "m01", "m-readme"), None)
-            self.assertEqual(pick(P(kind), None, True, None, "m-readme"), "m-readme")
+            self.assertEqual(pick(P(kind), None, False, "m-readme"), None)
+            self.assertEqual(pick(P(kind), None, True, "m-readme"), "m-readme")
 
     def test_target_hash_first_then_saved_spot(self):     # fix round 1: a saved spot can be stale
         spot, none = {"bnY": 402, "bnA": "m03-x"}, {}
@@ -119,17 +119,17 @@ class Core(NodeCore, unittest.TestCase):
         for state in (none, None, {"bn": "1.1"}):
             t = tgt(parse(""), None, state)
             self.assertEqual(t, {"kind": "home", "id": "", "saved": False}, state)
-            self.assertEqual(self.run_core("pick", t, None, False, "m01", "m-readme"), "m-readme")
+            self.assertEqual(self.run_core("pick", t, None, False, "m-readme"), "m-readme")
         t = tgt(parse("#gone"), None, none)
-        self.assertEqual(self.run_core("pick", t, None, True, None, "m-readme"), "m-readme")      # on load: Home
-        self.assertEqual(self.run_core("pick", t, None, False, "m01", "m-readme"), None)          # after: stay
+        self.assertEqual(self.run_core("pick", t, None, True, "m-readme"), "m-readme")      # on load: Home
+        self.assertEqual(self.run_core("pick", t, None, False, "m-readme"), None)          # after: stay
         # the reviewer's path: leaving focus mode writes #a (module B) on an entry whose saved spot is in module A
         t = tgt(parse("#m14-b-section"), "m14", spot)
-        self.assertEqual(self.run_core("pick", t, "m14", False, None, "m-readme"), "m14")
+        self.assertEqual(self.run_core("pick", t, "m14", False, "m-readme"), "m14")
 
     def test_sidebar_click_cross_reference_back_shows_module_left(self):   # Review Focus 2; Task 1 review item 1
         parse = lambda h: self.run_core("parse", h, {"3": "m03"})                                  # noqa: E731
-        decide = lambda h, owner, state: self.run_core("pick", self.run_core("target", parse(h), owner, state), owner, False, "m20", "m-readme")  # noqa: E731
+        decide = lambda h, owner, state: self.run_core("pick", self.run_core("target", parse(h), owner, state), owner, False, "m-readme")  # noqa: E731
         # the origin entry after a cross-reference out of m14: backnav saved a spot in m14 on it
         spot = {"bnK": "1.1", "bnY": 900, "bnA": "m14-sec", "bnO": 12}
         # sidebar click or Next module: the view pushed "#m14" (open), so the entry names the module left
@@ -139,18 +139,33 @@ class Core(NodeCore, unittest.TestCase):
         # why the push is needed: an entry still naming an earlier module would win over the spot (hash first)
         self.assertEqual(decide("#m08-dig", "m08", spot), "m08")
 
-    def test_back_onto_an_entry_with_no_hash(self):           # spec 7.3: no hash is Home, top; Task 1 review item 2
+    def test_back_onto_the_load_entry_shows_home(self):       # spec 7.3; Task 1 review item 2; label fixed (M11)
         tgt = lambda state: self.run_core("target", self.run_core("parse", "", {}), None, state)   # noqa: E731
-        # the load entry (state null) or one the view pushed ({}): Home, and nothing saved, so backnav restores nothing;
-        # the scroll on Back is the browser's own restore (controller's ruling, Task 2 fix round 1), not the top
+        # the load entry (state null) or one the view pushed ({}): Home, and backnav saved nothing on it
         for state in (None, {}):
             t = tgt(state)
             self.assertEqual(t, {"kind": "home", "id": "", "saved": False}, state)
-            self.assertEqual(self.run_core("pick", t, None, False, "m14", "m-readme"), "m-readme")
+            self.assertEqual(self.run_core("pick", t, None, False, "m-readme"), "m-readme")
+        # left by a sidebar click: the view's own spot (vwY) is on it, so Back returns where the reader was (I4)
+        t = tgt({"vwY": 1500})
+        self.assertEqual(self.run_core("pick", t, None, False, "m-readme"), "m-readme")
+        self.assertEqual(self.run_core("spot", {"vwY": 1500}), 1500)
         # a cross-reference left from it: the spot's module, and backnav restores the scroll
         t = tgt({"bnK": "1.1", "bnY": 640, "bnA": "m-readme-start", "bnO": 0})
         self.assertEqual(t, {"kind": "id", "id": "m-readme-start", "saved": True})
-        self.assertEqual(self.run_core("pick", t, "m-readme", False, "m14", "m-readme"), "m-readme")
+        self.assertEqual(self.run_core("pick", t, "m-readme", False, "m-readme"), "m-readme")
+
+    def test_switch_saves_the_spot_it_leaves(self):           # I4: Back after a sidebar click returns where the reader was
+        bn = {"bnK": "1.1", "bnY": 900, "bnA": "m14-sec", "bnO": 12, "bn": "0.9", "bo": {"t": "Kubernetes"}}
+        # merged into what is there: backnav's keys are never dropped
+        self.assertEqual(self.run_core("mark", bn, 3000), dict(bn, vwY=3000))
+        self.assertEqual(self.run_core("mark", None, 3000), {"vwY": 3000})
+        self.assertEqual(self.run_core("mark", {"vwY": 10}, 0), {"vwY": 0})
+        # what Back restores: a number saved by the view, else nothing (the browser's own restore, backnav's hold)
+        self.assertEqual(self.run_core("spot", {"vwY": 3000, "bnY": 4}), 3000)
+        self.assertEqual(self.run_core("spot", {"vwY": 0}), 0)
+        for state in (None, {}, {"bnY": 900}, {"vwY": "3000"}, {"vwY": None}):
+            self.assertIsNone(self.run_core("spot", state), state)
 
     def test_hidden_next_prev(self):
         order = ["a", "b", "c"]
@@ -169,6 +184,35 @@ class Core(NodeCore, unittest.TestCase):
         rx = re.search(r"!/(\^#\(.*\))/\.test\(h\)", site_view.VIEW_BOOT_JS).group(1)
         for h in ("#m08-dig", "#mod3", "#read.dns.m08-dig", "#map", "#map.dns", "#map/dns", "#mapping", "#drill.x", "#lab.x", "#labs"):
             self.assertEqual(bool(re.search(rx, h)), self.run_core("parse", h, {"3": "m03"})["kind"] == "overlay", h)
+
+
+class Script(unittest.TestCase):                    # host-runnable: reads site_view only
+    def body(self, name):
+        return site_view.VIEW_SCRIPT.split("function " + name + "(")[1].split("\nfunction ")[0]
+
+    def test_open_keeps_focus_when_asked(self):                    # I3
+        o = self.body("open")
+        self.assertTrue(o.startswith("id, keep)"), o[:30])
+        self.assertIn("if (!keep) head(id);", o)
+
+    def test_open_saves_the_spot_before_it_pushes(self):           # I4
+        o = self.body("open")
+        save = re.search(r"try \{ H\.replaceState\(core\.mark\(st\(\), W\.scrollY\), \"\"\); \} catch", o)
+        self.assertIsNotNone(save, o)
+        self.assertLess(save.start(), o.index("core.push(H,"))      # on the entry being left, before the new one
+        self.assertNotIn("history", o)                              # M11: H, as everywhere else in the view
+
+    def test_back_restores_the_saved_spot(self):                   # I4
+        s = self.body("sync")
+        self.assertIn("y = core.spot(st())", s)
+        self.assertIn("if (!initial && y != null) { W.scrollTo(0, y); raf(function () { W.scrollTo(0, y); }); }", s)
+        self.assertLess(s.index("show(id)"), s.index("W.scrollTo(0, y)"))   # the module first, then its spot
+        self.assertLess(s.index("y != null"), s.index("W.__handbookJump(t.el)"))   # the spot beats the module's top
+
+    def test_docstring_says_back_restores(self):                   # I4: the words match what ships
+        doc = site_view.__doc__
+        self.assertIn("vwY", doc)
+        self.assertNotIn("It saves no spot", doc)
 
 
 # --------------------------------------------------------------------------- built pages
@@ -269,7 +313,7 @@ class BuiltPage(NodeCore, unittest.TestCase):
                 first = next((i for i, m in owner.items() if m == mid and i != mid), mid)
                 for target in (mid, first):
                     p = self.run_core("parse", "#" + target, legacy)
-                    self.assertEqual(self.run_core("pick", p, owner.get(p["id"]), False, "m-readme", "m-readme"), mid, name)
+                    self.assertEqual(self.run_core("pick", p, owner.get(p["id"]), False, "m-readme"), mid, name)
             self.assertEqual(self.run_core("parse", "#mod1", legacy)["id"], "m01", name)
 
     def test_old_anchor_ids_still_exist(self):                                 # spec 11.2 #8; constitution rule 6
@@ -292,15 +336,23 @@ class BuiltPage(NodeCore, unittest.TestCase):
         js = site_view.VIEW_SCRIPT
         open_body = js.split("function open(")[1].split("\nfunction ")[0]
         self.assertIn(".hide()", open_body)                           # the stale Back pill goes
-        self.assertIn('core.push(history, "#" + id)', open_body)
+        self.assertIn('core.push(H, "#" + id)', open_body)
         for name, t in self.pages.items():
             self.assertIn("window.__view.open(", t, name)             # the sidebar module button
             self.assertIn("V.anchorFor(d.el)", t, name)               # a search hit without an id
 
+    def test_sidebar_keeps_focus_on_the_desktop(self):               # I3: the module button is a disclosure
+        # desktop: focus stays on the sidebar button (Tab goes into its sub-links); the drawer closes, so focus
+        # moves to the module's h1 there; Next, Previous and Back to top keep moving it
+        for name, t in self.pages.items():
+            self.assertTrue("window.__view.open(id, !isDrawer())" in t, name)
+        self.assertTrue("if (go) open(go);" in site_view.VIEW_SCRIPT)            # the end card: no keep, focus moves
+        self.assertTrue("else { W.scrollTo(0, 0); head(cur); }" in site_view.VIEW_SCRIPT)
+
     def test_back_onto_a_saved_spot_shows_its_module_first(self):    # Review Focus 2; spec 7.3 rule 4
         js = site_view.VIEW_SCRIPT
         self.assertIn("bnA", js)
-        self.assertNotIn("bnA", js.split("function open(")[1].split("\nfunction ")[0])   # open() saves no spot
+        self.assertNotIn("bnA", js.split("function open(")[1].split("\nfunction ")[0])   # open() writes none of backnav's
 
     def test_home_scroll_line_is_in_the_page(self):                  # Task 1 review item 3: the line is carried, no more
         # it decides the scroll only for a hash change to Home that is not a history traversal (an emptied or
