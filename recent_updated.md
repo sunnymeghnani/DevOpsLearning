@@ -1,6 +1,6 @@
 # Recent updates — your DevOps learning handbook
 
-Updated: 4 October 2026.
+Updated: 15 December 2026.
 
 This log summarizes the recent source integration, incident expansion and interview
 practice work. It does not claim that the entire existing handbook was created in
@@ -998,3 +998,16 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 - **Size:** part 3 adds 6,117 bytes to the availability assets (data, script and CSS; the budget is 20,480). `index.html` went from 15,580,809 to 15,586,926 bytes, within the 15,950,000 cap.
 - **Checked:** the Docker gate (`docker build --target handbook-build .`) builds 66 modules with no warnings and passes 496 tests; the prepublish scan finds 0 personal or secret findings. The built page was checked in a browser: a card with an alternative, a card with a "no single command" row, the popover on a `sudo` key command, the search not finding the new lines, both themes. The final whole-branch review's fixes are in. Not pushed, not republished.
 - **Next:** part 4, the content pass over the modules.
+
+## 39. Lively site refresh (14–15 December 2026)
+
+- **What it is:** a new look and a calmer way to read the site, with no change to the module text. Design: `docs/superpowers/specs/2026-12-14-lively-site-refresh-design.md`; plan: `docs/superpowers/plans/2026-12-14-lively-site-refresh.md` (10 tasks). New modules `site_view.py`, `site_theme.py`, `site_icons.py` and `site_ui.py`; `THIRD_PARTY.md` lists the Lucide icons and their licence.
+- **For the reader:** one module per view, with a "Next module" card and "Back to top" at its end; Back, reload, search and cross-references all land on the right module. Two looks on the same toggle: Glow in dark and Bright in light. Each command-reference module has its own colour; other groups have one each. Lucide line icons replace the emoji in the sidebar, module headers and home cards. Each module opens with a header and a breadcrumb; section badges show the heading's own number; a progress rail follows the reading. Symptom chips start a search, and the symptoms without a chip follow as text. "Sample output" sits only on real command output: 70 non-output text fences (diagrams, configs, tables, message templates) are listed in `UNLABELLED_FENCES` and shown as plain code.
+- **Motion, print, phone, keyboard:** reduced motion stops every animation and transition; print gives only the open module, black on white, with links underlined; on phones the hero stacks, chips and end-card buttons are at least 44px, and the top bar's rows stay inside the bar; the new controls (chips, copy buttons, the end card) have a 2px focus ring.
+- **The owner's decisions:** 14 December: Glow and Bright, Lucide, print only the open module, keep the three loops, start building. 15 December: a badge shows the heading's number, chips plus the rest of the symptoms as text, the icon licence in the pages.
+- **Fixed along the way:** `artifact.html` now declares UTF-8, so its emoji and arrows no longer show garbled when opened locally (the owner spotted it); the phone top bar no longer spills over the page (pre-existing).
+- **Checked:** the Docker gate (`docker build --target handbook-build .`) builds 66 modules with no warnings and passes 622 tests (5 skipped). Every task had its own review; a final whole-branch review found seven Important items, all fixed in one wave and re-reviewed clean. By hand in Chromium: both looks at 1366px and 360px, navigation with Back and reload, learning mode, keyboard only, print of one module in both looks, reduced motion, emulated forced colours, and `artifact.html` in a sandboxed frame. The converge check against the design: 60 rows, 49 met, 11 changed with a reason, 0 gaps.
+- **Not checked:** Firefox, Safari and real Windows forced colours (no such browser or machine here).
+- **Size:** `index.html` went from 15,590,115 to 15,664,382 bytes, within the 15,950,000 cap.
+- **Follow-ups:** give the non-output text fences their real Markdown languages, then shrink `UNLABELLED_FENCES`; the top bar's emoji; the 3D map overlay's control edges (under 3:1); the Firefox, Safari and forced-colours checks; the labs health-probe console error when the page is served statically or framed; badges for the numbered headings in modules 40, 54 and 55 (an owner question).
+- **Not pushed:** the owner reviews the refresh first.

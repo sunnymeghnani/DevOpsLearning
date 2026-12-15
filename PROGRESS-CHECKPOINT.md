@@ -1,22 +1,56 @@
-# Progress checkpoint, 14 December 2026
+# Progress checkpoint, 15 December 2026
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 14 December (shutdown 18:30): read this first
+## Update, 15 December: read this first
 
-**Rules adopted today:** `docs/constitution.md` (18 rules; only the owner changes it). Fable designs and reviews, Opus builds. Push only when the owner asks; nothing is pushed.
+**The lively site refresh is complete and committed locally, not pushed.** The owner asked to push to GitHub only after reviewing it ("after completeion push it to github", then "but make sure to review me first"). So nothing goes to GitHub until the owner has looked and says go.
 
-**Lively site refresh, IN PROGRESS (Tasks 1-7 done, Task 8 in its fix loop).** Design: `docs/superpowers/specs/2026-12-14-lively-site-refresh-design.md` (approved: "Approve the design"; Glow = dark, Bright = light, Lucide icons, print only the open module, keep the three loops). Plan: `docs/superpowers/plans/2026-12-14-lively-site-refresh.md` (10 tasks). Ledger (git-ignored, on this drive): `.superpowers/sdd/2026-12-14-lively-site-refresh/progress.md` — every ruling, deferred minor and carry is there; read it first.
+Design: `docs/superpowers/specs/2026-12-14-lively-site-refresh-design.md`. Plan: `docs/superpowers/plans/2026-12-14-lively-site-refresh.md`. Rules: `docs/constitution.md` (only the owner changes it; Fable designs and reviews, Opus builds).
 
-- **Done and reviewed:** 1 one module per view (41c010d, 585dbc4); 2 history, search anchors, end card (d5d02ac, f457b11); 3 theme tokens (dd94caf, 099f937, d4c7b2c); 4 colour literals (494e620); 5 Lucide icons + `THIRD_PARTY.md` (64a8004); 6 header, badges, rail (d33fd10, f56ac23); 7 symptom chips (56cec9c, 636c8b5).
-- **Task 8 (component looks):** built 0a550be, fixes 8f0e800, 45f08ef, 18b802b. One finding open: "Sample output" must sit only on real command output. `site_ui.UNLABELLED_FENCES` lists 64 non-output text fences (all checked correct). Six more config fences still need adding: 42:877 nftables.conf, 42:1323 CAA, 42:1371 CNAME, 47:274 plugins.txt, 49:658 config.alloy, 51:851 redis.conf. The fix agent was stopped at shutdown; its half edit is saved, not applied, as `task-8-round4-partial.patch` in the ledger folder. **Next step:** fix round 4 (fresh Opus implementer, brief in the ledger): add the six, re-scan text fences that follow another fence, pin the count, gate, then a scoped re-review; then Tasks 9 (motion, print, phone, keyboard) and 10 (export, final review, by-hand check, converge table).
-- **Size:** committed source builds `index.html` at about 15,653,868 bytes; the refresh cap is 15,680,000 (about 26 KB left for Tasks 9-10). The view script has 635 of 9,000 bytes left. The `index.html` on disk is still Task 2's export; Task 10 exports.
-- **Last gate:** 66 modules, no warnings, 598 tests OK (5 skipped for environment reasons).
-- **After the refresh:** give the 64+ unlabelled text fences their real languages in the Markdown (a content pass), the top bar's 🧰 emoji (no task owns it), and the 3D map's controls (edges under 3:1; out of this refresh's scope) go to the converge table.
+**What the refresh gives the reader:**
+- One module per view.
+- Two looks on the same toggle: Glow (dark) and Bright (light).
+- One colour per command-reference module.
+- Lucide line icons, with their licence in the pages (and in `THIRD_PARTY.md`).
+- A module header with a breadcrumb.
+- Section badges that show the heading's own number.
+- A reading progress rail.
+- Symptom chips, with the remaining symptoms as plain text after them.
+- A "Next module" card at the end of each module.
+- "Sample output" only on real command output.
+- Reduced motion stops every animation; print gives only the open module; phone and keyboard rules (44px targets on phones, 2px focus rings on the new controls).
 
-**Part 4 content batches 2-8: all DRAFTED, none applied.** Drafts in `.superpowers/sdd/2026-12-08-availability-content-pass/batch-N-draft.md` (+ `batch-N-scratch/`); cross-batch rules in `drafts-consistency.md` (with pilot: 107 lines, 84 not-applicable, 4 covered = 195). Before applying: three `avail_content.py` placement fixes (a nested lead, b bracketed note, c "→" runs), the two vmstat-steal lines held until `top -bn1 | head -n 5` is read in the Alpine probe VM, a joint guard run, the normal per-batch review. UNLABELLED_FENCES keys are by first line, so the batches' inserted lines do not break them.
+**The owner's decisions:**
+- 14 December: Glow and Bright; Lucide icons; print only the open module; keep the three loops; start building.
+- 15 December: a badge shows the heading's number; chips plus the rest of the symptoms as text; the icon licence goes in the pages.
 
-**Then:** teaching pages for Spec Kit and Anatomy (design with the owner); the Anatomy DNS figure pilot (installing Anatomy needs the owner's OK). Notes: `.superpowers/research/2026-12-14-speckit-anatomy-notes.md`.
+**Fixed along the way:**
+- `artifact.html` now declares UTF-8. The owner saw garbled emoji when opening it locally.
+- The phone top bar: its rows now sit inside the bar and the sidebar button stays on screen (pre-existing, not caused by the refresh).
+
+**Numbers:**
+- Docker gate: 66 modules, no warnings, 622 tests OK (5 skipped for environment reasons).
+- `index.html`: 15,664,382 bytes (the standing cap is 15,950,000).
+- Converge check: 60 rows, 49 met, 11 changed with a reason, 0 gaps.
+
+**Where the trail is:** the ledger folder `.superpowers/sdd/2026-12-14-lively-site-refresh/` (git-ignored, on this drive): `progress.md` (every ruling), `converge.md`, `byhand.md`, `final-review.md`, `final-rereview.md` and `screens/`.
+
+**Follow-ups after the refresh** (from `converge.md`, "Deferred, not gaps"):
+- Give the non-output text fences their real Markdown languages in a content pass, then shrink `UNLABELLED_FENCES`.
+- The top bar's emoji (🧰, 🗺️, 🌓, ☰) are not yet icons.
+- The 3D map overlay's control edges are under 3:1.
+- Check in Firefox, Safari and real Windows forced colours (only Chromium was checked).
+- The labs health-probe console error (`/api/labs/health`) when the page is served statically or in a frame.
+- Modules 40, 54 and 55 have numbered headings without badges (a question for the owner).
+
+**Next, in order:**
+1. The owner reviews the refresh; then push.
+2. Part 4 content batches 2-8 (all drafted, none applied). First the three `avail_content.py` placement fixes and the Alpine `top` steal check. See the part-4 ledger, `.superpowers/sdd/2026-12-08-availability-content-pass/progress.md`.
+3. Teaching pages for Spec Kit and Anatomy (design with the owner). Notes: `.superpowers/research/2026-12-14-speckit-anatomy-notes.md`.
+4. The Anatomy DNS figure pilot (installing Anatomy needs the owner's OK).
+
+**Git:** local `main` is 104 commits ahead of `origin/main`.
 
 ## Update, 11 December: read this first
 
