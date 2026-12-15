@@ -264,6 +264,8 @@ docker service update --publish-rm "published=3000,target=3000,mode=host" dokplo
 #   docker service update --publish-add "published=3000,target=3000,mode=host" dokploy
 ```
 
+**`dig` not installed?** On any system: `getent hosts dokploy.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 ### Connect Harbor and GitLab
 
 **Harbor.** Create a project robot account with pull permission (for example robot$shop+dokploy) and add Harbor in the panel's registry settings: name, URL, username, secret. Every Docker host that will pull, including workers and remote servers, must trust your private CA:
@@ -1253,6 +1255,8 @@ curl: (47) Maximum (50) redirects followed
 
 **What the output tells you:** Flexible mode plus Traefik's redirect produces the loop, and the origin (reached directly with --resolve) serves only the default certificate, so Full (strict) would fail with 526.
 
+**`dig` not installed?** On any system: `getent hosts app.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 **Fix:**
 
 ```bash
@@ -1915,6 +1919,8 @@ dokploy/dokploy:v0.30.6
 ```
 
 **What the output tells you:** the services exist but have no running tasks (their images and data aren't on this host yet), and DNS still points at the old server.
+
+**`dig` not installed?** On any system: `getent hosts shop.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Fix:**
 

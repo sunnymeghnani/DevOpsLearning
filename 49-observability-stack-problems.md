@@ -1639,6 +1639,8 @@ observability_grafana 2/2
 
 **What the output tells you:** hundreds of lock errors a day, the database on NFS, and two replicas writing to it: all three causes at once.
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Fix:**
 
 ```bash
@@ -1832,6 +1834,8 @@ sda        12.0   1480.0  42110.0    38.20   56.10   99.8
 ```
 
 **What the output tells you:** thousands of slow inserts and a database disk at 99.8% utilisation with 38 ms write waits: the history syncers are busy because the database cannot keep up, so adding syncers would only add more waiting writers.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Fix:**
 

@@ -453,6 +453,8 @@ issuer=CN = TRAEFIK DEFAULT CERT
 
 **What the output tells you:** the public record still points at an old address (203.0.113.99), while the internal resolver already has the new one. Let's Encrypt validated against the old server and timed out, so Traefik kept its default certificate. The 404 on the challenge path is normal for a probe; the DNS mismatch is the cause.
 
+**`dig` not installed?** On any system: `getent hosts app.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 **Fix:**
 
 ```text
@@ -820,6 +822,8 @@ Address:   192.0.2.53:53
 
 **What the output tells you:** the host only asks 192.0.2.53, a public resolver that knows nothing about the internal record, and getent prints nothing. The internal server 10.10.0.53 answers correctly. Yesterday's netplan change removed the internal resolver, so the fix is in netplan, not in Harbor.
 
+**`resolvectl` not installed?** On any system: `getent hosts harbor.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
 **Fix:**
 
 ```yaml
@@ -976,6 +980,8 @@ sda     1450.0   97800.0    48.20  35.0  1150.0    12.40    69.8   99.8
 ```
 
 **What the output tells you:** 14–15 tasks are blocked on I/O, iowait is 60%, and sda is 99.8% busy with 48 ms reads, while swap and steal are zero. The disk is saturated by reads. The next question is which process is reading.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Fix:** find the culprit, mitigate, then fix the cause.
 
@@ -1934,6 +1940,8 @@ drwxr-xr-x deploy deploy 2026
 ```
 
 **What the output tells you:** the app runs as www-data, but the upload directories belong to deploy with mode 755, so only deploy can write. The fix is group write for www-data, not write for everyone.
+
+**`namei` not installed?** On any system: `ls -ld / /DIR /DIR/FILE` (same mode, owner and group columns, but you name each directory of the path yourself, from / down)
 
 **Fix:**
 

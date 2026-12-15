@@ -97,3 +97,12 @@
 42-problems-network-dns-tls-vpn.md	2 name resolution on the host	dig	not-applicable	dig +short is the DNS-only answer set against the block's own getent ahosts line; the step is that comparison
 42-problems-network-dns-tls-vpn.md	5 let s encrypt and acme	dig	not-applicable	dig is read per record type (A against AAAA, CAA, NS, TXT, SOA); getent hosts shows no record type
 43-traefik-and-reverse-proxies.md	6 traefik certificates	dig	not-applicable	dig is read per record type (A against AAAA, TXT from two servers); getent hosts shows no record type
+45-dokploy-and-self-hosted-paas.md	6 domains routing and traefik	dig	not-applicable	dig +short AAAA asks whether an IPv6 record exists; the alternative has no record type
+46-problems-kubernetes.md	4 pod networking and cni	ethtool	not-applicable	ethtool -K vxlan.calico tx-checksum-ip-generic off changes an offload setting; the alternative only reads
+46-problems-kubernetes.md	7 certificates cert manager	dig	not-applicable	dig asks chosen servers (@1.1.1.1, @10.20.0.1) for TXT and NS records; the alternative has neither
+48-wazuh-and-security-tools.md	11 vault and openbao	lsof	not-applicable	lsof +L1 searches every process for deleted files still held open; the alternative lists one known process
+50-problems-cloud-iac-proxmox.md	2 aws networking storage and cost	dig	not-applicable	dig +short NS and a query @ one name server check the delegation; no record type or server in the alternative
+52-devops-day-to-day.md	6 certificates dns and trust	dig	not-applicable	dig +short harbor.example.com @10.10.0.53 asks one chosen server; the alternative has no choice of server
+52-devops-day-to-day.md	7 disk memory slowness and restores	lsof	not-applicable	lsof -nP +L1 searches every process for deleted files still held open; the alternative lists one known process
+52-devops-day-to-day.md	7 disk memory slowness and restores	pidstat	not-applicable	pidstat -d 1 3 shows per-process disk I/O, which the alternative's note says it does not give
+52-devops-day-to-day.md	7 disk memory slowness and restores	vmstat	not-applicable	vmstat 1 3 is read for r, b and si/so, a line per second; the alternative has no such columns or history

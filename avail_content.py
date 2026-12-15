@@ -60,11 +60,7 @@ EXC_FILE = "availability_alt_exceptions.tsv"
 EXC_KINDS = ("covered", "not-applicable")
 EXC_REASON_MAX = 110
 # modules whose places are not required yet; each content batch removes its own modules
-PENDING = (
-    "45-dokploy-and-self-hosted-paas.md", "46-problems-kubernetes.md", "48-wazuh-and-security-tools.md",
-    "49-observability-stack-problems.md", "50-problems-cloud-iac-proxmox.md",
-    "51-problems-databases-storage-backup.md", "52-devops-day-to-day.md",
-)
+PENDING = ()
 
 ALT_FILE = "availability_alt.tsv"
 TSV_FILE = "availability.tsv"

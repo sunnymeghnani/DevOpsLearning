@@ -289,6 +289,8 @@ wk-1
 
 **What the output tells you:** `kubeadm token list` printed nothing, so every token has expired. The API port is reachable, but a kubelet from an earlier attempt still owns 10250, forwarding is off and br_netfilter is not loaded. If wk-2 prints the same machine-id, the VMs are clones.
 
+**`hostnamectl` not installed?** On any system: `uname -nrm; grep PRETTY_NAME /etc/os-release` (hostname, kernel, architecture and OS name; no virtualization, chassis or machine ID lines)
+
 **Fix:**
 
 ```bash
@@ -532,6 +534,8 @@ sda      12.0   410.5   96.0    52310.2   48.1     187.4    61.3    99.6
 ```
 
 **What the output tells you:** both services run, but listing 143 containers takes 42 seconds and the disk is 99.6% busy with 187 ms write waits. containerd is starved of IO, so the PLEG relist misses its 3-minute deadline. A log line with "certificate has expired" would send you to 13.2; "use of closed network connection" after a link flap points to the stale-connection bug: restart the kubelet and upgrade.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Fix:**
 

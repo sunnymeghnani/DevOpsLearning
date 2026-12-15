@@ -179,6 +179,8 @@ Create a subdirectory under the mount point.
 
 **What the output tells you:** the volume root belongs to root and contains lost+found, so initdb refuses to use the mount point itself; its hint already names the fix.
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Fix:**
 
 ```yaml
@@ -1567,6 +1569,8 @@ minio3 does not resolve
 ```
 
 **What the output tells you:** node minio3 is gone from the cluster's view because its name no longer resolves (a DNS change), and on this node disk4 isn't mounted. Two independent faults together cost the erasure set its quorum.
+
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **Fix:**
 

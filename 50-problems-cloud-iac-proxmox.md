@@ -319,6 +319,8 @@ optimizing      8       30
 
 **What the output tells you:** the disk is already 30G and the modification is in the `optimizing` state, which means the new size is usable now. The partition and the filesystem are still about 8G and full, and /var (Docker data) is what filled them. You need growpart, then resize2fs, and a little room to run them.
 
+**`lsblk` not installed?** On any system: `cat /proc/partitions` (block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point)
+
 **Fix:**
 
 ```bash
