@@ -61,7 +61,7 @@ EXC_KINDS = ("covered", "not-applicable")
 EXC_REASON_MAX = 110
 # modules whose places are not required yet; each content batch removes its own modules
 PENDING = (
-    "23-playbook-slow-system.md", "24-playbook-network-speed.md", "25-playbook-site-down.md",
+    "24-playbook-network-speed.md", "25-playbook-site-down.md",
     "26-playbook-containers-k8s.md", "27-learn-linux.md", "28-learn-networking.md",
     "29-learn-webservers-proxies.md", "30-learn-docker.md", "31-learn-kubernetes.md",
     "32-learn-performance-observability.md", "35-deployment-patterns.md", "36-learn-cloud-aws.md",

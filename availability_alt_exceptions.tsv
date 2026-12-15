@@ -31,3 +31,16 @@
 22-playbook-ports-inventory.md	15 scenario i killed it and it came back	lsof	not-applicable	lsof -t -iTCP:3001 finds the PID that listens on a port; the alternative cannot search by port
 22-playbook-ports-inventory.md	17 scenario which application is behind this url	dig	not-applicable	dig is the DNS-only view (CNAME chain, -x) set against the block's own getent ahosts, which cannot show it
 22-playbook-ports-inventory.md	3 linux list every listener	lsof	not-applicable	every lsof line uses -i to find sockets by port or protocol; the alternative cannot search by port
+23-playbook-slow-system.md	13 scenario slow vm on a busy hypervisor	vmstat	not-applicable	vmstat 1 5 is read for st (steal) only; BusyBox top on Alpine shows no steal figure
+23-playbook-slow-system.md	14 scenario high load idle cpu	vmstat	not-applicable	vmstat 1 5 is read for r against b (blocked tasks) and bi/bo; the alternative has none of those columns
+23-playbook-slow-system.md	15 scenario high softirq and interrupts	ethtool	not-applicable	ethtool -l, -k and -L read and set NIC queues and offloads; the alternative has link state and error counters
+23-playbook-slow-system.md	2 the 60 second checklist	lsblk	not-applicable	lsblk maps sda, dm-0 and nvme0n1 to filesystems: it needs the tree and mount points, which the note rules out
+23-playbook-slow-system.md	2 the 60 second checklist	vmstat	not-applicable	Step 3 reads vmstat line by line for r, b, si/so and bi/bo; the alternative has no such columns or history
+23-playbook-slow-system.md	20 practice lab break it on purpose	resolvectl	not-applicable	resolvectl dns IFACE and revert change a link's DNS servers; the alternative only looks a name up
+23-playbook-slow-system.md	3 cpu bound slowness	vmstat	not-applicable	Step C1 reads vmstat's r column against the core count over five seconds; the alternative has no r column
+23-playbook-slow-system.md	4 memory pressure	pidstat	not-applicable	pidstat -r -p PID 60 follows one process's memory over time; the alternative is one CPU snapshot
+23-playbook-slow-system.md	4 memory pressure	vmstat	not-applicable	vmstat 1 5 is read for the si and so columns, which the alternative does not have
+23-playbook-slow-system.md	5 disk i o	lsblk	not-applicable	lsblk -o is read for ROTA and mount points (Step D1) and the serial (Step D6); /proc/partitions has none
+23-playbook-slow-system.md	5 disk i o	pidstat	not-applicable	pidstat -d 1 5 shows per-process disk I/O, which the alternative's note says it does not give
+23-playbook-slow-system.md	6 network caused slowness	dig	not-applicable	dig @192.0.2.53 tests each upstream server directly with a timeout; the alternative cannot choose a server
+23-playbook-slow-system.md	7 application level slowness	pidstat	not-applicable	pidstat -w -p PID 1 5 counts one process's context switches per second; the alternative is one CPU snapshot

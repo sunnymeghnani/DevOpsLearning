@@ -333,6 +333,10 @@ echo "saved $OUT"
 file as your baseline. You cannot recognise abnormal if you have never seen
 normal.
 
+**`pidstat` not installed?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
+
 ### Step 1 — Load average and its trend
 
 **Goal:** see whether the machine is overloaded right now, and whether it is
@@ -655,6 +659,8 @@ ethtool ens3 | grep -i speed      # link speed; virtio NICs often report "Unknow
 - `docker_gwbridge` carries traffic for Swarm services (Dokploy). `veth...` interfaces appear for each container.
 - Good: well below line rate. Bad: near line rate, or `rxpck/s` far above your baseline (a packet flood).
 
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
+
 **Why this step (now):** a saturated link makes everything slow and is cheap
 to rule out. It also gives you the current traffic level to compare with your
 baseline ("is it simply more traffic than usual?").
@@ -917,6 +923,8 @@ Control Group                                       Tasks   %CPU   Memory  Input
 - Apache's scoreboard: `M` = W means "sending reply" (busy). `CPU` is CPU seconds used by that worker. `SS` is seconds since the request started. `VHost` and `Request` say exactly what each worker is doing.
 - Most busy workers serve `GET /search?...` on `shop.example.com` for the same client IP, 198.51.100.23, and have been at it for about 40 seconds each. That is one expensive endpoint being hammered by one client (a crawler or a scraper).
 - Apache's `ExtendedStatus` is on by default in 2.4 when `mod_status` is loaded. On Ubuntu, `mod_status` only answers requests from localhost.
+
+**`pidstat` not installed?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
 
 **Why this step (now):** on a box with several vhosts and containers, "Apache
 is hot" is not actionable. "One client hits `/search` on the shop vhost" is: you
@@ -1948,6 +1956,8 @@ full avg10=38.75 avg60=30.10 avg300=12.40 total=812004332
 - Meanwhile its writes wait 149 ms and its flushes 210 ms: every database commit waits behind the reader. `aqu-sz` 57 confirms a deep queue.
 - PSI io `full` 39%: for over a third of the time nothing on the box could make progress because of I/O.
 
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
+
 **Why this step (now):** you need the device and the I/O pattern before
 looking for a culprit. Sequential 128 KB reads point at a copy or backup;
 small random writes point at a database or swap; high latency at low IOPS
@@ -2398,6 +2408,8 @@ api.example.com.        300     IN      A       198.51.100.20
 - glibc's defaults are `timeout:5` and `attempts:2`: every lookup first waits 5 s for the dead server, then asks the next one. Every name lookup on the box is now 5 s slower. glibc normally sends the A and AAAA queries together, but `options single-request` (sequential A then AAAA) or several search domains can multiply the wait.
 - On Ubuntu with `systemd-resolved` (`nameserver 127.0.0.53`), resolved tracks a "current" server and switches away from dead ones, but lookups still stall while it times out and switches. `resolvectl status` shows which server it is using; [DNS](08-dns.md) shows how to enable its debug log.
 - Typical victims: SSH logins (reverse lookup of the client, section 10), `sudo` (looks up the host's own name: add it to `/etc/hosts`), Apache with `HostnameLookups On`, apps connecting to `db.example.internal`, containers (Docker's embedded DNS forwards to the host's upstream servers).
+
+**`resolvectl` not installed?** On any system: `getent hosts api.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Why this step (now):** DNS stalls look like "everything is slow" while the
 CPU idles, and none of the resource tools in sections 2–5 can see them. A
@@ -3518,6 +3530,8 @@ IDX LINK TYPE     OPERATIONAL SETUP
 | fsck runs at boot | max mount count or an unclean shutdown | let it finish; check why it was unclean |
 | long `firmware` time | RAID controller or NIC boot ROM | BIOS settings; disable PXE ROMs not in use |
 
+**`networkctl` not installed?** On any system: `ip addr` (the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state)
+
 **Why this step (now):** the unit's own log says *what* it waited for, which
 is what you change.
 
@@ -3840,6 +3854,8 @@ HUNG or failed
 - The share from 192.0.2.40 is mounted `hard`: the client retries **forever** and every process that touches it waits in D state until the server comes back. That protects data (no silent write failures) but freezes everything that touches the path.
 - The kernel says so: `nfs: server 192.0.2.40 not responding, still trying`.
 - `timeout 5 stat -f` is the safe way to test a mount without hanging your shell.
+
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **Why this step (now):** it confirms the server and the mount, so you can
 take it to whoever owns the NFS server or the network in between.
@@ -4211,6 +4227,8 @@ sda             38.00    608.00   46.21    16.00   21.00    336.00   88.40    16
 ms per request. This VM is not pushing its disk hard; the latency comes from
 the shared storage underneath, busy with someone else's work (or from a QoS
 limit, Step D6).
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Why this step (now):** high latency at low load is the guest-side
 fingerprint of contention you cannot see, and it is the evidence the storage
