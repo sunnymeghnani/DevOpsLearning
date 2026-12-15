@@ -1861,6 +1861,8 @@ pulls are done by the daemon, not your shell.
 
 → Clock synchronized: Let's Encrypt and every TLS check depend on it ([Time & NTP](12-time-ntp.md)).
 
+**`lsb_release` not installed?** On any system: `cat /etc/os-release` (same facts as KEY=value lines; the codename is VERSION_CODENAME where the system sets one)
+
 **Why this step (now):** an installer that fails halfway through a window (no Internet, proxy,
 Docker Hub rate limit) is the most common way a 10-minute window becomes a 2-hour outage.
 
@@ -2020,6 +2022,8 @@ which is the slowest and most network-dependent piece.
 
 → Installing Docker starts dockerd and creates docker0 (172.17.0.1) and iptables chains. It does
 not bind 80/443, so Apache is unaffected.
+
+**`dig` not installed?** On any system: `getent hosts app.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Why this step (now):** the window length is what the client experiences as downtime. Moving
 downloads and installs out of it turns 10+ minutes into 2 or 3.

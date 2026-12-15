@@ -21,6 +21,8 @@ dmidecode -s system-product-name  # hardware model / cloud instance hints
 dmidecode -t memory | grep -E "Size|Speed" | sort | uniq -c   # DIMM inventory (on-prem)
 ```
 
+**`hostnamectl` not installed?** On any system: `uname -nrm; grep PRETTY_NAME /etc/os-release` (hostname, kernel, architecture and OS name; no virtualization, chassis or machine ID lines)
+
 ## 2. Kernel parameters (sysctl)
 
 ```bash

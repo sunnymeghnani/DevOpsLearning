@@ -20,3 +20,14 @@
 04-memory.md	2 who is using the memory	pidstat	not-applicable	pidstat -r -p 1234 60 follows one process's memory over time; the alternative is one CPU snapshot
 05-processes.md	4 what is this process doing tracing	lsof	covered	the section's /proc block already runs ls -l /proc/1234/fd for every open fd of one process
 08-dns.md	3 what resolver is this box actually using	resolvectl	covered	the same block already runs getent hosts example.com and cat /etc/resolv.conf for the same two questions
+10-users-permissions-security.md	7 quick security triage of a suspicious box	lsof	not-applicable	lsof -i -nP lists network connections across all processes; the alternative cannot search by port
+11-packages.md	1 debian ubuntu apt dpkg	lsof	not-applicable	lsof /var/lib/dpkg/lock-frontend asks who holds one file; the alternative cannot search by file
+13-kernel-system.md	7 virtualization cloud detection oddities	lsblk	not-applicable	lsblk -o NAME,SERIAL is read for the NVMe serial (the EBS volume ID); /proc/partitions has no serial
+19-cheatsheet.md	first 5 minutes on a broken linux box	vmstat	not-applicable	vmstat 1 5 is read for r and si/so over five seconds; the alternative has no such columns or history
+19-cheatsheet.md	why is it slow 60 second checklist	vmstat	not-applicable	vmstat -w 1 5 is read for r and si/so over five seconds; the alternative has no such columns or history
+21-case-apache-443-dokploy.md	2 phase 1 inventory what is running	dig	not-applicable	dig +short A/AAAA is the DNS-only side, per record type, compared with the block's own getent ahosts
+21-case-apache-443-dokploy.md	2 phase 1 inventory what is running	lsof	not-applicable	lsof -nP -iTCP -sTCP:LISTEN finds who listens on a port; the alternative cannot search by port
+22-playbook-ports-inventory.md	12 macos who owns this port	lsof	not-applicable	the section is about macOS, which has no /proc; its lsof -i lines also search by port
+22-playbook-ports-inventory.md	15 scenario i killed it and it came back	lsof	not-applicable	lsof -t -iTCP:3001 finds the PID that listens on a port; the alternative cannot search by port
+22-playbook-ports-inventory.md	17 scenario which application is behind this url	dig	not-applicable	dig is the DNS-only view (CNAME chain, -x) set against the block's own getent ahosts, which cannot show it
+22-playbook-ports-inventory.md	3 linux list every listener	lsof	not-applicable	every lsof line uses -i to find sockets by port or protocol; the alternative cannot search by port

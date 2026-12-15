@@ -61,8 +61,6 @@ EXC_KINDS = ("covered", "not-applicable")
 EXC_REASON_MAX = 110
 # modules whose places are not required yet; each content batch removes its own modules
 PENDING = (
-    "10-users-permissions-security.md", "11-packages.md", "13-kernel-system.md",
-    "16-aws-cloud.md", "19-cheatsheet.md", "21-case-apache-443-dokploy.md", "22-playbook-ports-inventory.md",
     "23-playbook-slow-system.md", "24-playbook-network-speed.md", "25-playbook-site-down.md",
     "26-playbook-containers-k8s.md", "27-learn-linux.md", "28-learn-networking.md",
     "29-learn-webservers-proxies.md", "30-learn-docker.md", "31-learn-kubernetes.md",

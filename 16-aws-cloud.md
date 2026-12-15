@@ -107,6 +107,8 @@ growpart /dev/xvda 1 && (resize2fs /dev/xvda1 || xfs_growfs /)
 - Nitro instances: volumes show as `/dev/nvme*` — map with `lsblk -o NAME,SERIAL`
   (serial = vol-id)
 
+**`lsblk` not installed?** On any system: `cat /proc/partitions` (block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point)
+
 ## 5. VPC networking — the timeout checklist
 
 For "instance A can't reach instance B on port P", check IN ORDER:

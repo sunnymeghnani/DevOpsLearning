@@ -17,6 +17,8 @@ journalctl -p err -b --no-pager | tail -30    # errors this boot
 last -x | head                           # recent reboots/logins
 ```
 
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
+
 ## One-liner index (the command I always forget)
 
 | Need | Command |
@@ -126,6 +128,10 @@ sar -n TCP,ETCP 1 3      # retransmits point at the network
 top -b -n 1 | head -20   # confirm the suspect
 ```
 
+**`pidstat` not installed?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
+
 ## Network speed quick checks
 
 Path, then phases, then throughput, then the link. Steps with sample output: [Network speed](24-playbook-network-speed.md#4-core-method-path-setup-and-latency-steps-03)
@@ -139,6 +145,8 @@ sudo ethtool eno1 | grep -E 'Speed|Duplex'     # negotiated 1000Mb/s Full?
 ip -s link show eno1                           # errors and drops
 ping -c 3 -M do -s 1472 203.0.113.10           # fails = path MTU below 1500
 ```
+
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
 
 ## Exit codes / signals quick reference
 

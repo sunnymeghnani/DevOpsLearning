@@ -802,6 +802,8 @@ apache2 1201 root    9w   REG  252,0   55120 1835241 /var/log/apache2/crm_error.
 | `pipe:[NNNN]` | a **parent** collects it: pm2 (`~/.pm2/logs/APP-out.log`), supervisord (`/var/log/supervisor/`), the Docker shim (`docker logs`), or `rotatelogs` |
 | `/dev/null` | discarded. Only files the app opens itself count, so check `lsof` |
 
+**`lsof` not installed?** On any system: `ls -l /proc/1201/fd` (the open files of one process; another user's process needs root; cannot search by port or by file)
+
 Where logs usually live:
 
 | Service | Ubuntu/Debian | RHEL/Rocky |
@@ -1714,6 +1716,8 @@ wiki.example.com          203.0.113.80
 ```
 
 → `wiki.example.com` **resolves to another server** (203.0.113.80), and its certificate here **expired in March** with no complaints. Together with Evidence 2, that's a strong retire signal: the wiki was migrated away long ago and this vhost is a leftover.
+
+**`dig` not installed?** On any system: `getent hosts HOST` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 ### Evidence 6 — Owners and the humans
 

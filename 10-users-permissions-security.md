@@ -59,6 +59,8 @@ drwx------ root root data          ← appuser can't traverse THIS dir
 -rw-r--r-- app  app  secret.key
 ```
 
+**`namei` not installed?** On any system: `ls -ld / /DIR /DIR/FILE` (same mode, owner and group columns, but you name each directory of the path yourself, from / down)
+
 ### ACLs (when ls -l looks right but access still fails — check for `+`)
 ```bash
 getfacl file                        # full ACL list
