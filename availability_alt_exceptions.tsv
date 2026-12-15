@@ -86,3 +86,14 @@
 36-learn-cloud-aws.md	11 hybrid connectivity	dig	not-applicable	dig +short NAME @192.168.10.53 asks the on-prem server directly; the alternative cannot choose a server
 36-learn-cloud-aws.md	4 ec2 compute	vmstat	not-applicable	vmstat 1 5 is read for st (steal) only; BusyBox top on Alpine shows no steal figure
 36-learn-cloud-aws.md	6 load balancing and route 53	dig	not-applicable	dig asks for NS records, then a chosen authoritative @server; the alternative has neither
+39-learn-senior-architecture.md	15 senior level troubleshooting	dig	not-applicable	dig +short tasks.who runs inside a debug container on the Swarm network to list task IPs, not on the host
+39-learn-senior-architecture.md	4 reference architectures	dig	not-applicable	dig +noall +answer is read for the record's TTL (60 s, so DNS can move quickly); getent hosts shows no TTL
+39-learn-senior-architecture.md	5 disaster recovery	dig	not-applicable	dig +noall +answer is read for each record's TTL against the RTO; getent hosts shows no TTL
+41-problems-linux-systems.md	1 disk full and filesystems	lsof	not-applicable	lsof +L1 searches every process for deleted files still held open; the alternative lists one known process
+41-problems-linux-systems.md	6 memory swap and oom	vmstat	not-applicable	vmstat 1 5 is read for si/so and b, a line per second; the alternative has no such columns or history
+41-problems-linux-systems.md	7 load cpu and kernel limits	pidstat	not-applicable	pidstat -d 1 3 shows which process writes the most; the alternative gives no per-process disk I/O
+41-problems-linux-systems.md	7 load cpu and kernel limits	vmstat	not-applicable	vmstat 1 5 is read for r and b (blocked tasks) per second; the alternative has no such columns or history
+41-problems-linux-systems.md	9 growing disks lvm and boot failures	findmnt	not-applicable	both blocks run findmnt --verify, the fstab check the alternative's note says it does not do
+42-problems-network-dns-tls-vpn.md	2 name resolution on the host	dig	not-applicable	dig +short is the DNS-only answer set against the block's own getent ahosts line; the step is that comparison
+42-problems-network-dns-tls-vpn.md	5 let s encrypt and acme	dig	not-applicable	dig is read per record type (A against AAAA, CAA, NS, TXT, SOA); getent hosts shows no record type
+43-traefik-and-reverse-proxies.md	6 traefik certificates	dig	not-applicable	dig is read per record type (A against AAAA, TXT from two servers); getent hosts shows no record type

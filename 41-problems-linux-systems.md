@@ -353,6 +353,8 @@ FS Error count:           3
 
 **What the output tells you:** the block device returned write errors first, then ext4 aborted its journal and went read-only. This is a storage problem (disk, controller, SAN path or datastore), not "ext4 broke by itself". Without I/O errors and with only `EXT4-fs error` lines, suspect corruption from an earlier unclean event.
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Fix:**
 
 ```bash
@@ -982,6 +984,8 @@ Oct 04 07:12:44 web1 systemd-networkd-wait-online[611]: Timeout occurred while w
 
 **What the output tells you:** the main NIC enp6s0 was routable after a few seconds, but enp7s0 has no carrier and stays "configuring", so wait-online burns its full two minutes.
 
+**`networkctl` not installed?** On any system: `ip addr` (the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state)
+
 **Fix:**
 
 ```yaml
@@ -1093,6 +1097,8 @@ own hostname does not resolve
 
 **What the output tells you:** /etc/sudoers is fine, the new file /etc/sudoers.d/deploy has a syntax error (and the wrong mode), and web02 is missing from /etc/hosts. Two separate problems, one urgent.
 
+**`hostnamectl` not installed?** On any system: `uname -nrm; grep PRETTY_NAME /etc/os-release` (hostname, kernel, architecture and OS name; no virtualization, chassis or machine ID lines)
+
 **Fix:**
 
 ```bash
@@ -1144,6 +1150,10 @@ uid=1001(deploy) gid=1001(deploy) groups=1001(deploy)
 ```
 
 **What the output tells you:** the file is world-readable, but /home/deploy is 750, so www-data stops at the third component. /tmp is noexec, which explains the script error there. And the current session does not have the docker group yet, although the account does.
+
+**`namei` not installed?** On any system: `ls -ld / /DIR /DIR/FILE` (same mode, owner and group columns, but you name each directory of the path yourself, from / down)
+
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **Fix:**
 
@@ -1315,6 +1325,8 @@ debug1: Authentications that can continue: publickey
 ```
 
 **What the output tells you:** the home directory is group-writable (775) and authorized_keys belongs to root. Either is enough for StrictModes to refuse the key, even though the client offers the right one.
+
+**`namei` not installed?** On any system: `ls -ld / /DIR /DIR/FILE` (same mode, owner and group columns, but you name each directory of the path yourself, from / down)
 
 **Fix:**
 
@@ -1599,6 +1611,8 @@ full avg10=79.45 avg60=76.80 avg300=62.11 total=6022918877
 ```
 
 **What the output tells you:** 33 tasks are blocked, CPUs are 41% idle with 54% I/O wait, and the disk takes 856 ms per write with a queue of 178 and 100% utilisation. An rsync backup and the kernel's flush thread are writing faster than the disk can absorb, and Postgres waits behind them. The load is a storage problem.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Fix:**
 
@@ -1943,6 +1957,8 @@ Filesystem                        Type  Size  Used Avail Use% Mounted on
 
 **What the output tells you:** the disk is already 100 GB, but partition sda3 is still 48 GB and the VG has no free space. You need to grow the partition, then the PV, then the LV and the filesystem. (On a fresh install where `vgs` shows VFree of about 50 GB, you only need the last step.)
 
+**`lsblk` not installed?** On any system: `cat /proc/partitions` (block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point)
+
 **Fix:** first make sure the virtual disk itself is bigger, then grow each layer.
 
 <div class="env" data-env="onprem" markdown="1">
@@ -2109,6 +2125,8 @@ TARGET      SOURCE                   OPTIONS
 ```
 
 **What the output tells you:** the export was recreated at 09:41 (a new directory with a new inode), so every client handle that pointed at the old directory is now stale. The client mount itself is healthy; it just has to forget the old handles.
+
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **Fix:**
 

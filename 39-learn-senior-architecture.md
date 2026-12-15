@@ -401,6 +401,8 @@ and the database living on the same host as the apps. None of this is wrong for 
 platform, but every line is a SPOF and should appear in the risk register (section 9) with a
 decision: fix it, or accept it and write down the recovery time.
 
+**`resolvectl` not installed?** On any system: `getent hosts HOST` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — Build it.** On dok-01, run a container that needs DNS at runtime:
@@ -5583,6 +5585,8 @@ status-provider.example.net.
 → The status page is hosted by a provider outside your network, on a different address from the
 shop. If it resolved to 203.0.113.10, a dok-prod-01 outage would take the status page down with
 everything else.
+
+**`dig` not installed?** On any system: `getent hosts status.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Hands-on lab (no VM needed)**
 

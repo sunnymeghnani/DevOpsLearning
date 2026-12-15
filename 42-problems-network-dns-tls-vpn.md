@@ -227,6 +227,8 @@ IDX LINK    TYPE     OPERATIONAL SETUP
 
 **What the output tells you:** ens19 has no carrier and stays "configuring" forever, so the wait service burns its full timeout.
 
+**`networkctl` not installed?** On any system: `ip addr` (the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state)
+
 **Fix:**
 
 ```yaml
@@ -399,6 +401,8 @@ enp4s0           UP             3c:ec:ef:12:34:56 <BROADCAST,MULTICAST,UP,LOWER_
 
 **What it means:** one NIC, enp4s0 at this boot, with carrier. `NO-CARRIER` or `Link detected: no` stops you here (cable, port, switch). A USB adapter appears as `enx` plus its MAC. **Why this step:** a config naming an interface not in this list can't work. **Next step:** link up → Step 2; link down → reseat or swap the cable first.
 
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
+
 **Step 2 — Address and route (L3).** **Goal:** see what the box really holds right now.
 
 ```bash
@@ -540,6 +544,8 @@ www.example.com: resolve call failed: No appropriate name servers or networks fo
 ```
 
 **What the output tells you:** resolv.conf points at a leftover resolvconf file ("resolv.conf mode: foreign"), and ens18 has no DNS servers at all ("Current Scopes: none"), so even resolved has nobody to ask. Two problems, both on the host, none on the network.
+
+**`resolvectl` not installed?** On any system: `getent hosts www.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Fix:**
 
@@ -1035,6 +1041,8 @@ curl -s -o /dev/null -w '%{http_code}\n' --resolve www.example.com:443:10.0.1.10
 ```
 
 **What the output tells you:** the LAN client gets the public address and can't reach it, but the same request sent straight to 10.0.1.10 works. The server and certificate are fine; only the path through the public address is broken from the inside.
+
+**`dig` not installed?** On any system: `getent hosts www.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Fix:**
 
@@ -1762,6 +1770,10 @@ Current DNS Server: 2001:db8:10::1
 
 **What the output tells you:** resolved holds port 53 on loopback, which blocks the Docker publish; the client got two DNS servers, Pi-hole and the router's IPv6 address, and it is currently using the router, so filtering is bypassed whenever the client prefers IPv6.
 
+**`resolvectl` not installed?** On any system: `getent hosts HOST` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
+**`dig` not installed?** On any system: `getent hosts whoami.akamai.net` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 **Fix:**
 
 ```yaml
@@ -2086,6 +2098,8 @@ sudo ss -lunp 'sport = :3478'
 ```
 
 **What the output tells you:** the HTTP side is up, but server_url is the internal container address (clients are told to use a URL they can't reach), the name resolves to a CDN proxy address (198.51.100.200) rather than your server, and nothing listens on UDP 3478 on the host because the port isn't published.
+
+**`dig` not installed?** On any system: `getent hosts headscale.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Fix:**
 

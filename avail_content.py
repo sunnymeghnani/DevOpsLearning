@@ -61,8 +61,6 @@ EXC_KINDS = ("covered", "not-applicable")
 EXC_REASON_MAX = 110
 # modules whose places are not required yet; each content batch removes its own modules
 PENDING = (
-    "39-learn-senior-architecture.md", "41-problems-linux-systems.md",
-    "42-problems-network-dns-tls-vpn.md", "43-traefik-and-reverse-proxies.md",
     "45-dokploy-and-self-hosted-paas.md", "46-problems-kubernetes.md", "48-wazuh-and-security-tools.md",
     "49-observability-stack-problems.md", "50-problems-cloud-iac-proxmox.md",
     "51-problems-databases-storage-backup.md", "52-devops-day-to-day.md",
