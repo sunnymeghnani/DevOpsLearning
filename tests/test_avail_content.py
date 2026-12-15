@@ -181,6 +181,14 @@ class Finder(unittest.TestCase):
         nested = ["", "**What it means:**", "", "- a", "- Other causes:", ""] + table + ["", "Later."]
         self.assertEqual(C.insert_after(cmd + nested, 3), 12)          # after the table (10..12), not the lead
 
+    def test_a_bracketed_note_under_the_output_belongs_to_it(self):
+        cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
+        out = ["", F, "93.184.216.34", F]                               # 4..7
+        explained = ["", "**What it means:**", "", "- a", "- b", "", "Later."]
+        self.assertEqual(C.insert_after(cmd + out + ["", "(Columns removed for width.)"] + explained, 3), 14)
+        self.assertEqual(C.insert_after(cmd + out + ["", "(Trimmed by hand", "for width.)"] + explained, 3), 15)
+        self.assertEqual(C.insert_after(cmd + ["", "(Run it as root.)", "", "Later."], 3), 5)   # no output: prose
+
     def test_two_words_in_one_block_keep_first_appearance_order(self):
         block = text(F + "bash", "vmstat 1 5; iostat -xz 1 3", "iostat -d", F)
         self.assertEqual(C.block_words(block, WORDS), ["vmstat", "iostat"])
