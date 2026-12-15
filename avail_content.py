@@ -12,8 +12,8 @@ Where the line goes (insert_after; the guard checks the same walk): after the fi
 past its sample output and past the prose that explains it.
   * Sample output: an output fence ("", text, console, output), perhaps after a label such as "Example:",
     that holds no command, or only commands the block itself runs, compared by command word (a "$ cmd"
-    transcript of the block, often with other values). A one-paragraph note in round brackets right under
-    an output fence ("(Discard columns removed for width.)") belongs to the output.
+    transcript of the block, often with other values). A bracketed block (a note) right under an output
+    fence ("(Discard columns removed for width.)") belongs to the output.
   * The explanation: the paragraphs, list items, table rows, quotes and blank lines that follow, up to the
     next fence, heading or end of the section; the line goes after the last of them. A label (such as
     "Run:") that introduces the next fence stays with its fence: the line goes before it. A run of "→"
@@ -249,7 +249,8 @@ def _prose_block(rows: list[str], j: int) -> int:
 
 
 def _is_note(rows: list[str], j: int) -> bool:
-    """The paragraph that starts on line j is a note in round brackets: "(Discard columns removed for width.)"."""
+    """The block of non-blank lines that starts on line j is a bracketed block, a note: its first line starts
+    with "(" and its last line ends with ")", as "(Discard columns removed for width.)"."""
     last = _prose_block(rows, j)
     return rows[j - 1].lstrip().startswith("(") and rows[last - 1].rstrip().endswith(")")
 
@@ -285,11 +286,13 @@ def _placement(rows: list[str], close: int) -> tuple[int, int]:
         start, last = j, _prose_block(rows, j)
         if start == last and BOLD_LINE_RE.match(rows[j - 1].strip()) and not _ends_colon(rows[j - 1]):
             return pos, j                                    # a bold pseudo-heading ends the walk like a heading
-        k, arrows = _next_nonblank(rows, last), _is_arrow(rows[j - 1])
+        # took_arrow: some block taken so far (the first, or one a lead brought in) starts with "→"; from then
+        # on each next "→" paragraph joins the explanation, also after a table a "→ …:" paragraph introduced
+        k, took_arrow = _next_nonblank(rows, last), _is_arrow(rows[j - 1])
         while k is not None and not _ends_prose(rows[k - 1]) and (
-                _ends_colon(rows[last - 1]) or (arrows and _is_arrow(rows[k - 1]))):
+                _ends_colon(rows[last - 1]) or (took_arrow and _is_arrow(rows[k - 1]))):
             start, last = k, _prose_block(rows, k)           # a lead and the block it introduces (perhaps a lead),
-            arrows = arrows or _is_arrow(rows[k - 1])        # or the next paragraph of a "→" run
+            took_arrow = took_arrow or _is_arrow(rows[k - 1])   # or the next paragraph of a "→" run
             k = _next_nonblank(rows, last)
         stop = k or len(rows) + 1
         intro = _ends_colon(rows[last - 1])

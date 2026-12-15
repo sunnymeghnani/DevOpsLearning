@@ -188,6 +188,12 @@ class Finder(unittest.TestCase):
         self.assertEqual(C.insert_after(cmd + out + ["", "(Columns removed for width.)"] + explained, 3), 14)
         self.assertEqual(C.insert_after(cmd + out + ["", "(Trimmed by hand", "for width.)"] + explained, 3), 15)
         self.assertEqual(C.insert_after(cmd + ["", "(Run it as root.)", "", "Later."], 3), 5)   # no output: prose
+        # not a note: the explanation itself, line 9 (the line goes after it, not after "- b" on 14)
+        for para in ("(Columns removed for width; see below.", "The name resolves (one A record)"):
+            with self.subTest(para=para):
+                self.assertEqual(C.insert_after(cmd + out + ["", para] + explained, 3), 9)
+        # only one note, right under the output fence: a second bracketed paragraph (11) is the explanation
+        self.assertEqual(C.insert_after(cmd + out + ["", "(Note one.)", "", "(Note two.)"] + explained, 3), 11)
 
     def test_a_run_of_arrow_paragraphs_is_one_explanation(self):
         cmd = [F + "bash", "dig example.com", F]                        # closing fence on line 3
@@ -197,6 +203,10 @@ class Finder(unittest.TestCase):
         self.assertEqual(C.insert_after(cmd + out + arrows, 3), 20)    # the last arrow and its table (18..20)
         self.assertEqual(C.insert_after(cmd + ["", "→ One.", "", "→ Two.", "", "Later."], 3), 7)
         self.assertEqual(C.insert_after(cmd + ["", "Prose.", "", "→ Not under a lead.", ""], 3), 5)
+        # the run starts at any "→" block taken, a lead's too, and goes on past a table an arrow introduced
+        self.assertEqual(C.insert_after(cmd + out + ["", "Lead:", "", "→ a", "", "→ b", "", "Later."], 3), 13)
+        self.assertEqual(C.insert_after(cmd + out + ["", "Lead:", "", "→ a:", "", "| x |", "", "→ b", "", "Later."],
+                                        3), 15)
 
     def test_two_words_in_one_block_keep_first_appearance_order(self):
         block = text(F + "bash", "vmstat 1 5; iostat -xz 1 3", "iostat -d", F)
