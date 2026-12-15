@@ -250,7 +250,7 @@ def _placement(rows: list[str], close: int) -> tuple[int, int]:
     """(where the added line goes, the line the walk stopped on) for the block whose closing fence is `close`.
     The walk crosses the block's sample-output run, then takes the first explanation: one block of non-blank
     lines, plus the block after it when the first ends with ":" (a lead such as "Key columns:") and no fence
-    follows. When the explanation ends with ":" right before a fence, it is that fence's label: the line goes
+    follows, and so on while the block taken ends with ":" too (a list item that leads a table). When the explanation ends with ":" right before a fence, it is that fence's label: the line goes
     before it (after the lead, or right after the output). A sample-output fence right after the explanation
     is crossed too, and the walk starts again past it; any other fence stops the walk. A ":" test ignores
     trailing * and _ ("**What it means:**"). A first block that is one bold line not ending with ":"
@@ -267,8 +267,8 @@ def _placement(rows: list[str], close: int) -> tuple[int, int]:
         if start == last and BOLD_LINE_RE.match(rows[j - 1].strip()) and not _ends_colon(rows[j - 1]):
             return pos, j                                    # a bold pseudo-heading ends the walk like a heading
         k = _next_nonblank(rows, last)
-        if _ends_colon(rows[last - 1]) and k is not None and not _ends_prose(rows[k - 1]):
-            start, last = k, _prose_block(rows, k)           # a lead and the block it introduces
+        while _ends_colon(rows[last - 1]) and k is not None and not _ends_prose(rows[k - 1]):
+            start, last = k, _prose_block(rows, k)           # a lead and the block it introduces, perhaps a lead too
             k = _next_nonblank(rows, last)
         stop = k or len(rows) + 1
         intro = _ends_colon(rows[last - 1])
