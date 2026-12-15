@@ -825,6 +825,16 @@ a[data-missing] { color: var(--fg-dim); text-decoration: underline dotted; curso
     box-shadow: 0 0 30px var(--shadow-strong); }
   #main { margin-left: 0; padding: calc(var(--tb-total) + 16px) var(--gutter) 60px; }
   #hamburger { display: inline-flex; }
+  /* the top bar on two rows that always fit (360 to 900px): menu, icon, search, map and theme buttons, then the
+     on-premise/cloud switch alone; --tb is their sum with the bottom edge (8 + 38 + 6 + 0 + 6 + 30 + 8 + 1), which the
+     sidebar, the page's top padding and the scroll margins read; the bar still grows with its content (larger text) */
+  :root { --tb: 97px; }
+  #topbar { height: auto; min-height: var(--tb-total); gap: 6px 10px; }
+  #topbar::before { content: ""; order: 1; flex-basis: 100%; }
+  .brand-text { display: none; }
+  #map-btn .lbl { display: none; }
+  #topbar #search { flex-basis: 0; }
+  #topbar .env-switch { order: 2; height: 30px; }
 }
 
 /* ---------- sidebar ---------- */

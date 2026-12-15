@@ -379,6 +379,39 @@ class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
         self.assertRegex(css, r"min-height:44px")
         self.assertRegex(phone, r"\.sym-chip\{[^}]*min-height:44px")    # spec 8.7: touch targets on phones
 
+    def test_phone_top_bar_keeps_every_row_inside(self):           # I1: 360 to 900px, the sidebar button on screen
+        import build_site
+        css = minify_css(re.sub(r"__[A-Z_]+__", "", re.search(r"<style>(.*?)</style>", build_site.TEMPLATE, re.S).group(1)))
+        blocks = re.findall(r"@media \(max-width:900px\)\{(.*?\})\}", css)
+        self.assertEqual(len(blocks), 1)                          # the existing block only (DesktopOnlyPage)
+        phone = {s: b for s, b, _, _ in css_rules(blocks[0])}
+        base = {}
+        for s, b, _, _ in css_rules(css):
+            base.setdefault(s, b)                                 # the first rule of a selector: outside the phone block
+        px = lambda body, prop: [float(v) for v in re.search(r"(?<![-\w])" + prop + r":([\d. px]+?)(?:;|$)", body).group(1).replace("px", "").split()]  # noqa: E731
+        self.assertIn("height:auto", phone["#topbar"])           # the bar grows to its rows: none is cut off
+        self.assertIn("min-height:var(--tb-total)", phone["#topbar"])
+        self.assertIn("display:none", phone[".brand-text"])     # row 1: menu, icon, search, map and theme buttons
+        self.assertIn("display:none", phone["#map-btn .lbl"])
+        self.assertRegex(phone["#topbar #search"], r"flex-basis:0")   # takes what is left (beats the later #search rule)
+        self.assertRegex(phone["#topbar::before"], r'content:"";order:1;flex-basis:100%')   # a line break ...
+        self.assertIn("order:2", phone["#topbar .env-switch"])   # ... then the switch alone on row 2 (not the map's)
+        sw = px(phone["#topbar .env-switch"], "height")[0]
+        pad_y, pad_x = px(base["#topbar"], "padding")
+        row_gap, col_gap = px(phone["#topbar"], "gap")
+        btn = px(base[".tb-btn"], "height")[0]
+        tb = px(phone[":root"], "--tb")[0]
+        edge = float(re.search(r"border-bottom:(\d+)px", base["#topbar"]).group(1))   # "1px solid var(--border)"
+        # two rows (38px buttons, the 30px switch) and the zero-height break between them, two row gaps, the padding and
+        # the bottom edge (measured in Chromium at 360, 375, 768 and 874px: every row inside the bar, the bar 97px)
+        self.assertEqual(tb, pad_y * 2 + btn + 2 * row_gap + sw + edge, (tb, pad_y, btn, row_gap, sw, edge))
+        emoji, search_min, switch_w = 22, 120, 210               # the brand's 🧰 at 15px; a usable box; Both/On-prem/Cloud
+        for width in (360, 375, 768, 874, 900):
+            row1 = 2 * pad_x + 3 * btn + emoji + 4 * col_gap      # hamburger, map and theme buttons, brand, gaps
+            self.assertGreaterEqual(width - row1, search_min, width)
+            self.assertLessEqual(switch_w, width - 2 * pad_x, width)
+        self.assertIn("display:inline-flex", phone["#hamburger"])
+
     def test_phone_header_stacks_rail_inside_and_names_wrap(self):  # spec 8.7 phone
         from site_ui import UI_CSS
         import site_view
