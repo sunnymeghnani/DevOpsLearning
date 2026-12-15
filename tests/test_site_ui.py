@@ -6,6 +6,7 @@ from pathlib import Path
 
 import markdown
 
+from page_slim import minify_css
 from site_ui import decorate_body, decorate_code, top_level_h2, wrap_submodules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,6 +111,27 @@ class Symptoms(unittest.TestCase):
 
 
 TEMPLATE_MOTION_BEFORE = 7    # transition/animation declarations in TEMPLATE's <style> before Task 8 (counted at 636c8b5)
+
+
+def css_rules(css, reduce=False, pr=False):
+    """(selector, body, inside_reduce, inside_print) for every rule of minified CSS. A nested at-rule (@media,
+    @supports, @keyframes, the @page inside print) passes its flags down to the rules in it."""
+    out, i = [], 0
+    while True:
+        j = css.find("{", i)
+        if j < 0:
+            return out
+        head, k, depth = css[i:j].strip(), j + 1, 1
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[k], 0)
+            k += 1
+        inner = css[j + 1:k - 1]
+        if head.startswith("@") and "{" in inner:
+            out += css_rules(inner, reduce or ("prefers-reduced-motion" in head and "reduce" in head),
+                             pr or head.startswith("@media print"))
+        else:
+            out.append((head, inner, reduce, pr))
+        i = k
 
 
 class Looks(unittest.TestCase):                    # Task 8: component looks (spec 8.2, 8.4 to 8.6)
@@ -224,6 +246,133 @@ class Looks(unittest.TestCase):                    # Task 8: component looks (sp
         for sel in (".tb-btn {", "#q {", ".env-switch {", ".env-switch button + button {"):
             rule = build_site.TEMPLATE.split("\n" + sel, 1)[1].split("}", 1)[0]
             self.assertIn(edge.split("border: ")[1], rule, sel)               # border, or the divider's border-left
+
+
+class MotionPrintPhone(unittest.TestCase):         # Task 9: spec 8.6 and 8.7
+    def test_all_ui_motion_is_off_under_reduced_motion(self):       # spec 11.2 #10
+        from site_ui import UI_CSS
+        import site_view
+        rules = css_rules(UI_CSS + site_view.VIEW_CSS)
+        off = " ".join(s for s, body, reduce, _ in rules if reduce and re.search(r"(transition|animation):none", body))
+        for sel, body, reduce, pr in rules:
+            if not reduce and not pr and re.search(r"(?<![-\w])(transition|animation):(?!none)", body):
+                for one in sel.split(","):
+                    self.assertIn(one, off, one)
+        self.assertRegex(UI_CSS, r"prefers-reduced-motion: ?reduce\)\{[^@]*\.js-anim \.subm[^{]*\{opacity:1")
+
+    def test_reduced_motion_is_one_block_per_file_and_covers_the_template(self):
+        from site_ui import UI_CSS
+        import build_site, site_view
+        self.assertEqual(UI_CSS.count("prefers-reduced-motion"), 1)
+        self.assertEqual(site_view.VIEW_CSS.count("prefers-reduced-motion"), 1)
+        rules = css_rules(UI_CSS)
+        off = {one for s, body, reduce, _ in rules if reduce and "transition:none" in body for one in s.split(",")}
+        # the template's own transitions (sidebar drawer, chevron, copy button) stop too; .jb-pop has its own rule,
+        # and .flash is a colour fade that marks the jump target, not a movement
+        css = minify_css(re.sub(r"__[A-Z_]+__", "", re.search(r"<style>(.*?)</style>", build_site.TEMPLATE, re.S).group(1)))
+        for sel, body, reduce, pr in css_rules(css):
+            if not reduce and re.search(r"(?<![-\w])transition:(?!none)", body):
+                for one in sel.split(","):
+                    self.assertIn(one, off, one)
+
+    def test_print_shows_one_module_plainly(self):                  # spec 11.2 #11
+        from site_ui import UI_CSS
+        import site_view, focus_site
+        hidden = ",".join(s for s, b, _, pr in css_rules(UI_CSS + site_view.VIEW_CSS) if pr and "display:none" in b)
+        for sel in (".vw-end", ".sym", "#topbar", "#sidebar", "#totop", ".backnav", ".subm::before"):
+            self.assertIn(sel, hidden, sel)
+        for s, b, _, pr in css_rules(UI_CSS + site_view.VIEW_CSS + focus_site.FOCUS_CSS):
+            if pr and "data-fx-off" in s:
+                self.assertIn("display:none", b, s)                   # print never un-hides another module
+        self.assertRegex(UI_CSS, r"@media print\{.*\.sym-src\{[^}]*position:static", re.S)   # the sentence prints as text
+
+    def test_print_hides_the_chrome_whatever_its_state(self):        # #totop.show, the scrim, the copy buttons
+        from site_ui import UI_CSS
+        rule = [b for s, b, _, pr in css_rules(UI_CSS) if pr and "#totop" in s.split(",")]
+        self.assertEqual(len(rule), 1)
+        self.assertIn("display:none!important", rule[0])
+        hidden = [s for s, b, _, pr in css_rules(UI_CSS) if pr and "#totop" in s.split(",")][0].split(",")
+        for sel in ("#scrim", "#readbar", "body::before", ".copy-btn", ".card-print-btn", ".hero-tile", "#topbar",
+                    "#sidebar", ".backnav", ".vw-end", ".sym", ".subm::before"):
+            self.assertIn(sel, hidden, sel)
+        self.assertNotIn(".sym-src", hidden)
+
+    def test_print_puts_the_symptoms_sentence_back_in_the_flow(self):   # carry: clipped under sym-on on screen
+        from site_ui import UI_CSS
+        rules = css_rules(UI_CSS)
+        screen = [b for s, b, _, pr in rules if not pr and s == ".sym-on .sym-src"]
+        printed = [b for s, b, _, pr in rules if pr and s == ".sym-on .sym-src"]
+        self.assertEqual((len(screen), len(printed)), (1, 1))
+        self.assertIn("position:absolute", screen[0])
+        for decl in ("position:static", "width:auto", "height:auto", "overflow:visible", "clip:auto", "white-space:normal",
+                     "margin:1em 0"):
+            self.assertIn(decl, printed[0], decl)                     # every part of the clip undone
+
+    def test_print_is_black_on_white_and_the_glow_title_shows(self):    # carry: the title's fill is transparent in Glow
+        from site_ui import UI_CSS
+        rules = [(s, b) for s, b, _, pr in css_rules(UI_CSS) if pr]
+        ink = [b for s, b in rules if "#main *" in s.split(",")]
+        self.assertEqual(len(ink), 1)
+        for decl in ("color:#000!important", "-webkit-text-fill-color:#000!important", "background:none!important",
+                     "box-shadow:none!important", "text-shadow:none!important", "filter:none!important"):
+            self.assertIn(decl, ink[0], decl)
+        sel = [s for s, b in rules if "#main *" in s.split(",")][0].split(",")
+        self.assertIn("#main ::before", sel)                          # labels, badges and glows drawn by pseudo-elements
+        self.assertIn("#main ::after", sel)
+        self.assertRegex(UI_CSS, r"@media print\{[^@]*html,body\{background:#fff!important;color:#000")
+        self.assertRegex(UI_CSS, r"@media print\{[^@]*#main\{margin:0;padding:0")
+        # the module colour is a thin rule under the title; the selected title keeps its own ink (not touched here)
+        self.assertRegex(UI_CSS, r"@media print\{[^@]*\.mod-section \.mod-hero h1\{border-bottom:2px solid var\(--tone\)")
+        self.assertIn(".mod-section .mod-hero h1::selection{-webkit-text-fill-color:var(--on-accent)}", UI_CSS)
+        # commands and output keep a visible edge, dashed for output, and long lines wrap instead of being cut
+        self.assertRegex(UI_CSS, r"@media print\{[^@]*#main pre\{[^}]*border:1px solid #555")
+        self.assertRegex(UI_CSS, r'@media print\{[^@]*#main pre\[data-lang="output"\]\{border:1px dashed #555')
+        self.assertRegex(UI_CSS, r"@media print\{[^@]*#main pre,#main pre code\{white-space:pre-wrap")
+        # the PROTECT card's print rules are as they were
+        self.assertIn("body.printing-card > *:not(#print-card){display:none !important}", UI_CSS)
+
+    def test_print_keeps_the_badge_numbers(self):                       # carry (Review Focus 4): lock + print
+        """A card locked in learning mode is hidden ([data-fx-off], screen and print); its lock note counts for it on
+        screen. focus_site.py hides the note in print, and a display:none box does not count, so every later badge
+        would print one lower. In a numbered section the note stays in print as an empty, invisible box: it counts."""
+        from site_ui import UI_CSS
+        import focus_site, site_view
+        printed = [(s, b) for s, b, _, pr in css_rules(UI_CSS + site_view.VIEW_CSS + focus_site.FOCUS_CSS) if pr]
+        self.assertTrue(any(".fx-lock" in s.split(",") and "display:none" in b for s, b in printed))   # why
+        lock = [b for s, b in printed if s == "[data-num] > .fx-lock"]
+        self.assertEqual(len(lock), 1)                    # (0,2,0) beats focus_site's .fx-lock (0,1,0), both !important
+        for decl in ("display:block!important", "visibility:hidden", "height:0", "overflow:hidden", "margin:0",
+                     "padding:0", "border:0"):
+            self.assertIn(decl, lock[0], decl)
+        for s, b in printed:
+            self.assertNotIn("counter-", b, s)            # print never counts differently
+            if "display:none" in b:                       # ... and never hides a card, which would skip a number
+                for one in s.split(","):
+                    self.assertNotRegex(one.strip(), r"(^|[ >+~])\.subm(\.[\w-]+|\[[^\]]*\])*$", one)
+
+    def test_keyboard_and_phone_rules(self):
+        from site_ui import UI_CSS
+        import site_view
+        css = UI_CSS + site_view.VIEW_CSS
+        for sel in (".sym-chip:focus-visible", ".vw-end button:focus-visible"):
+            self.assertRegex(css, re.escape(sel) + r"\{[^}]*outline:2px")
+        phone = re.search(r"@media \(max-width:900px\)\{(.*?\})\}", UI_CSS, re.S).group(1)
+        self.assertIn(".mod-hero", phone)
+        self.assertRegex(css, r"min-height:44px")
+        self.assertRegex(phone, r"\.sym-chip\{[^}]*min-height:44px")    # spec 8.7: touch targets on phones
+
+    def test_phone_header_stacks_rail_inside_and_names_wrap(self):  # spec 8.7 phone
+        from site_ui import UI_CSS
+        import site_view
+        for css in (UI_CSS, site_view.VIEW_CSS):
+            self.assertEqual(css.count("max-width:900px"), 1)        # one phone block per file
+            self.assertNotRegex(css, r"@media \(max-width: ?(?!900)")
+        phone = dict((s, b) for s, b, _, _ in css_rules(re.search(r"@media \(max-width:900px\)\{.*?\}\}", UI_CSS).group(0)))
+        self.assertIn("flex-direction:column", phone[".mod-hero"])  # the tile above the title
+        self.assertRegex(phone[".subm::before"], r"left:[1-9]")       # inside the card's 1px edge
+        wrap = [s for s, b in phone.items() if "overflow-wrap:anywhere" in b][0].split(",")
+        for sel in (".crumb", ".mod-section .mod-hero h1", ".vw-end button"):
+            self.assertIn(sel, wrap, sel)
 
 
 class BuiltPage(unittest.TestCase):

@@ -859,15 +859,46 @@ blockquote.tip { --c: var(--t-violet); } blockquote.info { --c: var(--t-blue); }
               conic-gradient(var(--tone) calc(var(--p, 0) * 1turn), color-mix(in srgb, var(--fg-dim) 22%, transparent) 0);
   box-shadow: 0 8px 24px -8px var(--shadow-strong); }
 
+/* phone (spec 8.7), the template's drawer breakpoint and the only phone block in this file (DesktopOnlyPage): the header
+   stacks, chips and the end card's buttons are 44px touch targets, the rail moves inside the card's edge, long names wrap.
+   It comes before print, which wins where both apply (a printed page is narrower than 900px). */
+@media (max-width: 900px) {
+  .mod-hero { flex-direction: column; align-items: flex-start; gap: 14px; padding: 18px; }
+  .mod-section .mod-hero h1 { font-size: 25px; }
+  .crumb, .mod-section .mod-hero h1, .vw-end button { overflow-wrap: anywhere; }
+  .sym-chip { min-height: 44px; }
+  .subm { padding: 0 16px 12px; } .subm > h2 { margin: 0 -16px 14px; padding: 15px 16px 12px; }
+  .subm::before { left: 3px; } .subm > h3::before { left: -12px; }
+}
+/* the one reduced-motion block (spec 8.6): every transition and animation in this file, and the template's drawer,
+   chevron and copy button; site_view.py's end card has its own line. The three loops stop. */
 @media (prefers-reduced-motion: reduce) {
   body::before, .mt-spin, #topbar::after { animation: none; }
   .js-anim .subm, .js-anim .subm > h2, .js-anim .subm > h2::before { opacity: 1; transition: none; }
   .js-anim .subm > h2 { background-size: 100% 100%; } .js-anim .subm > h2::before { transform: rotate(45deg); }
-  body, .subm, .subm::before, .subm::after, #main pre, .lcard, .mod-btn { transition: none; }
+  body, .subm, .subm::before, .subm::after, #main pre, .lcard, .lcard::after, .mod-btn, .mod-btn .mod-icon, #map-btn,
+  .map-banner-btn, .mod-section p a, .mod-section li a, .mod-section td a, #main details, #main details > summary::before,
+  #sidebar, #sidebar.open, .chev, .copy-btn { transition: none; }
   #main p.alt-tip, #main p.alt-tip::before { transition: none; } #main p.alt-tip:hover::before { transform: none; }
 }
+/* print (spec 8.7): the shown module only (the view's [data-fx-off] holds in print), black on white, no glow, band,
+   shadow or chrome; the module colour is a thin rule under the title; commands and output keep an edge, dashed for
+   output; the symptoms sentence prints as text. A locked card's note (focus_site.py hides it in print) stays as an empty
+   box in a numbered section, so it still counts and the badges print as the screen shows them. */
 @media print {
-  body::before, #readbar { display: none; }
+  body::before, #readbar, #topbar, #sidebar, #scrim, #totop, .backnav, .vw-end, .sym, .subm::before, .hero-tile, .copy-btn,
+  .card-print-btn { display: none!important; }
+  html, body { background: #fff!important; color: #000!important; }
+  #main { margin: 0; padding: 0; }
+  #main *, #main ::before, #main ::after { color: #000!important; -webkit-text-fill-color: #000!important;
+    background: none!important; box-shadow: none!important; text-shadow: none!important; filter: none!important; }
+  .mod-hero { padding: 0; border: 0; border-radius: 0; }
+  .mod-section .mod-hero h1 { border-bottom: 2px solid var(--tone); padding-bottom: 6px; }
+  .subm { padding: 0; border: 0; border-radius: 0; } .subm > h2 { margin: 0 0 10px; padding: 0 0 6px; }
+  #main pre { border: 1px solid #555; } #main pre[data-lang="output"] { border: 1px dashed #555; }
+  #main pre, #main pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sym-on .sym-src { position: static; width: auto; height: auto; margin: 1em 0; overflow: visible; clip: auto; white-space: normal; }
+  [data-num] > .fx-lock { display: block!important; visibility: hidden; height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
   #main p.alt-tip { background: none; border: 0; padding: 0; color: inherit; } #main p.alt-tip::before { display: none; }
   .js-anim .subm { opacity: 1 !important; }
   body.printing-card > *:not(#print-card) { display: none !important; }
