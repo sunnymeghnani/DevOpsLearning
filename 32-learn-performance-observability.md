@@ -210,6 +210,8 @@ procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
 → On a 4-vCPU VM, `r` = 9 means nine runnable tasks for four CPUs: utilization is ~99%
 (`us`+`sy`) **and** the CPU is saturated (five tasks waiting at any moment).
 
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — Start a tiny web server and measure baseline latency.** In terminal 1 start a
@@ -788,6 +790,8 @@ pidstat 1
 
 → The only active process is mysqld (and the ext4 journal thread working for it).
 
+**`pidstat` not installed?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
+
 ```bash
 iostat -xz 1
 ```
@@ -804,6 +808,8 @@ sda              2.00     32.00     0.00   0.00    4.50    16.00  412.00  52736.
 law check: (2 × 4.5 + 412 × 38.62 + 38 × 12.4) / 1000 ≈ 16.4 = `aqu-sz`. The disk is
 saturated. On a single HDD or a slow virtual disk, 50 MB/s of synchronous-ish writes is
 plausible as the ceiling.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 ```bash
 free -m
@@ -2778,6 +2784,8 @@ sdc       500G    1 iscsi  LIO-ORG lun0
 → `sdc` is an iSCSI LUN: its latency includes the network and the remote array. Monitor
 it like a network dependency, not a local disk.
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — Measure your lab disks** with the fio latency test from the last topic of this
@@ -3121,6 +3129,8 @@ server's NIC negotiated **100 Mb/s half duplex** with thousands of RX errors, ca
 errors and collisions: a bad cable, a bad switch port or forced speed on one side. This is
 one of the most common on-prem "network is slow" root causes and no amount of TCP tuning
 helps. Fix the physical layer, then re-run iperf3.
+
+**`ethtool` not installed?** On any system: `grep . /sys/class/net/IFACE/operstate /sys/class/net/IFACE/statistics/*_errors` (link state and the kernel's error counters; a physical NIC's speed is in /sys/class/net/IFACE/speed)
 
 **Hands-on lab (test VM only)**
 
@@ -3719,6 +3729,8 @@ docker version --format '{{.Server.Version}}' 2>/dev/null
 # during the test: watch both machines
 sudo sixty-seconds 5                    # the §2 script, on target and on load generator
 ```
+
+**`lsb_release` not installed?** On any system: `cat /etc/os-release` (same facts as KEY=value lines; the codename is VERSION_CODENAME where the system sets one)
 
 **Hands-on lab (test VM only)**
 
@@ -7233,6 +7245,8 @@ second, but together with `si`/`so` from vmstat this is swap traffic, not applic
 `available` is 64 MB and 1.4 GB of swap is in use and growing. The network is idle with no
 retransmits. The verdict is forming: memory saturation, with the disk saturated as a
 consequence.
+
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 **Why this step (now):** USE means every resource, every time. Here the disk also looks
 saturated; only the combination with `si`/`so` and `available` shows it is a consequence,

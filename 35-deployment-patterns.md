@@ -2256,6 +2256,8 @@ Server: Apache/2.4.58 (Ubuntu)
 
 **What it means:** the vendor sites go to .11 (Apache), the Dokploy apps to .10 (Traefik). Each public IP needs its own NAT rule on the edge firewall.
 
+**`dig` not installed?** On any system: `getent hosts shop.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 **Why this step (now):** both servers are now independently reachable on standard ports, which is the whole point of P8.
 
 **Next step:** document both addresses in PORTS.md, then the section 6 checklist.

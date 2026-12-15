@@ -810,6 +810,8 @@ VPC router at subnet base + 1, DNS is the Amazon resolver at VPC base + 2, there
 the interface (the IGW translates it), and UFW is off, so the SG is the only firewall until you
 turn UFW on.
 
+**`resolvectl` not installed?** On any system: `getent hosts HOST` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
+
 **Hands-on lab (test VM / sandbox account only)**
 
 **Step 1 — Build it.** Draw your current on-prem Apache/Dokploy/Harbor/PostgreSQL stack and write
@@ -2248,6 +2250,8 @@ curl -sv --connect-timeout 5 http://lab.example.com:81/ -o /dev/null
 **What it means:** the name resolves, so DNS is not the first suspect. "Timed out" means no
 answer at all; a closed port would print `Connection refused` immediately.
 
+**`dig` not installed?** On any system: `getent hosts lab.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
 **Why this step (now):** the three answers (no name, timeout, refused) point to three different
 layers. Thirty seconds here prevents an hour in the wrong console.
 
@@ -2826,6 +2830,8 @@ volume is writing at about 3,000 IOPS and 118 MB/s with a queue of 32 and 11 ms 
 is pinned at exactly its provisioned gp3 limits. This is not a broken disk; it is a full one.
 The fix is to provision more IOPS or throughput, not to tune the filesystem.
 
+**`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
+
 **Hands-on lab (test VM / sandbox account only)**
 
 **Step 1 — Build it.** Attach a 20 GiB gp3 volume, format it ext4, mount it on `/data`. Run
@@ -2852,6 +2858,8 @@ Filesystem      Size  Used Avail Use% Mounted on
 ```
 
 The block device is 40G but the filesystem still says 20G.
+
+**`lsblk` not installed?** On any system: `cat /proc/partitions` (block devices and their sizes in 1 KiB blocks only; no tree, filesystem type, UUID or mount point)
 
 **Step 3 — Fix it.** Grow the filesystem: `sudo resize2fs /dev/nvme1n1` (ext4 on a whole disk;
 for a partition, first `sudo growpart /dev/nvme0n1 1`; for XFS, `sudo xfs_growfs /data`). Rerun
@@ -4059,6 +4067,8 @@ ec2-10-20-69-14.ap-south-1.compute.internal.
 a failover that took about 80 seconds end to end. The endpoint now resolves to 10.20.69.14 in
 `data-b`: the old standby is the new primary. Any client still connected to the old address had
 to reconnect.
+
+**`dig` not installed?** On any system: `getent hosts lab-db.c9abcdefgh12.ap-south-1.rds.amazonaws.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 **Hands-on lab (test VM / sandbox account only)**
 
@@ -5506,6 +5516,8 @@ db01.corp.example.com: 192.168.10.40                 -- link: ens5
 → Both endpoints are operational, the `corp.example.com` rule is associated with the lab VPC, the EC2
 instance resolves an on-prem database name, and on-prem BIND answers for the private hosted zone
 through the inbound endpoint. Each direction is a separate path; test both every time.
+
+**`resolvectl` not installed?** On any system: `getent hosts db01.corp.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
 **Hands-on lab (test VM / sandbox account only)**
 

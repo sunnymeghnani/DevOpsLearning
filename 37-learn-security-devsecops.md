@@ -1475,6 +1475,8 @@ first break-in. `/opt/app/run-backup.sh` is world-writable, so if root's cron ru
 the box can become root. `/tmp` printed nothing because it is not a separate mount here (CIS
 recommends making it one with `nosuid,nodev,noexec`).
 
+**`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
+
 **Hands-on lab (test VM only)**
 
 **Step 1 — Build a baseline.** Save the SUID/SGID list and capabilities from a clean VM:
@@ -7844,6 +7846,8 @@ are third-party, so unattended-upgrades leaves them alone (deliberately, for Doc
 each service to a digest at deploy time, which is what you will scan later. Two items are at or
 past the end of support: Traefik's v3.6 branch (already out) and the 1.34 cluster (out on
 27 October 2026). Both become planned upgrades with a change request, not patches.
+
+**`lsb_release` not installed?** On any system: `cat /etc/os-release` (same facts as KEY=value lines; the codename is VERSION_CODENAME where the system sets one)
 
 **Hands-on lab (test VMs only)**
 

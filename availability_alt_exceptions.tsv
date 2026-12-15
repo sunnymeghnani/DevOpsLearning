@@ -70,3 +70,19 @@
 30-learn-docker.md	15 the debugging toolkit	dig	not-applicable	dig runs inside a netshoot container on dokploy-network, against Docker's embedded DNS, not on the host
 31-learn-kubernetes.md	7 services	dig	not-applicable	dig runs inside a netshoot pod, against the cluster DNS; the host's resolver does not know Service names
 31-learn-kubernetes.md	9 cluster dns	dig	not-applicable	dig runs inside a netshoot pod, against the cluster DNS; the host's resolver does not know Service names
+32-learn-performance-observability.md	1 performance vocabulary	vmstat	not-applicable	vmstat 1 5 is read for r against nproc and si/so, a line per second; the alternative has no such columns
+32-learn-performance-observability.md	18 stress ng exercise name the saturated resource	pidstat	not-applicable	the step blanks pidstat's Command column so names do not give the answer away; top's snapshot shows them
+32-learn-performance-observability.md	18 stress ng exercise name the saturated resource	vmstat	not-applicable	Step 3 reads vmstat 1 6 line by line for r, b, si/so and bo; the alternative has no such columns or history
+32-learn-performance-observability.md	2 methodologies	vmstat	not-applicable	vmstat 1 is read line by line for r, b, bo and si/so; the alternative has no such columns or history
+32-learn-performance-observability.md	4 cpu deep dive	pidstat	not-applicable	pidstat -w 1 5 counts context switches per process, per second; the alternative is one CPU snapshot
+32-learn-performance-observability.md	4 cpu deep dive	vmstat	not-applicable	every vmstat 1 5 here is read for the r, b, in or cs columns, which the alternative does not have
+32-learn-performance-observability.md	5 memory deep dive	pidstat	not-applicable	pidstat -r -p PID 60 follows one process's memory over time; the alternative is one CPU snapshot
+32-learn-performance-observability.md	5 memory deep dive	vmstat	not-applicable	vmstat 1 5 and vmstat 1 20 are read for the si and so columns, which the alternative does not have
+32-learn-performance-observability.md	6 disk deep dive	iostat	covered	the same block already runs cat /proc/diskstats (piped to grep -w sda) as the raw counters the tools read
+32-learn-performance-observability.md	6 disk deep dive	lsblk	not-applicable	every lsblk -d -o here is read for ROTA, SCHED, TRAN or MODEL; /proc/partitions has names and sizes only
+32-learn-performance-observability.md	6 disk deep dive	pidstat	not-applicable	pidstat -d 1 5 shows per-process disk I/O, which the alternative's note says it does not give
+32-learn-performance-observability.md	9 benchmarking and load testing safely	lsblk	not-applicable	lsblk -d -o NAME,ROTA,SIZE,MODEL records disk type and model; /proc/partitions has names and sizes only
+35-deployment-patterns.md	2 choosing a port the rules	lsof	not-applicable	lsof -nP -iTCP:$PORT and -iUDP:$PORT find who listens on a port; the alternative cannot search by port
+36-learn-cloud-aws.md	11 hybrid connectivity	dig	not-applicable	dig +short NAME @192.168.10.53 asks the on-prem server directly; the alternative cannot choose a server
+36-learn-cloud-aws.md	4 ec2 compute	vmstat	not-applicable	vmstat 1 5 is read for st (steal) only; BusyBox top on Alpine shows no steal figure
+36-learn-cloud-aws.md	6 load balancing and route 53	dig	not-applicable	dig asks for NS records, then a chosen authoritative @server; the alternative has neither
