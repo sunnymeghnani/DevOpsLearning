@@ -1,5 +1,16 @@
 # 19 — Quick Cheat Sheet
 
+**`sudo` on each system.** This handbook writes `sudo` wherever a command needs root.
+What each system gives you on a fresh install:
+
+| System | Run one command as root | Open a root shell |
+|--------|-------------------------|-------------------|
+| Ubuntu, Debian, Rocky, Fedora | `sudo COMMAND` | `sudo -i` |
+| Alpine | `doas COMMAND` (Alpine has no `sudo`; `doas apk add sudo` installs it) | `doas -s` |
+
+On Alpine, type `doas` where a command here says `sudo`. Debian installed with a root
+password does not set up `sudo`: use `su -` for a root shell there.
+
 ## First 5 minutes on a broken Linux box
 
 ```bash
