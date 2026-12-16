@@ -1,10 +1,12 @@
 """Command Decoder: card format, matcher behaviour and site integration (parses files only)."""
+import os
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
-from command_decoder import (REQUIRED_PARTS, candidate_keys, command_lines, family_files,
-                             key_index, load_cards, match_text, segments)
+from command_decoder import (REQUIRED_PARTS, candidate_keys, command_lines, decoder_markdown, family_files,
+                             key_index, load_cards, match_text, segments, start_break, start_problems)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -65,6 +67,7 @@ class Cards(unittest.TestCase):
             self.assertTrue(c["tagline"], c["name"])
             for part in REQUIRED_PARTS:
                 self.assertIn(part, c["body_md"], (c["file"], c["name"], part))
+            self.assertEqual(start_problems(c["body_md"]), [], (c["file"], c["name"]))
             self.assertNotIn(c["id"], ids, (c["name"], ids.get(c["id"])))
             ids[c["id"]] = c["file"]
             for k in c["keys"]:
@@ -97,6 +100,48 @@ class Cards(unittest.TestCase):
             # the real account name and home path must never appear; placeholders like /home/USER are fine
             self.assertNotRegex(text, r"(?i)\bsunny\b|/home/sunny", path.name)
             self.assertNotRegex(text, r"(?i)(aws_secret_access_key|BEGIN [A-Z ]*PRIVATE KEY)\s*[=:-]*\s*[A-Za-z0-9/+]{20,}", path.name)
+
+
+GOOD = ("**In one line:** x.\n\n**Start with:** `mtr 8.8.8.8`\n"
+        "Watch it for 30 to 60 s, then read `Loss%` on the last row. `q` quits.\n\n"
+        "**Read the command:** `mtr -rwbc 100 8.8.8.8`\n\n| Part | Meaning |\n|---|---|\n| `-r` | report |\n\n"
+        "**Why it is effective:** y.\n\n**Trap:** z.\n\n**Next step:** n.\n")
+
+
+class StartWith(unittest.TestCase):
+    def test_a_right_pair_and_no_pair_have_no_problems(self):
+        self.assertEqual(start_problems(GOOD), [])
+        self.assertEqual(start_problems(GOOD.replace("**Start with:** `mtr 8.8.8.8`\nWatch", "Watch")), [])
+
+    def test_what_is_wrong_is_named(self):
+        def first(body):
+            return (start_problems(body) or [""])[0]
+        self.assertIn("one plain line right below", first(GOOD.replace("Watch it", "\nWatch it")))
+        self.assertIn("repeats the Read command", first(GOOD.replace("`mtr 8.8.8.8`", "`mtr -rwbc 100 8.8.8.8`")))
+        self.assertIn("nothing else", first(GOOD.replace("`mtr 8.8.8.8`", "`mtr 8.8.8.8` live")))
+        self.assertIn("nothing else", first(GOOD.replace("`mtr 8.8.8.8`", "mtr 8.8.8.8")))
+        self.assertIn("over 240", first(GOOD.replace("Watch it", "Watch it " + "x" * 240)))
+        self.assertIn("empty line after", first(GOOD.replace("quits.\n\n", "quits.\n")))
+        blocks = GOOD.split("\n\n")
+        self.assertIn("above **Read the command:**",
+                      first("\n\n".join([blocks[0], blocks[2], blocks[1]] + blocks[3:])))
+        self.assertIn("more than one", first(GOOD.replace("**Read", "**Start with:** `mtr -n 8.8.8.8`\nSame.\n\n**Read")))
+
+    def test_a_label_inside_a_fence_is_not_a_pair(self):
+        self.assertEqual(start_problems("```\n**Start with:** x\n```\n\n**Read the command:** `a -b`\n"), [])
+
+    def test_the_page_keeps_the_pair_on_two_lines(self):
+        self.assertIn("**Start with:** `mtr 8.8.8.8`<br>\nWatch it", start_break(GOOD))
+        self.assertEqual(start_break("**Read the command:** `a`\n"), "**Read the command:** `a`\n")
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "commands"))
+            Path(d, "commands", "x.md").write_text("# Fam\n\nIntro.\n\n### mtr — where\nMatch: mtr\n\n" + GOOD,
+                                                   encoding="utf-8")
+            page = decoder_markdown(d)
+        self.assertIn("**Start with:** `mtr 8.8.8.8`<br>\n", page)
+        import markdown
+        out = markdown.Markdown(extensions=["fenced_code", "tables", "toc", "md_in_html"]).convert(page)
+        self.assertIn("<strong>Start with:</strong> <code>mtr 8.8.8.8</code><br>", out)
 
 
 class SiteIntegration(unittest.TestCase):

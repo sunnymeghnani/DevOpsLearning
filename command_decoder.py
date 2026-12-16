@@ -46,6 +46,11 @@ DECODER_FILE = "command-decoder.md"
 NOT_FAMILIES = {"README.md", "INTRO.md"}
 REQUIRED_PARTS = ("**In one line:**", "**Read the command:**", "**Why it is effective:**",
                   "**Trap:**", "**Next step:**")
+# optional pair above "Read the command": the plain form a first-time user runs, then how to read its output
+START_PART = "**Start with:**"
+READ_PART = "**Read the command:**"
+START_NOTE_MAX = 240
+CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1")
 
 CMD_LANGS = {"bash", "sh", "shell", "console", "zsh", "powershell", "ps1", "pwsh", "cmd", "bat"}
 # "$ cmd" and "PS C:\> cmd" are prompts; "# cmd" is NOT (it is a comment far more often)
@@ -254,6 +259,61 @@ def candidate_keys(words, sub_tools):
 META_RE = re.compile(r"^(Match|Instead of|Safety):\s*(.*)$")
 
 
+def labelled(body_md, label):
+    """[(line index, first code span, text after it)] for each line outside a fence that starts with label."""
+    out, fence = [], None
+    for i, line in enumerate(body_md.split("\n")):
+        st = line.lstrip()
+        if fence is None and st.startswith(("```", "~~~")):
+            fence = st[:3]
+        elif fence:
+            if st.startswith(fence):
+                fence = None
+        elif line.startswith(label):
+            rest = line[len(label):].strip()
+            m = CODE_SPAN_RE.match(rest)
+            out.append((i, m.group(2).strip() if m else "", rest[m.end():].strip() if m else rest))
+    return out
+
+
+def start_problems(body_md):
+    """What is wrong with a card's "**Start with:**" pair ([] when it is right, or the card has none):
+    the label line holds one command in backticks and nothing else; the next line is one plain line on
+    how to read the output, then an empty line; the pair sits below "In one line" and above "Read the
+    command", and its command is not the Read command again."""
+    starts = labelled(body_md, START_PART)
+    if not starts:
+        return []
+    problems, lines = [], body_md.split("\n")
+    i, cmd, rest = starts[0]
+    if len(starts) > 1:
+        problems.append("more than one **Start with:** line")
+    if not cmd or rest:
+        problems.append("**Start with:** holds the plain command in backticks and nothing else")
+    note = lines[i + 1].strip() if i + 1 < len(lines) else ""
+    if not note or note.startswith(("**", "|", "```", "~~~", "#", "- ", "* ")):
+        problems.append("**Start with:** needs one plain line right below it on how to read the output")
+    elif len(note) > START_NOTE_MAX:
+        problems.append(f"the line under **Start with:** is over {START_NOTE_MAX} characters")
+    elif i + 2 < len(lines) and lines[i + 2].strip():
+        problems.append("leave an empty line after the line under **Start with:**")
+    reads = labelled(body_md, READ_PART)
+    if not reads or reads[0][0] < i:
+        problems.append("**Start with:** goes above **Read the command:**")
+    elif cmd and cmd == reads[0][1]:
+        problems.append("**Start with:** repeats the Read command: give the plainer form")
+    one = [j for j, l in enumerate(lines) if l.startswith("**In one line:**")]
+    if one and one[0] > i:
+        problems.append("**Start with:** goes below **In one line:**")
+    return problems
+
+
+def start_break(body_md):
+    """The Start-with line and its how-to-read line are one paragraph in the source; a <br> keeps them
+    on two lines in the page."""
+    return re.sub(r"(?m)^(\*\*Start with:\*\* .*\S)[ \t]*\n(?=\S)", r"\1<br>\n", body_md)
+
+
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
@@ -424,7 +484,7 @@ def decoder_markdown(here):
                     f"### {c['name']} — {c['tagline']}" if c["tagline"] else f"### {c['name']}", ""]
             if meta:
                 out += [f'<p class="cmd-meta">{" · ".join(meta)}</p>', ""]
-            out += [c["body_md"], "", f'<p class="cmd-used" data-card="{c["id"]}"></p>', "", "</div>", ""]
+            out += [start_break(c["body_md"]), "", f'<p class="cmd-used" data-card="{c["id"]}"></p>', "", "</div>", ""]
     return "\n".join(out)
 
 
@@ -592,6 +652,7 @@ def check_family(here, path, heads):
         for part in REQUIRED_PARTS:
             if part not in c["body_md"]:
                 problems.append(f'{c["name"]}: missing {part}')
+        problems += [f'{c["name"]}: {p}' for p in start_problems(c["body_md"])]
         if len(names.get(c["id"], [])) > 1:
             problems.append(f'{c["name"]}: card name used more than once: {names[c["id"]]}')
         for k in c["keys"]:

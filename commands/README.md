@@ -29,6 +29,9 @@ Safety: <read-only | changes state: what it changes | needs root: why>
 
 **In one line:** ...
 
+**Start with:** `<the plainest command that answers the question>`
+<one plain line: what to look at first, what "good" looks like, how to quit a live view>
+
 **Read the command:** `<a real invocation from the handbook>`
 
 | Part | Meaning |
@@ -48,8 +51,10 @@ Safety: <read-only | changes state: what it changes | needs root: why>
 
 - **name**: the command as typed (`mtr`, `docker logs`, `kubectl get`, `systemctl restart / start / stop`). It must be unique across all families; it becomes the anchor `#cmd-<slug>`.
 - **Match keys**: lower-case command words. The head is first, then subcommand words if needed: `docker logs`, `docker compose logs`, `kubectl rollout`, `aws ec2`, `systemctl restart`. A section's command matches the most specific key: for `docker compose logs -f web`, the matcher tries `docker compose logs`, then `docker compose`, then `docker`. Subcommand words are the first words after the head that do not start with `-`. The values of `-n/--namespace/-f/--file/-p/--profile/--region/-C/--context/-H/-s` are skipped. A tool gets subcommand matching only if at least one of its keys has two or more words, so give every such tool a **fallback card** keyed by the head alone (`docker`), which covers its rarer subcommands. Several small, related commands may share one card (`Match: pvs, vgs, lvs`). Each key may belong to only one card.
+- **Start with** (optional): exactly two source lines, then an empty line: ``**Start with:** `command` `` (nothing else on the line), then one plain sentence line of at most 240 characters on how to read the output (what to look at first, what "good" looks like, how to quit a live view). It sits after **In one line** and before **Read the command**, and its command is not the Read command again. It may carry a flag when the bare command is worse for a beginner (`ping -c 4 HOST` stops by itself; `sudo ss -tulpn`); the reading line then says what that flag does in a few words. `command_decoder.py --check` reports a pair that breaks these rules.
+- **Read the command** keeps the flagged form as the lesson. A Prefer row never tells a reader to replace a plain command with a flag-heavy one.
 - **Read the command**: pick a flag combination the handbook really uses (see your brief), and decode every flag in it. Do not invent flags. If you are not certain a flag exists and does what you say, leave it out.
-- **Length**: 180–420 words per card. Tables have at most 8 rows. Sample output has at most 10 lines.
+- **Length**: 180–420 words per card. The Start-with pair does not count toward them. Tables have at most 8 rows. Sample output has at most 10 lines.
 - **Honesty**: compare fairly. The weaker command usually shows *something* (ping does print end-to-end loss), so say what it shows and what it cannot. Mark commands that change state.
 - **Samples**: use documentation addresses (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 10.x, example.com) and generic names (`ops`, `deploy`, `app`, `web01`). Never use real people, real hostnames, keys or tokens.
 
