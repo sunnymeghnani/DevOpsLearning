@@ -602,9 +602,14 @@ Every arrow below is a place where things can stop, and each stop has a recognis
 
 **See it on a real system**
 
+`kubectl events` (kubectl 1.26 or later) lists events in time order, newest at the bottom, so
+`tail -15` keeps the newest 15. On an older client:
+`kubectl -n shop get events --sort-by=.lastTimestamp | tail -15` (events with an empty
+`lastTimestamp` land out of order there).
+
 ```bash
 kubectl apply -f web.yaml -v=6 2>&1 | grep -E 'GET|POST|PATCH' | head    # the HTTP calls kubectl makes
-kubectl -n shop get events --sort-by=.lastTimestamp | tail -15             # the controllers' story
+kubectl -n shop events | tail -15                                          # the controllers' story, in time order
 ```
 
 ```
@@ -5209,8 +5214,8 @@ Long-term logs need a collector (Loki, Elasticsearch) shipping from the nodes.
 
 | Command | Purpose |
 |---|---|
-| `kubectl get events -A --sort-by=.lastTimestamp` | recent events, cluster-wide |
-| `kubectl events -n NS --for pod/POD --types=Warning` | events for one object (newer `kubectl events` command) |
+| `kubectl events -A` | recent events, cluster-wide, in time order (kubectl 1.26 or later; older client: `kubectl get events -A --sort-by=.lastTimestamp`) |
+| `kubectl events -n NS --for pod/POD --types=Warning` | the warnings for one object |
 | `kubectl logs POD -c C --previous --tail=100 --since=10m --timestamps` | container logs |
 | `kubectl logs -l app=web --all-containers --prefix --max-log-requests=10` | logs across pods |
 | `/var/log/pods/NS_POD_UID/CONTAINER/0.log` | the files on the node |
@@ -5218,8 +5223,12 @@ Long-term logs need a collector (Loki, Elasticsearch) shipping from the nodes.
 
 **See it on a real system**
 
+`kubectl events -A --types=Warning` lists only the warnings of every namespace, in time order
+(newest at the bottom). On a kubectl older than 1.26:
+`kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20`.
+
 ```bash
-kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20
+kubectl events -A --types=Warning | tail -20
 kubectl -n shop events --for deploy/web
 kubectl -n shop logs deploy/web --tail=20 --timestamps
 sudo ls /var/log/pods/ | head                                   # on a node
@@ -5236,8 +5245,8 @@ message.
 **Hands-on lab (test VM only)**
 
 **Step 1 — save the evidence first.** Get into the habit:
-`kubectl get events -A --sort-by=.lastTimestamp > events-$(date +%F-%H%M).txt` at the start of any
-incident.
+`kubectl events -A > events-$(date +%F-%H%M).txt` at the start of any incident (on a kubectl older
+than 1.26: `kubectl get events -A --sort-by=.lastTimestamp`).
 
 **Step 2 — break.** Crash a lab pod (for example the `loop` pod from area 5), delete it (lab pod
 only), and try `kubectl logs` on it:
@@ -5975,10 +5984,13 @@ everything above it. The same idea as the layered walk in your
 
 **See it on a real system**
 
+The last line lists the newest warnings of every namespace (kubectl 1.26 or later; on an older
+client: `kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20`).
+
 ```bash
 kubectl get nodes
 kubectl get pods -A | grep -vE 'Running|Completed'
-kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20
+kubectl events -A --types=Warning | tail -20
 ```
 
 **Hands-on lab (test VM only)**
@@ -6519,11 +6531,13 @@ is not worth fifteen minutes while three 7% tasks wait.
 | Pass 2 | about 30 min | flagged tasks, highest weight first |
 | Final check | last 10 min | for each task, one command that proves it is done (`get`, `describe`, `curl`, `cat FILE`) |
 
-**See it on a real system.** Practise the "prove it" commands so verification takes seconds:
+**See it on a real system.** Practise the "prove it" commands so verification takes seconds
+(`kubectl events` needs kubectl 1.26 or later; on an older client:
+`kubectl -n NS get events --sort-by=.lastTimestamp | tail -5`):
 
 ```bash
 kubectl -n NS get deploy,pods,svc,endpointslices -o wide        # workloads and wiring
-kubectl -n NS get events --sort-by=.lastTimestamp | tail -5      # anything still failing?
+kubectl -n NS events | tail -5                                   # anything still failing? (newest at the bottom)
 kubectl auth can-i VERB RESOURCE -n NS --as SUBJECT              # RBAC tasks
 kubectl get nodes                                                # node and upgrade tasks
 cat /path/from/the/task                                          # output-file tasks
@@ -6691,12 +6705,14 @@ bash ~/drills/d"$n".sh > /dev/null 2>&1
 echo "Something is broken. Timer started at $(date +%T)"
 ```
 
-Start every drill with the same three commands:
+Start every drill with the same three commands (`kubectl events` needs kubectl 1.26 or later; on
+an older client the third is
+`kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -15`):
 
 ```bash
 kubectl get nodes
 kubectl get pods -A -o wide | grep -vE 'Running|Completed'
-kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -15
+kubectl events -A --types=Warning | tail -15
 ```
 
 **Hands-on lab (test VM only).** Reset after each drill. Deleting the namespace removes every drill

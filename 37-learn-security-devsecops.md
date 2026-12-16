@@ -10014,7 +10014,8 @@ sha256sum "$E/$C".* >> "$E/SHA256SUMS"
 ```
 
 And for a pod: `kubectl get pod POD -o yaml`, `kubectl logs POD --all-containers --timestamps`
-(plus `--previous` after a restart), `kubectl get events -n NS --sort-by=.lastTimestamp`, the API
+(plus `--previous` after a restart), `kubectl events -n NS` (kubectl 1.26 or later; older client:
+`kubectl get events -n NS --sort-by=.lastTimestamp`), the API
 audit log for the time window, and on the node `sudo crictl ps -a` and `sudo crictl inspect ID`.
 
 Sample results:

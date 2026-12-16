@@ -1553,7 +1553,7 @@ ps -eo state,pid,ppid,cmd | awk '$1=="Z"'     # [python3] <defunct>
 
 | Symptom | First command | Where to go |
 |---------|---------------|-------------|
-| High load, CPU idle | `ps -eo state,pid,wchan:32,cmd | awk '$1=="D"'`, `iostat -xz 1` | [Slow system playbook](23-playbook-slow-system.md) |
+| High load, CPU idle | `ps -eo state,pid,wchan:32,cmd | awk '$1=="D"'`, `iostat -xyz 1` | [Slow system playbook](23-playbook-slow-system.md) |
 | `kill -9` has no effect | State D (wait for I/O / fix storage) or Z (kill parent) | [Processes reference](05-processes.md) |
 | Thousands of zombies, "fork: retry: Resource temporarily unavailable" | Find the parent (`ps -o ppid=`), restart it | [Kernel reference](13-kernel-system.md) |
 
@@ -3861,7 +3861,7 @@ and why (non-root user, no reserve).
 | Database or app crashes "No space left on device" | `df -h`, `df -i`, `lsof +L1` | [Storage reference](01-storage-disk.md) |
 | Logs filled the disk | `du -sh /var/log/*`, logrotate status | Section 14 |
 | Docker filled the disk | `docker system df`, container log sizes | [Containers playbook](26-playbook-containers-k8s.md) |
-| Everything slow, disk at 100% | Also check I/O: `iostat -xz 1` | [Slow system playbook](23-playbook-slow-system.md) |
+| Everything slow, disk at 100% | Also check I/O: `iostat -xyz 1` | [Slow system playbook](23-playbook-slow-system.md) |
 
 **Why it matters for troubleshooting**
 
@@ -8230,7 +8230,7 @@ guessing as soon as one command gives you evidence.
  ├─ "Permission denied" / 403 ────────────────▶ namei -l PATH → sudo -u USER test → getfacl, lsattr  2, 16
  │                                              → AVC / AppArmor denials
  ├─ "No space left on device" ────────────────▶ df -h → df -i → sudo lsof -nP +L1 → du -xh          8, 17
- ├─ Slow, high load ──────────────────────────▶ uptime → vmstat 1 → ps state R or D → iostat -xz 1   4, 23
+ ├─ Slow, high load ──────────────────────────▶ uptime → vmstat 1 → ps state R or D → iostat -xyz 1  4, 23
  ├─ Process vanished, its log says nothing ───▶ journalctl -k (OOM) → exit code 137/143            15, 4
  ├─ Can't resolve a name ─────────────────────▶ getent ahosts → resolvectl status → tcpdump port 53  9, 17
  ├─ Can't connect (refused or timed out) ─────▶ ss -ltn on the server → ufw status → tcpdump the SYN 9, 16, 17
@@ -8491,7 +8491,7 @@ Answer aloud or in writing, then check yourself against the answers below.
 1. Your own shell opens `/etc/app.conf` for the redirection before `sudo` runs; use `echo x | sudo tee /etc/app.conf` (section 1).
 2. The file has a POSIX ACL; read it with `getfacl` (section 2).
 3. Without `-a`, `-G` replaces all supplementary groups, so the user silently loses `sudo` and the rest (section 3).
-4. `D` is uninterruptible sleep, usually waiting on disk or NFS; signals are only acted on when the I/O returns. Check `wchan`, `iostat -xz 1` and hung NFS mounts (section 4).
+4. `D` is uninterruptible sleep, usually waiting on disk or NFS; signals are only acted on when the I/O returns. Check `wchan`, `iostat -xyz 1` and hung NFS mounts (section 4).
 5. 137 = 128 + 9: killed by SIGKILL, often the OOM killer or a memory limit. 143 = 128 + 15: stopped by SIGTERM, for example a normal `docker stop` (section 4).
 6. `stop` ends it now; `disable` stops it starting at boot; `mask` makes it impossible to start at all, even as a dependency or from a package script (section 6).
 7. `After=` only orders; it doesn't pull the target in. Add `Wants=network-online.target` as well (section 6).

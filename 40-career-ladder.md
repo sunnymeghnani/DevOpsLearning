@@ -598,7 +598,7 @@ captures, resolver logs, container DNS, Docker and UFW) live at this level.
 | Traefik or Dokploy returns 502 or 404 | Traefik logs, container labels, the port the app really listens on, the network it is attached to | [25](25-playbook-site-down.md) section 3, [26](26-playbook-containers-k8s.md), [29](29-learn-webservers-proxies.md) |
 | Resolves on the host, fails inside a container | `docker exec CONTAINER cat /etc/resolv.conf`, netshoot in the container's network namespace, `sudo tcpdump -ni any port 53` | [26](26-playbook-containers-k8s.md) section 4, [08](08-dns.md) |
 | `x509: certificate signed by unknown authority` pulling from Harbor | `openssl s_client -connect HARBOR:443 -showcerts`, then `/etc/docker/certs.d/HARBOR/` and `/etc/containerd/certs.d/HARBOR/` | [18](18-web-http-tls.md), [26](26-playbook-containers-k8s.md) |
-| High load average with idle CPU, OOM kills | `vmstat 1`, `iostat -xz 1`, D-state processes, `journalctl -k -b` | [23](23-playbook-slow-system.md), [03](03-cpu-performance.md), [04](04-memory.md) |
+| High load average with idle CPU, OOM kills | `vmstat 1`, `iostat -xyz 1`, D-state processes, `journalctl -k -b` | [23](23-playbook-slow-system.md), [03](03-cpu-performance.md), [04](04-memory.md) |
 | Slow transfers on a fast link | Latency, then raw throughput with iperf3, then this host's link, TCP and MTU | [24](24-playbook-network-speed.md) |
 | `CrashLoopBackOff`, `ImagePullBackOff`, `Pending`, node `NotReady` | `kubectl describe pod POD`, `kubectl logs POD --previous`, events, `sudo crictl pull IMAGE` on the node, `sudo journalctl -u kubelet` | [26](26-playbook-containers-k8s.md), [31](31-learn-kubernetes.md), [15](15-kubernetes.md) |
 | An EC2 instance is unreachable, or a private subnet has no internet | Security group, NACL (both directions), route table, NAT gateway, status checks | [16](16-aws-cloud.md), [36](36-learn-cloud-aws.md) |
@@ -1186,7 +1186,7 @@ no restart, no boot start, no journal and no resource limits. Handbook:
 **Q5. The load average is 12 on a 4-core server, but the CPU is mostly idle. Why?** [L1 · Junior]
 
 Outline: Linux counts tasks in uninterruptible sleep (state D) in the load average, and they are
-usually waiting for disk or NFS. `vmstat 1` shows a high `b` column and `wa`, `iostat -xz 1`
+usually waiting for disk or NFS. `vmstat 1` shows a high `b` column and `wa`, `iostat -xyz 1`
 shows the busy device, and `ps -eo state,pid,cmd` filtered on `D` names the waiting processes.
 Handbook: [23](23-playbook-slow-system.md), [03](03-cpu-performance.md).
 
@@ -1273,7 +1273,7 @@ the broken layer with output before fixing. Handbook: [25](25-playbook-site-down
 **Q2. "The server is slow." Walk me through it.** [L2 · Mid]
 
 Outline: the 60-second checklist (`uptime`, `dmesg -T`, `vmstat 1`, `mpstat -P ALL 1`,
-`pidstat 1`, `iostat -xz 1`, `free -m`, `sar -n DEV 1`, `sar -n TCP,ETCP 1`, `top`) and the USE
+`pidstat 1`, `iostat -xyz 1`, `free -m`, `sar -n DEV 1`, `sar -n TCP,ETCP 1`, `top`) and the USE
 method: utilisation, saturation and errors for CPU, memory, disk and network. Name the saturated
 resource first, then find the process. Handbook: [23](23-playbook-slow-system.md),
 [03](03-cpu-performance.md), [32](32-learn-performance-observability.md).
@@ -1720,7 +1720,7 @@ A: The host doesn't trust Harbor's CA. Docker reads /etc/docker/certs.d/HARBOR/c
 
 Q: Load average 12 on 4 cores, CPU mostly idle
 A: Tasks in D state (waiting on disk or NFS) count towards load. vmstat 1 (b and wa columns),
-   iostat -xz 1, ps -eo state,pid,cmd filtered on D.
+   iostat -xyz 1, ps -eo state,pid,cmd filtered on D.
 ```
 
 ### Your weekly rhythm

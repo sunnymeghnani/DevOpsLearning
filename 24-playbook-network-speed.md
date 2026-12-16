@@ -2928,7 +2928,7 @@ fio --name=seqwrite --directory=/data/backups --rw=write --bs=1M --size=4G \
 rm /data/backups/seqwrite.0.0
 
 # While a copy runs: is a disk at 100% util with long waits?
-iostat -xz 1 5
+iostat -xyz 1 5    # -x extended, -y skip the since-boot report, -z hide idle disks
 ```
 
 > ⚠️ `dd` is safe here **only** because `of=` is `/dev/null`. Never point `of=` at a
@@ -2942,7 +2942,7 @@ $ dd if=/srv/backup/db.dump of=/dev/null bs=1M status=progress
 $ fio ... (summary)
   WRITE: bw=38.2MiB/s (40.1MB/s), io=4096MiB (4295MB), run=107214-107214msec
 
-$ iostat -xz 1 5   (on backup01)
+$ iostat -xyz 1 5  (on backup01)
 Device   r/s     w/s    rkB/s    wkB/s  ...  w_await  aqu-sz  %util
 sdb     0.00  312.00     0.00 39936.00  ...    41.20   12.80  99.60
 ```

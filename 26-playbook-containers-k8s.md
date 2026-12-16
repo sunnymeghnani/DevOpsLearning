@@ -3009,7 +3009,7 @@ scenario, Step 3).
 
 ```bash
 cat $CG/io.stat ; cat $CG/io.pressure
-iostat -xz 1 3                       # host view: which device is saturated (sysstat package)
+iostat -xyz 1 3                      # host view: which device is saturated (sysstat package)
 docker ps -s --filter name=shop-api --format '{{.Names}} {{.Size}}'
 ```
 

@@ -1823,7 +1823,7 @@ docker logs --tail 50 zabbix-server 2>&1 | grep -iE 'database is down|access den
 # Frontend first: the "Zabbix server health" dashboard and Administration > Queue
 sudo grep -c 'slow query' /var/log/zabbix/zabbix_server.log
 sudo grep 'slow query' /var/log/zabbix/zabbix_server.log | tail -1 | cut -c1-100
-iostat -xz 5 2 | grep -E 'Device|sda'          # on the database host (columns trimmed)
+iostat -xyz 5 2 | grep -E 'Device|sda'         # on the database host (columns trimmed)
 ```
 
 ```text

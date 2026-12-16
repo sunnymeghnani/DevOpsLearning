@@ -34,7 +34,11 @@ GUARDED: list[str] = ["01-storage-disk.md", "02-network.md", "03-cpu-performance
                       "23-playbook-slow-system.md", "24-playbook-network-speed.md", "25-playbook-site-down.md",
                       "26-playbook-containers-k8s.md"]
 # files outside 01 to 26 that only the mtr rule checks (Task 9)
-GUARDED_MTR: list[str] = []
+GUARDED_MTR: list[str] = ["27-learn-linux.md", "28-learn-networking.md", "31-learn-kubernetes.md",
+                          "32-learn-performance-observability.md", "37-learn-security-devsecops.md",
+                          "38-learn-databases-ops.md", "40-career-ladder.md", "41-problems-linux-systems.md",
+                          "49-observability-stack-problems.md", "52-devops-day-to-day.md", "54-practice-arena.md",
+                          "55-paths-onprem-vs-cloud.md", "57-method-protect-risk-ladder.md"]
 # (file, exact command line as the reader gives it) -> why a line the sudo rule flags is right as written
 ALLOWED: dict[tuple[str, str], str] = {
     ("22-playbook-ports-inventory.md", "ss -Htulpn | while read -r proto _state _rq _sq local _peer users; do"):

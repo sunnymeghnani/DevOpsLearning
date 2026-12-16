@@ -1591,7 +1591,7 @@ Many "the server is slow" and "the app randomly fails" tickets end at a counter:
 uptime
 vmstat 1 5                                   # r = runnable, b = blocked (D state), wa = I/O wait
 ps -eo state,pid,wchan:28,comm | awk '$1=="D"' | head
-iostat -xz 1 3                               # r_await / w_await latency, aqu-sz queue, %util (sample shows only these columns)
+iostat -xyz 1 3                              # r_await / w_await latency, aqu-sz queue, %util (sample shows only these columns)
 cat /proc/pressure/io
 pidstat -d 1 3 | sort -k6 -n | tail -4       # which process writes the most
 sudo dmesg -T | grep -i 'blocked for more than' | tail -2

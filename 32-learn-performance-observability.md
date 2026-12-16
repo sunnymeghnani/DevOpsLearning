@@ -179,7 +179,7 @@ curl -s -o /dev/null -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{ti
 
 # THROUGHPUT of a NIC and of a disk
 sar -n DEV 1 3          # rxkB/s txkB/s per interface
-iostat -xz 1 3          # rkB/s wkB/s r/s w/s per device
+iostat -xyz 1 3         # rkB/s wkB/s r/s w/s per device
 
 # UTILIZATION of CPUs
 mpstat 1 3              # %usr %sys ... %idle
@@ -252,7 +252,7 @@ cores → p95 ×N".
 | Symptom | First command | Go to |
 |---------|---------------|-------|
 | "Everything is slow" but CPU shows 30% | `vmstat 1` (look at `b`, `wa`, `si/so`) | [Slow system playbook](23-playbook-slow-system.md) |
-| Throughput flat while latency climbs | `iostat -xz 1` (`aqu-sz`, `await`) | [Storage reference](01-storage-disk.md) |
+| Throughput flat while latency climbs | `iostat -xyz 1` (`aqu-sz`, `await`) | [Storage reference](01-storage-disk.md) |
 | Big file copy slow, ping fine | `iperf3 -c HOST` | [Network speed playbook](24-playbook-network-speed.md) |
 | Only some requests slow | Percentiles from the access log (next topic) | [Slow system playbook](23-playbook-slow-system.md) |
 
@@ -454,7 +454,7 @@ latency-sensitive resources are planned for 60–70% peak utilization, not 95%.
 
 ```bash
 # Disk: check Little's law on live data (aqu-sz ≈ (r/s + w/s) × await/1000)
-iostat -xz 1 3
+iostat -xyz 1 3
 
 # Web server: concurrency right now (busy workers) and request rate
 curl -s 'http://127.0.0.1/server-status?auto' | grep -E 'ReqPerSec|BusyWorkers|IdleWorkers|DurationPerReq'
@@ -508,7 +508,7 @@ the measured utilization → latency pairs; you have drawn your own knee.
 | `AH00484: server reached MaxRequestWorkers setting` | `curl -s 'http://127.0.0.1/server-status?auto'` | §8 pools, [Slow system playbook](23-playbook-slow-system.md) |
 | `server reached pm.max_children setting (5)` (PHP-FPM) | `grep max_children /var/log/php*-fpm.log` | §8 pools |
 | Latency doubles when a node is drained | Per-node utilization at peak | §16 capacity |
-| `aqu-sz` high while `%util` < 100% | `iostat -xz 1` | §6 disk |
+| `aqu-sz` high while `%util` < 100% | `iostat -xyz 1` | §6 disk |
 
 **Why it matters for troubleshooting.** Little's law lets you sanity-check every number
 you read ("do these three values agree?"), size pools without guessing, and explain to a
@@ -562,7 +562,7 @@ The USE checklist for a Linux server (all read-only):
 |----------|-------------|------------|--------|
 | CPU | `mpstat -P ALL 1` (%usr+%sys per CPU) | `vmstat 1` r > nproc; `cat /proc/pressure/cpu` | `dmesg` (MCE, thermal throttling) |
 | Memory | `free -m` (available vs total) | `vmstat 1` si/so; `sar -B 1` pgscand/s; PSI memory; OOM kills | `dmesg` (EDAC/ECC errors) |
-| Disk I/O | `iostat -xz 1` %util | `iostat -xz 1` aqu-sz, r_await/w_await; PSI io | `dmesg` I/O errors; `smartctl -H` |
+| Disk I/O | `iostat -xyz 1` %util | `iostat -xyz 1` aqu-sz, r_await/w_await; PSI io | `dmesg` I/O errors; `smartctl -H` |
 | Disk capacity | `df -h`, `df -i` | (n/a: it is full or not) | `dmesg` filesystem errors, read-only remount |
 | Network | `sar -n DEV 1` vs link speed | `nstat` retransmits; `ss -lnt` Recv-Q on listeners; `ip -s link` drops | `ip -s link` errors; `ethtool -S IFACE` |
 | File descriptors | `cat /proc/sys/fs/file-nr` | Processes near `ulimit -n` | `Too many open files` in logs |
@@ -705,7 +705,7 @@ order; each one narrows the next.
 | 3 | `vmstat 1` | Run queue, blocked tasks, swapping, CPU split |
 | 4 | `mpstat -P ALL 1` | Per-CPU balance: one hot core = single-threaded bottleneck |
 | 5 | `pidstat 1` | Which processes use CPU, rolling (not a snapshot like top) |
-| 6 | `iostat -xz 1` | Disk throughput, latency, queue, utilization |
+| 6 | `iostat -xyz 1` | Disk throughput, latency, queue, utilization |
 | 7 | `free -m` | Memory available, page cache size |
 | 8 | `sar -n DEV 1` | Network throughput per interface vs link speed |
 | 9 | `sar -n TCP,ETCP 1` | TCP connection rates and retransmits |
@@ -793,7 +793,7 @@ pidstat 1
 **`pidstat` not installed?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
 
 ```bash
-iostat -xz 1
+iostat -xyz 1 5    # -y skips the since-boot report, so every line is live
 ```
 
 ```
@@ -869,7 +869,7 @@ printf '\n===== dmesg -T | tail =====\n'; dmesg -T | tail -n 15
 run vmstat 1 "$N"
 run mpstat -P ALL 1 "$N"
 run pidstat 1 "$N"
-run iostat -xz 1 "$N"
+run iostat -xyz 1 "$N"
 run free -m
 run sar -n DEV 1 "$N"
 run sar -n TCP,ETCP 1 "$N"
@@ -1042,7 +1042,7 @@ layers. Pick the tool by the layer your hypothesis lives in, not by habit.
  │ runqlat-bpfcc │ slabtop, PSI    │ fincore, lsof    │ tcpdump, ip -s link    │
  │ perf sched    │ sar -B, smem    │ df -h, df -i     │ conntrack -S           │
  ├───────────────┴─────────────────┼──────────────────┴───────────────────────┤
- │                                 │ BLOCK LAYER: iostat -xz, biolatency-bpfcc  │
+ │                                 │ BLOCK LAYER: iostat -xyz, biolatency-bpfcc │
  │                                 │ biosnoop-bpfcc, pidstat -d, iotop-c        │
  ├─────────────────────────────────┴──────────────────────────────────────────┤
  │ DEVICE DRIVERS & HARDWARE: dmesg, smartctl, nvme smart-log, ethtool -S,     │
@@ -1067,7 +1067,7 @@ layers. Pick the tool by the layer your hypothesis lives in, not by habit.
 |----------|------------|--------|------------------|
 | Is the CPU busy or saturated? | `mpstat -P ALL 1`, `vmstat 1` | `pidstat 1`, `perf top`, `runqlat-bpfcc` | `sar -u`, `sar -q`, `node_cpu_seconds_total` |
 | Who uses memory, is it under pressure? | `free -m`, `vmstat 1` | `smem -tk`, `/proc/PID/smaps_rollup`, `sar -B` | `sar -r`, `node_memory_*`, PSI |
-| Is the disk slow or saturated? | `iostat -xz 1` | `pidstat -d 1`, `iotop-c`, `biolatency-bpfcc` | `sar -d`, `node_disk_*` |
+| Is the disk slow or saturated? | `iostat -xyz 1` | `pidstat -d 1`, `iotop-c`, `biolatency-bpfcc` | `sar -d`, `node_disk_*` |
 | Is a filesystem full? | `df -h`, `df -i` | `du -xh --max-depth=1`, `lsof +L1` | `node_filesystem_*` |
 | Is the network the bottleneck? | `sar -n DEV 1`, `ip -s link` | `ss -tin`, `nstat`, `tcpretrans-bpfcc`, `tcpdump` | `sar -n DEV`, `node_network_*` |
 | What is a process doing? | `top -H -p PID`, `ps -o wchan` | `strace -c -p PID`, `perf top -p PID` | Application metrics |
@@ -1382,7 +1382,7 @@ the load average is a trailing indicator, so after a fix trust `vmstat`, not `up
 | Symptom / error text | First command | Go to |
 |----------------------|---------------|-------|
 | High load, CPU idle | `vmstat 1` (`b`), `ps ... awk '$1=="D"'` | [Slow system playbook](23-playbook-slow-system.md) |
-| `INFO: task X blocked for more than 120 seconds` | `dmesg -T`, `iostat -xz 1` | §6 disk |
+| `INFO: task X blocked for more than 120 seconds` | `dmesg -T`, `iostat -xyz 1` | §6 disk |
 | `df` hangs forever | `mount -t nfs,nfs4`, `ps` D state | [Storage reference](01-storage-disk.md) (NFS) |
 | Load alert inside a container | Check host load and the container's cgroup instead | §4 throttling |
 
@@ -1404,7 +1404,7 @@ tells you *what kind* of work the CPU is doing, and therefore where to look next
 | `us` / `%usr` | Application code | App computing (busy loops, regex, JSON, crypto, GC) | `pidstat 1`, `perf top -p PID` |
 | `ni` / `%nice` | User code at positive nice | Background jobs (backups, builds) | `ps -eo ni,pid,comm --sort=-ni` |
 | `sy` / `%sys` | Kernel on behalf of processes | Syscall storm, context switches, page faults, network stack | `strace -c`, `pidstat -w`, `perf top` |
-| `wa` / `%iowait` | **Idle** CPU while some I/O is outstanding | Storage or NFS latency; not CPU work | `iostat -xz 1` |
+| `wa` / `%iowait` | **Idle** CPU while some I/O is outstanding | Storage or NFS latency; not CPU work | `iostat -xyz 1` |
 | `hi` / `%irq` | Hardware interrupts | NIC/disk interrupt load | `/proc/interrupts` |
 | `si` / `%soft` | Softirqs (deferred interrupt work, mainly network RX/TX) | Packet storm, high PPS, conntrack | `/proc/softirqs`, `sar -n DEV` |
 | `st` / `%steal` | Time the hypervisor gave your vCPU to someone else | Overcommitted host, AWS T-instance out of CPU credits | Hypervisor / CloudWatch `CPUCreditBalance` |
@@ -1468,7 +1468,7 @@ sentence: "if I see high X in production, my next command is Y".
 | High `sy` with many small requests | `pidstat -w 1`, `strace -c -p PID` | §4 context switches |
 | `ksoftirqd/0` at 100%, network slow | `cat /proc/interrupts`, `ethtool -l IFACE` (queues) | [Network speed playbook](24-playbook-network-speed.md) |
 | AWS instance slow every afternoon | CloudWatch `CPUCreditBalance` | [AWS reference](16-aws-cloud.md) |
-| High `wa` | `iostat -xz 1` | §6 disk |
+| High `wa` | `iostat -xyz 1` | §6 disk |
 
 **Why it matters for troubleshooting.** The split decides which half of the toolbox you
 open. High `%usr` → profile the app. High `%sys` → look at syscalls and the kernel. High
@@ -1988,7 +1988,7 @@ and watch `sar -B 1` (scans) and the second `cat` timing get slower (cache evict
 | Symptom | Real meaning | First command |
 |---------|--------------|---------------|
 | "Free memory is 200 MB, add RAM!" | Cache is doing its job | `free -m` (available) |
-| Writes stall for seconds periodically | Dirty limit reached, writers throttled | `grep -E 'Dirty|Writeback' /proc/meminfo`, `iostat -xz 1` |
+| Writes stall for seconds periodically | Dirty limit reached, writers throttled | `grep -E 'Dirty|Writeback' /proc/meminfo`, `iostat -xyz 1` |
 | Latency up, no swap, `pgscand` high | Direct reclaim | `sar -B 1`, PSI memory |
 | "Memory missing", ps does not add up | Slab, tmpfs or shared memory | `slabtop -o`, `df -h -t tmpfs` ([Memory reference](04-memory.md)) |
 
@@ -2251,7 +2251,7 @@ over minutes.
 |------------|---------|--------------|
 | memory `some` > 10% sustained | Reclaim/swap stalls are hurting latency | `sar -B 1`, `vmstat 1` |
 | memory `full` > 5% | Host close to thrashing or OOM | `ps aux --sort=-rss`, OOM log |
-| io `full` high | Storage is the bottleneck | `iostat -xz 1` |
+| io `full` high | Storage is the bottleneck | `iostat -xyz 1` |
 | cgroup `cpu.pressure` high, host CPU idle | Throttling or weight starvation | `cpu.stat` |
 
 **Why it matters for troubleshooting.** PSI answers "is anyone actually waiting?" in one
@@ -2513,8 +2513,8 @@ of 4 KB random reads (≈ 350 MB/s) and 530 MB/s sequential, while a 7,200 rpm H
 **See it on a real system**
 
 ```bash
-iostat -xz 1 5                          # per device, extended, skip idle
-iostat -xz -p sda 1 5                   # include partitions of sda
+iostat -xyz 1 5                         # per device: -x extended, -y no since-boot report, -z skip idle
+iostat -xyz -p sda 1 5                  # include partitions of sda
 cat /proc/diskstats | grep -w sda       # raw counters the tools read
 sar -d -p 1 5                           # same view, plus history (sar -d -f FILE)
 ```
@@ -2545,7 +2545,7 @@ fio --name=seq  --filename=/var/tmp/fio.test --size=1G --direct=1 --rw=read     
 fio --name=rand --filename=/var/tmp/fio.test --size=1G --direct=1 --rw=randread --bs=4k --ioengine=libaio --iodepth=32 --runtime=30 --time_based --group_reporting
 ```
 
-**Step 2 — Watch iostat during each run** in a second terminal: `iostat -xz 1`. Match
+**Step 2 — Watch iostat during each run** in a second terminal: `iostat -xyz 1`. Match
 `rareq-sz` (1024 vs 4), `r/s`, `rkB/s` and `r_await` to fio's report.
 
 **Step 3 — Break it:** run both at the same time and watch the random test's latency rise
@@ -2557,7 +2557,7 @@ fio --name=rand --filename=/var/tmp/fio.test --size=1G --direct=1 --rw=randread 
 
 | Symptom | Likely cause | First command |
 |---------|--------------|---------------|
-| "Disk does 200 MB/s but DB is slow" | DB needs IOPS and latency, not MB/s | `iostat -xz 1` (r/s, r_await) |
+| "Disk does 200 MB/s but DB is slow" | DB needs IOPS and latency, not MB/s | `iostat -xyz 1` (r/s, r_await) |
 | `w_await` high, `wareq-sz` tiny, many `f/s` | Sync writes/fsync storm | `strace -c -f -p PID` |
 | Throughput hits a flat ceiling | Device, controller, network storage or cloud volume limit | §6 storage types |
 
@@ -2594,7 +2594,7 @@ idle" and the device may still have plenty of capacity.
 **See it on a real system**
 
 ```bash
-iostat -xz 1 5
+iostat -xyz 1 5
 lsblk -d -o NAME,ROTA,SCHED,RQ-SIZE,MODEL           # rotational? scheduler? queue size?
 cat /sys/block/sda/queue/nr_requests
 sudo biolatency-bpfcc -D 10 1                        # latency histogram per disk, 10 s
@@ -2703,7 +2703,7 @@ the host stores them on SSD; do not draw conclusions from that flag inside a VM.
 **Hands-on lab (test VM only)**
 
 **Step 1 — Characterise a workload:** while `stress-ng --hdd 2 --temp-path /var/tmp --timeout 60s`
-runs, use `pidstat -d 1` and `iostat -xz 1` to write down: read/write mix, average size,
+runs, use `pidstat -d 1` and `iostat -xyz 1` to write down: read/write mix, average size,
 and whether it is sync (`f/s`).
 
 **Step 2 — Compare schedulers on a test disk** (an extra virtual disk, not the root disk):
@@ -2726,7 +2726,7 @@ change does not survive a reboot unless a udev rule sets it).
 |---------|--------------|---------------|
 | etcd: `apply request took too long`, `slow fdatasync` | Disk fsync latency too high for etcd | fio fsync test (end of this area) |
 | DB slow during backups | Sequential backup starves random reads | `pidstat -d 1`, schedule backups, `ionice -c3` |
-| Docker pulls/extraction slow | Many small files on slow disk/overlay | `iostat -xz 1` during pull |
+| Docker pulls/extraction slow | Many small files on slow disk/overlay | `iostat -xyz 1` during pull |
 
 **Why it matters for troubleshooting.** "What kind of I/O is this?" decides whether you
 need more IOPS, more throughput, lower fsync latency or just a different schedule. It is
@@ -3163,7 +3163,7 @@ after testing it on real paths.
 
 | Symptom / error text | First command | Go to |
 |----------------------|---------------|-------|
-| `retrans/s` > 0 sustained, slow transfers | `ss -ti`, `tcpretrans-bpfcc`, `mtr -rwn -c 100 HOST` | [Network speed playbook](24-playbook-network-speed.md) |
+| `retrans/s` > 0 sustained, slow transfers | `ss -ti`, `tcpretrans-bpfcc`, `mtr HOST` (live; ticket: `mtr -rwbc 100 HOST`) | [Network speed playbook](24-playbook-network-speed.md) |
 | `Speed: 100Mb/s` on a gigabit port, CRC errors | Cable, port, autonegotiation | `ethtool IFACE`, switch port counters |
 | `nf_conntrack: table full, dropping packet` | Conntrack exhausted (busy proxy/NAT host) | `conntrack -C`, `sysctl net.netfilter.nf_conntrack_max` |
 | `TcpExtListenOverflows` rising | App accept queue full (app too slow to accept) | `ss -lnt` (Recv-Q vs Send-Q on listeners) |
@@ -3665,7 +3665,7 @@ docker rm -f pglab
 |---------|---------------|-------|
 | DB CPU high, app slow | `pg_stat_statements` / `mysqldumpslow` | This topic |
 | DB CPU low, queries slow | Lock waits: `wait_event_type = Lock` in `pg_stat_activity` | DBA |
-| Disk saturated on DB host | `iostat -xz 1` + slow log | §6 disk |
+| Disk saturated on DB host | `iostat -xyz 1` + slow log | §6 disk |
 | Slow only after a deploy | New query or missing migration index | [CI/CD & SRE learn module](33-learn-cicd-iac-sre.md) |
 
 **Why it matters for troubleshooting.** "The server is slow" tickets for web apps end here
@@ -4011,6 +4011,9 @@ changed**.
 
 **See it on a real system**
 
+The last line lists recent Kubernetes events in time order, newest at the bottom (`kubectl events`
+needs kubectl 1.26 or later; on an older client: `kubectl get events -A --sort-by=.lastTimestamp | tail -10`).
+
 ```bash
 # metrics: what a node_exporter exposes (one HTTP GET)
 curl -s http://127.0.0.1:9100/metrics | grep -E '^node_load|^node_memory_MemAvailable'
@@ -4019,7 +4022,7 @@ journalctl -u ssh -n 1 -o json-pretty --no-pager | grep -E '"(MESSAGE|_PID|_SYST
 # events: what changed recently (systemd, packages, Kubernetes)
 journalctl --since '2 hours ago' -u 'apt-daily*' --no-pager | tail -5
 grep -E ' (install|upgrade) ' /var/log/dpkg.log | tail -5
-kubectl get events -A --sort-by=.lastTimestamp | tail -10
+kubectl events -A | tail -10
 ```
 
 ```
@@ -7219,7 +7222,7 @@ Step 6. Otherwise → Step 5 for disk, memory and network.
 **Goal:** finish the USE sweep so that a second problem cannot hide behind the first.
 
 ```bash
-iostat -xz 1 3
+iostat -xyz 1 3
 free -m
 sar -n DEV 1 3 | grep Average
 sar -n ETCP 1 3 | grep Average
@@ -7344,7 +7347,7 @@ version in §19.
  Load high or "server slow"?
  ├─ vmstat si/so non-zero, sustained ................ MEMORY (swapping) → free -m, ps --sort=-rss (§5)
  ├─ vmstat r far above nproc, us+sy near 100 ........ CPU saturated → pidstat, perf top (§4)
- ├─ vmstat b and wa high, no swapping ............... DISK → iostat -xz (aqu-sz, await), pidstat -d (§6)
+ ├─ vmstat b and wa high, no swapping ............... DISK → iostat -xyz (aqu-sz, await), pidstat -d (§6)
  ├─ sy high and cs very high ........................ kernel overhead → pidstat -w, strace -c (§4)
  ├─ %soft high or retrans/s above 0 ................. NETWORK stack → sar -n DEV/ETCP, ss -tin (§7)
  └─ host mostly idle but the app is slow ............ cgroup limits → systemd-cgtop, cpu.stat, memory.events (§4, §5)

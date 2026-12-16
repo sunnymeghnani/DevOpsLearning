@@ -157,7 +157,7 @@ that schedules nothing or a readiness probe that holds a pod at 0/1, so you lear
 rather than which command to type. The USE Practice playground starts a random load and you find
 the saturated resource, which is the 60-second checklist from
 [Why is it slow?](23-playbook-slow-system.md) against a live target. First: one USE Practice run
-with `uptime`, `vmstat 1`, `mpstat -P ALL 1`, `iostat -xz 1` and `free -m`, then the Kubernetes
+with `uptime`, `vmstat 1`, `mpstat -P ALL 1`, `iostat -xyz 1` and `free -m`, then the Kubernetes
 challenge about a node that is Ready but schedules nothing.
 
 **SadServers (freemium).** This is the closest you can get to a real outage without being on call:

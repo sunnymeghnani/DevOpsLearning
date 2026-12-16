@@ -1260,7 +1260,7 @@ sudo ip netns exec client ping -c2 10.10.2.20
 | Two default routes (two NICs, DHCP on both) | Intermittent: some flows leave via the wrong NIC and are dropped upstream | `ip route show default` | section 4 policy routing |
 | Missing return route on the far side | Capture shows requests arriving, no replies leaving | `tcpdump` on the server, `ip route get CLIENT` there | [Site down playbook](25-playbook-site-down.md) |
 | Strict `rp_filter` with asymmetric paths | Packets visible on the NIC but never reach the socket | `sysctl net.ipv4.conf.all.rp_filter` | [Kernel](13-kernel-system.md) |
-| Upstream loss or latency | `mtr` loss persisting to the last hop | `mtr -rwn -c 100 HOST` | [Network speed playbook](24-playbook-network-speed.md) |
+| Upstream loss or latency | `mtr` loss persisting to the last hop | `mtr HOST` (live: read Loss% on the last row, q quits; ticket: `mtr -rwbc 100 HOST`) | [Network speed playbook](24-playbook-network-speed.md) |
 
 **Why it matters for troubleshooting:** "The gateway answers, nothing beyond
 it does" (Ops Ladder case) is a routing question. `ip route` and
@@ -1294,13 +1294,20 @@ can't return, or gets dropped by a firewall that only allows the "right" IP.
 
 **See it on a real system**
 
+`mtr HOST` is the live view: let it run 30 to 60 seconds, read Loss% on the last row (the
+destination), then press `q`. Loss at a middle hop that does not carry on to the last row is
+usually a router limiting its ICMP replies, not a fault. For a ticket, `mtr -rwbc 100 HOST`
+prints one report and exits: `-r` report, `-w` wide (names not cut), `-b` names and IPs,
+`-c 100` probes (about 100 seconds); add `-n` for IPs only when DNS is slow.
+
 ```bash
 ip route get 203.0.113.50                       # out to the internet
 ip route get 172.18.0.5                         # into a Docker network
 ip route get 10.8.0.2                           # into a VPN tunnel?
 ip route get 203.0.113.50 from 198.51.100.10    # as if sent from a second IP
 tracepath -n 203.0.113.50                       # path + path MTU, no root needed
-mtr -rwn -c 50 203.0.113.50                     # per-hop loss/latency report
+mtr 203.0.113.50                                # per-hop loss/latency, live (q quits)
+mtr -rwbc 100 203.0.113.50                      # the same as one report for a ticket
 ```
 
 ```
@@ -1350,7 +1357,7 @@ sudo ip -n client route del 10.10.2.20/32
 |---|---|---|---|
 | Traffic leaves via the VPN/second NIC unexpectedly | Remote firewall denies you; reply never returns | `ip route get DEST` | section 4 policy routing |
 | Wrong source IP after adding an address | Allow-lists stop matching | `ip route get DEST`, look at `src` | [02-network.md](02-network.md) |
-| Loss somewhere upstream | Slow or lossy transfers | `mtr -rwn -c 100 HOST` | [Network speed playbook](24-playbook-network-speed.md) |
+| Loss somewhere upstream | Slow or lossy transfers | `mtr HOST` (live; ticket: `mtr -rwbc 100 HOST`) | [Network speed playbook](24-playbook-network-speed.md) |
 
 **Why it matters for troubleshooting:** `ip route get` replaces guessing. On a
 Dokploy/Kubernetes host with Docker bridges, overlays, `cni0`, WireGuard and
@@ -2223,7 +2230,7 @@ sudo ip netns exec router tc qdisc del dev r-eth1 root   # fix
 | Firewall DROP / security group / NACL | `Connection timed out` | `sudo tcpdump -ni any port PORT` on both ends | [Site down playbook](25-playbook-site-down.md) |
 | firewalld REJECT on RHEL | `No route to host` although routing is fine | `sudo firewall-cmd --list-all` | section 7 |
 | Idle connection killed by NAT/firewall | `Connection reset by peer` after idle periods (DB pools, SSH) | keepalive settings, `conntrack` timeouts | section 7 |
-| Packet loss | Slow, stalls, `TcpRetransSegs` rising | `mtr -rwn -c 100 HOST`, `ss -ti` | [Network speed playbook](24-playbook-network-speed.md) |
+| Packet loss | Slow, stalls, `TcpRetransSegs` rising | `mtr HOST` (live; ticket: `mtr -rwbc 100 HOST`), `ss -ti` | [Network speed playbook](24-playbook-network-speed.md) |
 
 **Why it matters for troubleshooting:** "Refused" sends you to the server
 (`ss`). "Timed out" sends you to the path (firewalls, routes, capture). Mixing
@@ -2326,7 +2333,7 @@ sudo ip netns exec router tc qdisc del dev r-eth1 root
 | Failure | What you see | First command | Go to |
 |---|---|---|---|
 | Long RTT, small window | One transfer slow, parallel transfers fast; link not saturated | `ss -tin`, `iperf3 -P 1` vs `-P 8` | [Network speed playbook](24-playbook-network-speed.md) |
-| Loss on the path | `Retr` in iperf3, `TcpRetransSegs` rising, throughput collapses | `mtr -rwn -c 200 HOST` | [Network speed playbook](24-playbook-network-speed.md) |
+| Loss on the path | `Retr` in iperf3, `TcpRetransSegs` rising, throughput collapses | `mtr HOST` (live; ticket: `mtr -rwbc 100 HOST`) | [Network speed playbook](24-playbook-network-speed.md) |
 | Receiver app slow to read | Window shrinks to 0 ("zero window" in Wireshark) | `ss -tin` (`rcv_space`), app CPU | [Slow system playbook](23-playbook-slow-system.md) |
 | Bufferbloat | Latency jumps from 5 ms to 500 ms under load | `ping` while a transfer runs | [Network speed playbook](24-playbook-network-speed.md) |
 
@@ -5759,7 +5766,7 @@ the mental model behind the [site down playbook](25-playbook-site-down.md).
 | Step | Proof it works | If it fails |
 |---|---|---|
 | 1 DNS | `getent ahosts shop.example.com` (client), `dig @AUTH shop.example.com` | section 8 |
-| 2 Route | `ip route get 203.0.113.10`, `mtr -rwn -c 50 203.0.113.10` | section 4 |
+| 2 Route | `ip route get 203.0.113.10`, `mtr 203.0.113.10` (live: 0% Loss on the last row) | section 4 |
 | 3 TCP | `nc -zv -w3 shop.example.com 443`; server: `sudo ss -ltnp 'sport = :443'` | sections 5–7 |
 | 4 TLS | `openssl s_client -connect shop.example.com:443 -servername shop.example.com` | section 10 |
 | 5 HTTP routing | `curl -v --resolve shop.example.com:443:192.0.2.10 https://shop.example.com/` | section 9 |

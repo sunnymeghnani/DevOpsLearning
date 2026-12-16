@@ -125,7 +125,7 @@ users served while I work" and R is the announcement.
 |---|---|---|---|---|
 | Linux host | stop the runaway unit, not the server | `journalctl -p err --since "1 hour ago"`, `ss -ltnp` | `sshd -t`, `visudo -c` | NIC names pinned by MAC |
 | Docker / Swarm | `docker service rollback SERVICE`; drain | `docker service ps --no-trunc SERVICE` | same image beside it, no ports | health checks, start-first, exact tags |
-| Kubernetes | `kubectl rollout undo deployment/NAME` | `kubectl get events --sort-by=.lastTimestamp` | `kubectl debug`, `kubectl diff` | PDBs, probes, requests |
+| Kubernetes | `kubectl rollout undo deployment/NAME` | `kubectl events` (kubectl 1.26+; older: `kubectl get events --sort-by=.lastTimestamp`) | `kubectl debug`, `kubectl diff` | PDBs, probes, requests |
 | Reverse proxy | route back to the old upstream | one request's log line; `curl -v --resolve` | upstream direct, then via proxy | config test in CI |
 | Database | stop the damaging writer; read-only | locks, connections, replication lag | `EXPLAIN`; a restored copy | scheduled restore drills |
 | Network / DNS | put the old record or address back | `dig @SERVER NAME`, `ip route get ADDRESS` | ask old and new the same name | a second resolver |

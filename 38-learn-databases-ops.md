@@ -1327,7 +1327,7 @@ returns `t` but the session stays `idle in transaction` and keeps its lock. Use
 |---|---|---|
 | Connection count near the limit | grouped query above | Section 10, too many connections |
 | Many `active` with `wait_event_type = Lock` | blocking tree (next topic) | Section 10, locks |
-| Many `active` with `IO` waits | `iostat -xz 1` on the host | [Slow system](23-playbook-slow-system.md) |
+| Many `active` with `IO` waits | `iostat -xyz 1` on the host | [Slow system](23-playbook-slow-system.md) |
 | High CPU on the DB host | match top's PIDs to `pg_stat_activity.pid` | [CPU](03-cpu-performance.md) |
 
 **Why it matters for troubleshooting.** The host PID in `top` is the `pid` here. That one join
