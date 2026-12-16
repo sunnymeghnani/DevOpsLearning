@@ -15,13 +15,13 @@ password does not set up `sudo`: use `su -` for a root shell there.
 
 ```bash
 uptime                                   # load vs core count (nproc)
-dmesg -T | tail -30                      # kernel screaming? OOM? disk errors?
+sudo dmesg -T | tail -30                 # kernel screaming? OOM? disk errors? (Alpine: doas dmesg | tail -30, no -T)
 df -h ; df -i                            # disk or inodes full?
 free -h                                  # memory 'available'; swap active?
 top -b -n1 | head -20                    # who burns CPU? us/sy/wa/st split?
 vmstat 1 5                               # r (runq), si/so (swapping), wa (I/O wait)
-iostat -xz 1 3                           # disk %util and await
-ss -tulpn                                # is everything listening that should be?
+iostat -xyz 1 3                          # disk %util and await (-y skips the since-boot report, -z hides idle disks)
+sudo ss -tulpn                           # is everything listening that should be? -p names the process (all of them only with sudo)
 ss -s                                    # connection counts sane?
 systemctl --failed                       # dead services
 journalctl -p err -b --no-pager | tail -30    # errors this boot
@@ -34,25 +34,25 @@ last -x | head                           # recent reboots/logins
 
 | Need | Command |
 |---|---|
-| Biggest dirs from / | `du -xh --max-depth=1 / | sort -rh | head` |
-| Disk full but no big files | `df -i` (inodes) then `lsof +L1` (deleted-open) |
-| Who listens on port | `ss -tlnp sport = :443` |
-| Refused vs filtered | `nc -zv host port` |
-| Per-hop packet loss | `mtr -rwc 100 host` (Windows: `pathping host`) |
+| Biggest dirs from / | `sudo du -xh -d 1 / | sort -rh | head` (interactive: `sudo ncdu -x /`) |
+| Disk full but no big files | `df -i` (inodes) then `sudo lsof +L1` (files deleted while a process still holds them open; Alpine: `doas lsof | grep deleted`) |
+| Who listens on port | `sudo ss -tlnp 'sport = :443'` |
+| Refused vs filtered | `nc -zv -w 3 HOST PORT`: "refused" at once = nothing listens; "timed out" = a firewall drops it (-z connect only, -v say what happened, -w 3 give up after 3 s). No nc (Debian, Rocky): `timeout 3 bash -c '</dev/tcp/HOST/PORT' && echo open` |
+| Per-hop packet loss | `mtr HOST`: watch it live 30-60 s, read Loss% on the last row, q quits. For a ticket: `mtr -rwbc 100 HOST` (-r report, -w wide, -b names and IPs, -c 100 probes) (Windows: `pathping HOST`) |
 | Which route/iface is used | `ip route get 8.8.8.8` |
 | Resolve like the app does | `getent hosts name` (vs `dig name`) |
 | Ask a specific DNS server | `dig @10.0.0.2 name +short` |
 | Watch service logs live | `journalctl -u svc -f` |
-| Previous boot's end | `journalctl -b -1 -e` |
-| Was it OOM-killed? | `dmesg -T | grep -i oom` |
+| Previous boot's end | `journalctl -b -1 -e` (`-b -1` needs a kept journal, `/var/log/journal`; the stock Ubuntu, Debian, Rocky and Fedora images keep one: [06](06-logs-journal.md#1-journalctl-systemd-journal)) |
+| Was it OOM-killed? | `sudo dmesg -T | grep -i oom` (a normal user is refused on most systems; Alpine: `doas dmesg | grep -i oom`) |
 | Top CPU / memory procs | `ps aux --sort=-%cpu | head` / `--sort=-%mem` |
 | Unkillable process? | `ps -o stat= -p PID` → D = I/O hang; Z = reap parent |
-| What files does PID touch | `strace -e trace=openat -p PID` |
+| What files does PID touch | `sudo strace -f -e trace=openat -p PID` (-f its threads too) |
 | Stale binary running? | `readlink /proc/PID/exe` → "(deleted)" |
-| Effective sshd config | `sshd -T | grep -i passwordauth` |
-| Why is auth failing (server) | `journalctl -u sshd -f` while client retries |
+| Effective sshd config | `sudo sshd -T | grep -i passwordauth` |
+| Why is auth failing (server) | `sudo journalctl -u ssh -u sshd -f` while client retries (the unit is `ssh` on Ubuntu and Debian, `sshd` on Rocky and Fedora) |
 | Perms along a whole path | `namei -l /full/path/to/file` |
-| SELinux blocking? | `ausearch -m avc -ts recent` |
+| SELinux blocking? | `sudo ausearch -m avc -ts recent` |
 | What package owns a file | `dpkg -S /path` / `rpm -qf /path` |
 | What updated recently | `/var/log/apt/history.log` / `dnf history` |
 | Clock sane? | `timedatectl` ; `chronyc tracking` |
@@ -128,11 +128,11 @@ Collect first, fix nothing yet. Then open the matching section of [Why is it slo
 
 ```bash
 uptime                   # load vs nproc; rising or falling?
-dmesg -T | tail -20      # OOM kills, disk or NIC errors
+sudo dmesg -T | tail -20 # OOM kills, disk or NIC errors
 vmstat -w 1 5            # r > cores = CPU queue; si/so = swapping; wa = I/O wait
 mpstat -P ALL 1 3        # one core at 100% = a single-threaded hot spot
 pidstat 1 3              # which process burns CPU
-iostat -xz 1 3           # r_await/w_await and %util per disk
+iostat -xyz 1 3          # r_await/w_await and %util per disk; -y skips the since-boot report, -z hides idle disks
 free -m                  # read 'available', not 'free'
 sar -n DEV 1 3           # NIC throughput close to link speed?
 sar -n TCP,ETCP 1 3      # retransmits point at the network
@@ -150,7 +150,8 @@ Path, then phases, then throughput, then the link. Steps with sample output: [Ne
 ```bash
 ip route get 203.0.113.10                      # which interface and gateway
 curl -o /dev/null -s -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://app.example.com/
-mtr -rwc 100 203.0.113.10                      # loss and latency per hop
+mtr 203.0.113.10                               # live, 30-60 s: read Loss% on the last row (the target); q quits
+mtr -rwbc 100 203.0.113.10 > mtr-$(date +%F-%H%M).txt   # for the ticket (~100 s): -r report, -w wide, -b names and IPs, -c 100 probes
 iperf3 -c 10.0.20.15 -t 10; iperf3 -c 10.0.20.15 -t 10 -R    # both directions (server: iperf3 -s)
 sudo ethtool eno1 | grep -E 'Speed|Duplex'     # negotiated 1000Mb/s Full?
 ip -s link show eno1                           # errors and drops
