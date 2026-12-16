@@ -2062,5 +2062,106 @@ class FinalReviewFixes(unittest.TestCase):
             self.assertEqual(set(t[n].values()), {"vendor"}, n)                # the Proxmox tools agree
 
 
+# --------------------------------------------------------------------------- the per-system commands (tips) in the
+# alternatives pass (design 2026-12-16): a made-up table of two systems, never the real files
+TIP_IDS = ["ubuntu-24.04", "alpine"]
+TIP_TABLE = {"systemctl": {"ubuntu-24.04": "y", "alpine": "-"},
+             "getent": {"ubuntu-24.04": "y", "alpine": "y"},
+             "dig": {"ubuntu-24.04": "y", "alpine": "pkg:bind-tools"}}
+TIP_ALTS = ("dig\tgetent hosts HOST\tHOST=localhost\taddresses only\n"
+            "systemctl\t-\t-\tAlpine uses OpenRC\n")
+TIP_ROWS = ("# a comment\n"
+            "systemctl\talpine\trc-service NAME status\tis one service running\tNAME=sshd\tcommand -v rc-service\n"
+            "systemctl\talpine\trc-status -a\tevery service in every runlevel\t\t=\n")
+TIP_SHA = "c" * 64
+
+
+class TipsPass(unittest.TestCase):
+    def setUp(self):
+        self.X = X = vmctl()
+        X.log = lambda *a, **k: None
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        X.ALT_FILE, X.TIPS_FILE = self.tmp / "availability_alt.tsv", self.tmp / "availability_tips.tsv"
+        X.ALT_PROOF, X.TIPS_PROOF = self.tmp / "availability_alt_proof.tsv", self.tmp / "availability_tips_proof.tsv"
+        X.AVAIL_REPORTS = self.tmp / "reports"
+        X.ALT_FILE.write_text(TIP_ALTS)
+        X.TIPS_FILE.write_text(TIP_ROWS)
+        self.ran = []
+
+        def fake(system, commands, host_dir=None):           # stands in for one offline VM: records its commands
+            self.ran.append((system["id"], list(commands)))
+            status = {n: ("fail" if n == "systemctl.2" else "ok") for n, _ in commands}
+            return {"sha256": TIP_SHA, "facts": {}, "status": status,
+                    "fails": {n: ("1", "rc-status: not found") for n, v in status.items() if v == "fail"}}
+        X.prove_system = fake
+
+    def run_pass(self):
+        systems = [{"id": i} for i in TIP_IDS]
+        with contextlib.redirect_stdout(io.StringIO()):
+            return self.X.alts_pass(systems, systems, TIP_TABLE, self.tmp / "runs")
+
+    def test_tip_commands_from_file(self):
+        self.assertEqual(self.X.TIPS_PROOF.name, "availability_tips_proof.tsv")
+        self.assertEqual(vmctl().TIPS_PROOF, ROOT / "availability_tips_proof.tsv")
+        self.assertEqual(vmctl().TIPS_FILE, ROOT / "availability_tips.tsv")
+        self.assertEqual(self.X.tip_commands(TIP_TABLE),
+                         [("systemctl.1", "command -v rc-service", ["alpine"]),
+                          ("systemctl.2", "rc-status -a", ["alpine"])])
+        self.X.TIPS_FILE.unlink()                                    # no tips file: no tips
+        self.assertEqual(self.X.tip_commands(TIP_TABLE), [])
+        self.X.TIPS_FILE.write_text("systemctl\tgentoo\trc-status -a\tevery service\t\t=\n")
+        with self.assertRaises(self.X.Abort) as cm:                  # a file that does not parse stops the pass
+            self.X.tip_commands(TIP_TABLE)
+        self.assertIn("availability_tips.tsv line 1", str(cm.exception))
+
+    def test_each_system_runs_only_its_tips(self):
+        self.assertEqual(self.run_pass(), 0)
+        self.assertEqual(self.ran, [("ubuntu-24.04", [("dig", "getent hosts localhost")]),
+                                    ("alpine", [("dig", "getent hosts localhost"),
+                                                ("systemctl.1", "command -v rc-service"),
+                                                ("systemctl.2", "rc-status -a")])])
+
+    def test_tips_proof_written_and_alt_proof_unchanged(self):
+        self.X.TIPS_FILE.unlink()
+        self.run_pass()
+        without = self.X.ALT_PROOF.read_text()
+        self.assertFalse(any(n.startswith("systemctl") for n in P.parse_proof(without)[1]))
+        self.X.ALT_PROOF.unlink()
+        self.X.TIPS_PROOF.unlink(missing_ok=True)
+        self.X.TIPS_FILE.write_text(TIP_ROWS)
+        self.run_pass()
+        self.assertEqual(self.X.ALT_PROOF.read_text(), without)
+        text = self.X.TIPS_PROOF.read_text()
+        self.assertTrue(text.startswith("# availability_tips_proof.tsv:"), text[:80])
+        systems, rows = P.parse_proof(text, file="availability_tips_proof.tsv")
+        self.assertEqual([s["id"] for s in systems], TIP_IDS)
+        self.assertEqual(rows, {"systemctl.1": {"command": "command -v rc-service",
+                                                "status": {"ubuntu-24.04": "?", "alpine": "ok"}},
+                                "systemctl.2": {"command": "rc-status -a",
+                                                "status": {"ubuntu-24.04": "?", "alpine": "fail"}}})
+        report = next((self.tmp / "reports").glob("alternatives-*.md")).read_text()
+        self.assertIn("`systemctl.2`", report)                       # a tip's fail, under its id, in the one report
+        self.assertIn("rc-status: not found", report)
+
+    def test_render_proof_names_its_file(self):
+        systems = [{"id": "alpine", "date": "2026-12-16", "sha256": TIP_SHA}]
+        good = {"systemctl.1": {"command": "command -v rc-service", "status": {"alpine": "ok"}}}
+        text = P.render_proof(systems, good, head=P.TIPS_PROOF_HEAD)
+        self.assertTrue(text.startswith("# availability_tips_proof.tsv:"))
+        self.assertEqual(P.parse_proof(text, file="availability_tips_proof.tsv"), (systems, good))
+        bad = text.replace("\tok\n", "\tmaybe\n")
+        with self.assertRaises(ValueError) as cm:
+            P.parse_proof(bad, file="availability_tips_proof.tsv")
+        self.assertTrue(str(cm.exception).startswith("availability_tips_proof.tsv line"), str(cm.exception))
+        with self.assertRaises(ValueError) as cm:                    # render refuses it, naming the same file
+            P.render_proof(systems, {"systemctl.1": dict(good["systemctl.1"], status={"alpine": "maybe"})},
+                           head=P.TIPS_PROOF_HEAD)
+        self.assertTrue(str(cm.exception).startswith("availability_tips_proof.tsv line"), str(cm.exception))
+        with self.assertRaises(ValueError) as cm:                    # the alternatives' file keeps its own name
+            P.parse_proof(bad)
+        self.assertTrue(str(cm.exception).startswith("availability_alt_proof.tsv line"), str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

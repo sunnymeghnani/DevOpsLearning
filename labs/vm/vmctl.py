@@ -15,7 +15,10 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
     python3 labs/vm/vmctl.py probe --check                          no VM: probe-list names without a result
     python3 labs/vm/vmctl.py probe --alts [--systems ID,ID]         boot each checked image OFFLINE, run each
                                                                     works-everywhere alternative as a user without
-                                                                    sudo/doas: availability_alt_proof.tsv
+                                                                    sudo/doas: availability_alt_proof.tsv; in the
+                                                                    same run, each per-system command (tip) of
+                                                                    availability_tips.tsv, only on the systems it
+                                                                    lists: availability_tips_proof.tsv
                                                                     (a full probe runs this pass too)
     python3 labs/vm/vmctl.py probe --notes-reviewed                 no VM, no container: record the cells of each
                                                                     alternative and each word a note names as reviewed:
@@ -910,6 +913,8 @@ def write_outputs(all_systems: list[dict], results: dict, not_probed: dict, pl: 
 ALT_FILE = ROOT / "availability_alt.tsv"
 ALT_PROOF = ROOT / "availability_alt_proof.tsv"
 ALT_REVIEWED = ROOT / "availability_alt_reviewed.tsv"
+TIPS_FILE = ROOT / P.TIPS_FILE                   # the per-system commands of the words with no alternative ("-")
+TIPS_PROOF = ROOT / "availability_tips_proof.tsv"
 ALT_TIMEOUT = P.ALT_TIMEOUT                      # seconds per alternative, inside the guest (one constant)
 # root rights for the guest script through the default user's sudo, or doas where there is no sudo; the commands
 # reach the guest only as the file /tmp/probe_alts (never in a command line)
@@ -929,13 +934,40 @@ def alt_commands(table: dict, path: Path | None = None) -> list[tuple[str, str]]
     return sorted((r["name"], P.substitute(r["alternative"], r["values"])) for r in rows if r["alternative"] != "-")
 
 
+def tip_commands(table: dict, path: Path | None = None, alt_path: Path | None = None,
+                 system_ids: list[str] | None = None) -> list[tuple[str, str, list[str]]]:
+    """(tip id, substituted check, systems it lists) for each row of availability_tips.tsv, sorted by id; [] when
+    there is no such file. `table` is availability.tsv's; `system_ids` its systems, by default the ids its rows
+    carry (parse_tsv gives every row one cell per system, in order). parse_tips also reads availability_alt.tsv
+    (only words whose row there is "-" get tips). Abort when a file does not parse, or when a tip id is also
+    a name of availability_alt.tsv (the proof of both runs in one guest run, its results split by name)."""
+    path, alt_path = Path(path or TIPS_FILE), Path(alt_path or ALT_FILE)
+    if not path.exists():
+        return []
+    if system_ids is None:
+        system_ids = list(next(iter(table.values()), {}))
+    try:
+        alt_rows = P.parse_alt(alt_path.read_text(encoding="utf-8"), table)
+    except (OSError, ValueError) as exc:
+        raise Abort(f"{rel(alt_path)}: {exc}")
+    try:
+        tips = P.parse_tips(path.read_text(encoding="utf-8"), table, alt_rows, system_ids)
+    except (OSError, ValueError) as exc:
+        raise Abort(f"{rel(path)}: {exc}")
+    clash = sorted({t["id"] for t in tips} & {r["name"] for r in alt_rows})
+    if clash:
+        raise Abort(f"{rel(path)}: tip id {clash[0]} is also a name in {rel(alt_path)}")
+    return sorted((t["id"], t["check"], t["systems"]) for t in tips)
+
+
 def read_proof(path: Path | None = None) -> tuple[list[dict], dict]:
-    """(systems, rows) of availability_alt_proof.tsv, or ([], {}) when there is none yet."""
+    """(systems, rows) of availability_alt_proof.tsv (or of availability_tips_proof.tsv, same format, when
+    `path` is TIPS_PROOF), or ([], {}) when there is none yet."""
     path = Path(path or ALT_PROOF)
     if not path.exists():
         return [], {}
     try:
-        return P.parse_proof(path.read_text(encoding="utf-8"))
+        return P.parse_proof(path.read_text(encoding="utf-8"), file=path.name)
     except ValueError as exc:
         raise Abort(f"{rel(path)}: {exc}: fix it (or remove it) before probing")
 
@@ -1007,18 +1039,12 @@ def prove_system(system: dict, commands: list[tuple[str, str]], host_dir: Path |
                 _state["runs"].remove(run_dir)
 
 
-def write_alt_outputs(all_systems: list[dict], selected: list[dict], results: dict, not_proven: dict,
-                      commands: list[tuple[str, str]], today: str, seconds: float, old: tuple | None = None,
-                      proof: Path | None = None, reports: Path | None = None) -> Path:
-    """Replace availability_alt_proof.tsv in ONE atomic write, then write the report (atomically). A selected
-    system proven this run takes this run's statuses, sha256 and date; a selected system that could not be
-    proven is "?" everywhere (date and sha256 "?"); any other system keeps its #system line and, per row, its
-    status only when the command is unchanged (probelib.assemble_proof). Raises Abort, before anything is
-    written, when the file cannot be rendered. Returns the report's path."""
-    proof, reports = Path(proof or ALT_PROOF), Path(reports or AVAIL_REPORTS)
-    old_systems, old_rows = old if old is not None else read_proof(proof)
+def proof_headers(all_systems: list[dict], chosen: set, results: dict, old_systems: list[dict],
+                  today: str) -> list[dict]:
+    """The #system entries of a proof file, one per systems.json entry in its order: a system proven this run
+    takes today's date and its sha256; a chosen system that could not be proven is "?"; any other keeps its
+    line from `old_systems` (the file as it was), or "?" when it has none."""
     old_by = {s["id"]: s for s in old_systems}
-    chosen = {s["id"] for s in selected}
     headers = []
     for s in all_systems:
         sid = s["id"]
@@ -1028,18 +1054,53 @@ def write_alt_outputs(all_systems: list[dict], selected: list[dict], results: di
             headers.append(dict(old_by[sid]))
         else:
             headers.append({"id": sid, "date": "?", "sha256": "?"})
+    return headers
+
+
+def write_alt_outputs(all_systems: list[dict], selected: list[dict], results: dict, not_proven: dict,
+                      commands: list[tuple[str, str]], today: str, seconds: float, old: tuple | None = None,
+                      proof: Path | None = None, reports: Path | None = None,
+                      tips: list[tuple[str, str, list[str]]] | None = None, old_tips: tuple | None = None,
+                      tips_proof: Path | None = None) -> Path:
+    """Replace availability_alt_proof.tsv in ONE atomic write, then write the report (atomically). A selected
+    system proven this run takes this run's statuses, sha256 and date; a selected system that could not be
+    proven is "?" everywhere (date and sha256 "?"); any other system keeps its #system line and, per row, its
+    status only when the command is unchanged (probelib.assemble_proof). With `tips` (tip_commands), also
+    replace availability_tips_proof.tsv in one atomic write, built the same way from the tips' statuses in
+    `results` (a system's run holds its alternatives and its tips, split here by name), and "?" on every
+    system a tip does not list; their fails go in the same report under their tip id. Raises Abort, before
+    anything is written, when either file cannot be rendered. Returns the report's path."""
+    proof, reports = Path(proof or ALT_PROOF), Path(reports or AVAIL_REPORTS)
+    old_systems, old_rows = old if old is not None else read_proof(proof)
+    chosen = {s["id"] for s in selected}
+    headers = proof_headers(all_systems, chosen, results, old_systems, today)
     ids = [h["id"] for h in headers]
     proven = {sid: (results[sid]["status"] if sid in results else {}) for sid in chosen}
-    rows = P.assemble_proof(old_rows, dict(commands), proven, ids)
+    rows = P.assemble_proof(old_rows, dict(commands), proven, ids)      # takes only the alternatives' names
     try:
         text = P.render_proof(headers, rows)
     except ValueError as exc:
         raise Abort(f"{rel(proof)} not written: {exc}")
+    tip_rows = tip_text = None
+    if tips is not None:
+        tips_proof = Path(tips_proof or TIPS_PROOF)
+        old_tip_systems, old_tip_rows = old_tips if old_tips is not None else read_proof(tips_proof)
+        tip_headers = proof_headers(all_systems, chosen, results, old_tip_systems, today)
+        listed = {t: set(systems) for t, _, systems in tips}
+        tip_rows = P.assemble_proof(old_tip_rows, {t: c for t, c, _ in tips}, proven, ids)
+        for t, r in tip_rows.items():           # a tip runs only on the systems it lists: "?" on the others
+            r["status"] = {i: (st if i in listed[t] else "?") for i, st in r["status"].items()}
+        try:
+            tip_text = P.render_proof(tip_headers, tip_rows, head=P.TIPS_PROOF_HEAD)
+        except ValueError as exc:
+            raise Abort(f"{rel(tips_proof)} not written: {exc}")
     P.write_atomic(proof, text)
+    if tip_text is not None:
+        P.write_atomic(tips_proof, tip_text)
     fails = {(n, sid): (code, scrub(err)) for sid, r in results.items() for n, (code, err) in r["fails"].items()}
     kept = [i for i in ids if i not in chosen and any(r["status"][i] != "?" for r in rows.values())]
     report = P.render_alt_report(today, headers, rows, fails, {i: scrub(w) for i, w in not_proven.items()},
-                                 {sid: r["facts"] for sid, r in results.items()}, kept)
+                                 {sid: r["facts"] for sid, r in results.items()}, kept, tip_rows=tip_rows)
     report += ("\n## This run\n\n"
                f"- Proven: {', '.join(f'`{i}`' for i in ids if i in results) or 'none'}\n"
                f"- Could not be proven: {', '.join(f'`{i}`' for i in ids if i in not_proven) or 'none'}\n"
@@ -1051,24 +1112,35 @@ def write_alt_outputs(all_systems: list[dict], selected: list[dict], results: di
 
 
 def alts_pass(all_systems: list[dict], systems: list[dict], table: dict, host_dir: Path) -> int:
-    """The alternatives pass of `probe --alts` and of a full probe: prove each alternative on each system, one
-    offline VM at a time, then write the proof file and the report. Returns 1 when a system could not be
-    proven, else 0."""
+    """The alternatives pass of `probe --alts` and of a full probe: prove each alternative on each system, and
+    each tip of availability_tips.tsv on each system it lists, one offline VM at a time (one boot and one
+    guest run per system: its alternatives, then its tips), then write the two proof files and the report.
+    Returns 1 when a system could not be proven, else 0."""
     commands = alt_commands(table)
-    old = read_proof()
+    tips = tip_commands(table)
+    old, old_tips = read_proof(), read_proof(TIPS_PROOF)
+    runs = {s["id"]: commands + [(t, c) for t, c, listed in tips if s["id"] in listed] for s in systems}
+
+    def prove(system, _commands, sys_dir):      # each system its own list; prove_system looked up at call time
+        return prove_system(system, runs[system["id"]], sys_dir)
     t0 = time.monotonic()
-    log(f"alternatives pass: {len(commands)} alternatives on {len(systems)} system(s), offline, one VM at a time")
-    results, not_proven = run_probe(systems, commands, probe_one=prove_system, host_dir=host_dir, verb="proven")
+    log(f"alternatives pass: {len(commands)} alternatives and {len(tips)} per-system commands on "
+        f"{len(systems)} system(s), offline, one VM at a time")
+    results, not_proven = run_probe(systems, commands, probe_one=prove, host_dir=host_dir, verb="proven")
     seconds = time.monotonic() - t0
+    alt_names = {n for n, _ in commands}
     for s in systems:
         if s["id"] in results:
-            st = results[s["id"]]["status"].values()
-            print(f"{s['id']}: ok {sum(v == 'ok' for v in st)} fail {sum(v == 'fail' for v in st)}", flush=True)
+            st = results[s["id"]]["status"]
+            alt, tip = [v for n, v in st.items() if n in alt_names], [v for n, v in st.items() if n not in alt_names]
+            line = f"{s['id']}: ok {alt.count('ok')} fail {alt.count('fail')}"
+            print(line + (f", tips ok {tip.count('ok')} fail {tip.count('fail')}" if tip else ""), flush=True)
     if not_proven:
         print(f"not proven: {', '.join(not_proven)}", flush=True)
     report = write_alt_outputs(all_systems, systems, results, not_proven, commands, dt.date.today().isoformat(),
-                               seconds, old=old)
-    log(f"wrote {rel(ALT_PROOF)} and {rel(report)} ({duration(seconds)}); kept logs: {rel(host_dir)}")
+                               seconds, old=old, tips=tips, old_tips=old_tips)
+    log(f"wrote {rel(ALT_PROOF)}, {rel(TIPS_PROOF)} and {rel(report)} ({duration(seconds)}); "
+        f"kept logs: {rel(host_dir)}")
     return 1 if not_proven else 0
 
 
@@ -1590,7 +1662,9 @@ def cmd_probe(args):
         old, overrides = read_availability(), read_overrides(all_systems)
         if old[1] or args.alts:
             alt_commands(old[1])             # ... and so does a broken availability_alt.tsv
+            tip_commands(old[1])             # ... or availability_tips.tsv
         read_proof()                         # ... or availability_alt_proof.tsv
+        read_proof(TIPS_PROOF)               # ... or availability_tips_proof.tsv
     check_space()
     ensure_image()
     start_container(network=True)            # networked: the publishers' files. The package pass boots each VM
@@ -1779,7 +1853,9 @@ def main(argv=None):
     pb.add_argument("--systems", help="only these system ids, e.g. debian-12,alpine (default: all)")
     pb.add_argument("--fetch-only", action="store_true", help="download and check the images, boot nothing")
     pb.add_argument("--alts", action="store_true", help="only the alternatives pass: prove each alternative of "
-                                                         "availability_alt.tsv offline, as an unprivileged user")
+                                                         "availability_alt.tsv, and each per-system command of "
+                                                         "availability_tips.tsv on the systems it lists, offline, "
+                                                         "as an unprivileged user")
     pb.add_argument("--check", action="store_true", help="no VM: list probe-list names without a result in "
                                                           "availability.tsv (exit 1 if any)")
     pb.add_argument("--notes-reviewed", action="store_true", help="no VM, no container: after re-reading the "
