@@ -17,7 +17,7 @@ getent group docker                 # who's in a group
 sudo -l                             # what I'm allowed to sudo (first sudo-debug command)
 w ; who                             # who is logged in now, from where
 last | head                         # recent logins & reboots
-lastb | head                        # recent FAILED logins (root only)
+sudo lastb | head                   # recent FAILED logins (root only)
 lastlog | grep -v Never             # last login per account
 ```
 
@@ -27,13 +27,13 @@ lastlog | grep -v Never             # last login per account
 ## 2. Account state
 
 ```bash
-passwd -S appuser                   # P=usable, L=locked, NP=no password
-chage -l appuser                    # password/account expiry — expired = weird auth failures
-usermod -L appuser ; usermod -U appuser     # lock / unlock
-faillock --user appuser             # RHEL: failed-attempt lockout status
-faillock --user appuser --reset     # clear the lockout
-pam_tally2 --user appuser           # older equivalent
-grep appuser /etc/shadow            # '!' or '*' prefix in hash field = locked/no login
+sudo passwd -S appuser              # P=usable, L=locked, NP=no password
+sudo chage -l appuser               # password/account expiry — expired = weird auth failures
+sudo usermod -L appuser ; sudo usermod -U appuser # lock / unlock
+sudo faillock --user appuser        # RHEL: failed-attempt lockout status
+sudo faillock --user appuser --reset # clear the lockout
+sudo pam_tally2 --user appuser      # older equivalent
+sudo grep appuser /etc/shadow       # '!' or '*' prefix in hash field = locked/no login
 getent passwd appuser | cut -d: -f7 # shell = /sbin/nologin? that's why they can't log in
 ```
 
@@ -45,10 +45,10 @@ stat file                           # full metadata incl. octal mode
 namei -l /var/www/app/config.yml    # permissions of EVERY path component —
                                     #   finds the blocking parent dir instantly
 chmod 644 file ; chmod 755 dir ; chmod -R g+w dir
-chown appuser:appgroup file ; chown -R appuser: dir
+sudo chown appuser:appgroup file ; sudo chown -R appuser: dir
 umask                               # default-permission mask of this shell
 find /app ! -user appuser -ls       # files NOT owned by expected user
-find / -xdev -perm -4000 -type f 2>/dev/null   # setuid binaries (security review)
+sudo find / -xdev -perm -4000 -type f 2>/dev/null # setuid binaries (security review)
 ```
 `namei -l` example — the underrated gem:
 ```
@@ -72,20 +72,20 @@ setfacl -b file                     # remove all ACLs
 ### Immutable flag (chmod/chown/rm all fail even as root)
 ```bash
 lsattr file                         # 'i' flag = immutable
-chattr -i file                      # remove it
+sudo chattr -i file                 # remove it
 ```
 
 ## 4. sudo problems
 
 ```bash
 sudo -l                             # effective rules for me
-visudo -c                           # syntax-check sudoers (a broken sudoers can lock
+sudo visudo -c                      # syntax-check sudoers (a broken sudoers can lock
                                     #   everyone out — ALWAYS edit via visudo)
-ls /etc/sudoers.d/
-grep sudo /var/log/auth.log         # who ran what / why denied  (RHEL: /var/log/secure)
+sudo ls /etc/sudoers.d/
+sudo grep sudo /var/log/auth.log    # who ran what / why denied  (RHEL: /var/log/secure)
 ```
 "user is not in the sudoers file" → add to wheel (RHEL) / sudo (Debian) group:
-`usermod -aG sudo appuser` — then re-login.
+`sudo usermod -aG sudo appuser` — then re-login.
 
 ## 5. SELinux (RHEL/CentOS/Amazon Linux) — the invisible "permission denied"
 
@@ -96,52 +96,52 @@ getenforce                          # Enforcing / Permissive / Disabled
 sestatus                            # fuller status
 ls -Z /var/www/html/                # file contexts
 ps -eZ | grep nginx                 # process contexts
-ausearch -m avc -ts recent          # recent denials from the audit log ★
-journalctl -t setroubleshoot        # human-readable explanations (if installed)
-audit2why < /var/log/audit/audit.log | tail       # explain denials
-setenforce 0                        # TEMPORARILY permissive — retest; if it now works,
-                                    #   it was SELinux. setenforce 1 to re-enable. Don't
+sudo ausearch -m avc -ts recent     # recent denials from the audit log ★
+sudo journalctl -t setroubleshoot   # human-readable explanations (if installed)
+sudo audit2why -i /var/log/audit/audit.log | tail # explain denials
+sudo setenforce 0                   # TEMPORARILY permissive — retest; if it now works,
+                                    #   it was SELinux. sudo setenforce 1 re-enables it. Don't
                                     #   leave it off; fix the label/boolean instead:
-restorecon -Rv /var/www/html        # fix file contexts to policy defaults
-chcon -t httpd_sys_content_t file   # set a context manually (non-persistent)
-semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?" && restorecon -R /srv/www
+sudo restorecon -Rv /var/www/html   # fix file contexts to policy defaults
+sudo chcon -t httpd_sys_content_t file # set a context manually (non-persistent)
+sudo semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?" && sudo restorecon -R /srv/www
 getsebool -a | grep httpd           # policy booleans
-setsebool -P httpd_can_network_connect on   # e.g. let nginx proxy to upstream
-semanage port -l | grep http        # allowed ports per service; add: semanage port -a -t http_port_t -p tcp 8081
+sudo setsebool -P httpd_can_network_connect on # e.g. let nginx proxy to upstream
+sudo semanage port -l | grep http   # allowed ports per service; add: sudo semanage port -a -t http_port_t -p tcp 8081
 ```
 Classic cases: files moved (not copied) into /var/www keep old context; web server
 on a non-standard port; daemon needing outbound network → boolean.
 
 ### AppArmor (Ubuntu/Debian)
 ```bash
-aa-status                           # loaded profiles, enforce vs complain
-dmesg | grep -i apparmor            # denials
-aa-complain /etc/apparmor.d/usr.sbin.nginx   # switch one profile to complain mode
+sudo aa-status                      # loaded profiles, enforce vs complain
+sudo dmesg | grep -i apparmor       # denials
+sudo aa-complain /etc/apparmor.d/usr.sbin.nginx # switch one profile to complain mode
 ```
 
 ## 6. Auditing — "who did what, when?"
 
 ```bash
-ausearch -f /etc/passwd             # who touched a file (needs an audit rule)
-auditctl -w /etc/passwd -p wa -k passwd_watch    # add watch rule
-aureport --summary ; aureport -au   # audit summaries, auth attempts
+sudo ausearch -f /etc/passwd        # who touched a file (needs an audit rule)
+sudo auditctl -w /etc/passwd -p wa -k passwd_watch # add watch rule
+sudo aureport --summary ; sudo aureport -au # audit summaries, auth attempts
 history ; HISTTIMEFORMAT="%F %T " history        # shell history (per user)
-cat /home/*/.bash_history           # (root) other users' history — forensics
-find /etc -newermt "2026-08-08" -type f          # files changed since a date
-rpm -Va | head                      # RHEL: packaged files that were MODIFIED
-debsums -c 2>/dev/null | head       # Debian equivalent
+sudo sh -c 'cat /home/*/.bash_history' # other users' history — forensics (sh -c: root expands the *)
+sudo find /etc -newermt "2026-08-08" -type f     # files changed since a date
+sudo rpm -Va | head                 # RHEL: packaged files that were MODIFIED
+sudo debsums -c 2>/dev/null | head  # Debian equivalent
 ```
 
 ## 7. Quick security triage of a suspicious box
 
 ```bash
 w ; last -20                        # who's on / was on
-ss -tulpn                           # unexpected listeners?
+sudo ss -tulpn                      # unexpected listeners? -t TCP, -u UDP, -l listening, -p program (needs sudo), -n numbers
 ps auxf                             # odd processes / odd parents?
 crontab -l ; ls /etc/cron*          # persistence via cron?
 cat /etc/passwd | awk -F: '$3==0'   # extra uid-0 accounts?!
-find / -xdev -mmin -60 -type f 2>/dev/null | grep -vE "^/(proc|sys|run|var/log)"  # recent file changes
-lsof -i -nP | grep -v LISTEN        # active outbound connections
+sudo find / -xdev -mmin -60 -type f 2>/dev/null | grep -vE "^/(proc|sys|run|var/log)" # recent file changes
+sudo lsof -i -nP | grep -v LISTEN   # active outbound connections
 ```
 
 ## Decision tree: "Permission denied"
@@ -151,7 +151,7 @@ lsof -i -nP | grep -v LISTEN        # active outbound connections
 2. namei -l /full/path              → parent dir missing x? owner/group wrong?
 3. getfacl file                     → ACL overriding? ('+' in ls -l)
 4. lsattr file                      → immutable flag?
-5. getenforce → Enforcing?          → ausearch -m avc -ts recent → SELinux label/boolean
-6. AppArmor (Ubuntu)?               → aa-status, dmesg | grep -i apparmor
+5. getenforce → Enforcing?          → sudo ausearch -m avc -ts recent → SELinux label/boolean
+6. AppArmor (Ubuntu)?               → sudo aa-status, sudo dmesg | grep -i apparmor
 7. Filesystem mounted ro or noexec? → findmnt /path → 'ro' / 'noexec' flags
 ```

@@ -26,11 +26,11 @@ System clock synchronized: yes          ← the key line
 ```bash
 date                                    # current time+zone
 date -u                                 # UTC (compare with a known-good source)
-hwclock --show                          # hardware clock (on-prem; VMs get time from host)
+sudo hwclock --show                     # hardware clock (on-prem; VMs get time from host)
 cat /etc/timezone ; ls -l /etc/localtime
 timedatectl list-timezones | grep -i kolkata
-timedatectl set-timezone Asia/Kolkata
-timedatectl set-ntp true                # enable NTP sync
+sudo timedatectl set-timezone Asia/Kolkata
+sudo timedatectl set-ntp true           # enable NTP sync
 ```
 
 ## 2. chrony (default on RHEL, Amazon Linux, newer Ubuntu)
@@ -39,7 +39,7 @@ timedatectl set-ntp true                # enable NTP sync
 chronyc tracking                        # offset from true time, drift, stratum ★
 chronyc sources -v                      # each server: reachable? selected (^*)?
 chronyc sourcestats
-chronyc makestep                        # force immediate step correction (big skew)
+sudo chronyc makestep                   # force immediate step correction (big skew)
 systemctl status chronyd
 cat /etc/chrony.conf                    # which servers are configured
 ```
@@ -72,7 +72,7 @@ cat /etc/systemd/timesyncd.conf
 ```bash
 chronyd -Q 'server pool.ntp.org iburst'  # query offset without changing clock
 ntpdate -q pool.ntp.org                  # legacy query-only check
-date -s "2026-08-09 14:25:00"            # manual set (last resort, breaks monotonicity)
+sudo date -s "2026-08-09 14:25:00"       # manual set (last resort, breaks monotonicity)
 ```
 
 ## 5. AWS specifics
@@ -80,14 +80,14 @@ date -s "2026-08-09 14:25:00"            # manual set (last resort, breaks monot
 - Use the **Amazon Time Sync Service**: server `169.254.169.123` (link-local —
   works without internet access, already default in Amazon Linux chrony.conf).
 - `SignatureDoesNotMatch` / `RequestTimeTooSkewed` from AWS CLI/SDK → clock skew
-  > 5 min → `chronyc makestep`.
+  > 5 min → `sudo chronyc makestep`.
 - Containers inherit the **host** clock — fix time on the node, not in the container.
 
 ## 6. On-prem specifics
 
 - Dead CMOS battery → clock resets on every power cycle → `hwclock`, replace battery.
-- Sync hardware clock after fixing system time: `hwclock --systohc`.
+- Sync hardware clock after fixing system time: `sudo hwclock --systohc`.
 - Firewalled networks: internal NTP servers; verify with `chronyc sources` reach
-  and `tcpdump -i any -nn port 123`.
+  and `sudo tcpdump -i any -nn port 123`.
 - Windows AD environments: domain machines should sync to DCs (w32tm — see 17-windows.md);
   Kerberos tolerates only 5 min skew by default.

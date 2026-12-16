@@ -16,7 +16,7 @@ docker system df                           # disk used by images/containers/volu
 docker info                                # daemon config, storage driver, runtime
 docker version
 systemctl status docker                    # the daemon itself
-journalctl -u docker -e                    # daemon logs (pull errors, OOM, networking)
+sudo journalctl -u docker -e               # daemon logs (pull errors, OOM, networking)
 ```
 
 ```
@@ -80,8 +80,8 @@ docker debug c1                            # Docker Desktop only (a paid-plan fe
 docker run --rm -it --pid container:c1 --network container:c1 nicolaka/netshoot
 # or nsenter from the host:
 PID=$(docker inspect -f '{{.State.Pid}}' c1)
-nsenter -t $PID -n ss -tlnp                # run HOST tools inside container's netns ★
-nsenter -t $PID -n -m -p ps aux
+sudo nsenter -t $PID -n ss -tlnp           # run HOST tools inside container's netns ★
+sudo nsenter -t $PID -n -m -p ps aux
 ```
 
 ## 4. Networking
@@ -90,8 +90,8 @@ nsenter -t $PID -n -m -p ps aux
 docker network ls
 docker network inspect bridge              # who's on it, subnet, gateway
 docker port c1                             # published port mappings
-ss -tlnp | grep docker-proxy               # host side of -p mappings
-iptables -t nat -L DOCKER -n               # NAT rules docker created
+sudo ss -tlnp | grep docker-proxy          # host side of -p mappings
+sudo iptables -t nat -L DOCKER -n          # NAT rules docker created
 docker run --rm --network container:c1 nicolaka/netshoot ss -tlnp
                                            # full net toolbox INSIDE c1's network ns ★
 ```
@@ -129,7 +129,7 @@ docker system prune                        # stopped containers, dangling images
 docker system prune -a --volumes           # AGGRESSIVE: also unused images and volumes —
                                            #   make sure nothing needed is "unused"!
 docker volume ls ; docker volume prune
-du -sh /var/lib/docker/                    # daemon storage root
+sudo du -sh /var/lib/docker/               # daemon storage root
 docker logs c1 2>/dev/null | wc -c         # huge? cap logs in daemon.json:
 # { "log-driver": "json-file", "log-opts": { "max-size": "50m", "max-file": "3" } }
 ```
@@ -160,9 +160,9 @@ docker compose down && docker compose up -d    # full recycle (keeps volumes)
 ## 9. containerd / K8s nodes without docker CLI
 
 ```bash
-crictl ps ; crictl ps -a                   # containers (uses CRI)
-crictl logs <id> ; crictl inspect <id>
-crictl images ; crictl pull image
-ctr -n k8s.io containers list              # containerd directly
-journalctl -u containerd -e ; journalctl -u kubelet -e
+sudo crictl ps ; sudo crictl ps -a         # containers (uses CRI)
+sudo crictl logs <id> ; sudo crictl inspect <id>
+sudo crictl images ; sudo crictl pull image
+sudo ctr -n k8s.io containers list         # containerd directly
+sudo journalctl -u containerd -e ; sudo journalctl -u kubelet -e
 ```

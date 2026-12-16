@@ -7,12 +7,16 @@ The universal loop: **`kubectl get` → `kubectl describe` (read Events!) →
 
 ## 1. Cluster & context sanity
 
+`kubectl events` (kubectl 1.26 or later) lists events in time order, so `tail -30` keeps the newest 30.
+On an older client: `kubectl get events -A --sort-by=.lastTimestamp | tail -30` (events with an empty
+`lastTimestamp` land out of order there).
+
 ```bash
 kubectl config current-context ; kubectl config get-contexts   # am I on the right cluster?!
 kubectl cluster-info
 kubectl get nodes -o wide                 # Ready? versions? IPs?
 kubectl get pods -A | grep -vE "Running|Completed"   # everything unhappy, cluster-wide ★
-kubectl get events -A --sort-by=.lastTimestamp | tail -30      # recent cluster events ★
+kubectl events -A | tail -30                                   # recent cluster events, newest at the bottom ★
 kubectl api-resources | head              # what resource types exist
 kubectl version
 ```
@@ -143,8 +147,8 @@ kubectl cordon node1                       # stop new pods scheduling here
 kubectl drain node1 --ignore-daemonsets --delete-emptydir-data   # evacuate for maintenance
 kubectl uncordon node1
 # on the node itself:
-systemctl status kubelet ; journalctl -u kubelet -e --no-pager | tail -50
-crictl ps ; df -h ; free -h                # kubelet dies on full disk!
+systemctl status kubelet ; sudo journalctl -u kubelet -e --no-pager | tail -50
+sudo crictl ps ; df -h ; free -h           # kubelet dies on full disk!
 ```
 NotReady node → kubelet logs on the node; usual: disk full, cert expired,
 CNI broken, network to control plane lost.

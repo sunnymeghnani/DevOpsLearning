@@ -122,8 +122,8 @@ Common failures decoded:
 
 - `certificate has expired` → renew; also check **system clock** (12-time-ntp.md)
 - `self-signed certificate in certificate chain` → private CA not in trust store →
-  add to `/etc/pki/ca-trust/source/anchors/` + `update-ca-trust` (RHEL) or
-  `/usr/local/share/ca-certificates/` + `update-ca-certificates` (Debian)
+  add to `/etc/pki/ca-trust/source/anchors/` + `sudo update-ca-trust` (RHEL) or
+  `/usr/local/share/ca-certificates/` + `sudo update-ca-certificates` (Debian)
 - `unable to get local issuer certificate` → server not sending intermediates
 - `hostname mismatch` → name not in SAN (check the SAN command above)
 - handshake failure/protocol version → legacy client vs modern server (or reverse)
@@ -131,14 +131,14 @@ Common failures decoded:
 ## 4. Web server side
 
 ```bash
-nginx -t                                # ★ config syntax check BEFORE reload
-nginx -T | less                         # dump FULL effective config (all includes)
-systemctl reload nginx                  # apply without dropping connections
-tail -f /var/log/nginx/error.log        # upstream errors, permission problems
-tail -f /var/log/nginx/access.log
-awk '{print $9}' /var/log/nginx/access.log | sort | uniq -c | sort -rn   # code histogram
-apachectl configtest ; apachectl -S     # Apache: syntax + vhost layout
-ss -tlnp sport = :443                   # is the server even listening?
+sudo nginx -t                           # ★ config syntax check BEFORE reload
+sudo nginx -T | less                    # dump FULL effective config (all includes)
+sudo systemctl reload nginx             # apply without dropping connections
+sudo tail -f /var/log/nginx/error.log   # upstream errors, permission problems
+sudo tail -f /var/log/nginx/access.log
+sudo awk '{print $9}' /var/log/nginx/access.log | sort | uniq -c | sort -rn # code histogram
+sudo apachectl configtest ; sudo apachectl -S # Apache: syntax + vhost layout
+sudo ss -tlnp sport = :443              # is the server even listening?
 ```
 502 from nginx with SELinux: `httpd_can_network_connect` boolean (10-users-permissions-security.md).
 
@@ -161,7 +161,7 @@ python3 -m http.server 8000             # instant test server — is the PATH to
 curl -v https://site
 ├── couldn't resolve        → 08-dns.md
 ├── connection timed out    → 02-network.md path checks (+ AWS SG/NACL)
-├── connection refused      → service down / wrong port / wrong bind → ss -tlnp on server
+├── connection refused      → service down / wrong port / wrong bind → sudo ss -tlnp on server
 ├── TLS error               → openssl s_client -servername ... → expiry/chain/SAN/clock
 ├── 4xx/5xx                 → table above + layered-bypass to find the guilty hop
 └── slow                    → curl -w timing breakdown → dns / network / tls / backend

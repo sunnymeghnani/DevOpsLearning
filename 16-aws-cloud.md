@@ -76,8 +76,8 @@ aws ec2 reboot-instances --instance-ids i-0abc123
 ```
 Inside the instance, first-boot problems live in:
 ```bash
-cat /var/log/cloud-init-output.log         # ★ user-data script output/errors
-cat /var/log/cloud-init.log
+sudo cat /var/log/cloud-init-output.log    # ★ user-data script output/errors
+sudo cat /var/log/cloud-init.log
 cloud-init status --long
 ```
 
@@ -99,7 +99,7 @@ lsblk ; sudo file -s /dev/xvdf                            # inside: attached? fo
 # resize flow: modify → grow partition → grow fs (all online):
 aws ec2 modify-volume --volume-id vol-0abc --size 200
 aws ec2 describe-volumes-modifications --volume-ids vol-0abc   # wait: optimizing/completed
-growpart /dev/xvda 1 && (resize2fs /dev/xvda1 || xfs_growfs /)
+sudo growpart /dev/xvda 1 && (sudo resize2fs /dev/xvda1 || sudo xfs_growfs /)
 ```
 - Volume stuck "attaching" → wrong device name in use, or instance in bad state
 - I/O crawling → gp2 burst exhausted / IOPS cap → CloudWatch `VolumeQueueLength`,
@@ -121,7 +121,7 @@ aws ec2 describe-network-acls --filters Name=association.subnet-id,Values=subnet
 # 3. Route tables actually route A→B (and back)?
 aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=subnet-0abc
 # 4. A's OUTBOUND SG rules (people forget these exist when tightened)
-# 5. OS firewall on B (iptables/firewalld) + service bound to 0.0.0.0? (ss -tlnp)
+# 5. OS firewall on B (iptables/firewalld) + service bound to 0.0.0.0? (sudo ss -tlnp)
 ```
 Faster: **VPC Reachability Analyzer** does this whole analysis:
 ```bash
@@ -194,7 +194,7 @@ aws ssm send-command --instance-ids i-0abc123 --document-name "AWS-RunShellScrip
 aws ssm list-command-invocations --command-id <id> --details \
   --query 'CommandInvocations[].CommandPlugins[].Output'
 # on the instance:
-systemctl status amazon-ssm-agent ; journalctl -u amazon-ssm-agent -e
+systemctl status amazon-ssm-agent ; sudo journalctl -u amazon-ssm-agent -e
 ```
 Instance not in SSM: role lacks `AmazonSSMManagedInstanceCore`, agent stopped, or
 no path to SSM endpoints (needs internet/NAT or the ssm/ssmmessages/ec2messages
@@ -249,7 +249,7 @@ Can't SSH to EC2:
 
 Website on EC2 down:
   instance up? → status checks → console output
-  app up?      → ssm/ssh: systemctl status app ; ss -tlnp ; curl localhost:port
+  app up?      → ssm/ssh: systemctl status app ; sudo ss -tlnp ; curl localhost:port
   LB healthy?  → describe-target-health (reason codes!)
   DNS right?   → dig yourdomain → points at the LB/EIP?
   path open?   → SG (LB→instance, world→LB), NACL, Reachability Analyzer
