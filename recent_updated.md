@@ -1046,3 +1046,37 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 - **The fix wave** (09e9ab3, 16 December) closed the two code Minors. The guard now holds "its own paragraph": a line without a blank line before and after it is a finding. It also refuses a line indented by a tab or four spaces, which the page would show as code. One usage line in `labs/vm/vmctl.py` now names the words a note names. No module changed, `index.html` is unchanged at 15,686,172 bytes, and the gate passes 624 tests (5 skipped). The Minors left as they are, each with its reason, are in the ledger's `final-review.md` §6.
 - **Not pushed:** the owner reviews part 4 first.
 - **Next:** the owner's review, then the push; the owner's list of 22 lines that are true but add little, and two lines that stand far below their command (both in `PROGRESS-CHECKPOINT.md`); the owner's decision on the 28 words without an alternative and on `sudo`, which the design leaves until the owner has seen this pass; and two content notes found in review, outside part 4's scope (36:2498 and 26:2400, in `PROGRESS-CHECKPOINT.md`).
+
+## 41. Full commands on the Decoder cards for the 28 words with no alternative (16 December 2026)
+
+- **What the owner asked:** the 28 words with no single works-everywhere command should not send the reader to the guide. Each Decoder card (and the key-command popover for a word with no card) should show the full command to type on each system, and the full install command. The owner approved the design ("Yes, build it") and the plan ("Yes, start building").
+- **Design:** `docs/superpowers/specs/2026-12-16-decoder-full-commands-design.md`. **Plan:** `docs/superpowers/plans/2026-12-16-decoder-full-commands.md`. **Ledger** (git-ignored): `.superpowers/sdd/2026-12-16-decoder-full-commands/progress.md`.
+- **Branch:** `decoder-full-commands`, not merged into `main` yet; nothing pushed.
+- **Commits:**
+  - f6790c0 adds `availability_tips.tsv` and its parser.
+  - 13d348f adds 30 commands for 19 words.
+  - 0c55994 proves them in the offline VM pass.
+  - c0c3c53 draws them on the cards.
+  - 4750e12 tightens six rows after their first proof.
+  - The records commit carries this section.
+- **What the reader sees now:**
+  - Under a word's line: `No single command works everywhere. On these systems:`, then one line per command, as `Alpine: rc-status -a every service in every runlevel, and its state`.
+  - Then `Or install it:` and the full install command for each system that lacks the tool (for Rocky from EPEL, the enable step first).
+  - A word with no proven command keeps its note line, followed by `Install it:`.
+  - Nine words get only the install commands: `auditctl`, `git`, `logrotate`, `nft`, `openssl`, `perf`, `tcpdump`, `ufw`, `unattended-upgrade`. There is nothing sensible to run instead of them.
+- **Proof:**
+  - `python3 labs/vm/vmctl.py probe --alts` boots each of the five images offline, one at a time, and runs every check as an unprivileged user.
+  - Result: 30 of 30 commands are ok on every system they list, and 14 of 14 alternatives are ok on all five (`reports/availability/alternatives-2026-12-16.md`, `availability_tips_proof.tsv`).
+  - A command shows on the page only when its proof row ran its current check and passed on every system it names.
+- **Checked:**
+  - The gate builds 66 modules with no warnings and passes 657 tests (5 skipped).
+  - The availability payload is 69,143 bytes (limit 81,920), and `index.html` is 15,690,454 bytes.
+  - The prepublish scan finds 0 personal or secret findings and 0 external loads; its list of six public IPv4 addresses is unchanged.
+  - In the built-in browser: the `systemctl`, `curl`, `jq` and `ufw` cards and the `sudo` popover, in both themes.
+- **Reviews:** Task 1 to Task 4 were each reviewed by a separate reviewer, with 0 Critical and 0 Important findings. Their Minor findings are in the ledger, for the final review.
+- **Same day: `sudo` per system** (e8c8ce8, on `main`). A table at the top of `19-cheatsheet.md` gives what each system uses in place of `sudo`: Alpine uses `doas`, and Debian with a root password uses `su -`.
+- **Same day: the repo moved off the USB stick.**
+  - Why: the stick disconnected under heavy parallel I/O (two Docker builds, a git worktree checkout and the VM pass at once), and the lost writes damaged its NTFS file system.
+  - Losses: one unreadable folder (git's branch-history logs, no commits in it) and one uncommitted piece of work, which was redone.
+  - The copy: everything was copied to `/home/sunny/Projects/Devops/troubleshooting` and checked. 2,759 files are checksum-equal, `git fsck --full` is clean, and the refs match a bundle made before the copy.
+  - Where work continues: from that folder. Heavy jobs on a USB stick now run one at a time.

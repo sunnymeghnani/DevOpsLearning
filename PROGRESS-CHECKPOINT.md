@@ -1,6 +1,12 @@
-# Progress checkpoint, 16 December 2026
+# Progress checkpoint, 16 December 2026 (late)
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
+
+## Update, 16 December (late): read this first
+
+- **The repo now lives at `/home/sunny/Projects/Devops/troubleshooting`** (internal disk). The USB stick disconnected under heavy parallel I/O and its NTFS was damaged; everything was copied and checked (2,759 files checksum-equal, `git fsck --full` clean, refs equal the bundle `/home/sunny/handbook-scratch/handbook-2026-12-16.bundle`). Older notes below that say "on this drive" mean the stick. If work goes back onto a stick: one heavy job (Docker build, VM pass, worktree) at a time.
+- **Decoder full commands: built on branch `decoder-full-commands`, not merged, not pushed.** Commits f6790c0, 13d348f, 0c55994, c0c3c53, 4750e12 and the records commit. 30 per-system commands for 19 words, all proven in the offline VMs; full install commands for every system that lacks the tool. Gate 657 tests OK; payload 69,143 of 81,920 bytes; page 15,690,454 bytes. Full record: `recent_updated.md` §41. Ledger: `.superpowers/sdd/2026-12-16-decoder-full-commands/progress.md`.
+- **Next:** the final whole-branch review of `decoder-full-commands`, then the owner's OK to merge it into `main` (and later to push). In parallel: the owner's every-command first-user review (lead with the simplest command, e.g. `mtr HOST` before `mtr -rwzbc 100 HOST`); its audit is in `/home/sunny/handbook-scratch/first-user-audit/`, changes to follow in reviewed batches.
 
 ## Update, 16 December: read this first
 
