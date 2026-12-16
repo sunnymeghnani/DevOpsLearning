@@ -1070,7 +1070,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - 13 of the 30 commands ran as shown (with test values). The other 17 need root or the network, so the VM ran a stand-in check instead: that the tool or file they need is there (for example `command -v nft` or `command -v doas`). Those 17 were never run as shown; their wording was reviewed by reading.
   - A command shows on the page only when its proof row ran its current check and passed on every system it names.
 - **Checked:**
-  - The gate builds 66 modules with no warnings and passes 657 tests (5 skipped).
+  - The gate builds 66 modules with no warnings and passes 658 tests (5 skipped; 657 before the fix wave added the proof-to-tips test).
   - The availability payload is 69,143 bytes (limit 81,920), and `index.html` is 15,690,454 bytes.
   - The prepublish scan finds 0 personal or secret findings and 0 external loads; its list of six public IPv4 addresses is unchanged.
   - In the built-in browser: the `systemctl`, `curl`, `jq` and `ufw` cards and the `sudo` popover, in both themes.
