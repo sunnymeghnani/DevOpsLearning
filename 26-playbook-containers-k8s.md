@@ -218,7 +218,7 @@ kubectl config current-context                    # wrong cluster = wasted hour
 kubectl get nodes -o wide                         # all Ready? versions skewed?
 kubectl get pods -A | grep -vE 'Running|Completed' # everything not happy
 kubectl get pods -A -o wide | awk '$3 ~ /^0\// || $5 > 5'   # not ready, or many restarts
-kubectl get events -A --sort-by=.lastTimestamp | tail -25
+kubectl events -A | tail -25                      # recent events, sorted by time: newest at the bottom
 kubectl get --raw='/readyz?verbose' | tail -5     # apiserver health checks
 kubectl -n kube-system get pods -o wide           # control plane, CoreDNS, CNI, kube-proxy
 ```
@@ -234,6 +234,13 @@ shop          worker-5c7d8f9b6-q8w2n            0/1     ImagePullBackOff   0    
 CoreDNS first (section 9; every app that resolves names depends on it), then the
 image pull (section 8), then the API that is Running but not Ready (section 9;
 its readiness probe probably calls something that needs DNS).
+
+`kubectl events -A` lists the recent events of every namespace in time order, so
+`tail -25` keeps the newest 25; read the `Warning` lines first. For one pod:
+`kubectl -n NS events --for pod/POD`. `kubectl events` needs kubectl 1.26 or
+later. On an older client use
+`kubectl get events -A --sort-by=.lastTimestamp | tail -25`; that sort puts
+events with an empty `lastTimestamp` (common with newer components) out of order.
 
 **Why this step (now):** the context check prevents the classic hour spent
 fixing the wrong cluster, and the rest lists every unhappy object in one screen,
@@ -297,6 +304,23 @@ without errors.
 #### Step 1 — Read the status and the exit code
 
 **Goal:** turn "it doesn't start" into a number, because the exit code tells you which half of the problem you are in.
+
+Start here: list every container, the stopped ones too.
+
+```bash
+docker ps -a   # -a also shows stopped containers; read STATUS: Exited (137), Restarting (1)
+```
+
+- One row per container. Read the STATUS column first: `Up 2 hours` is running, `Exited (137) 3 minutes ago` has stopped, `Restarting (1) 8 seconds ago` keeps dying and its restart policy keeps starting it again.
+- The number in brackets is the exit code: the table below says what it means.
+- Without `-a`, stopped containers are not listed at all, so a container that died is simply missing.
+
+On a busy host, or for the whole state of one container on one line:
+
+- `--filter name=worker`: only containers whose name contains `worker`.
+- `--format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'`: only these three columns, with a header row.
+- `docker inspect -f '...'`: picks single fields from the container's state: exit code, OOM kill (true or false), restart count, restart policy and Docker's own error message.
+- `docker service ps SERVICE --no-trunc`: for a Swarm service (a Dokploy app), every task, the dead ones included; `--no-trunc` keeps the ERROR column whole.
 
 ```bash
 # Status of the suspect container (or all of them)
@@ -621,6 +645,23 @@ first (other containers without limits?). If not OOM → previous scenario, Step
 #### Step 2 — Compare usage with the limit
 
 **Goal:** see how close to the limit the container lives and how often it hits it.
+
+Start here: one snapshot of every running container's usage.
+
+```bash
+docker stats --no-stream   # one snapshot; read MEM USAGE / LIMIT
+```
+
+- One row per running container. Read `MEM USAGE / LIMIT` and `MEM %`: usage close to the limit is the finding.
+- A LIMIT equal to the host's whole memory means the container has no limit of its own.
+- `--no-stream` prints one table and exits. Without it the table refreshes every second until you press Ctrl-C.
+
+For fewer columns, the exact limit in bytes and the kernel's own counters:
+
+- `--format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}'`: only the name, memory and CPU columns, with a header row.
+- `docker inspect -f 'limit=... swap=...'`: the memory limit and memory-plus-swap limit, in bytes.
+- `docker service inspect -f '{{json .Spec.TaskTemplate.Resources}}'`: the limits and reservations a Swarm service sets.
+- The `cat $CG/...` lines read the container's cgroup files: its limit, current and peak usage, and how often it hit the limit.
 
 ```bash
 docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}'
@@ -1041,6 +1082,8 @@ VirtualHost configuration:
 *:80                   is a NameVirtualHost
          default server crm.example.com (/etc/apache2/sites-enabled/crm.conf:1)
 ```
+
+`'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
 
 **What it means:** `apache2` (Send-Q 511 is Apache's default listen backlog)
 listens on `*:443`, all addresses, IPv4 and IPv6. PID 1123 belongs to
@@ -2184,9 +2227,30 @@ in the safest order. If Docker holds little, the culprit is elsewhere →
 
 **Goal:** find the specific containers, logs or volumes that grew.
 
-```bash
-sudo du -xh --max-depth=1 /var/lib/docker | sort -h | tail -8
+Step 1's `docker system df` gave Docker's own count, size and RECLAIMABLE per type. It leaves out the container logs, so start here: measure the folders on disk.
 
+```bash
+sudo du -xh -d 1 /var/lib/docker | sort -h | tail -8   # biggest folder last
+```
+
+```
+2.3G    /var/lib/docker/buildkit
+9.8G    /var/lib/docker/volumes
+21G     /var/lib/docker/containers
+46G     /var/lib/docker/overlay2
+80G     /var/lib/docker
+```
+
+- Read from the bottom: the last line is the total, the line above it the biggest folder. `containers/` holds each container's JSON log, `overlay2/` the image layers and writable layers, `volumes/` the volumes, `buildkit/` the build cache.
+- `-x` stays on this filesystem, `-h` prints sizes as K, M and G, `-d 1` goes one folder deep. `sort -h` sorts those sizes and `tail -8` keeps the eight largest.
+
+Then find the grower inside the biggest folder:
+
+- `find ... -name '*-json.log' -size +200M`: container logs over 200 MB, largest last; `numfmt` turns the byte count into G.
+- `docker ps -s`: adds a SIZE column, the data each container wrote into its own filesystem (`virtual` adds the image under it).
+- `docker system df -v`: the same table as Step 1, one line per image, container, volume and cache entry.
+
+```bash
 # Container JSON logs (not shown by docker system df)
 sudo find /var/lib/docker/containers -name '*-json.log' -size +200M -printf '%s %p\n' \
   | sort -n | tail -5 | numfmt --field=1 --to=iec
@@ -2199,12 +2263,6 @@ docker system df -v | less
 ```
 
 ```
-2.3G    /var/lib/docker/buildkit
-9.8G    /var/lib/docker/volumes
-21G     /var/lib/docker/containers
-46G     /var/lib/docker/overlay2
-80G     /var/lib/docker
-
 19G /var/lib/docker/containers/4be1c0d9e8f7.../4be1c0d9e8f7...-json.log
 
 NAMES       SIZE
@@ -2840,6 +2898,21 @@ idle. For host-wide slowness use the [slow system playbook](23-playbook-slow-sys
 #### Step 1 — Compare the container's usage with its limits
 
 **Goal:** spot a container pinned at its CPU quota or memory limit.
+
+Start here: one snapshot of every running container's usage.
+
+```bash
+docker stats --no-stream   # one snapshot; read CPU % and MEM USAGE / LIMIT
+```
+
+- One row per running container. `CPU %` counts one full CPU as 100%, so 199% means almost two CPUs.
+- `MEM USAGE / LIMIT`: usage close to the limit is a finding (Step 3).
+- `--no-stream` prints one table and exits. Without it the table refreshes every second until you press Ctrl-C.
+
+For only the columns that matter here, and the limits the container was given:
+
+- `--format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.BlockIO}}\t{{.PIDs}}'`: name, CPU, memory, disk reads / writes and process count, with a header row.
+- `docker inspect -f 'cpus=... mem=...'`: the CPU limit in billionths of a CPU (`NanoCpus`) and the memory limit in bytes.
 
 ```bash
 docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.BlockIO}}\t{{.PIDs}}'
@@ -3685,6 +3758,21 @@ an open port 3000.
 
 **Goal:** get the scheduler's or the node's exact reason.
 
+Start here: every task of the service, with its error in full.
+
+```bash
+docker service ps SERVICE --no-trunc   # the ERROR column not cut short
+```
+
+- One row per task, newest first; rows starting with `\_` are earlier attempts of the same slot.
+- Read CURRENT STATE (`Pending`, `Rejected`, `Failed`) and the ERROR at the end of the row: it is the scheduler's or the node's reason in plain words.
+- `--no-trunc` also prints full IDs and image digests, so the rows are very wide. The form below keeps only the columns you need.
+
+Narrower table, the latest tasks only (a service that has failed many times):
+
+- `--format 'table {{.Name}}\t{{.Node}}\t{{.DesiredState}}\t{{.CurrentState}}\t{{.Error}}'`: task name, node, what Swarm wants, what happened, and the error.
+- `| head -6`: the header and the five newest tasks.
+
 ```bash
 docker service ps SERVICE --no-trunc --format 'table {{.Name}}\t{{.Node}}\t{{.DesiredState}}\t{{.CurrentState}}\t{{.Error}}' | head -6
 ```
@@ -4132,6 +4220,22 @@ summary into the Events. Reading it is faster than checking nodes one by one.
 
 **Goal:** see the numbers the scheduler used. It schedules on **requests**, not on actual usage.
 
+Start here: what the pod asks for, and what the node has already promised to other pods.
+
+```bash
+kubectl -n NS describe pod POD | grep -A3 -E 'Requests|Limits'     # what each container asks for
+kubectl describe node worker1 | grep -A8 'Allocated resources'      # what the node has promised
+```
+
+- In the pod: `Requests` is what the scheduler must find free on a node; `Limits` is the most the container may use.
+- In the node: the `Requests` column of `Allocated resources` is the share of the node already requested by its pods, as a percentage of what it can give. The new pod fits only if its request fits in what is left.
+
+For scripts, or a pod with several containers, one line per container, and the node's allocatable next to it:
+
+- `-o jsonpath='{range .spec.containers[*]}...{end}'`: one line per container with its requests and limits.
+- `sed -n '/^Allocatable:/,/^System Info:/p;/^Allocated resources:/,/^Events:/p'`: only two parts of `describe node`: what the node can give to pods (Allocatable) and what its pods already requested.
+- `kubectl top nodes`: actual usage, for comparison (needs metrics-server).
+
 ```bash
 kubectl -n NS get pod POD -o jsonpath='{range .spec.containers[*]}{.name}{"  requests="}{.resources.requests}{"  limits="}{.resources.limits}{"\n"}{end}'
 kubectl describe node worker1 | sed -n '/^Allocatable:/,/^System Info:/p;/^Allocated resources:/,/^Events:/p'
@@ -4169,6 +4273,22 @@ over-sized requests, or add a node. Check for a namespace ResourceQuota too
 #### Step 3 — Check taints, selectors and affinity
 
 **Goal:** find the label or taint that excludes the nodes.
+
+Start here: the taints of every node.
+
+```bash
+kubectl describe nodes | grep -E '^Name:|^Taints:'   # each node's name, then its taints
+```
+
+- `Taints: <none>`: nothing keeps pods off that node.
+- A taint ending in `:NoSchedule` keeps off every new pod that has no matching toleration; `node.kubernetes.io/unschedulable` means someone ran `kubectl cordon`.
+- A node with several taints lists the others on the lines below `Taints:`, which this grep hides. The table below shows them all.
+
+All taints in one table, then the pod's side and the node labels:
+
+- `-o custom-columns='NAME:...,TAINTS:...,EFFECT:...'`: one row per node with its name, taint keys and taint effects.
+- `-o jsonpath='...'` on the pod: its nodeSelector, tolerations and affinity, one per line.
+- `-L disktype -L topology.kubernetes.io/zone`: adds those two node labels as columns.
 
 ```bash
 kubectl get nodes -o custom-columns='NAME:.metadata.name,TAINTS:.spec.taints[*].key,EFFECT:.spec.taints[*].effect'
@@ -4305,6 +4425,20 @@ the table has a different fix on a different machine.
 #### Step 2 — Check the imagePullSecret
 
 **Goal:** make sure the pod presents valid credentials for exactly this registry host.
+
+Start here: which pull secret and which ServiceAccount the pod uses.
+
+```bash
+kubectl -n NS get pod POD -o yaml | grep -A2 -E 'imagePullSecrets|serviceAccountName'
+```
+
+- `imagePullSecrets:` followed by `- name: ...` lists the secrets the pod presents to the registry. No such line: the pod has no pull secret.
+- `serviceAccountName:` names the pod's ServiceAccount. Pull secrets attached to that ServiceAccount are copied into each new pod that names none of its own, so they appear under `imagePullSecrets` too.
+
+One line each, and which registry hosts the secret holds:
+
+- `-o jsonpath='{"secrets: "}...'`: the two fields on labelled lines.
+- `get secret harbor-cred -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d`: decodes the secret; `jq '.auths | keys'` lists the registry hosts it has credentials for.
 
 ```bash
 kubectl -n NS get pod POD -o jsonpath='{"secrets: "}{.spec.imagePullSecrets}{"\nserviceAccount: "}{.spec.serviceAccountName}{"\n"}'
@@ -4485,6 +4619,21 @@ killed → Step 2.
 
 **Goal:** learn how it died: by itself, by OOM or by a probe.
 
+Start here: the pod's full description.
+
+```bash
+kubectl -n NS describe pod POD   # read Last State (Reason, Exit Code) and Events
+```
+
+- It is long; read two parts. Under `Containers:`, read `State`, `Last State` (with its `Reason` and `Exit Code`), `Restart Count` and the probe lines (`Liveness`, `Readiness`, `Startup`).
+- At the very bottom, `Events:` lists what kubelet did to the pod, newest last: probe failures, kills, back-offs.
+
+To print only those lines:
+
+- `sed -n '/^Containers:/,/^Conditions:/p'`: only the `Containers:` part of the description.
+- `grep -E 'State|Reason|Exit Code|...'`: within it, only the state, reason, exit code, start and finish times, restart count and probe lines.
+- `sed -n '/^Events:/,$p' | tail -8`: from `Events:` to the end, the last eight lines.
+
 ```bash
 kubectl -n NS describe pod POD | sed -n '/^Containers:/,/^Conditions:/p' | grep -E 'State|Reason|Exit Code|Started|Finished|Restart Count|Liveness|Readiness|Startup'
 kubectl -n NS describe pod POD | sed -n '/^Events:/,$p' | tail -8
@@ -4638,6 +4787,23 @@ restarts under load.
 
 **Goal:** prove it was the memory limit, and find what limit applied.
 
+Start here: how the last run ended, and the limit it ran under.
+
+```bash
+kubectl -n NS describe pod POD | grep -A5 'Last State'   # Reason: OOMKilled, Exit Code: 137
+kubectl -n NS describe pod POD | grep -A2 'Limits'       # the memory limit it hit
+```
+
+- `Last State` is the container's previous run. `Reason: OOMKilled` with `Exit Code: 137` means the kernel killed it at its memory limit.
+- `Limits` shows the limit that applied, even when your manifest sets none (a namespace default can add one: see below).
+
+For scripts, or a pod with several containers: one line per container, the QoS class and the namespace defaults.
+
+- The first `-o jsonpath` line: each container's name, the reason its last run ended and its exit code.
+- The second: each container's requests and limits.
+- `{.status.qosClass}`: Guaranteed, Burstable or BestEffort, which decides who is killed first when the node runs short.
+- `describe limitrange`: the namespace's default requests and limits, added to containers that set none.
+
 ```bash
 kubectl -n NS get pod POD -o jsonpath='{range .status.containerStatuses[*]}{.name}{" "}{.lastState.terminated.reason}{" "}{.lastState.terminated.exitCode}{"\n"}{end}'
 kubectl -n NS get pod POD -o jsonpath='{range .spec.containers[*]}{.name}{" "}{.resources}{"\n"}{end}'
@@ -4754,6 +4920,20 @@ completely different from the fix for memory.
 #### Step 2 — Check the node's conditions and disk
 
 **Goal:** find what is filling the node.
+
+Start here: the node's own description.
+
+```bash
+kubectl describe node worker2   # read Conditions: MemoryPressure, DiskPressure, Ready
+```
+
+- In the `Conditions:` table, every `...Pressure` row should say `False` and `Ready` should say `True`. A `True` pressure row is the finding; its `Message` says which resource.
+- The `Taints:` line near the top shows the matching `node.kubernetes.io/disk-pressure` (or `memory-pressure`) taint while the pressure lasts.
+
+Only the condition rows (the description is long), then the disk on worker2 itself:
+
+- `sed -n '/^Conditions:/,/^Addresses:/p' | grep -E 'Type|Pressure|Ready'`: the conditions table only, its header and the pressure and Ready rows.
+- On the node, `df` and `du` show which filesystem and which folder fill up; `crictl images | wc -l` counts the images kept there.
 
 ```bash
 kubectl describe node worker2 | sed -n '/^Conditions:/,/^Addresses:/p' | grep -E 'Type|Pressure|Ready'
@@ -4964,6 +5144,23 @@ refused, or the EndpointSlice is empty.
 
 **Goal:** check the Service actually selects your pods.
 
+Start here: the Service's own description, and the endpoints it found.
+
+```bash
+kubectl -n NS describe svc api                                          # Selector, Port, TargetPort, Endpoints
+kubectl -n NS get endpointslices -l kubernetes.io/service-name=api      # ENDPOINTS <unset> = the selector matches no pod
+```
+
+- Read `Selector` first: the labels a pod must carry to receive traffic. Then `Port` (where clients connect) and `TargetPort` (where the pod must listen).
+- `Endpoints` lists the pod addresses the Service sends to. Empty (`<none>`) means no ready pod matches the selector.
+- The EndpointSlice line shows the addresses as Kubernetes stores them, ready or not: `<unset>` under ENDPOINTS means the selector matches no pod at all.
+
+One line for the selector and the ports (scripts), then the pods that match it and the labels they really have:
+
+- `-o jsonpath='selector=...'`: the selector, then one `port -> targetPort` line per port.
+- `get pods -l app=web-api`: the pods the selector picks; `No resources found` means none.
+- `get pods --show-labels`: adds a LABELS column, to compare with the selector letter by letter.
+
 ```bash
 kubectl -n NS get svc api -o jsonpath='selector={.spec.selector}{"\n"}{range .spec.ports[*]}port {.port} -> targetPort {.targetPort}{"\n"}{end}'
 kubectl -n NS get pods -l app=web-api                 # pods matching the Service's selector
@@ -4991,6 +5188,20 @@ manifest. If pods match → Step 2.
 #### Step 2 — Compare targetPort with the container's listener
 
 **Goal:** make sure the Service forwards to a port the app actually serves.
+
+Start here: the port the pod declares.
+
+```bash
+kubectl -n NS describe pod POD | grep -E 'Ports?:'   # Port: 8080/TCP is what the pod spec declares
+```
+
+- `Port:` (or `Ports:` for several) is the `containerPort` from the pod spec; the Service's `TargetPort` should name it. `Host Port: 0/TCP` means no host port, which is normal.
+- A declared port is only documentation. The second command below asks the app itself.
+
+For scripts, the declared ports with their names, then what the app really listens on:
+
+- `-o jsonpath='{range .spec.containers[*].ports[*]}...{end}'`: one line per declared port, with its name (a named `targetPort` must match it).
+- `kubectl debug -it POD --image=nicolaka/netshoot --target=api -- ss -ltn`: starts a debug container that shares the app's process and network space, and lists its listening TCP ports.
 
 ```bash
 kubectl -n NS get pod POD -o jsonpath='{range .spec.containers[*].ports[*]}{.name} {.containerPort}{"\n"}{end}'
