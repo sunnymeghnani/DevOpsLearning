@@ -51,6 +51,7 @@ SSHD_VALUE_LETTERS = set("CcEfghop")
 TCPDUMP_VALUE_LETTERS = set("BcCEFGijmMrsTVwWyzZ")
 SS_VALUE_LETTERS = set("fAFN")
 ROOT_USERS = ("root", "0", "#0")
+JOURNALCTL_VALUE_LETTERS = set("cDFgiMoSUpTt")   # the rest of the cluster is this option's value
 
 
 def module_text(name: str) -> str:
@@ -250,8 +251,16 @@ def bare_sshd_unit(words: list[str]) -> bool:
             units.add(args[i + 1])
         elif w.startswith("--unit="):
             units.add(w.split("=", 1)[1])
-        elif w.startswith("-u") and len(w) > 2 and not w.startswith("--"):
-            units.add(w[2:])
+        elif w.startswith("-") and not w.startswith("--") and len(w) > 2:
+            for j, ch in enumerate(w[1:], 2):      # a cluster: -xeu UNIT, -fu UNIT, -uUNIT
+                if ch == "u":
+                    if w[j:]:
+                        units.add(w[j:])
+                    elif i + 1 < len(args):
+                        units.add(args[i + 1])
+                    break
+                if ch in JOURNALCTL_VALUE_LETTERS:
+                    break
         elif w.startswith("_SYSTEMD_UNIT="):
             units.add(w.split("=", 1)[1])
     units = {u.removesuffix(".service") for u in units}
@@ -333,6 +342,14 @@ class Reader(unittest.TestCase):
         self.assertTrue(bare_sshd_unit("journalctl --unit=sshd.service".split()))
         self.assertFalse(bare_sshd_unit("journalctl -u ssh -u sshd -f".split()))
         self.assertFalse(bare_sshd_unit("journalctl -u ssh -f".split()))
+        for line in ("journalctl -xeu sshd", "journalctl -fu sshd", "sudo journalctl -xeu sshd.service",
+                     "journalctl -eu sshd --since today", "journalctl -usshd"):
+            with self.subTest(line=line):
+                self.assertEqual([bare_sshd_unit(w) for w, _ in runs(line)], [True])
+        for line in ("journalctl -xeu ssh -u sshd", "journalctl -u ssh -fu sshd", "sudo journalctl -xeu ssh",
+                     "journalctl -p err -b", "journalctl -o cat -u ssh"):
+            with self.subTest(line=line):
+                self.assertEqual([bare_sshd_unit(w) for w, _ in runs(line)], [False])
 
     def test_output_and_prompts(self):
         md = "\n".join([
