@@ -291,7 +291,9 @@ def start_problems(body_md):
     if not cmd or rest:
         problems.append("**Start with:** holds the plain command in backticks and nothing else")
     note = lines[i + 1].strip() if i + 1 < len(lines) else ""
-    if not note or note.startswith(("**", "|", "```", "~~~", "#", "- ", "* ")):
+    if i > 0 and lines[i - 1].strip():
+        problems.append("leave an empty line above **Start with:**")
+    if not note or note.startswith(("**", "|", "```", "~~~", "#", "- ", "* ", ">")):
         problems.append("**Start with:** needs one plain line right below it on how to read the output")
     elif len(note) > START_NOTE_MAX:
         problems.append(f"the line under **Start with:** is over {START_NOTE_MAX} characters")
@@ -300,7 +302,7 @@ def start_problems(body_md):
     reads = labelled(body_md, READ_PART)
     if not reads or reads[0][0] < i:
         problems.append("**Start with:** goes above **Read the command:**")
-    elif cmd and cmd == reads[0][1]:
+    elif cmd and " ".join(cmd.split()) == " ".join(reads[0][1].split()):
         problems.append("**Start with:** repeats the Read command: give the plainer form")
     one = [j for j, l in enumerate(lines) if l.startswith("**In one line:**")]
     if one and one[0] > i:
@@ -310,8 +312,12 @@ def start_problems(body_md):
 
 def start_break(body_md):
     """The Start-with line and its how-to-read line are one paragraph in the source; a <br> keeps them
-    on two lines in the page."""
-    return re.sub(r"(?m)^(\*\*Start with:\*\* .*\S)[ \t]*\n(?=\S)", r"\1<br>\n", body_md)
+    on two lines in the page. Driven by labelled(), so a label inside a fence is left alone, as in the check."""
+    lines = body_md.split("\n")
+    for i, _, _ in labelled(body_md, START_PART):
+        if i + 1 < len(lines) and lines[i + 1].strip():
+            lines[i] = lines[i].rstrip() + "<br>"
+    return "\n".join(lines)
 
 
 def slug(s):

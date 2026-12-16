@@ -1,11 +1,14 @@
 """Command Decoder: card format, matcher behaviour and site integration (parses files only)."""
+import contextlib
+import io
 import os
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from command_decoder import (REQUIRED_PARTS, candidate_keys, command_lines, decoder_markdown, family_files,
+from command_decoder import (REQUIRED_PARTS, candidate_keys, check_family, command_lines, decoder_markdown,
+                             family_files,
                              key_index, load_cards, match_text, segments, start_break, start_problems)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,12 +130,46 @@ class StartWith(unittest.TestCase):
                       first("\n\n".join([blocks[0], blocks[2], blocks[1]] + blocks[3:])))
         self.assertIn("more than one", first(GOOD.replace("**Read", "**Start with:** `mtr -n 8.8.8.8`\nSame.\n\n**Read")))
 
+    def test_more_rules_are_named(self):
+        def every(body):
+            return " | ".join(start_problems(body))
+        # a pair glued to the "In one line" paragraph renders as one paragraph
+        self.assertIn("empty line above", every(GOOD.replace("x.\n\n**Start with:**", "x.\n**Start with:**")))
+        # the pair above "In one line"
+        blocks = GOOD.split("\n\n")
+        self.assertIn("goes below **In one line:**", every("\n\n".join([blocks[1], blocks[0]] + blocks[2:])))
+        # a note starting with ">" renders as a blockquote
+        self.assertIn("one plain line right below", every(GOOD.replace("Watch it", "> Watch it")))
+        # the Read command again, with other spacing
+        self.assertIn("repeats the Read command", every(GOOD.replace("`mtr 8.8.8.8`", "`mtr  -rwbc 100  8.8.8.8`")))
+
+    def test_the_note_may_be_240_characters_not_241(self):
+        note = "Watch it for 30 to 60 s, then read `Loss%` on the last row. `q` quits."
+        self.assertEqual(start_problems(GOOD.replace(note, "x" * 240)), [])
+        self.assertIn("over 240", " | ".join(start_problems(GOOD.replace(note, "x" * 241))))
+
+    def test_check_family_reports_a_bad_pair(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "commands"))
+            path = Path(d, "commands", "x.md")
+            path.write_text("# Fam\n\nIntro.\n\n### mtr — where\nMatch: mtr\n\n"
+                            + GOOD.replace("`mtr 8.8.8.8`", "`mtr 8.8.8.8` live"), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = check_family(d, str(path), [])
+        self.assertEqual(rc, 1)
+        self.assertIn("PROBLEM: mtr: **Start with:** holds the plain command in backticks and nothing else",
+                      out.getvalue())
+
     def test_a_label_inside_a_fence_is_not_a_pair(self):
         self.assertEqual(start_problems("```\n**Start with:** x\n```\n\n**Read the command:** `a -b`\n"), [])
 
     def test_the_page_keeps_the_pair_on_two_lines(self):
         self.assertIn("**Start with:** `mtr 8.8.8.8`<br>\nWatch it", start_break(GOOD))
         self.assertEqual(start_break("**Read the command:** `a`\n"), "**Read the command:** `a`\n")
+        fenced = "```\n**Start with:** x\nmore\n```\n"
+        self.assertEqual(start_break(fenced), fenced)
+        self.assertIn("**Start with:**`a`<br>\nRead it.", start_break("**Start with:**`a`\nRead it.\n"))
         with tempfile.TemporaryDirectory() as d:
             os.mkdir(os.path.join(d, "commands"))
             Path(d, "commands", "x.md").write_text("# Fam\n\nIntro.\n\n### mtr — where\nMatch: mtr\n\n" + GOOD,
