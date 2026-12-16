@@ -607,15 +607,16 @@ mtr 203.0.113.10
 - Read Loss% on the last row first. 0.0 there means no loss end to end.
 - If the last row shows loss, walk up to the first row where the loss starts and stays down to the end.
 - Avg is the usual latency, Wrst the worst probe, StDev how much the time jumps.
-- Keys: `q` quits, `n` turns names on and off, `r` resets the counters, `p` pauses.
-- The live view shows the same columns as the reports below, updated every second.
+- Keys: `q` quits, `n` turns names on and off, `r` resets the counters, `p` pauses (space resumes).
+- The live view shows the same columns as the reports below (without the AS column, which only `-z` adds), updated every second.
 
 For the ticket: one fixed sample you can paste, saved to a file.
 
 ```bash
-mtr -rwbc 100 203.0.113.10 > ~/mtr-$(date +%F-%H%M).txt
+mtr -rwbc 100 203.0.113.10 | tee ~/mtr-$(date +%F-%H%M).txt
 ```
 
+- Nothing shows for about 100 s. Then the table prints, and `tee` also saves it in the file.
 - `-r` report: no live screen. It prints one table and exits, so you can save or paste it.
 - `-w` wide: names are not cut short.
 - `-b` shows the name and the IP of each hop.

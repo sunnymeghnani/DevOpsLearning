@@ -233,10 +233,11 @@ dependencies. In the example, `app.example.com` should resolve to `web01` at
 Start here: reproduce it from a terminal, not a browser (browsers cache DNS, redirects and HSTS).
 
 ```bash
-curl -I https://app.example.com/   # the first line is the status: HTTP/2 502, 200, 301...
+curl -I -m 10 https://app.example.com/   # the first line is the status: HTTP/2 502, 200, 301...
 ```
 
 - `-I` asks for the headers only. The first line is the HTTP status the server sent.
+- `-m 10` gives up after 10 s, so a filtered port cannot leave it hanging.
 - No status line, only `curl: (7) ...` or another number: no HTTP answer came back at all. The number tells you the layer (see below).
 - A few apps answer a headers-only request differently. If the status looks odd, use the full line below.
 
@@ -457,7 +458,11 @@ ip neigh show 192.0.2.10           # same subnet only: did ARP resolve the MAC?
 $ ip route get 192.0.2.10
 192.0.2.10 dev ens18 src 192.0.2.50 uid 1000
     cache
+```
 
+Example report to a server on another network, to show several hops:
+
+```
 $ mtr -rwn -c 50 203.0.113.10
 Start: 2026-10-03T10:24:11+0000
 HOST: ops01                 Loss%   Snt   Last   Avg  Best  Wrst StDev
@@ -465,7 +470,9 @@ HOST: ops01                 Loss%   Snt   Last   Avg  Best  Wrst StDev
   2.|-- 198.51.100.1         0.0%    50    3.1   3.3   2.9   6.0   0.4
   3.|-- 198.51.100.9        62.0%    50    9.8   9.9   9.5  11.2   0.3
   4.|-- 203.0.113.10         0.0%    50   12.4  12.6  12.1  14.9   0.4
+```
 
+```
 $ ip neigh show 192.0.2.10
 192.0.2.10 dev ens18 FAILED
 ```
@@ -4728,7 +4735,7 @@ Free practice from the ops ladder, all of it hands-on:
 | DNS (resolver) | `resolvectl query HOST` | IP, `Data from: network` | `All attempts ... failed`, `not found` |
 | DNS (wire) | `sudo tcpdump -ni any port 53` | query out, answer in | query out, silence |
 | Route | `ip route get IP` | expected `dev` / `via` | VPN, docker0, wrong NIC |
-| Path | `mtr -rwn -c 50 IP` | 0 % at the last hop | loss persisting to the last hop |
+| Path | `mtr -n IP` (live; report: `mtr -rwn -c 50 IP`) | 0 % at the last hop | loss persisting to the last hop |
 | Port | `nc -vz -w 3 HOST PORT` | `succeeded!` | `refused` / `timed out` |
 | Listener | `sudo ss -ltnp 'sport = :PORT'` | right process on `0.0.0.0` / `*` | nothing / `127.0.0.1` |
 | Arrival | `sudo tcpdump -ni any 'tcp port PORT and host CLIENT'` | `[S]` in, `[S.]` out | no `[S]` / `[S]` with no reply / `[R.]` |
