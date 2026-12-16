@@ -472,6 +472,94 @@ def parse_alt(text: str, table: dict[str, dict[str, str]]) -> list[dict]:
     return out
 
 
+TIPS_FILE = "availability_tips.tsv"
+TIPS_PER_WORD = 4
+TIP_LABEL_MAX = 60
+
+
+def parse_tips(text: str, table: dict[str, dict[str, str]], alt_rows: list[dict], system_ids: list[str]) -> list[dict]:
+    """Rows of availability_tips.tsv: name, systems, command, label, values, check (design 2026-12-16). Each row
+    is a dict {"id": "NAME.K", "name", "systems": [id, ...], "command", "label", "values": {NAME: value},
+    "check"}, K the row's 1-based position among its word's rows; "check" is what the proof runs, values
+    substituted: the command itself when the check column is "=", else the check column. `table` is
+    availability.tsv's table and `system_ids` its systems (parse_tsv), `alt_rows` availability_alt.tsv's rows
+    (parse_alt). Raises ValueError naming the line for: a row that is not six fields; a control character; an
+    empty name, systems, command, label or check, or a leading or trailing space in one; a name that is not
+    PLAIN_NAME with a row in `table`, or whose availability_alt.tsv row is missing or is not "-"; rows not sorted by name; more than TIPS_PER_WORD rows
+    for one word; a system not in `system_ids`, or given twice; a label over TIP_LABEL_MAX characters; a
+    command or check that is not printable ASCII; placeholders (PLACEHOLDER_RE, in the command and the check
+    together, or the command alone when the check is "=") whose names are not exactly the values' names, or
+    values not in availability_alt.tsv's format. The substituted check is held to an alternative's rules
+    (parse_alt): balanced quotes, no segment running sudo, doas or su, no redirect into an absolute path other
+    than /dev/null, /dev/stdout or /dev/stderr; so a command may start with sudo or doas only when it has its
+    own check. Comment lines (#) and blank lines are skipped."""
+    dash = {r["name"] for r in alt_rows if r["alternative"] == "-"}
+    have = {r["name"] for r in alt_rows}
+    out, count, last = [], {}, ""
+    for n, line in enumerate(text.split("\n"), 1):     # "\n" only, as parse_alt
+        if not line.strip() or line.startswith("#"):
+            continue
+
+        def bad(why):
+            return ValueError(f"{TIPS_FILE} line {n}: {why}")
+        fields = line.split("\t")
+        if len(fields) != 6:
+            raise bad(f"{len(fields)} tab-separated fields, want 6")
+        if any(CONTROL.search(f) for f in fields):
+            raise bad("a control character")
+        name, systems_field, command, label, values_field, check_field = fields
+        if not all((name, systems_field, command, label, check_field)):
+            raise bad("empty name, systems, command, label or check")
+        if any(f != f.strip() for f in (name, systems_field, command, label, check_field)):
+            raise bad("a leading or trailing space in the name, systems, command, label or check")
+        if not PLAIN_NAME.match(name) or name not in table:
+            raise bad(f"{name!r} is not a plain name with a row in availability.tsv")
+        if name not in have:
+            raise bad(f"{name} has no row in availability_alt.tsv")
+        if name not in dash:
+            raise bad(f"{name} has an alternative in availability_alt.tsv: tips are only for words whose row is -")
+        if name < last:
+            raise bad(f"{name} comes after {last}: rows are sorted by name")
+        last = name
+        count[name] = count.get(name, 0) + 1
+        if count[name] > TIPS_PER_WORD:
+            raise bad(f"{name} has more than {TIPS_PER_WORD} rows")
+        systems = systems_field.split(",")
+        for s in systems:
+            if s not in system_ids:
+                raise bad(f"{s!r} is not a system id of availability.tsv ({', '.join(system_ids)})")
+        if len(set(systems)) != len(systems):
+            raise bad("a system is given twice")
+        if len(label) > TIP_LABEL_MAX:
+            raise bad(f"label longer than {TIP_LABEL_MAX} characters")
+        if not ALT_PRINTABLE.match(command) or not ALT_PRINTABLE.match(check_field):
+            raise bad("the command or check is not printable ASCII")
+        try:
+            values = _alt_values(values_field)
+        except ValueError as e:
+            raise bad(str(e)) from None
+        runs = command if check_field == "=" else check_field
+        holders = set(PLACEHOLDER_RE.findall(command)) | set(PLACEHOLDER_RE.findall(runs))
+        for h in sorted(holders - set(values)):
+            raise bad(f"placeholder {h} has no value (a capital word kept literal needs {h}={h})")
+        for v in sorted(set(values) - holders):
+            raise bad(f"value {v} is left over: the command and check have no placeholder {v}")
+        check = substitute(runs, values)        # every shape check below reads the line the proof runs
+        try:
+            segments, targets = _alt_scan(check)
+        except ValueError as e:
+            raise bad(f"the check: {e}") from None
+        if _runs_privileged(check, segments):
+            raise bad("the check runs sudo, doas or su" if check_field != "=" else
+                      "the command runs sudo, doas or su: give it a check that a normal user can run")
+        into = [t for t in targets if t.startswith("/") and t not in ALT_REDIRECT_OK]
+        if into:
+            raise bad(f"the check writes into {into[0]}")
+        out.append({"id": f"{name}.{count[name]}", "name": name, "systems": systems, "command": command,
+                    "label": label, "values": values, "check": check})
+    return out
+
+
 # --------------------------------------------------------------------------- the offline proof of each alternative
 ALT_GUEST_SCRIPT = Path(__file__).with_name("probe_alt_guest.sh")   # runs inside each offline VM, as a normal user
 ALT_TIMEOUT = 10                                  # seconds per alternative inside the guest (vmctl uses this one)

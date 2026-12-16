@@ -349,6 +349,138 @@ class CommittedData(unittest.TestCase):
                 self.assertEqual(p["sha256"], s["sha256"])
 
 
+# availability_tips.tsv (design 2026-12-16): a small table of made-up systems plus alpine, and its alt rows
+TIPS_IDS = ["deb-1", "alpine"]
+TIPS_TABLE = {
+    "systemctl": {"deb-1": "y", "alpine": "-"},
+    "curl": {"deb-1": "y", "alpine": "pkg:curl"},
+    "dig": {"deb-1": "y", "alpine": "pkg:bind-tools"},
+    "ss": {"deb-1": "y", "alpine": "pkg:iproute2-ss"},
+    "getent": {"deb-1": "y", "alpine": "y"},
+}
+TIPS_ALT_ROWS = P.parse_alt("curl\t-\t-\tOnly Alpine lacks it\n"
+                            "dig\tgetent hosts HOST\tHOST=localhost\taddresses only\n"
+                            "systemctl\t-\t-\tAlpine uses OpenRC\n", TIPS_TABLE)
+
+
+def tip(name="systemctl", systems="alpine", command="rc-status -a", label="every service", values="", check="="):
+    return "\t".join((name, systems, command, label, values, check)) + "\n"
+
+
+class TipsParse(unittest.TestCase):
+    def parse(self, text):
+        return P.parse_tips(text, TIPS_TABLE, TIPS_ALT_ROWS, TIPS_IDS)
+
+    def refused(self, text, line=1):
+        with self.assertRaises(ValueError) as cm:
+            self.parse(text)
+        self.assertTrue(str(cm.exception).startswith(f"availability_tips.tsv line {line}:"), str(cm.exception))
+        return str(cm.exception)
+
+    def test_constants(self):
+        self.assertEqual((P.TIPS_FILE, P.TIPS_PER_WORD, P.TIP_LABEL_MAX), ("availability_tips.tsv", 4, 60))
+
+    def test_valid_rows_parse(self):
+        rows = self.parse("# head\n\n"
+                          + tip(command="rc-service NAME status", label="is one service running", values="NAME=sshd",
+                                check="command -v rc-service")
+                          + tip(command="rc-status -a", label="every service, by runlevel"))
+        self.assertEqual([r["id"] for r in rows], ["systemctl.1", "systemctl.2"])
+        self.assertEqual([r["systems"] for r in rows], [["alpine"], ["alpine"]])
+        self.assertEqual([r["check"] for r in rows], ["command -v rc-service", "rc-status -a"])
+        self.assertEqual(rows[0], {"id": "systemctl.1", "name": "systemctl", "systems": ["alpine"],
+                                   "command": "rc-service NAME status", "label": "is one service running",
+                                   "values": {"NAME": "sshd"}, "check": "command -v rc-service"})
+        self.assertEqual(rows[1]["values"], {})
+        self.assertEqual(self.parse(""), [])
+
+    def test_check_is_substituted(self):
+        rows = self.parse(tip("curl", command="doas apk add curl", label="install it", values="PKG=curl",
+                              check="apk info -e PKG") + tip("curl", command="wget -qO- URL", label="fetch a page",
+                                                             values="URL=http://localhost/"))
+        self.assertEqual([r["check"] for r in rows], ["apk info -e curl", "wget -qO- http://localhost/"])
+        self.assertEqual(rows[1]["command"], "wget -qO- URL")
+
+    def test_several_systems_and_ids_per_word(self):
+        rows = self.parse(tip("curl", "deb-1,alpine", "wget -qO- URL", "fetch a page", "URL=localhost")
+                          + tip("systemctl", "alpine", "rc-update show", "what starts at boot"))
+        self.assertEqual([(r["id"], r["systems"]) for r in rows],
+                         [("curl.1", ["deb-1", "alpine"]), ("systemctl.1", ["alpine"])])
+
+    def test_wrong_field_count(self):
+        self.refused("systemctl\talpine\trc-status -a\tevery service\t\n")
+        self.refused(tip().rstrip("\n") + "\textra\n")
+
+    def test_word_whose_alt_row_is_not_dash(self):
+        self.assertIn("dig", self.refused(tip("dig", command="dig HOST", values="HOST=localhost")))
+
+    def test_word_with_no_alt_row(self):
+        self.assertIn("ss", self.refused(tip("ss", command="netstat -ltn")))
+
+    def test_unknown_system_id(self):
+        self.assertIn("rocky", self.refused(tip(systems="alpine,rocky")))
+        self.refused(tip(systems="alpine,"))
+        self.refused(tip(systems="alpine,alpine"))
+        self.refused(tip(systems=""))
+
+    def test_fifth_row_for_one_word(self):
+        four = "".join(tip(command=f"rc-status -{c}") for c in "abcd")
+        self.assertEqual(len(self.parse(four)), 4)
+        self.refused(four + tip(command="rc-status -l"), line=5)
+
+    def test_label_of_61_characters(self):
+        self.assertEqual(self.parse(tip(label="l" * 60))[0]["label"], "l" * 60)
+        self.refused(tip(label="l" * 61))
+        self.refused(tip(label=""))
+        self.refused(tip(label=" every service"))
+
+    def test_non_ascii_command(self):
+        self.refused(tip(command="rc-status –a"))
+        self.refused(tip(command="doas rc-status –a", check="command -v rc-status"))
+        self.refused(tip(command=""))
+        self.refused(tip(check=""))
+
+    def test_placeholder_without_value_and_value_left_over(self):
+        self.assertIn("NAME", self.refused(tip(command="rc-service NAME status", check="command -v rc-service")))
+        self.assertIn("NAME", self.refused(tip(command="rc-service sshd status", values="NAME=sshd")))
+        self.assertIn("SVC", self.refused(tip(command="rc-service sshd status", values="SVC=sshd",
+                                              check="command -v rc-service")))
+        self.assertIn("DIR", self.refused(tip(command="rc-status -a", check="ls DIR")))
+        self.refused(tip(command="rc-service NAME status", values="NAME=a;b"))
+        # a placeholder only in the check counts too, and with = only the command counts
+        self.assertEqual(self.parse(tip(command="doas rc-service NAME start", values="NAME=sshd DIR=/etc/init.d",
+                                        check="ls DIR"))[0]["check"], "ls /etc/init.d")
+
+    def test_check_equals_on_a_command_starting_doas(self):
+        self.refused(tip(command="doas rc-service sshd start"))
+        self.refused(tip(command="sudo systemctl restart sshd"))
+        self.assertEqual(self.parse(tip(command="doas rc-service sshd start", check="command -v rc-service"))[0]
+                         ["command"], "doas rc-service sshd start")
+
+    def test_check_runs_privileged(self):
+        self.refused(tip(command="doas rc-status -a", check="doas rc-status -a"))
+        self.refused(tip(command="doas rc-status -a", check="command -v rc-status | CMD id", values="CMD=su"))
+
+    def test_check_writes_into_a_system_path(self):
+        self.assertIn("/etc/x", self.refused(tip(command="doas rc-status -a", check="rc-status -a > /etc/x")))
+        self.refused(tip(command="rc-status -a > /etc/x"))
+        self.assertTrue(self.parse(tip(command="rc-status -a 2>/dev/null")))
+
+    def test_control_character(self):
+        self.refused(tip(command="rc-status\x1b[2J -a"))
+        self.refused(tip(label="every\x07 service"))
+
+    def test_rows_not_sorted_by_name(self):
+        self.refused(tip("systemctl") + tip("curl", command="wget -qO- URL", values="URL=localhost"), line=2)
+
+    def test_committed_tips_parse(self):
+        systems, table = P.parse_tsv(Path(ROOT, "availability.tsv").read_text(encoding="utf-8"))
+        alt_rows = P.parse_alt(Path(ROOT, ALT_FILE).read_text(encoding="utf-8-sig"), table)
+        text = Path(ROOT, P.TIPS_FILE).read_text(encoding="utf-8-sig")
+        self.assertTrue(text.startswith("# availability_tips.tsv"))
+        P.parse_tips(text, table, alt_rows, [s["id"] for s in systems])
+
+
 REVIEWED_FILE = "availability_alt_reviewed.tsv"
 
 

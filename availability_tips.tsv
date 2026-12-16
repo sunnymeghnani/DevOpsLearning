@@ -1,0 +1,23 @@
+# availability_tips.tsv: the full command for each system, for the words with no command that works everywhere.
+# Hand-written; validated by labs/vm/probelib.py (parse_tips) and tests/test_alt.py, proven by
+# `python3 labs/vm/vmctl.py probe --alts`, which runs each tip's check inside the probe VMs it lists, never on
+# the host. A tip is shown on the word's Decoder card only when its proof is ok on every system it lists.
+# One row per tip, sorted by name, at most 4 rows per word, six tab-separated columns:
+#   name     the word: a plain name whose availability_alt.tsv row is - (no single command works everywhere)
+#   systems  the system ids it is shown for, comma-separated, from the #system lines of availability.tsv
+#   command  the full command to type, printable ASCII. It may use placeholders in capitals of two or more
+#            characters (NAME, HOST, URL, FILE), as in availability_alt.tsv; any other word in capitals of two
+#            or more characters also counts as one (keep it literal with its own text as value: NF=NF).
+#            It may start with sudo or doas only when the check is not =
+#   label    what it shows or does, at most 60 characters, never empty ("is one service running")
+#   values   the placeholder values used by the proof: NAME=value pairs separated by single spaces, empty when
+#            there are no placeholders. Placeholders count in the command and the check together (with check =,
+#            only the command); every placeholder needs a value and no value is left over; values are plain
+#            ([A-Za-z0-9._/:-]+)
+#   check    = to prove the command itself, or a read-only command that a normal user can run, used when the
+#            command needs root, the network, or would change the system ("command -v rc-service")
+# The proof runs the check (or the command, for =) with its values substituted, exactly as an alternative:
+# read-only, as a normal user without sudo or doas rights, offline, exiting by itself. What it runs never
+# starts sudo, doas or su, and never writes with > into an absolute path other than /dev/null, /dev/stdout
+# or /dev/stderr. No field starts or ends with a space.
+# Lines starting with # and blank lines are skipped.
