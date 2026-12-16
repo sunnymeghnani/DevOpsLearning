@@ -5,9 +5,10 @@ Read this first when continuing on another machine. Everything listed below is c
 ## Update, 16 December: read this first
 
 - **Part 4 is complete.** The final review (Task 13) said **Ready**: 0 Critical, 0 Important, 8 Minor. The one fix wave that followed it is done: the code part is `09e9ab3`, and the records part is the commit that carries this section. See `.superpowers/sdd/2026-12-08-availability-content-pass/final-review.md` and `fixwave-report.md` in the same folder.
-- **Commits:** `6771848..09e9ab3`, then this records commit. Local `main` is **17 commits ahead** of `origin/main`: `git rev-list --count origin/main..HEAD` gave 16 at `09e9ab3`, plus 1 for this commit.
-- **Nothing is pushed.** `origin/main` is still at 6771848.
-- **Next:** the owner's review, then the push on the owner's go. The thin list (now 22 lines), the two lines to look at on the page and the other next steps are in the "15 December (evening)" section below.
+- **Commits:** `6771848..09e9ab3`, then this records commit. All of them were pushed on 16 December (`6771848..65b99c8`); local `main` is ahead of `origin/main` only by the records commits made since.
+- **Pushed on 16 December** after a security check of the repo and this machine (news of the "AI Hulud" GitHub worm; nothing found). `origin/main` is at `65b99c8`. The same day the repo was set to run only GitHub's own Actions, and Dependabot alerts were turned on; a Pages rebuild under the new rule succeeded. Branch protection on `main` is still off.
+- **Thin list decided (16 December): the owner keeps all 22 lines.** No module changes. Each is correct on all five systems, and on a system without the tool it is the reader's only hint. Eight of them repeat a command their block already runs (23:2412, 24:1671, 25:1251, 27:4327, 52:825, 19:131, 23:336, 13:24); they stay all the same.
+- **Next:** the two lines to look at on the page (21:1864, 21:2026), then the 28 words without an alternative and `sudo`, then the rest of the "Next, in order" list in the "15 December (evening)" section below (its items 1 and 2 are done).
 - **Deferred, with reasons:** final review Minors 7 and 8, the carried Minors and the `--notes-reviewed` help line in `labs/vm/vmctl.py`; see `.superpowers/sdd/2026-12-08-availability-content-pass/final-review.md` §6 and the "Task 13" lines of `progress.md` in the same folder.
 
 ## Update, 15 December (evening): the details of part 4; its commit count and gate figure were brought up to date on 16 December
@@ -46,7 +47,7 @@ Read this first when continuing on another machine. Everything listed below is c
 
 **Next, in order:**
 1. The owner reviews part 4; then the push.
-2. The owner looks at the lines that are true but thin (the list below) and says which to keep.
+2. The owner looks at the lines that are true but thin (the list below) and says which to keep. **Done 16 December: keep all 22.**
    - Also for the owner, one look on the page: 21:1864 (`lsb_release`) and 21:2026 (`dig`) stand 38 and 45 lines below the start of their command's block, after a long run of "→" paragraphs. That is tool fix (c) applied as written, and the lead-in names the command. No change is proposed.
 3. The owner decides on the 28 words without an alternative, and on `sudo`. The design leaves this until the owner has seen this pass.
 4. Two content notes found in review, outside part 4's scope:
