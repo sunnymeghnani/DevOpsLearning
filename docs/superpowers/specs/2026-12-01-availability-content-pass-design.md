@@ -24,7 +24,7 @@ A DevOps engineer rarely chooses the operating system: it is whatever the client
   - **not applicable**: the alternative cannot stand in for what the section does with the word. Examples found by the builder check: a use that changes state (`hostnamectl set-hostname`, `ethtool -K`, `networkctl reconfigure`, `resolvectl flush-caches`); a use the note itself rules out (`lsof -i :PORT`, `findmnt --verify`, `dig @server`, `dig +trace`); the word run somewhere else (inside `docker exec …` or `kubectl run …`).
   - When the first block that runs the word is a not-applicable use but a later block in the same section is one the alternative covers, the line goes after that later block.
 - **Windows and macOS are out of scope**, as in the main spec: the finder skips `17-windows.md` and `20-macos.md`, and skips code blocks labelled as macOS or Windows elsewhere (the verify VM's `labs/vm/verifylib.py` already recognises those labels). "On any system" means the five probed Linux systems.
-- A test keeps every place covered: a later edit that removes a line, or a new section that starts using one of the 14 words, fails until it is handled.
+- A test keeps every place covered: a later edit that removes a line, or a new section that starts using one of the 13 words, fails until it is handled.
 
 Measured on 30 November: the 14 words appear in **217 word-and-section places** across about 150 sections of 43 modules (before leaving out `bash`, the Windows and macOS modules and macOS-labelled blocks). Roughly 20 of those sections already show something close to the alternative, and the builder check found many not-applicable uses, so each place needs a judgement; a large share may end up as exceptions.
 
@@ -54,7 +54,7 @@ no tree, filesystem type, UUID or mount point)
 - The lead-in is fixed text: `**Not installed here?** On any system: `.
 - The command is the word's `alternative` from `availability_alt.tsv`. Its capital placeholders may be replaced by the section's own example value where that reads better (for example `getent hosts app.example.com` in a section about `dig app.example.com`), provided the value is plain (`[A-Za-z0-9._/:-]+`, the same rule as part 3); otherwise the placeholder stays in capitals.
 - The text in brackets is the word's `note` from `availability_alt.tsv`, unchanged, so the module and the card say the same thing.
-- When one code block runs two of the 14 words, two lines follow it, in the order the words first appear.
+- When one code block runs two of the 13 words, two lines follow it, in the order the words first appear.
 - The line is ordinary prose: it is searchable, unlike the card lines (that is intended; the reader may search "On any system").
 
 This look is the designer's call; the owner can change the lead-in or the placement when reviewing this document.

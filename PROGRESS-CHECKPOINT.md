@@ -1,19 +1,16 @@
-# Progress checkpoint, 15 December 2026
+# Progress checkpoint, 16 December 2026
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Shutdown save, 15 December 18:20: resume here
+## Update, 16 December: read this first
 
-- Part 4 is complete and committed up to `a6aa13d`, and nothing is pushed (14 commits ahead of `origin/main`). The final review (Task 13) said **Ready**: 0 Critical, 0 Important, 8 Minor. See `.superpowers/sdd/2026-12-08-availability-content-pass/final-review.md`.
-- **Stopped mid-way at shutdown: the one fix wave, code part (Opus).** The work is UNCOMMITTED in `avail_content.py`, `labs/vm/vmctl.py`, `tests/test_alt.py` and `tests/test_avail_content.py`. A copy is in the ledger folder as `fixwave-wip.patch`; the red log is `fixwave-red.log`. It was not finished, not reviewed and not gated (its gate run was cancelled).
-- **Next session:**
-  1. Finish or redo that code part: final review Minors 1 and 2, plus Task 1 M1 (the ruling is in the ledger). Gate it, confirm `index.html` is unchanged, and commit.
-  2. Docs part (Fable): Task 13 status in the records, add 13:24 to the thin list (22), and "13 words" in the design.
-  3. One scoped re-review.
-  4. Close the ledger.
-  5. Show the owner the review pack, and push only on the owner's go.
+- **Part 4 is complete.** The final review (Task 13) said **Ready**: 0 Critical, 0 Important, 8 Minor. The one fix wave that followed it is done: the code part is `09e9ab3`, and the records part is the commit that carries this section. See `.superpowers/sdd/2026-12-08-availability-content-pass/final-review.md` and `fixwave-report.md` in the same folder.
+- **Commits:** `6771848..09e9ab3`, then this records commit. Local `main` is **17 commits ahead** of `origin/main`: `git rev-list --count origin/main..HEAD` gave 16 at `09e9ab3`, plus 1 for this commit.
+- **Nothing is pushed.** `origin/main` is still at 6771848.
+- **Next:** the owner's review, then the push on the owner's go. The thin list (now 22 lines), the two lines to look at on the page and the other next steps are in the "15 December (evening)" section below.
+- **Deferred, with reasons:** final review Minors 7 and 8, the carried Minors and the `--notes-reviewed` help line in `labs/vm/vmctl.py`; see `.superpowers/sdd/2026-12-08-availability-content-pass/final-review.md` §6 and the "Task 13" lines of `progress.md` in the same folder.
 
-## Update, 15 December (evening): read this first
+## Update, 15 December (evening): the details of part 4; its commit count and gate figure were brought up to date on 16 December
 
 **Part 4, works-everywhere lines in the module text, is DONE locally and NOT pushed.** The owner reviews it first; nothing goes to GitHub until the owner says go. The lively site refresh (the next section) is pushed: `origin/main` is at 6771848.
 
@@ -21,18 +18,20 @@ Read this first when continuing on another machine. Everything listed below is c
 - **Ledger** (git-ignored, on this drive): `.superpowers/sdd/2026-12-08-availability-content-pass/progress.md`. It has every ruling, the batch reviews (`batch-N-review.md`), `task-11-report.md` and the deferred Minor findings.
 
 **Git:**
-- Local `main` is **14 commits ahead** of `origin/main`. That is the count once the commit that carries this section lands; it was 13 before it. Check with `git rev-list --count origin/main..HEAD`.
-- Part 4's commits since the push: `6771848..42734c7`, then the records commit.
+- Local `main` is **17 commits ahead** of `origin/main`, once the 16 December records commit lands (16 at `09e9ab3`). Check with `git rev-list --count origin/main..HEAD`.
+- Part 4's commits since the push: `6771848..09e9ab3`, then the 16 December records commit.
   - Placement fixes in `avail_content.py`: 8c7ce0e, 3614c56, b595233, d6d0321, 76ba3ba.
   - Batches 2 to 8: d75d88c, 330f985, 969531d, 9fd1960, b6d7705, 635cce8, 62f9c2d.
   - Guard closed and `index.html` rebuilt: 42734c7.
+  - Records: a6aa13d; the shutdown checkpoint: bc23ff4.
+  - Fix wave after the final review (own paragraph guarded, a line indented as code refused, one usage line in `labs/vm/vmctl.py`): 09e9ab3.
 - Part 4's earlier commits are already on GitHub, from b1700b1 to 965254a: the plan (b1700b1), the four items parked from part 3 (dd86004), the tool (3b314ed, e533d1f), the pilot (849a15f, cacbc25), the owner's pilot decisions (bc87034, 79708a5, 3d54399, 01e8dce), the callout style (e5ea3e2) and the page refresh (98b9e90).
 - The working tree has two old untracked verify reports (`reports/verify/verify-2026-11-17-partial.*`); leave them.
 
-**Numbers** (from the ledger's Task 11 report):
+**Numbers** (from the ledger's Task 11 report; the gate line is from the fix-wave report):
 - 195 places in 37 modules: 101 lines, 90 `not-applicable`, 4 `covered`, 0 prose corrections. `availability_alt_exceptions.tsv` has 94 rows.
 - `index.html`: 15,686,172 bytes (+21,790 over 15,664,382). The standing cap is 15,950,000, so about 264 KB of headroom is left.
-- Docker gate: 66 modules, no warnings, 623 tests OK (5 skipped).
+- Docker gate: 66 modules, no warnings, 624 tests OK (5 skipped). It was 623 before the fix wave added one guard test. The fix wave left `index.html` unchanged.
 - `python3 avail_content.py --check` is clean; `--todo` prints nothing.
 
 **The owner's decisions:**
@@ -43,11 +42,12 @@ Read this first when continuing on another machine. Everything listed below is c
 
 **Alpine `top` finding:** BusyBox `top` on Alpine 3.24.4 shows no steal field. So 23 §13 and 36 §4, which read `vmstat` only for steal, are `not-applicable`.
 
-**Still open inside part 4:** the plan's Task 13, the final whole-branch review, has not run. Its input is the deferred Minor list in the ledger. If it changes a module or code file, the gate and the numbers above must be redone.
+**The final review (Task 13) ran: Ready,** with 0 Critical, 0 Important and 8 Minor (2 of them for the owner). The fix wave `09e9ab3` closed Minors 1 and 2: the guard now holds each line as its own paragraph and refuses a line indented as code. No module changed, and `python3 avail_content.py --check` is still clean.
 
 **Next, in order:**
 1. The owner reviews part 4; then the push.
 2. The owner looks at the lines that are true but thin (the list below) and says which to keep.
+   - Also for the owner, one look on the page: 21:1864 (`lsb_release`) and 21:2026 (`dig`) stand 38 and 45 lines below the start of their command's block, after a long run of "→" paragraphs. That is tool fix (c) applied as written, and the lead-in names the command. No change is proposed.
 3. The owner decides on the 28 words without an alternative, and on `sudo`. The design leaves this until the owner has seen this pass.
 4. Two content notes found in review, outside part 4's scope:
    - 36:2498 says steal is "visible in `top`". That is untrue on Alpine's BusyBox `top`.
@@ -55,7 +55,7 @@ Read this first when continuing on another machine. Everything listed below is c
 5. Teaching pages for Spec Kit and Anatomy (design with the owner). Notes: `.superpowers/research/2026-12-14-speckit-anatomy-notes.md`.
 6. The Anatomy DNS figure pilot. Installing Anatomy needs the owner's OK. The page has about 264 KB of headroom.
 
-**"True but thin" lines, for the owner** (21 lines, as module:line; each is correct on all five systems, but adds little where it stands; the batch drafts in the ledger hold a ready exception row for most of them):
+**"True but thin" lines, for the owner** (22 lines, as module:line; each is correct on all five systems, but adds little where it stands; the batch drafts in the ledger hold a ready exception row for most of them):
 - `resolvectl`, where the block only asks for the status or the DNS servers, so only the note answers the step: 26:1778, 30:2962, 31:3125, 36:813, 39:404, 42:1773.
 - `resolvectl`, a near repeat of a `getent` command the block already runs: 23:2412, 24:1671, 25:1251, 27:4327, 52:825.
 - `pidstat`, where the block already runs `top` or the text prefers a rolling view to a snapshot: 19:131, 23:336, 32:793.
@@ -64,6 +64,7 @@ Read this first when continuing on another machine. Everything listed below is c
 - `networkctl`: 28:1201 (the step wants the gateway; the block's own `ip route` gives it).
 - `dig`: 42:1775 (the explanation never reads the answer).
 - `findmnt`: 51:182 (the explanation is about other commands).
+- `hostnamectl`: 13:24 (the block already runs `uname -a` and `cat /etc/os-release`).
 
 ## Update, 15 December (earlier), the lively refresh: kept for history; it is pushed now, and its "Next" and "Git" lines are superseded by the section above
 

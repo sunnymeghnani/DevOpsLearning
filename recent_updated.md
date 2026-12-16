@@ -1,6 +1,6 @@
 # Recent updates — your DevOps learning handbook
 
-Updated: 15 December 2026.
+Updated: 16 December 2026.
 
 This log summarizes the recent source integration, incident expansion and interview
 practice work. It does not claim that the entire existing handbook was created in
@@ -1012,7 +1012,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 - **Follow-ups:** give the non-output text fences their real Markdown languages, then shrink `UNLABELLED_FENCES`; the top bar's emoji; the 3D map overlay's control edges (under 3:1); the Firefox, Safari and forced-colours checks; the labs health-probe console error when the page is served statically or framed; badges for the numbered headings in modules 40, 54 and 55 (an owner question).
 - **Pushed** on 15 December (`origin/main` at 6771848).
 
-## 40. Command availability, part 4: works-everywhere lines in the modules (8–15 December 2026)
+## 40. Command availability, part 4: works-everywhere lines in the modules (8–16 December 2026)
 
 - **What it is:** parts 1 to 3 put the availability facts on the Decoder cards and the key-command badges. Part 4 puts them in the module text. In every module section that runs one of 13 commands that are not on every Linux system, the text now shows that command's proven works-everywhere alternative once, or a file records why the section gets no line. Design: `docs/superpowers/specs/2026-12-01-availability-content-pass-design.md` (approved 8 December; the pilot decisions are its §11); plan: `docs/superpowers/plans/2026-12-08-availability-content-pass.md`.
 - **The 13 words:** `dig`, `ethtool`, `findmnt`, `hostnamectl`, `iostat`, `lsb_release`, `lsblk`, `lsof`, `namei`, `networkctl`, `pidstat`, `resolvectl`, `vmstat`. Out of scope by design: `bash`, the 28 words without an alternative, `17-windows.md`, `20-macos.md` and blocks labelled for macOS or Windows.
@@ -1022,12 +1022,12 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - `availability_alt_exceptions.tsv` (repository root) has one row per place without a line: module, normalised heading, word, kind and a reason of at most 110 characters. Kind `not-applicable` means the alternative cannot stand in for what the section does with the word; `covered` means the section already shows the proven alternative for the same purpose.
   - `tests/test_avail_content.py` runs the guard over the real modules in the Docker gate. A place with neither a line nor a row fails. So do a place with both, a row that matches no place, a line that does not match the fixed form, and a line whose alternative or note is no longer the one in `availability_alt.tsv`.
   - The module files were edited by hand in eight batches. Each batch was drafted, applied without a commit, reviewed by a separate reviewer and only then committed.
-- **The numbers** (from the Task 11 run, 15 December):
+- **The numbers** (from the Task 11 run, 15 December; the gate figure is from the fix wave, 16 December):
   - 195 places in 37 modules: **101 lines**, **90 `not-applicable`**, **4 `covered`**; 0 left to do. The exceptions file has 94 rows.
   - 0 prose corrections: the 32 changed modules gained 206 lines (101 lines and 105 blank lines) and lost none.
   - Lines per word: `dig` 17, `iostat` 16, `resolvectl` 15, `findmnt` 14, `ethtool` 8, `namei` 6, `lsblk` 5, `networkctl` 5, `pidstat` 5, `hostnamectl` 4, `lsb_release` 3, `lsof` 2, `vmstat` 1.
   - `index.html` went from 15,664,382 to 15,686,172 bytes (+21,790), within the 15,950,000 cap; 263,828 bytes of headroom are left.
-  - The Docker gate (`docker build --target handbook-build .`) builds 66 modules with no warnings and passes 623 tests (5 skipped).
+  - The Docker gate (`docker build --target handbook-build .`) builds 66 modules with no warnings and passes 624 tests (5 skipped). It was 623 before the fix wave added one guard test.
 - **Changed modules (32, each got at least one line):** 01, 02, 03, 08, 10, 13, 16, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 35, 36, 37, 39, 41, 42, 45, 46, 49, 50, 51 and 52. Five more modules have places but only exception rows, so their text is unchanged: 04, 05, 11, 43 and 48.
 - **The owner's decisions:**
   - 11 December, at the pilot (modules 01 to 08): the lead-in names the command, and the line goes after the output's explanation, not between the output and the text that explains it. The same day the owner asked for the livelier look, which became the teal callout.
@@ -1042,6 +1042,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - `python3 avail_content.py --check` is clean and `--todo` prints nothing. On a scratch copy, deleting one added line and deleting one exception row were each reported.
   - The prepublish scan finds 0 personal or secret findings and 0 external loads; its list of public IPv4 addresses is unchanged.
   - In Chromium on the built page: 101 callouts; two lines after one block (module 19, `pidstat` and `iostat`) in both looks; a single line after sample output and its explanation (module 16, `lsblk`); the search for "On any system" lists the lines; the `lsblk` Decoder card carries the same note as the module line.
-- **Not done yet:** the plan's Task 13, the final whole-branch review. The Minor findings deferred during the build are listed in the ledger for it.
+- **The final review** (the plan's Task 13, 15 December) said **Ready**: 0 Critical, 0 Important, 8 Minor. On a scratch copy, removing a line, moving it between a command and its output, and duplicating it were each reported by `--check` and by the test.
+- **The fix wave** (09e9ab3, 16 December) closed the two code Minors. The guard now holds "its own paragraph": a line without a blank line before and after it is a finding. It also refuses a line indented by a tab or four spaces, which the page would show as code. One usage line in `labs/vm/vmctl.py` now names the words a note names. No module changed, `index.html` is unchanged at 15,686,172 bytes, and the gate passes 624 tests (5 skipped). The Minors left as they are, each with its reason, are in the ledger's `final-review.md` §6.
 - **Not pushed:** the owner reviews part 4 first.
-- **Next:** the owner's review, then the push; the owner's list of 21 lines that are true but add little (in `PROGRESS-CHECKPOINT.md`); the owner's decision on the 28 words without an alternative and on `sudo`, which the design leaves until the owner has seen this pass; and two content notes found in review, outside part 4's scope (36:2498 and 26:2400, in `PROGRESS-CHECKPOINT.md`).
+- **Next:** the owner's review, then the push; the owner's list of 22 lines that are true but add little, and two lines that stand far below their command (both in `PROGRESS-CHECKPOINT.md`); the owner's decision on the 28 words without an alternative and on `sudo`, which the design leaves until the owner has seen this pass; and two content notes found in review, outside part 4's scope (36:2498 and 26:2400, in `PROGRESS-CHECKPOINT.md`).
