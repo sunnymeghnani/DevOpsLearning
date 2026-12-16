@@ -314,6 +314,13 @@ class Guard(unittest.TestCase):
                     "**`dig` not installed?** `getent hosts HOST` (addresses only)"):
             with self.subTest(bad=bad):
                 self.assertFindings(text("## Names", "", "Prose.", "", bad), 1, contains="line 5")
+        # indented by four spaces or a tab, the page shows the line as code: a finding, and the place has no line
+        for indent in ("    ", "      ", "\t", "  \t"):
+            with self.subTest(indent=indent):
+                found = self.assertFindings(text("## Names", "", *self.names, "", indent + DIG_LINE), 2,
+                                            contains=f"{M}: names: dig: line 7: indented")
+                self.assertIn("no line and no exception", found[1])
+        self.assertFindings(text("## Names", "", *self.names, "", "   " + DIG_LINE), 0)     # three spaces: prose
 
     def test_position(self):
         out = (F, "93.184.216.34", F)
@@ -374,11 +381,32 @@ class Guard(unittest.TestCase):
         md = text("## Names", "", *self.names, "", "Para.", "", "Run this next:", "", DIG_LINE, "", *nxt)
         self.assertFindings(md, 1, contains="dig: line 11")
         md = text("## Names", "", *self.names, "", "Run this next:", DIG_LINE, *nxt)
-        self.assertFindings(md, 1, contains="the line goes after line 5")
+        found = self.assertFindings(md, 2, contains="the line goes after line 5")
+        self.assertIn("dig: line 8: not its own paragraph", found[1])           # glued to the label and the fence
         # two words of one block: their lines follow each other after the explanation
         block = (F + "bash", "resolvectl query example.com", "dig example.com", F)
         md = text("## Names", "", *block, "", "Para.", "", RES_LINE, "", DIG_LINE, "", "## Next")
         self.assertFindings(md, 0)
+
+    def test_a_line_is_its_own_paragraph(self):
+        # a blank line missing before or after the line: the page joins it to that paragraph (final review, G)
+        para = ("", "Prose.", "", DIG_LINE, "", "Later.")
+        self.assertFindings(text("## Names", "", *self.names, *para), 0)
+        md = text("## Names", "", *self.names, "", "Prose.", DIG_LINE, "", "Later.")
+        self.assertFindings(md, 1, contains=f"{M}: names: dig: line 8: not its own paragraph")
+        md = text("## Names", "", *self.names, "", "Prose.", "", DIG_LINE, "Later.")
+        self.assertFindings(md, 1, contains=f"{M}: names: dig: line 9: not its own paragraph")
+        md = text("## Names", "", *self.names, "", "Prose.", DIG_LINE, "Later.")            # both blank lines gone
+        self.assertFindings(md, 1, contains=f"{M}: names: dig: line 8: not its own paragraph")
+        md = text("## Names", "", *self.names, "", "Prose.", "  ", DIG_LINE, " ", "Later.")  # blank: spaces only
+        self.assertFindings(md, 0)
+        self.assertFindings("\n".join(("## Names", "", *self.names, "", "Prose.", "", DIG_LINE)), 0)  # end of file
+        # two lines after one block: a blank line between them keeps both clean; glued, both are found
+        block = (F + "bash", "resolvectl query example.com", "dig example.com", F)
+        self.assertFindings(text("## Names", "", *block, "", "Para.", "", RES_LINE, "", DIG_LINE, "", "## Next"), 0)
+        found = self.assertFindings(text("## Names", "", *block, "", "Para.", "", RES_LINE, DIG_LINE, "", "## Next"),
+                                    2, contains="resolvectl: line 10: not its own paragraph")
+        self.assertIn("dig: line 11: not its own paragraph", found[1])
 
     def test_stale_and_bad_exceptions(self):
         md = text("## Names", "", *self.names, "", DIG_LINE, "", "## Disks", "", *self.disks)

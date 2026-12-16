@@ -354,16 +354,24 @@ def command_matches(row: dict, command: str) -> bool:
     return re.fullmatch("".join(parts), command) is not None
 
 
+def _code_indent(line: str) -> bool:
+    """True when the line's indent makes Markdown show it as code: four spaces or more, or a tab (a tab
+    reaches the next multiple of four)."""
+    indent = line[:len(line) - len(line.lstrip(" \t"))]
+    return "\t" in indent or len(indent) >= 4
+
+
 def added_lines(md_text: str) -> list[tuple[int, str, str, str, str]]:
     """(line number, heading, word, command, note) for every candidate line outside fences (_is_candidate: it
     holds "not installed?**" or "Not installed here?" anywhere); word, command and note are "" when the line,
-    stripped, does not fully match LINE_RE. The heading is "" before the first '## '."""
+    stripped, does not fully match LINE_RE, or when it is indented as code (_code_indent). The heading is ""
+    before the first '## '."""
     out, heading = [], ""
     for n, line, outside, is_head in _walk(md_text):
         if is_head:
             heading = cd._md_heading_text(line[3:].strip())
         elif outside and _is_candidate(line):
-            m = LINE_RE.match(line.strip())
+            m = None if _code_indent(line) else LINE_RE.match(line.strip())
             out.append((n, heading, *m.groups()) if m else (n, heading, "", "", ""))
     return out
 
@@ -442,6 +450,11 @@ def check(texts, alt_rows, exceptions) -> list[str]:
             if OLD_LEAD.strip("*") in rows[n - 1]:
                 say(module, heading, "-", f"line {n}: old lead-in {OLD_LEAD}: the lead-in now names the word")
                 continue
+            if not word and _code_indent(rows[n - 1]):
+                m = LINE_RE.match(rows[n - 1].strip())
+                say(module, heading, m.group(1) if m else "-",
+                    f"line {n}: indented by a tab or four spaces, so the page shows it as code: start it at the margin")
+                continue
             if not word:
                 say(module, heading, "-", f"line {n}: not {LEAD.format(word='WORD')}`COMMAND` (NOTE) on one line")
                 continue
@@ -476,6 +489,9 @@ def check(texts, alt_rows, exceptions) -> list[str]:
                     say(module, heading, word, f"line {n}: not after a block of this section that runs {word} "
                                                f"and its explanation (blocks at lines "
                                                f"{', '.join(map(str, p.blocks))})")
+            # its own paragraph: a blank line (or the start or end of the file) right before and right after it
+            if (n > 1 and rows[n - 2].strip()) or (n < len(rows) and rows[n].strip()):
+                say(module, heading, word, f"line {n}: not its own paragraph: a blank line goes before and after it")
 
         for p in mod_places:
             n = has_line.get((sec_of(p.blocks[0]), p.word))

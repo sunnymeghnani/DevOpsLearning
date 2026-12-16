@@ -17,8 +17,9 @@ writes a pass/fail checklist, and deletes its disks (labs/vm/README.md, DOCKER.m
                                                                     works-everywhere alternative as a user without
                                                                     sudo/doas: availability_alt_proof.tsv
                                                                     (a full probe runs this pass too)
-    python3 labs/vm/vmctl.py probe --notes-reviewed                 no VM, no container: record each alternative's
-                                                                    cells as reviewed: availability_alt_reviewed.tsv
+    python3 labs/vm/vmctl.py probe --notes-reviewed                 no VM, no container: record the cells of each
+                                                                    alternative and each word a note names as reviewed:
+                                                                    availability_alt_reviewed.tsv
 
 Nothing the handbook says to run ever runs on this machine. On the host this script only uses the docker
 CLI (for its own objects, selected by name and label), reads files, and parses statements with `bash -n`.
