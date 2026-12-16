@@ -21,3 +21,33 @@
 # starts sudo, doas or su, and never writes with > into an absolute path other than /dev/null, /dev/stdout
 # or /dev/stderr. No field starts or ends with a space.
 # Lines starting with # and blank lines are skipped.
+chronyc	ubuntu-24.04,debian-12	timedatectl timesync-status	time sync detail from systemd-timesyncd		=
+crontab	debian-12,fedora	systemctl list-timers --all	every systemd timer, with its last and next run		=
+curl	alpine	wget -qO- URL	fetch a page and print it	URL=http://192.0.2.10/	command -v wget
+getfacl	ubuntu-24.04,debian-12,fedora	ls -ld FILE	a + after the permissions means the file has an ACL	FILE=/etc/passwd	=
+iptables	fedora	sudo nft list ruleset	every firewall rule, as nftables holds them		command -v nft
+journalctl	alpine	doas tail -n 100 /var/log/messages	last 100 lines of the system log		test -e /var/log/messages && echo yes
+journalctl	alpine	doas tail -f /var/log/messages	follow the system log as it grows (Ctrl+C stops)		test -e /var/log/messages && echo yes
+journalctl	alpine	doas dmesg	kernel messages only, as journalctl -k		command -v dmesg
+jq	debian-12	python3 -m json.tool FILE	pretty-print a JSON file, or say where it is broken	FILE=data.json	python3 -c 'import json.tool; print(1)'
+mtr	rocky-9,fedora	tracepath -n ADDR	the hops to a host, and the path MTU	ADDR=192.0.2.10	command -v tracepath
+mtr	debian-12,alpine	traceroute -n ADDR	the hops to a host	ADDR=192.0.2.10	command -v traceroute
+nc	debian-12,rocky-9	timeout 3 bash -c '</dev/tcp/ADDR/PORT' && echo open	is a TCP port open: prints open, or nothing	ADDR=127.0.0.1 PORT=22	=
+netplan	rocky-9,fedora	nmcli device status	which devices NetworkManager manages, and their state		=
+netplan	rocky-9,fedora	nmcli connection show	the saved connection profiles		=
+netplan	alpine	cat /etc/network/interfaces	the network config file		=
+script	fedora,alpine	COMMAND 2>&1 | tee -a FILE	run one command and add what it prints to a file	COMMAND=date FILE=/dev/null	=
+ss	alpine	netstat -tulpn	listening ports (the PID column needs doas in front)		=
+strace	debian-12,rocky-9,fedora	sudo cat /proc/PID/syscall	the system call a process is blocked in, by number	PID=1	cat /proc/self/syscall
+strace	alpine	doas cat /proc/PID/syscall	the system call a process is blocked in, by number	PID=1	cat /proc/self/syscall
+sudo	alpine	doas COMMAND	run one command as root	COMMAND=id	command -v doas
+sudo	alpine	doas -s	open a root shell		command -v doas
+systemctl	alpine	rc-service NAME status	is one service running	NAME=sshd	command -v rc-service
+systemctl	alpine	rc-status -a	every service in every runlevel, and its state		=
+systemctl	alpine	rc-update show	which services start at boot, by runlevel		=
+timedatectl	alpine	date	the time and the time zone		=
+timedatectl	alpine	doas chronyc tracking	is the clock in sync, and how far off it is		command -v chronyc
+tracepath	debian-12,alpine	traceroute -n ADDR	the hops to a host, without the path MTU	ADDR=192.0.2.10	command -v traceroute
+update-ca-certificates	rocky-9,fedora	sudo cp FILE /etc/pki/ca-trust/source/anchors/	add a CA certificate file; then run update-ca-trust	FILE=corp-root-ca.crt	test -d /etc/pki/ca-trust/source/anchors && echo yes
+update-ca-certificates	rocky-9,fedora	sudo update-ca-trust	rebuild the trust store after adding a CA file		command -v update-ca-trust
+visudo	alpine	doas -C FILE	check a doas config file for syntax errors	FILE=/etc/doas.conf	command -v doas
