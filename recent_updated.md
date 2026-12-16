@@ -1066,7 +1066,8 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - Nine words get only the install commands: `auditctl`, `git`, `logrotate`, `nft`, `openssl`, `perf`, `tcpdump`, `ufw`, `unattended-upgrade`. There is nothing sensible to run instead of them.
 - **Proof:**
   - `python3 labs/vm/vmctl.py probe --alts` boots each of the five images offline, one at a time, and runs every check as an unprivileged user.
-  - Result: 30 of 30 commands are ok on every system they list, and 14 of 14 alternatives are ok on all five (`reports/availability/alternatives-2026-12-16.md`, `availability_tips_proof.tsv`).
+  - Result: 30 of 30 checks are ok on every system they list, and 14 of 14 alternatives are ok on all five (`reports/availability/alternatives-2026-12-16.md`, `availability_tips_proof.tsv`).
+  - 13 of the 30 commands ran as shown (with test values). The other 17 need root or the network, so the VM ran a stand-in check instead: that the tool or file they need is there (for example `command -v nft` or `command -v doas`). Those 17 were never run as shown; their wording was reviewed by reading.
   - A command shows on the page only when its proof row ran its current check and passed on every system it names.
 - **Checked:**
   - The gate builds 66 modules with no warnings and passes 657 tests (5 skipped).

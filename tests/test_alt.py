@@ -480,6 +480,29 @@ class TipsParse(unittest.TestCase):
         self.assertTrue(text.startswith("# availability_tips.tsv"))
         P.parse_tips(text, table, alt_rows, [s["id"] for s in systems])
 
+    def test_committed_tips_proof_matches_the_tips(self):
+        """availability_tips_proof.tsv ran exactly the current tips: one row per tip ({id: substituted check}),
+        ok on every system the tip lists, and its systems and image sha256 are availability.tsv's. An edited or
+        moved tip (its id NAME.K shifts) fails here until `python3 labs/vm/vmctl.py probe --alts` is re-run,
+        instead of dropping off the page without a word."""
+        systems, table = P.parse_tsv(Path(ROOT, "availability.tsv").read_text(encoding="utf-8"))
+        alt_rows = P.parse_alt(Path(ROOT, ALT_FILE).read_text(encoding="utf-8-sig"), table)
+        tips = P.parse_tips(Path(ROOT, P.TIPS_FILE).read_text(encoding="utf-8-sig"), table, alt_rows,
+                            [s["id"] for s in systems])
+        proven, rows = P.parse_proof(Path(ROOT, A.TIPS_PROOF_FILE).read_text(encoding="utf-8"),
+                                     file=A.TIPS_PROOF_FILE)
+        self.assertEqual({i: r["command"] for i, r in rows.items()}, {t["id"]: t["check"] for t in tips},
+                         f"{A.TIPS_PROOF_FILE} does not hold the current checks: run python3 labs/vm/vmctl.py "
+                         "probe --alts")
+        for t in tips:
+            with self.subTest(tip=t["id"]):
+                self.assertEqual({i: rows[t["id"]]["status"].get(i) for i in t["systems"]},
+                                 {i: "ok" for i in t["systems"]})
+        self.assertEqual([s["id"] for s in proven], [s["id"] for s in systems])
+        for s, p in zip(systems, proven):
+            with self.subTest(system=s["id"]):
+                self.assertEqual(p["sha256"], s["sha256"])
+
 
 REVIEWED_FILE = "availability_alt_reviewed.tsv"
 
