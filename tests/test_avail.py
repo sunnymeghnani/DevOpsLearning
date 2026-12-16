@@ -329,8 +329,9 @@ class Synthetic(unittest.TestCase):
         Path(here, "roadmap.json").write_text(json.dumps({"nodes": [{"id": "t", "commands": ["sudo ss -ltnp"]}]}),
                                               encoding="utf-8")
         pl = A.payload(here)
-        self.assertEqual(sorted(pl), ["a", "m", "n", "r", "s", "x"])
+        self.assertEqual(sorted(pl), ["a", "m", "n", "r", "s", "t", "x"])
         self.assertEqual(pl["a"], {})                      # no availability_alt.tsv in this tree
+        self.assertEqual(pl["t"], {})                      # nor availability_tips.tsv
         self.assertEqual(pl["s"], [["Alpha", "Alpha Linux 1", "pm-a-1 install {pkg}", ""],
                                    ["Beta", "Beta 2", "pm-b-2 install {pkg}", ""],
                                    ["Gamma", "Gamma 3", "pm-c-3 install {pkg}", "enable-contrib-now"]])
@@ -443,6 +444,182 @@ class Alternatives(unittest.TestCase):
             js = A.data_json(d)
             self.assertNotIn("<", js)
             self.assertEqual(json.loads(js)["a"]["p"], [alt, ALT_NOTE_P])
+
+
+# Task 4: the per-system commands (availability_tips.tsv) and install rows drawn under a "-" word's line
+REAL_INPUTS = ("availability.tsv", os.path.join("labs", "vm", "systems.json"), "availability_overrides.tsv",
+               "availability_alt.tsv", "availability_alt_proof.tsv", "roadmap.json")
+CURL_TIP = ("curl", "alpine", "wget -qO- URL", "fetch a page (BusyBox wget)", "URL=http://192.0.2.10/", "command -v wget")
+MTR_TIP = ("mtr", "fedora,rocky-9", "tracepath -n ADDR", "the hops to a host", "ADDR=192.0.2.10", "command -v tracepath")
+
+
+def tips_text(rows):
+    return "# test tips\n" + "".join("\t".join(r) + "\n" for r in rows)
+
+
+def tips_proof_text(rows, ids, never=()):
+    """availability_tips_proof.tsv for `ids`: rows {tip id: {"command", "status": {id: st}}}; a system in `never`
+    was never proven (date and sha256 "?"), and a status missing from a row is "?"."""
+    systems = [{"id": i, "date": "?" if i in never else "2026-12-16", "sha256": "?" if i in never else "0" * 64}
+               for i in ids]
+    rows = {k: {"command": r["command"], "status": {i: r["status"].get(i, "?") for i in ids}} for k, r in rows.items()}
+    return P.render_proof(systems, rows, head=P.TIPS_PROOF_HEAD)
+
+
+def real_tree(d, tips=None, proof=None, cards=False):
+    """The committed availability inputs copied into `d`, with availability_tips.tsv (the committed one, or the
+    text `tips`, or none when tips is False) and availability_tips_proof.tsv when `proof` is text; with cards,
+    the committed command cards too (payload() needs them)."""
+    for f in REAL_INPUTS:
+        os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, f), os.path.join(d, f))
+    if cards:
+        shutil.copytree(os.path.join(ROOT, cd.CARD_DIR), os.path.join(d, cd.CARD_DIR))
+    if tips is not False:
+        text = Path(ROOT, P.TIPS_FILE).read_text(encoding="utf-8") if tips is None else tips
+        Path(d, P.TIPS_FILE).write_text(text, encoding="utf-8")
+    if proof is not None:
+        Path(d, A.TIPS_PROOF_FILE).write_text(proof, encoding="utf-8")
+
+
+def every_tip_ok(here):
+    """A tips proof for `here` that ran every tip's current check, ok on each system it lists."""
+    data = A.load(here)
+    ids = [s["id"] for s in data["systems"]]
+    alt_rows = P.parse_alt(Path(here, A.ALT_FILE).read_text(encoding="utf-8"), data["table"])
+    tips = P.parse_tips(Path(here, P.TIPS_FILE).read_text(encoding="utf-8"), data["table"], alt_rows, ids)
+    return tips_proof_text({t["id"]: {"command": t["check"], "status": {i: "ok" for i in t["systems"]}}
+                            for t in tips}, ids), len(tips)
+
+
+class Tips(unittest.TestCase):
+    """payload()["t"]: a tip of availability_tips.tsv is shipped only when availability_tips_proof.tsv ran its
+    current check and says ok on every system it lists; tip_parts(): the lines drawn under a word's line."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = A.load(ROOT)
+        cls.ids = [s["id"] for s in cls.data["systems"]]
+        cls.alts = A.alternatives(ROOT, cls.data)
+
+    def tips_of(self, proof, rows=(CURL_TIP, MTR_TIP)):
+        with tempfile.TemporaryDirectory() as d:
+            real_tree(d, tips=tips_text(rows), proof=proof)
+            return A.tips(d, A.load(d))
+
+    def proof(self, curl=None, mtr=None, ids=None, never=()):
+        ids = ids or self.ids
+        rows = {"curl.1": {"command": "command -v wget", "status": {"alpine": "ok"}},
+                "mtr.1": {"command": "command -v tracepath", "status": {"rocky-9": "ok", "fedora": "ok"}}}
+        for key, change in (("curl.1", curl), ("mtr.1", mtr)):
+            if change is False:
+                del rows[key]
+            elif change:
+                rows[key] = dict(rows[key], **change)
+        return tips_proof_text(rows, ids, never)
+
+    def test_tip_shown_only_when_proven_on_its_systems(self):
+        at = self.ids.index
+        want_curl = [[[at("alpine")], "wget -qO- URL", "fetch a page (BusyBox wget)"]]
+        # systems are shipped as indexes into "s", in system order whatever the order in the file
+        self.assertEqual(self.tips_of(self.proof()), {
+            "curl": want_curl, "mtr": [[[at("rocky-9"), at("fedora")], "tracepath -n ADDR", "the hops to a host"]]})
+        for st in ("?", "fail"):
+            with self.subTest(alpine=st):
+                self.assertEqual(sorted(self.tips_of(self.proof(curl={"status": {"alpine": st}}))), ["mtr"])
+        # ok on one of its two systems only: hidden
+        self.assertEqual(sorted(self.tips_of(self.proof(mtr={"status": {"fedora": "ok"}}))), ["curl"])
+        # the proof ran another check than the current one (the row was edited since): hidden until re-proven
+        self.assertEqual(sorted(self.tips_of(self.proof(curl={"command": "command -v curl"}))), ["mtr"])
+        # no proof row; the system never proven; the system missing from the proof: hidden
+        self.assertEqual(sorted(self.tips_of(self.proof(curl=False))), ["mtr"])
+        self.assertEqual(sorted(self.tips_of(self.proof(curl={"status": {}}, never=("alpine",)))), ["mtr"])
+        without = [i for i in self.ids if i != "alpine"]
+        self.assertEqual(sorted(self.tips_of(self.proof(curl={"status": {}}, ids=without))), ["mtr"])
+        # a tips proof holding only its header: no tips, no error
+        self.assertEqual(self.tips_of(tips_proof_text({}, self.ids)), {})
+
+    def test_no_tips_file_ships_no_tips(self):
+        with tempfile.TemporaryDirectory() as d:          # the synthetic tree has no availability_tips.tsv
+            make_alt_tree(d)
+            pl = A.payload(d)
+        self.assertEqual(pl["t"], {})
+        self.assertEqual(pl["a"]["sudo"], ["-", "Gamma uses another tool: other-tool COMMAND"])
+        with tempfile.TemporaryDirectory() as d:          # no tips file, even with a proof
+            real_tree(d, tips=False, proof=self.proof())
+            self.assertEqual(A.tips(d, A.load(d)), {})
+        with tempfile.TemporaryDirectory() as d:          # the committed tips, no proof file
+            real_tree(d, cards=True)
+            pl = A.payload(d)
+        self.assertEqual(pl["t"], {})
+        self.assertEqual(pl["a"]["curl"], self.alts["curl"])
+        self.assertEqual(A.tip_parts("curl", self.data, pl["t"], pl["a"])[0], A.alt_parts(self.alts["curl"]))
+
+    def test_a_broken_tips_row_fails_the_build_with_its_line(self):
+        with self.assertRaisesRegex(ValueError, "availability_tips.tsv line 2"):
+            self.tips_of(self.proof(), rows=(CURL_TIP[:5] + ("sudo id",),))
+
+    def test_exact_wording(self):
+        self.assertEqual(A.TIPS_HEAD, "No single command works everywhere. On these systems:")
+        self.assertEqual(A.TIPS_OR_INSTALL, "Or install it:")
+        self.assertEqual(A.TIPS_INSTALL, "Install it:")
+
+    def test_tip_parts_tips_then_install(self):
+        self.assertEqual(self.data["table"]["curl"]["alpine"], "pkg:curl")
+        tips = {"curl": [[[self.ids.index("alpine")], "wget -qO- URL", "fetch a page (BusyBox wget)"]]}
+        self.assertEqual(A.tip_parts("curl", self.data, tips, self.alts), [
+            [["t", "No single command works everywhere. On these systems:"]],
+            [["t", "Alpine:"], ["c", "wget -qO- URL"], ["t", "fetch a page (BusyBox wget)"]],
+            [["t", "Or install it:"]],
+            [["t", "Alpine:"], ["c", "doas apk add curl"]]])
+        # several systems: their short labels in system order, joined by ", "
+        two = {"curl": [[[self.ids.index("rocky-9"), self.ids.index("fedora")], "x URL", "y"]]}
+        self.assertEqual(A.tip_parts("curl", self.data, two, self.alts)[1][0], ["t", "Rocky, Fedora:"])
+
+    def test_tip_parts_install_only_keeps_note(self):
+        note = self.alts["ufw"]
+        self.assertEqual(note[0], "-")
+        parts = A.tip_parts("ufw", self.data, {}, self.alts)
+        self.assertEqual(parts[0], [["t", "No single command works everywhere: " + note[1]]])
+        self.assertEqual(parts[1], [["t", "Install it:"]])
+        self.assertEqual([p[0] for p in parts[2:]], [["t", "Debian:"], ["t", "Rocky:"], ["t", "Fedora:"], ["t", "Alpine:"]])
+        self.assertEqual(parts[2], [["t", "Debian:"], ["c", "sudo apt install ufw"]])
+        self.assertEqual(parts[5], [["t", "Alpine:"], ["c", "doas apk add ufw"]])
+        # tips but no pkg: or extra: cell: the tips block alone
+        self.assertFalse(any(c.startswith(("pkg:", "extra:")) for c in self.data["table"]["systemctl"].values()))
+        sc = A.tip_parts("systemctl", self.data, {"systemctl": [[[4], "rc-status -a", "every service"]]}, self.alts)
+        self.assertEqual(sc, [[["t", A.TIPS_HEAD]], [["t", "Alpine:"], ["c", "rc-status -a"], ["t", "every service"]]])
+        # neither: the note line alone; a works-everywhere alternative: its one line; no entry: nothing
+        self.assertEqual(A.tip_parts("systemctl", self.data, {}, self.alts), [A.alt_parts(self.alts["systemctl"])])
+        works = next(n for n, e in self.alts.items() if e[0] != "-")
+        self.assertEqual(A.tip_parts(works, self.data, {}, self.alts), [A.alt_parts(self.alts[works])])
+        self.assertEqual(A.tip_parts("nosuchword", self.data, {}, self.alts), [])
+
+    def test_tip_parts_extra_repo(self):
+        self.assertEqual(self.data["table"]["ufw"]["rocky-9"], "extra:epel:ufw")
+        enable = next(s["enable"] for s in self.data["systems"] if s["id"] == "rocky-9")
+        self.assertTrue(enable)
+        rocky = A.tip_parts("ufw", self.data, {}, self.alts)[3]
+        self.assertEqual(rocky, [["t", "Rocky:"], ["e", "on the fresh cloud image:"], ["c", enable], ["t", "then"],
+                                 ["c", "sudo dnf install ufw"]])
+
+    def test_payload_fits_the_budget_with_every_tip_proven(self):
+        """With every committed tip proven ok, the whole JSON stays within AVAIL_JSON_MAX, and part 2's asset
+        measure (test_assets_fit_part_2_budget, which keeps "t") within PAGE_GROWTH_MAX."""
+        with tempfile.TemporaryDirectory() as d:
+            real_tree(d, cards=True)
+            text, count = every_tip_ok(d)
+            Path(d, A.TIPS_PROOF_FILE).write_text(text, encoding="utf-8")
+            blob = A.data_json(d).encode()
+            pl = A.payload(d)
+        self.assertEqual(count, 30)
+        self.assertEqual(sum(len(v) for v in pl["t"].values()), count)
+        print(f"\n  payload with all {count} tips proven: {len(blob)} bytes (at most {A.AVAIL_JSON_MAX})")
+        self.assertLessEqual(len(blob), A.AVAIL_JSON_MAX)
+        del pl["a"]
+        data = json.dumps(pl, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
+        size = sum(len(t.encode()) for t in (data, A.avail_script(alt=False), A.avail_css(alt=False)))
+        self.assertLessEqual(size, PAGE_GROWTH_MAX, size)
 
 
 class CommittedData(unittest.TestCase):
@@ -1031,6 +1208,157 @@ class Popover(unittest.TestCase):
             with self.subTest(card=cid):
                 self.assertEqual(text, "card body")
         self.assertIn("Works everywhere", json.dumps(self.out["cards"]))   # it is drawn, inside no-index elements only
+
+
+# Task 4: draw cards and popovers in the fake DOM and read back every line drawn under a word's line
+TIPS_RUNNER = POPOVER_RUNNER[:POPOVER_RUNNER.index("const p1 = ")] + r"""
+const q = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
+const dump = e => (e.nodeType === 3 ? ['#', e.textContent]
+  : [e.tagName.toLowerCase(), e.className, e._t != null ? e._t : e.children.map(dump)]);
+const indexed = e => (e.nodeType === 3 ? e.textContent : /(^| )no-index( |$)/.test(e.className) ? ''
+  : e._t != null ? e._t : e.children.map(indexed).join(''));
+out.cards = {}; out.indexed = {}; out.pops = {};
+for (const id of q.cards) {
+  const c = new El('div', 1), b = new El('p', 1);
+  c.id = 'cmd-' + id; b.textContent = 'card body'; c.appendChild(b);
+  A.draw(c);
+  out.cards[id] = dump(c); out.indexed[id] = indexed(c);
+}
+for (const n of q.pops) {
+  const p = A.popover(n, at);
+  out.pops[n] = p ? dump(p) : null;
+  A.popover(n, at);
+}
+out.noIndex = made.every(e => /(^| )no-index( |$)/.test(e.className) && e.className.startsWith('no-index'));
+out.made = made.length;
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def run_tips(json_text, cards, pops):
+    with tempfile.TemporaryDirectory() as d:
+        paths = {}
+        for name, text in (("avail.js", script_body()), ("data.json", json_text), ("run.js", TIPS_RUNNER),
+                           ("q.json", json.dumps({"cards": list(cards), "pops": list(pops)}))):
+            paths[name] = os.path.join(d, name)
+            Path(paths[name]).write_text(text, encoding="utf-8")
+        r = subprocess.run(["node", paths["run.js"], paths["avail.js"], paths["data.json"], paths["q.json"]],
+                           capture_output=True, text=True, timeout=300)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        return json.loads(r.stdout)
+
+
+def drawn_lines(box):
+    """[[names of a word's line, [[class, name prefix or None, parts], ...]], ...] from a dumped .cmd-avail box:
+    each .av-line, then the .av-alt / .av-tip lines drawn under it, read back as [kind, text] parts ("t" a text
+    node, "c" code, "e" the .av-e span). A row's (.av-tip) one-space separators are checked and dropped."""
+    out = []
+    for tag, cls, kids in box[2]:
+        if cls == "no-index av-line":
+            out.append([kids[0][2][:-1].split(", ") if kids and kids[0][0] == "b" else [], []])
+        elif cls in ("no-index av-alt", "no-index av-tip"):
+            pre = None
+            if kids and kids[0][0] == "b":
+                assert kids[0][1] == "no-index" and kids[1] == ["#", " "], kids
+                pre, kids = kids[0][2], kids[2:]
+            parts = [["t", k[1]] if k[0] == "#" else ["c" if k[0] == "code" else "e", k[2]] for k in kids]
+            for k in kids:
+                assert k[0] == "#" or k[1] == ("no-index av-e" if k[0] == "span" else "no-index"), k
+            if cls.endswith("av-tip"):
+                assert all(p == ["t", " "] for p in parts[1::2]), parts
+                parts = parts[::2]
+            out[-1][1].append([cls[len("no-index "):], pre, parts])
+    return out
+
+
+def want_lines(names, data, t, a):
+    """What the page must draw under the line of `names`: tip_parts() of each name, in order; the first line of
+    a name is headed by it when the line has several names; a later line of more than one part is a row."""
+    out = []
+    for n in names:
+        for j, parts in enumerate(A.tip_parts(n, data, t, a)):
+            out.append(["av-tip" if j and len(parts) > 1 else "av-alt", n + ":" if not j and len(names) > 1 else None,
+                        parts])
+    return out
+
+
+SYN_TIP_ALT = (("p", "-", "-", "p note"), ("q", "-", "-", "q note"), ("sudo", "-", "-", "sudo note"))
+SYN_TIPS = (("p", "c-3,b-2", "pp FILE", "p's own tool", "FILE=/etc/passwd", "="),
+            ("q", "c-3", "qq", "q's own tool", "", "="), ("q", "a-1", "qa -x", "another", "", "="))
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class TipsPage(unittest.TestCase):
+    """The page script draws, under each word's line on every card and in every popover, exactly tip_parts():
+    the committed data with every tip proven, and a synthetic card whose two words share a line."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runs = {}
+        with tempfile.TemporaryDirectory() as d:
+            real_tree(d, cards=True)
+            Path(d, A.TIPS_PROOF_FILE).write_text(every_tip_ok(d)[0], encoding="utf-8")
+            cls.runs["real"] = cls.run_tree(d)
+        with tempfile.TemporaryDirectory() as d:
+            make_alt_tree(d, alt=alt_text(SYN_TIP_ALT), proof=False)
+            Path(d, P.TIPS_FILE).write_text(tips_text(SYN_TIPS), encoding="utf-8")
+            Path(d, A.TIPS_PROOF_FILE).write_text(tips_proof_text(
+                {f"{r[0]}.{k}": {"command": P.substitute(r[2], dict(v.split("=") for v in r[4].split())),
+                                 "status": {i: "ok" for i in r[1].split(",")}}
+                 for k, r in ((1, SYN_TIPS[0]), (1, SYN_TIPS[1]), (2, SYN_TIPS[2]))}, SYS), encoding="utf-8")
+            cls.runs["synthetic"] = cls.run_tree(d)
+
+    @staticmethod
+    def run_tree(d):
+        data, pl = A.load(d), json.loads(A.data_json(d))
+        words = set(pl["t"]) | set(pl["a"])
+        cards = [c["id"][4:] for c in cd.load_cards(d)[1] if words & set(_page_names(pl, c["id"][4:]))]
+        return data, pl, cards, sorted(words & set(pl["n"])), run_tips(json.dumps(pl), cards, sorted(words & set(pl["n"])))
+
+    def test_page_draws_tip_parts_for_every_card(self):
+        seen = set()
+        for which, (data, pl, cards, pops, out) in self.runs.items():
+            boxes = [("card " + c, out["cards"][c][2][0]) for c in cards if len(out["cards"][c][2]) > 1]
+            boxes += [("popover " + n, out["pops"][n]) for n in pops if out["pops"][n]]
+            self.assertGreater(len(boxes), 2, which)
+            for where, box in boxes:
+                for names, got in drawn_lines(box):
+                    with self.subTest(tree=which, at=where, names=names):
+                        self.assertEqual(got, want_lines(names, data, pl["t"], pl["a"]))
+                    seen.update(p[1] for _, _, parts in got for p in parts)
+        # every kind of line was drawn somewhere: headers, a tip row, an install row with its enable command
+        for text in (A.TIPS_HEAD, A.TIPS_OR_INSTALL, A.TIPS_INSTALL, "wget -qO- URL", "doas apk add curl",
+                     "on the fresh cloud image:", "Works everywhere: ", "Rocky, Fedora:", "Beta, Gamma:"):
+            self.assertIn(text, seen)
+
+    def test_tips_of_two_words_on_one_line_are_headed_by_each_word(self):
+        data, pl, cards, pops, out = self.runs["synthetic"]
+        [(names, got)] = drawn_lines(out["cards"]["pq"][2][0])
+        self.assertEqual(names, ["p", "q"])
+        self.assertEqual([(g[0], g[1]) for g in got if g[1]], [("av-alt", "p:"), ("av-alt", "q:")])
+        self.assertEqual(got[0][2], [["t", A.TIPS_HEAD]])
+        self.assertEqual(got[1][2], [["t", "Beta, Gamma:"], ["c", "pp FILE"], ["t", "p's own tool"]])
+        # q's rows in file order; its install rows from the same row as p's
+        q = [g[2] for g in got[got.index(next(g for g in got if g[1] == "q:")):]]
+        self.assertEqual(q[1:3], [[["t", "Gamma:"], ["c", "qq"], ["t", "q's own tool"]],
+                                  [["t", "Alpha:"], ["c", "qa -x"], ["t", "another"]]])
+        self.assertEqual(q[3:], [[["t", "Or install it:"]], [["t", "Beta:"], ["c", "pm-b-2 install p"]],
+                                 [["t", "Gamma:"], ["c", "pm-c-3 install p"]]])
+        # the popover of sudo (a key command's wrapper, no tips): its note, then Install it: and Gamma's row
+        sudo = drawn_lines(out["pops"]["sudo"])
+        self.assertEqual(sudo, [[["sudo"], [["av-alt", None, [["t", A.ALT_NO + "sudo note"]]],
+                                            ["av-alt", None, [["t", "Install it:"]]],
+                                            ["av-tip", None, [["t", "Gamma:"], ["c", "pm-c-3 install sudo"]]]]]])
+
+    def test_tips_not_indexed(self):
+        for which, (data, pl, cards, pops, out) in self.runs.items():
+            with self.subTest(tree=which):
+                self.assertTrue(out["noIndex"])
+                self.assertGreater(out["made"], 10)
+                for cid, text in out["indexed"].items():
+                    self.assertEqual(text, "card body", cid)
+                self.assertIn(A.TIPS_HEAD, json.dumps(out["cards"]))     # drawn, inside no-index elements only
 
 
 class Page(unittest.TestCase):

@@ -9,6 +9,8 @@ Everything shown comes from committed files, read at build time; nothing is writ
     availability_overrides.tsv  only the reason of each clash: row, printed verbatim (control characters removed)
     availability_alt.tsv        part 3: a works-everywhere alternative (or "-" and why there is none) per word
     availability_alt_proof.tsv  part 3: whether each alternative ran on each system; only proven ones are shown
+    availability_tips.tsv       the full command per system for the words with no alternative ("-" rows)
+    availability_tips_proof.tsv whether each of those ran on the systems it lists; only proven ones are shown
 
 No system is named here: systems, their order and their labels come from the TSV header. A card's names are
 the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUDED_FAMILIES get nothing.
@@ -20,6 +22,9 @@ the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUD
     command_badge(..)  (kind, wrapper) for one roadmap key command: "i", "n" or ""
     alternatives(..)   part 3: {name: [alternative, note]} for the rows proven on every system, plus "-" rows
     alt_parts(entry)   part 3: the wording of one alternative's line, "Works everywhere: ..." or "No single ..."
+    tips(here, data)   {name: [[system indexes], command, label]} for the proven tips of availability_tips.tsv
+    tip_parts(..)      every line drawn under a name's line: its alternative's line, or for a "-" word its tips
+                       and install rows (or the note line and install rows, or the note line alone)
     payload(here)      the compact object shipped to the page (data_json: the same, as script-safe JSON)
     data_script(here)  that JSON in <script type="application/json" id="avail-data">, once per build
     AVAIL_CSS, AVAIL_SCRIPT  the page side: build_site puts the data and the script after DECODER_SCRIPT. The
@@ -28,8 +33,9 @@ the first word of each of its Match keys (main spec 5); cards of probelib.EXCLUD
                        no-index. It exposes window.__avail (data, draw, lines, rows, ..., popover): popover(name,
                        button) is the key-command badge's box for a name with no card (keycmd_site, build_site).
                        Under each word's line, on the card and in the popover, it places that word's alternative
-                       line. avail_script(alt=False) / avail_css(alt=False) are the same without part 3 (the
-                       budget test measures what part 3 adds).
+                       line, or for a "-" word the lines of tip_parts(). avail_script(alt=False) /
+                       avail_css(alt=False) are the same without part 3 (the budget test measures what part 3
+                       adds).
 
 Unit-tested in tests/test_avail.py. Design: docs/superpowers/specs/2026-11-27-availability-site-design.md.
 """
@@ -51,6 +57,11 @@ SYSTEMS_FILE = os.path.join("labs", "vm", "systems.json")
 OVERRIDES_FILE = "availability_overrides.tsv"
 ALT_FILE = "availability_alt.tsv"
 PROOF_FILE = "availability_alt_proof.tsv"
+TIPS_PROOF_FILE = "availability_tips_proof.tsv"   # its tips file is probelib.TIPS_FILE
+TIPS_HEAD = "No single command works everywhere. On these systems:"
+TIPS_OR_INSTALL = "Or install it:"              # the install rows after the tips
+TIPS_INSTALL = "Install it:"                    # the install rows under the note line (no tips)
+ENABLE_LABEL = "on the fresh cloud image:"      # in front of an extra repository's enable command
 ALT_YES = "Works everywhere: "                  # then the alternative as code, then " (note)"
 ALT_NO = "No single command works everywhere: "   # then the note
 AVAIL_JSON_MAX = 81_920
@@ -320,6 +331,77 @@ def alt_text(entry):
     return "".join(t for _, t in alt_parts(entry))
 
 
+def tips(here, data):
+    """{name: [[[system index, ...], command, label], ...]} from availability_tips.tsv (validated by
+    probelib.parse_tips whenever the file exists, so a broken row fails the build naming its line): the tips
+    whose row in availability_tips_proof.tsv ran exactly their current check (values substituted) and says ok
+    on every system they list, in file order. System indexes point into data["systems"] (payload "s"), in
+    system order. The command is kept as written (placeholders in capitals). No tips file, no
+    availability_alt.tsv or no proof file: {}."""
+    if not all(os.path.exists(os.path.join(here, f)) for f in (P.TIPS_FILE, ALT_FILE)):
+        return {}
+    ids = [s["id"] for s in data["systems"]]
+    rows = P.parse_tips(_read(here, P.TIPS_FILE), data["table"], P.parse_alt(_read(here, ALT_FILE), data["table"]), ids)
+    if not os.path.exists(os.path.join(here, TIPS_PROOF_FILE)):
+        return {}
+    _, proof = P.parse_proof(_read(here, TIPS_PROOF_FILE), file=TIPS_PROOF_FILE)
+    out = {}
+    for t in rows:
+        p = proof.get(t["id"])
+        if p and p["command"] == t["check"] and all(p["status"].get(i) == "ok" for i in t["systems"]):
+            out.setdefault(t["name"], []).append([sorted(ids.index(i) for i in t["systems"]), t["command"], t["label"]])
+    return out
+
+
+def _inst(install, pkg):
+    """A system's install command for one package, as the page script's inst()."""
+    return install.replace("{pkg}", pkg) if "{pkg}" in install else install + " " + pkg
+
+
+def install_parts(system, cell):
+    """The parts of a pkg: or extra: cell on `system` (a load() system), as the "Show all" table draws them:
+    the install command; for extra:, first ENABLE_LABEL, the enable command and "then" when the system has an
+    enable command, else the install command and "from <repository>"."""
+    if cell.startswith("pkg:"):
+        return [["c", _inst(system["install"], cell[4:])]]
+    _, repo, pkg = cell.split(":", 2)
+    if system["enable"]:
+        return [["e", ENABLE_LABEL], ["c", system["enable"]], ["t", "then"], ["c", _inst(system["install"], pkg)]]
+    return [["c", _inst(system["install"], pkg)], ["t", "from " + repo]]
+
+
+def tip_parts(name, data, tips, alts):
+    """Every line the page draws under `name`'s line: a list of lines, each a list of [kind, text] parts (kind
+    "t" text, "c" code, "e" the label in front of an enable command). `tips` is tips() (payload "t"), `alts`
+    alternatives() (payload "a"); `data` is load().
+      - no entry in `alts`: [] (nothing drawn)
+      - a works-everywhere alternative: [alt_parts(entry)], its one line
+      - a "-" word: with tips, [[TIPS_HEAD]] then one row per tip, [<systems' short labels joined ", "> + ":",
+        command as code, label]; without, the note line alt_parts(entry). Then, when the word's row has pkg: or
+        extra: cells, [[TIPS_OR_INSTALL]] (after tips) or [[TIPS_INSTALL]] (after the note) and one row per such
+        system in system order, [<short> + ":"] + install_parts().
+    How the page draws them (tests/test_avail.py TipsPage reads them back from the drawn elements): each line is
+    a no-index <p>, "c" a <code>, "e" a <span class="av-e">, "t" a text node. The first line and every later
+    line of one part (a header) are .av-alt, their parts written one after another (an alternative's parts
+    carry their own spaces); every later line of several parts is a row, .av-tip, its parts written with one
+    space between them. When the word's line names several words, the first line of each is headed by
+    <b>name:</b> and a space."""
+    entry = alts.get(name)
+    if not entry:
+        return []
+    if entry[0] != "-":
+        return [alt_parts(entry)]
+    systems, row = data["systems"], data["table"].get(name) or {}
+    rows = [[["t", ", ".join(systems[i]["short"] for i in t[0]) + ":"], ["c", t[1]], ["t", t[2]]]
+            for t in tips.get(name, [])]
+    inst = [[["t", s["short"] + ":"]] + install_parts(s, row[s["id"]]) for s in systems
+            if row.get(s["id"], "?").startswith(("pkg:", "extra:"))]
+    out = [[["t", TIPS_HEAD]]] + rows if rows else [alt_parts(entry)]
+    if inst:
+        out += [[["t", TIPS_OR_INSTALL if rows else TIPS_INSTALL]]] + inst
+    return out
+
+
 def payload(here):
     """The object shipped to the page, one copy of the data, rows deduplicated:
     {"s": [[short, label, install, enable], ...],      systems in TSV order
@@ -334,9 +416,12 @@ def payload(here):
                                                         exactly the card's id
      "x": [card id without "cmd-", ...],                cards that get nothing although their id is in "n"
                                                         (normally empty)
-     "a": {name: [alternative, note]}}                  part 3, alternatives() for the names in "n": the page
+     "a": {name: [alternative, note]},                  part 3, alternatives() for the names in "n": the page
                                                         puts alt_parts() under the line of each name that has
                                                         one ("-" as the alternative: no single command)
+     "t": {name: [[[system index, ...], command, label], ...]}}
+                                                        tips() for the names in "n": the proven per-system
+                                                        commands of the "-" words, system indexes into "s"
     How the page draws a card (tests/test_avail.py pins this to card_lines() and card_kind() for every card):
     the card's names are m[id] split on spaces, or [id] when the id has no "m" entry; a card in "x" gets
     nothing. Group the names by row index IN ORDER OF FIRST APPEARANCE among the names (keep the groups in an
@@ -345,7 +430,8 @@ def payload(here):
     checked ✓" only if every name has a row with a probed cell (not "?"), else nothing. The card's kind is "n"
     if any of its names' rows is "n", else "i" if any is "i", else none. Under a line, each of its names with
     an "a" entry gets its alternative's line, headed by the name when the line has several names; the all-fine
-    line gets none."""
+    line gets none. For a "-" word, the lines under it are tip_parts() (its tips and install rows), drawn as its
+    docstring says."""
     data = load(here)
     table = data["table"]
     ids = [s["id"] for s in data["systems"]]
@@ -377,8 +463,10 @@ def payload(here):
         elif cid in nmap and ns != [cid]:          # the page's fallback [cid] would draw a line it must not
             skip.append(cid)
     alts = alternatives(here, data)
+    tps = tips(here, data)
     return {"s": [[s["short"], s["label"], s["install"], s["enable"]] for s in data["systems"]],
-            "r": rows, "n": nmap, "m": cmap, "x": skip, "a": {n: alts[n] for n in sorted(alts) if n in nmap}}
+            "r": rows, "n": nmap, "m": cmap, "x": skip, "a": {n: alts[n] for n in sorted(alts) if n in nmap},
+            "t": {n: tps[n] for n in sorted(tps) if n in nmap}}
 
 
 def data_json(here):
@@ -429,6 +517,8 @@ _ALT_CSS = """
 .cmd-avail .av-alt { margin:0 0 4px 10px; line-height:1.5; }
 .cmd-avail .av-alt b { color:var(--fg); font-weight:600; }
 .cmd-avail .av-alt code { white-space:normal; overflow-wrap:anywhere; }
+.cmd-avail .av-tip { margin:0 0 3px 22px; padding-left:12px; text-indent:-12px; line-height:1.5; }
+.cmd-avail .av-tip code { white-space:normal; overflow-wrap:anywhere; color:var(--fg); }
 """
 
 
@@ -487,6 +577,14 @@ _SCRIPT = r"""<script>
     return k;
   }
   const inst = (s, p) => (s[2].includes("{pkg}") ? s[2].split("{pkg}").join(p) : s[2] + " " + p);
+  /* a pkg: or extra: cell's parts on system s (avail_site.install_parts): the install command, after the
+     enable command when the system has one for its extra repository */
+  function get(s, c) {
+    if (c.startsWith("pkg:")) return [["c", inst(s, c.slice(4))]];
+    const rest = c.slice(6), k = rest.indexOf(":"), pkg = rest.slice(k + 1);
+    return s[3] ? [["e", "on the fresh cloud image:"], ["c", s[3]], ["t", "then"], ["c", inst(s, pkg)]]
+      : [["c", inst(s, pkg)], ["t", "from " + rest.slice(0, k)]];
+  }
   /* a clash row's own part of the sentence for the system with this short label */
   function clashPart(sentence, short) {
     const head = short + ": a different program answers to ";
@@ -508,12 +606,8 @@ _SCRIPT = r"""<script>
       let parts;
       if (c === "?") return;
       if (WORD.has(c)) parts = [["t", WORD.get(c)]];
-      else if (c.startsWith("pkg:")) parts = [["c", inst(s, c.slice(4))]];
-      else if (c.startsWith("extra:")) {
-        const rest = c.slice(6), k = rest.indexOf(":"), pkg = rest.slice(k + 1);
-        parts = s[3] ? [["e", "on the fresh cloud image:"], ["c", s[3]], ["t", "then"], ["c", inst(s, pkg)]]
-          : [["c", inst(s, pkg)], ["t", "from " + rest.slice(0, k)]];
-      } else if (c.startsWith("clash:")) {
+      else if (c.startsWith("pkg:") || c.startsWith("extra:")) parts = get(s, c);
+      else if (c.startsWith("clash:")) {
         const part = clashPart(r[1], s[0]);             /* the row header names the system: drop "<short>: " */
         parts = [["t", part ? part.slice(s[0].length + 2) : "a different program answers to \"" + n + "\""]];
       }
@@ -695,25 +789,45 @@ _SCRIPT = r"""<script>
 # part 3, spliced into _SCRIPT: the wording comes from ALT_YES / ALT_NO, as alt_parts() builds it
 _ALT_JS = {
     "/*@alt-def@*/": r"""const A = new Map(Object.entries(D.a || {})), YES = """ + json.dumps(ALT_YES) + ", NO = "
-                     + json.dumps(ALT_NO) + r""";
+                     + json.dumps(ALT_NO) + r""", T = new Map(Object.entries(D.t || {})), TH = """
+                     + json.dumps(TIPS_HEAD) + ", OR = " + json.dumps(TIPS_OR_INSTALL) + ", IN = "
+                     + json.dumps(TIPS_INSTALL) + r""";
   /* a word's alternative line as avail_site.alt_parts(): [[kind, text], ...], kind "t" text or "c" code; null
      when the word has none */
   function alt(n) {
     const a = A.get(n);
     return !a ? null : a[0] === "-" ? [["t", NO + a[1]]] : [["t", YES], ["c", a[0]], ["t", " (" + a[1] + ")"]];
+  }
+  /* every line under a word's line, as avail_site.tip_parts(): its alternative's line; for a "-" word its tips
+     (or the note line), then its install rows */
+  function tip(n) {
+    const a = alt(n);
+    if (!a || A.get(n)[0] !== "-") return a ? [a] : [];
+    const r = row(n), codes = r ? r[0].split(" ") : [], ins = [];
+    const ts = (T.get(n) || []).map(t => [["t", t[0].map(i => D.s[i][0]).join(", ") + ":"], ["c", t[1]], ["t", t[2]]]);
+    D.s.forEach((s, i) => {
+      const c = codes[i] || "?";
+      if (c.startsWith("pkg:") || c.startsWith("extra:")) ins.push([["t", s[0] + ":"]].concat(get(s, c)));
+    });
+    const out = ts.length ? [[["t", TH]]].concat(ts) : [a];
+    return ins.length ? out.concat([[["t", ts.length ? OR : IN]]], ins) : out;
   }""",
     "/*@alt-names@*/": ", g[1]",
     "/*@alt-gn@*/": ", gn",
-    # under a line, each of its names with an alternative: the name first when the line has several
+    # under a line, each of its names' lines (tip_parts): the name first when the line has several; a later
+    # line of several parts is a row, its parts one space apart
     "/*@alt-draw@*/": r"""for (const n of gn || []) {
-        const parts = alt(n);
-        if (!parts) continue;
-        const q = mk("p", "av-alt");
-        if (gn.length > 1) { q.appendChild(mk("b", "", n + ":")); q.appendChild(doc.createTextNode(" ")); }
-        for (const [k, t] of parts) q.appendChild(k === "c" ? mk("code", "", t) : doc.createTextNode(t));
-        box.appendChild(q);
+        tip(n).forEach((parts, j) => {
+          const w = j && parts.length > 1, q = mk("p", w ? "av-tip" : "av-alt");
+          if (!j && gn.length > 1) { q.appendChild(mk("b", "", n + ":")); q.appendChild(doc.createTextNode(" ")); }
+          parts.forEach(([k, t], i) => {
+            if (w && i) q.appendChild(doc.createTextNode(" "));
+            q.appendChild(k === "c" ? mk("code", "", t) : k === "e" ? mk("span", "av-e", t) : doc.createTextNode(t));
+          });
+          box.appendChild(q);
+        });
       }""",
-    "/*@alt-export@*/": ", alt",
+    "/*@alt-export@*/": ", alt, tip",
 }
 
 
