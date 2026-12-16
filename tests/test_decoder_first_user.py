@@ -1,0 +1,866 @@
+"""Plain form first in the Command Decoder: the owner's rules (17 Dec 2026) for the cards in commands/*.md.
+
+A card whose Read line carries flags shows the plainest form first in a "**Start with:**" pair; every command line
+that needs root runs under sudo (PostgreSQL tools under `sudo -u postgres`; Docker gets one "docker group" note in
+its family intro; Proxmox tools run as root on the node, no sudo); mtr is `mtr HOST` live first and `mtr -rwbc 100
+HOST` for the ticket; no Prefer row trades a plain command for a flag-heavy one; no playbook variables; `sc.exe`, not
+`sc`, in PowerShell; one Alpine line where an audit finding asks for it; card headings and Match: lines unchanged.
+
+The rules run over GUARDED_CARDS only: each content batch of the plan adds its family files, then edits them until
+the rules pass. The heading snapshot runs over every family file from the start.
+
+What the rules read (places): the code spans of the Prefer tables ("If you would reach for | Prefer"), the
+"**Start with:**" and "**Read the command:**" commands (found with command_decoder.labelled, as the build does, so
+an indented or misspelt label is no pair), the Part-column spans that are whole commands, and the command lines of
+fenced blocks (test_first_user.block_lines: prompts stripped, continuations joined, comments dropped). Prose, the
+Because column and sample output are not read.
+
+Pure tests: nothing from the handbook is executed. Run: python3 -m unittest tests.test_decoder_first_user -v
+Plan: docs/superpowers/plans/2026-12-17-decoder-first-user.md (Task 2).
+"""
+import json
+import re
+import shlex
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_first_user as FU  # noqa: E402
+
+cd, C, ROOT = FU.cd, FU.C, FU.ROOT
+
+# family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
+GUARDED_CARDS: list[str] = []
+# (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
+READ_STANDS: dict[tuple[str, str], str] = {}
+# (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
+ROW_STANDS: dict[tuple[str, str], str] = {}
+# (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
+ALLOWED_SUDO: dict[tuple[str, str], str] = {}
+# (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
+ALPINE_CARDS: dict[tuple[str, str], str] = {}
+
+CARDS_DIR = ROOT / "commands"          # a test may point this at a scratch copy
+HEADINGS_FIXTURE = ROOT / "tests" / "fixtures" / "decoder_card_headings.json"
+INTRO = "INTRO.md"
+WINDOWS_FILE = "windows-and-macos.md"
+DOCKER_FILE = "docker-and-containers.md"
+CLOUD_FILE = "cloud-iac-cicd.md"
+NETWORK_FILE = "network.md"
+PREFER_HEAD = "If you would reach for"
+PART_HEAD = "Part"
+KINDS = ("prefer-from", "prefer-to", "start", "read", "part", "fence")
+MTR_TICKET = "mtr -rwbc 100 8.8.8.8"
+PG_TOOLS = {"psql", "pg_dump", "pg_restore", "pg_basebackup", "pg_ctlcluster", "pgbackrest"}
+PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager"}
+PROXMOX_NOTE = "root on the Proxmox node"
+DOCKER_NOTE = "docker group"
+SHELL_VARS_OK = {"HOME", "USER", "PATH", "PWD"}
+AWK_VARS = {"NF", "NR", "FNR"}        # `awk '{print $NF}'`: awk fields, not shell variables
+VAR_RE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
+SEPARATOR_RE = re.compile(r"\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?")
+SC_RE = re.compile(r"sc\s")
+SAFE_DIRS = ("/tmp/", "/var/tmp/", "/home/", "/dev/null")
+
+# --------------------------------------------------------------------------- the sudo table
+# commands the audit found without sudo, by head: any use needs root (FU.root_only covers dmesg, lsof, iotop,
+# ausearch, ss -p, strace -p, du on a system path, tcpdump capture, sshd -T/-t)
+ROOT_HEADS: dict[str, str] = {
+    **dict.fromkeys(("ufw", "nft", "firewall-cmd", "fail2ban-client", "cscli"), "firewall"),
+    **dict.fromkeys(("usermod", "useradd", "userdel", "visudo", "aa-status", "setcap", "setsebool", "lastb",
+                     "lynis"), "accounts"),
+    **dict.fromkeys(("mdadm", "fdisk", "parted", "sgdisk", "growpart", "fsck", "e2fsck", "tune2fs", "losetup",
+                     "lvextend", "pvs", "vgs", "lvs", "umount", "chattr", "smartctl"), "disk"),
+    **dict.fromkeys(("smem", "turbostat", "perf", "execsnoop-bpfcc", "py-spy"), "process"),
+    **dict.fromkeys(("unattended-upgrade",), "packages"),
+    **dict.fromkeys(("modprobe", "reboot", "shutdown"), "services"),
+    **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "kubeadm"), "node tools"),
+    **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
+    **dict.fromkeys(("fs_usage", "sysdiagnose"), "macOS"),
+}
+ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.")    # iptables-save, iptables-legacy, ip6tables -S, fsck.ext4
+APT_CHANGING = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "autoremove", "autopurge",
+                "update", "reinstall", "clean", "autoclean", "build-dep", "satisfy", "edit-sources"}
+APT_SIMULATE = {"-s", "--simulate", "--dry-run", "--just-print", "--no-act", "--recon"}
+APT_MARK_CHANGING = {"hold", "unhold", "auto", "manual", "minimize-manual"}
+DNF_CHANGING = {"install", "remove", "erase", "upgrade", "update", "downgrade", "reinstall", "autoremove",
+                "distro-sync", "swap", "makecache", "clean", "config-manager", "mark", "upgrade-minimal",
+                "groupinstall", "groupremove", "localinstall"}
+DNF_CHANGING_PAIRS = {("history", "undo"), ("history", "redo"), ("history", "rollback"), ("group", "install"),
+                      ("group", "remove"), ("group", "upgrade"), ("module", "enable"), ("module", "disable"),
+                      ("module", "reset"), ("module", "install"), ("module", "remove"), ("module", "switch-to")}
+SNAP_CHANGING = {"install", "remove", "refresh", "revert", "enable", "disable", "set", "unset", "connect",
+                 "disconnect", "alias", "unalias", "prefer", "switch", "start", "stop", "restart", "forget", "ack"}
+SYSTEMCTL_CHANGING = {"start", "stop", "restart", "reload", "try-restart", "reload-or-restart",
+                      "try-reload-or-restart", "enable", "disable", "reenable", "preset", "preset-all", "mask",
+                      "unmask", "link", "revert", "edit", "set-property", "daemon-reload", "daemon-reexec", "kill",
+                      "clean", "freeze", "thaw", "isolate", "reset-failed", "set-default", "set-environment",
+                      "unset-environment", "import-environment", "reboot", "poweroff", "halt", "kexec", "rescue",
+                      "emergency", "default", "add-wants", "add-requires"}
+MOUNT_VALUE_FLAGS = {"-t", "--types", "-o", "--options", "-O", "--test-opts", "-L", "--label", "-U", "--uuid"}
+
+
+def _subcommand(args: list[str], value_flags=frozenset()) -> list[str]:
+    """The non-option words of a command's arguments, in order (an option in value_flags takes the next word)."""
+    out, i = [], 0
+    while i < len(args):
+        w = args[i]
+        if w.startswith("-"):
+            i += 2 if (w in value_flags and "=" not in w) else 1
+            continue
+        out.append(w)
+        i += 1
+    return out
+
+
+def _system_path(args: list[str]) -> bool:
+    return any(w.startswith("/") and not w.startswith(SAFE_DIRS) for w in args)
+
+
+def decoder_root(words: list[str]):
+    """What makes a command root-only by the Decoder's table (ROOT_HEADS and the rules by subcommand), or None."""
+    head, args = cd.normalize_head(words[0]), words[1:]
+    if head in ROOT_HEADS:
+        return f"{head} ({ROOT_HEADS[head]})"
+    if head.startswith(ROOT_PREFIXES):
+        return head
+    subs = _subcommand(args)
+    first = subs[0] if subs else ""
+    if head in ("apt", "apt-get"):
+        return f"{head} {first}" if first in APT_CHANGING and not set(args) & APT_SIMULATE else None
+    if head == "apt-mark":
+        return f"apt-mark {first}" if first in APT_MARK_CHANGING else None
+    if head in ("dnf", "yum"):
+        if first in DNF_CHANGING or tuple(subs[:2]) in DNF_CHANGING_PAIRS:
+            return f"{head} {' '.join(subs[:2])}"
+        return None
+    if head == "snap":
+        return f"snap {first}" if first in SNAP_CHANGING and "--list" not in args else None
+    if head == "journalctl":
+        user = any(w in ("--user", "--user-unit") or w.startswith("--user-unit=") for w in args)
+        return None if user else "journalctl reads the system journal (Ruling 11)"
+    if head == "systemctl":
+        subs = _subcommand(args, cd.TOOL_VALUE_FLAGS_BY_TOOL["systemctl"])
+        if "--user" in args or not subs or subs[0] not in SYSTEMCTL_CHANGING:
+            return None
+        return f"systemctl {subs[0]}"
+    if head == "sysctl":
+        change = any(w in ("-w", "--write", "-p", "--load", "--system") or w.startswith("--load=") or
+                     ("=" in w and not w.startswith("-")) for w in args)
+        return "sysctl (sets a value)" if change else None
+    if head == "crontab":
+        return "crontab -u (another user's table)" if "-u" in args else None
+    if head == "mount":
+        if "-a" in args or "--all" in args or _subcommand(args, MOUNT_VALUE_FLAGS):
+            return "mount (mounts a file system)"
+        return None
+    if head == "truncate":
+        return "truncate on a system path" if _system_path(args) else None
+    if head == "restic":
+        return "restic on a system path" if _system_path(args) else None
+    if head == "softwareupdate":
+        install = any(w == "--install" or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
+                      for w in args)
+        return "softwareupdate -i (installs)" if install else None
+    if head == "log":
+        return "log collect" if first == "collect" else None
+    return None
+
+
+def needs_root(words: list[str]):
+    """What makes a command root-only (FU.root_only, then the Decoder's table), or None. Asking only for the
+    version or the help (`iptables -V`) needs no root."""
+    if words[1:] and all(w in ("--version", "-V", "--help") for w in words[1:]):
+        return None
+    return FU.root_only(words) or decoder_root(words)
+
+
+# --------------------------------------------------------------------------- reading the files
+def card_text(name: str) -> str:
+    return (CARDS_DIR / name).read_text(encoding="utf-8-sig")
+
+
+def family_names() -> list[str]:
+    """Every family file under CARDS_DIR (README.md and INTRO.md are not families)."""
+    return sorted(p.name for p in CARDS_DIR.glob("*.md") if p.name not in cd.NOT_FAMILIES)
+
+
+def card_name(heading: str) -> str:
+    """The card name of a '### ' line, as command_decoder.parse_family reads it."""
+    return heading[4:].partition(" — ")[0].strip().strip("`").strip()
+
+
+def card_keys() -> set:
+    """First words of every card's Match keys, over every family file."""
+    out = set()
+    for name in family_names():
+        for c in cd.parse_family(str(CARDS_DIR / name))["cards"]:
+            out.update(k.split()[0] for k in c["keys"])
+    return out
+
+
+def cells(row: str) -> list[str]:
+    """The cells of a Markdown table row. A | inside a code span, or escaped as \\|, does not split (the page's
+    table extension reads backticks the same way: INTRO.md's `| grep -v 127.0.0.1` is one cell)."""
+    s = row.strip()
+    s = s[1:] if s.startswith("|") else s
+    s = s[:-1] if s.endswith("|") and not s.endswith("\\|") else s
+    out, cur, i, tick = [], [], 0, 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "`":
+            j = i
+            while j < len(s) and s[j] == "`":
+                j += 1
+            run = j - i
+            if tick == 0 and re.search(r"(?<!`)" + "`" * run + r"(?!`)", s[j:]):
+                tick = run
+            elif tick == run:
+                tick = 0
+            cur.append(s[i:j])
+            i = j
+            continue
+        if ch == "\\" and s[i + 1:i + 2] == "|":
+            cur.append("|")
+            i += 2
+            continue
+        if ch == "|" and not tick:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    out.append("".join(cur).strip())
+    return out
+
+
+def spans(cell: str) -> list[str]:
+    return [m.group(2).strip() for m in cd.CODE_SPAN_RE.finditer(cell)]
+
+
+def _cards(lines_out):
+    """(line number, card name) of every '### ' line outside fences."""
+    return [(n, card_name(line)) for n, line, outside, _ in lines_out if outside and line.startswith("### ")]
+
+
+def tables(name: str, text: str = None):
+    """(line number, card name or "", header's first cell, cells) for every data row of every table outside fences."""
+    text = card_text(name) if text is None else text
+    walk = list(C._walk(text))
+    heads = _cards(walk)
+    out, head = [], None
+    for n, line, outside, _ in walk:
+        if not (outside and line.lstrip().startswith("|")):
+            head = None
+            continue
+        row = cells(line)
+        if head is None:
+            head = row[0]
+            continue
+        if SEPARATOR_RE.fullmatch(line.strip()):
+            continue
+        card = next((c for s, c in reversed(heads) if s <= n), "")
+        out.append((n, card, head, row))
+    return out
+
+
+def _places(name: str, text: str = None):
+    """places() plus, for fence lines, whether the prompt is a root one."""
+    text = card_text(name) if text is None else text
+    lines = text.split("\n")
+    walk = list(C._walk(text))
+    heads = _cards(walk)
+    keys = card_keys()
+    bounds = [s for s, _ in heads] + [len(lines) + 1]
+    read_words = {}
+    for (start, card), end in zip(heads, bounds[1:]):
+        hits = cd.labelled("\n".join(lines[start:end - 1]), cd.READ_PART)
+        read_words.setdefault(card, hits[0][1].split()[1:] if hits else [])
+    out = []
+    for n, card, head, row in tables(name, text):
+        if head == PREFER_HEAD and len(row) >= 2:
+            out += [(n, "prefer-from", card, s, False) for s in spans(row[0])]
+            out += [(n, "prefer-to", card, s, False) for s in spans(row[1])]
+        elif head == PART_HEAD:
+            for s in spans(row[0]):
+                words = cd.command_words(s)
+                if words and cd.normalize_head(words[0]) in keys and not _inside(s.split(), read_words.get(card)):
+                    out.append((n, "part", card, s, False))
+    for (start, card), end in zip(heads, bounds[1:]):
+        body = "\n".join(lines[start:end - 1])         # the lines after the heading, up to the next one
+        for label, kind in ((cd.START_PART, "start"), (cd.READ_PART, "read")):
+            out += [(start + 1 + i, kind, card, cmd, False) for i, cmd, _ in cd.labelled(body, label) if cmd]
+    for block in C._blocks(1, text):
+        card = next((c for s, c in reversed(heads) if s <= block.open), "")
+        out += [(n, "fence", card, line, root) for n, line, root in FU.block_lines(block)]
+    return sorted(out, key=lambda p: (p[0], KINDS.index(p[1])))
+
+
+def _inside(words: list[str], seq) -> bool:
+    """True when words is a contiguous run of seq (the Read command's words after its head): a Part row such as
+    `reboot shutdown` under `last -x reboot shutdown` explains arguments, not a command of its own."""
+    k = len(words)
+    return bool(seq) and any(seq[i:i + k] == words for i in range(len(seq) - k + 1))
+
+
+def places(name: str, text: str = None) -> list[tuple[int, str, str, str]]:
+    """(line number, kind, card name or "", command) for every place the rules read in a file under commands/."""
+    return [p[:4] for p in _places(name, text)]
+
+
+def card_bodies(name: str) -> dict:
+    """card name -> body_md, as the build reads it."""
+    return {c["name"]: c["body_md"] for c in cd.parse_family(str(CARDS_DIR / name))["cards"]}
+
+
+def card_section(text: str, card: str) -> str:
+    """The text of one card: its '### ' line up to the next one."""
+    lines, walk = text.split("\n"), list(C._walk(text))
+    heads = _cards(walk)
+    bounds = [s for s, _ in heads] + [len(lines) + 1]
+    for (start, c), end in zip(heads, bounds[1:]):
+        if c == card:
+            return "\n".join(lines[start - 1:end - 1])
+    return ""
+
+
+def intro(text: str) -> str:
+    """A family file's text before its first card."""
+    walk = list(C._walk(text))
+    first = next((n for n, line, outside, _ in walk if outside and line.startswith("### ")), None)
+    lines = text.split("\n")
+    return "\n".join(lines[:first - 1] if first else lines)
+
+
+def card_headings(text: str) -> list[str]:
+    """Every '### ' line and every 'Match:' line outside fences, in order."""
+    return [line.rstrip() for _, line, outside, _ in C._walk(text)
+            if outside and (line.startswith("### ") or line.startswith("Match:"))]
+
+
+# --------------------------------------------------------------------------- weight
+def _flatten_ps(line: str) -> str:
+    """PowerShell: a hashtable @{...}, a script block {...} or a subexpression (...) becomes one word "_"."""
+    out, depth = [], 0
+    for ch in line:
+        if ch in "{(":
+            if depth == 0:
+                if out and out[-1] == "@":
+                    out.pop()
+                out.append("_")
+            depth += 1
+        elif ch in "})" and depth:
+            depth -= 1
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _is_option(word: str, windows: bool) -> bool:
+    if windows:
+        if re.match(r"--?[A-Za-z]", word):
+            return True
+        return bool(re.match(r"/[A-Za-z]", word)) and "/" not in word[1:]    # /all, /kb:5031234; not /var/log
+    return word.startswith("-") and word not in ("-", "--")
+
+
+def weight(command: str, name: str = "") -> int:
+    """How flag-heavy a command is: option words (a bundle such as -tlnp counts once; long options once each), plus
+    pipeline and list stages beyond the first, plus quoted arguments that hold a space, plus 1 and the weight of
+    each $(...) inside; a quoted script run by a wrapper (watch 'ss -tnp') weighs what its command weighs. Wrappers
+    (sudo -u USER, watch, ...) are stripped first (command_decoder.command_words). In windows-and-macos.md a word
+    starting with - or / followed by a letter is an option (a /path with a second / is not), and @{...}, {...} and
+    (...) are one word."""
+    windows = name == WINDOWS_FILE
+    line = _flatten_ps(command) if windows else command
+    inner = []
+
+    def grab(m):
+        inner.append(m.group(1) if m.group(1) is not None else m.group(2))
+        return "_"
+
+    flat = cd.SUBST_RE.sub(grab, line)
+    segs = [s for s in cd._shell_words(flat) if s]
+    w = max(len(segs) - 1, 0)
+    for raw in segs:
+        words = cd.command_words(raw)
+        if words and " " in words[0]:                 # a quoted script: watch 'ss -tnp', sh -c "..."
+            w += weight(words[0], name)
+            words = words[:1]
+        for word in words[1:]:
+            if _is_option(word, windows) or " " in word:
+                w += 1
+    return w + sum(1 + weight(sub, name) for sub in inner)
+
+
+def has_pipe(command: str) -> bool:
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        return any(t in ("|", "|&") for t in lex)
+    except ValueError:
+        return bool(re.search(r"(?<!\|)\|(?!\|)", command))
+
+
+# --------------------------------------------------------------------------- who a command runs as
+def _run_user(prefix: list[str]):
+    """'root', the -u USER of sudo/doas, or None when the wrapper words hold no sudo/doas."""
+    user = None
+    for i, w in enumerate(prefix):
+        if w in ("sudo", "doas"):
+            user = "root"
+        elif user and w in ("-u", "--user") and i + 1 < len(prefix):
+            user = prefix[i + 1]
+        elif user and w.startswith("--user="):
+            user = w.split("=", 1)[1]
+        elif user and w.startswith("-u") and len(w) > 2:
+            user = w[2:]
+    if user is None:
+        return None
+    return "root" if user in FU.ROOT_USERS else user
+
+
+def users(line: str, user=None, _depth: int = 0):
+    """(command words, the user a sudo/doas runs it as, or None) for every command in a line: FU.runs, but keeping
+    the -u USER of sudo (the postgres and Proxmox rules need it)."""
+    if _depth > 4:
+        return
+    inner = []
+
+    def grab(m):
+        inner.append(m.group(1) if m.group(1) is not None else m.group(2))
+        return " _ "
+
+    for raw in cd._shell_words(cd.SUBST_RE.sub(grab, line)):
+        words = cd.command_words(raw)
+        u = _run_user(raw[:len(raw) - len(words)]) or user
+        while words:
+            if " " in words[0]:
+                yield from users(" ".join(words), u, _depth + 1)
+                break
+            if not cd.WORD_RE.match(words[0]):
+                break
+            yield words, u
+            if cd.normalize_head(words[0]) in FU.CONTAINER_TOOLS:
+                break
+            nested = cd._nested(words)
+            following = cd.command_words(nested)
+            u = _run_user(nested[:len(nested) - len(following)]) or u
+            words = following
+    for sub in inner:
+        yield from users(sub, user, _depth + 1)
+
+
+def _names_host(args: list[str]) -> bool:
+    return any(w in ("-h", "--host") or w.startswith(("--host=", "postgres://", "postgresql://")) or
+               (w.startswith("-h") and len(w) > 2 and not w.startswith("--")) or "host=" in w for w in args)
+
+
+# --------------------------------------------------------------------------- findings (before the lists)
+def root_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
+    """(line, kind, card, command, what) for every place but prefer-from with a root-only command that neither
+    its own sudo/doas nor a root prompt covers, before ALLOWED_SUDO."""
+    out = []
+    for n, kind, card, cmd, root in _places(name, text):
+        if kind == "prefer-from":
+            continue
+        for words, as_root in FU.runs(cmd, root):
+            why = needs_root(words)
+            if why and not as_root:
+                out.append((n, kind, card, cmd, f"{why} needs root: start it with sudo"))
+                break
+    return out
+
+
+def pg_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
+    """The same for a PostgreSQL tool that runs neither under sudo -u postgres nor against a named host (-h)."""
+    out = []
+    for n, kind, card, cmd, _ in _places(name, text):
+        if kind == "prefer-from":
+            continue
+        for words, user in users(cmd):
+            if cd.normalize_head(words[0]) in PG_TOOLS and user != "postgres" and not _names_host(words[1:]):
+                out.append((n, kind, card, cmd, f"{words[0]} runs as the postgres user: sudo -u postgres"))
+                break
+    return out
+
+
+def sudo_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
+    """Both rules, in line order: what ALLOWED_SUDO may excuse."""
+    return sorted(root_findings(name, text) + pg_findings(name, text), key=lambda f: f[0])
+
+
+def prefer_rows(name: str, text: str = None):
+    """(line, first cell, prefer-from command, first prefer-to command) for every Prefer row with both."""
+    out = []
+    for n, _, head, row in tables(name, text):
+        if head == PREFER_HEAD and len(row) >= 2:
+            frm, to = spans(row[0]), spans(row[1])
+            if frm and to:
+                out.append((n, row[0], frm[0], to[0]))
+    return out
+
+
+def row_findings(name: str, text: str = None) -> list[tuple[int, str, str, str]]:
+    """Prefer rows that trade a plain command (weight 0) for a flag-heavy one (weight >= 2), before ROW_STANDS."""
+    return [r for r in prefer_rows(name, text) if weight(r[2], name) == 0 and weight(r[3], name) >= 2]
+
+
+def missing_starts(name: str, text: str = None) -> list[tuple[int, str, str]]:
+    """(line, card, Read command) for cards whose Read command weighs 2 or more and that have no Start-with pair."""
+    ps = places(name, text)
+    has_start = {card for _, kind, card, _ in ps if kind == "start"}
+    return [(n, card, cmd) for n, kind, card, cmd in ps
+            if kind == "read" and card not in has_start and weight(cmd, name) >= 2]
+
+
+# --------------------------------------------------------------------------- the tests
+def guarded():
+    return list(GUARDED_CARDS)
+
+
+class Rules(unittest.TestCase):
+    def test_start_with_where_the_read_line_has_flags(self):
+        for name in guarded():
+            for n, card, cmd in missing_starts(name):
+                if (name, card) in READ_STANDS:
+                    continue
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {card}: the Read command is flag-heavy (weight {weight(cmd, name)}): "
+                              f"add a **Start with:** pair with the plain form above it: {cmd}")
+
+    def test_start_is_the_plainer_form(self):
+        for name in guarded():
+            ps, bodies = places(name), card_bodies(name)
+            reads = {}
+            for _, kind, card, cmd in ps:
+                if kind == "read":
+                    reads.setdefault(card, cmd)
+            for n, kind, card, cmd in ps:
+                if kind != "start":
+                    continue
+                with self.subTest(file=name, line=n):
+                    self.assertEqual(cd.start_problems(bodies.get(card, "")), [], f"{name}:{n}: {card}")
+                    read = reads.get(card)
+                    self.assertIsNotNone(read, f"{name}:{n}: {card}: a Start-with pair needs a Read line below it")
+                    self.assertLessEqual(weight(cmd, name), weight(read, name),
+                                         f"{name}:{n}: {card}: the Start command is heavier than the Read one")
+                    if has_pipe(cmd):
+                        self.assertTrue(has_pipe(read), f"{name}:{n}: {card}: a pipe in Start, none in Read")
+
+    def test_root_commands_have_sudo(self):
+        for name in guarded():
+            for n, kind, card, cmd, why in root_findings(name):
+                if (name, cmd) in ALLOWED_SUDO:
+                    continue
+                with self.subTest(file=name, line=n, kind=kind):
+                    self.fail(f"{name}:{n} ({kind}, {card or 'intro'}): {why}: {cmd}")
+
+    def test_postgres_tools_run_as_postgres(self):
+        for name in guarded():
+            for n, kind, card, cmd, why in pg_findings(name):
+                if (name, cmd) not in ALLOWED_SUDO:
+                    with self.subTest(file=name, line=n):
+                        self.fail(f"{name}:{n} ({kind}, {card}): {why}: {cmd}")
+
+    def test_docker_and_proxmox_notes(self):
+        names = guarded()
+        if DOCKER_FILE in names:
+            text = card_text(DOCKER_FILE)
+            self.assertEqual(intro(text).count(DOCKER_NOTE), 1,
+                             f"{DOCKER_FILE}: the family intro says once that docker needs the docker group or sudo")
+            for n, _, _, cmd in places(DOCKER_FILE, text):
+                for words, user in users(cmd):
+                    if cd.normalize_head(words[0]) == "docker" and user:
+                        with self.subTest(file=DOCKER_FILE, line=n):
+                            self.fail(f"{DOCKER_FILE}:{n}: no sudo on docker lines (the intro has the note): {cmd}")
+        if CLOUD_FILE in names:
+            self.assertIn(PROXMOX_NOTE, intro(card_text(CLOUD_FILE)), f"{CLOUD_FILE}: the family intro needs the note "
+                          "'run these as root on the Proxmox node'")
+        for name in names:
+            for n, _, _, cmd in places(name):
+                for words, user in users(cmd):
+                    if cd.normalize_head(words[0]) in PROXMOX_TOOLS and user:
+                        with self.subTest(file=name, line=n):
+                            self.fail(f"{name}:{n}: Proxmox tools run as root on the node, without sudo: {cmd}")
+
+    def test_mtr(self):
+        for name in guarded():
+            text = card_text(name)
+            for n, line in enumerate(text.split("\n"), 1):
+                if "-rwbzc" in line:
+                    with self.subTest(file=name, line=n):
+                        self.fail(f"{name}:{n}: the ticket form is `{MTR_TICKET}`; -z is an extra with its own row")
+            for n, kind, _, cmd in places(name, text):
+                if kind == "prefer-to" and any(FU.mtr_kind(w) == "report" for w, _ in FU.runs(cmd)):
+                    with self.subTest(file=name, line=n):
+                        self.fail(f"{name}:{n}: a Prefer row points at an mtr report form; point at plain mtr: {cmd}")
+        if NETWORK_FILE in guarded():
+            text = card_text(NETWORK_FILE)
+            mine = [(kind, cmd) for _, kind, card, cmd in places(NETWORK_FILE, text) if card == "mtr"]
+            starts = [cmd for kind, cmd in mine if kind == "start"]
+            reads = [cmd for kind, cmd in mine if kind == "read"]
+            self.assertEqual(len(starts), 1, "the mtr card has one **Start with:** pair")
+            self.assertEqual([FU.mtr_kind(w) for w, _ in FU.runs(starts[0])][:1], ["plain"],
+                             f"the mtr card starts with the live view, `mtr HOST`: {starts[0]}")
+            self.assertEqual([" ".join(r.split()) for r in reads], [MTR_TICKET])
+            parts = [row[0] for _, card, head, row in tables(NETWORK_FILE, text) if card == "mtr" and head == PART_HEAD]
+            self.assertIn("`-z`", parts, "the mtr card keeps a table row for -z (which network owns a hop)")
+
+    def test_prefer_rows_do_not_trade_plain_for_flag_heavy(self):
+        for name in guarded():
+            for n, first, frm, to in row_findings(name):
+                if (name, first) in ROW_STANDS:
+                    continue
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: a Prefer row replaces the plain `{frm}` with the flag-heavy `{to}` "
+                              f"(weight {weight(to, name)}): lead with a plain form")
+
+    def test_no_playbook_variables(self):
+        for name in guarded():
+            for n, kind, card, cmd in places(name):
+                if kind not in ("start", "read", "prefer-to"):
+                    continue
+                bad = [v for v in VAR_RE.findall(cmd) if re.search(r"[A-Z]", v) and not re.search(r"[a-z]", v)
+                       and v not in SHELL_VARS_OK | AWK_VARS]
+                if bad:
+                    with self.subTest(file=name, line=n):
+                        self.fail(f"{name}:{n} ({kind}, {card or 'intro'}): write a literal example instead of "
+                                  f"{', '.join('$' + v for v in bad)}: {cmd}")
+
+    def test_windows_service_tool(self):
+        if WINDOWS_FILE not in guarded():
+            return
+        text = card_text(WINDOWS_FILE)
+        for n, line, outside, _ in C._walk(text):
+            if outside:
+                for m in cd.CODE_SPAN_RE.finditer(line):
+                    if SC_RE.match(m.group(2).strip()):
+                        with self.subTest(line=n):
+                            self.fail(f"{WINDOWS_FILE}:{n}: write sc.exe (in PowerShell 5.1 `sc` is Set-Content): "
+                                      f"{m.group(2).strip()}")
+        for block in C._blocks(1, text):
+            if block.lang in ("cmd", "bat"):                # in cmd.exe, sc is sc.exe
+                continue
+            for n, line, _ in FU.block_lines(block):
+                if any(w[0] == "sc" for w, _ in FU.runs(line)):
+                    with self.subTest(line=n):
+                        self.fail(f"{WINDOWS_FILE}:{n}: write sc.exe (in PowerShell 5.1 `sc` is Set-Content): {line}")
+
+    def test_alpine_lines(self):
+        for (name, card), finding in ALPINE_CARDS.items():
+            if name in guarded():
+                with self.subTest(file=name, card=card):
+                    self.assertIn("Alpine", card_section(card_text(name), card),
+                                  f"{name}: {card}: add one 'Alpine: ...' line ({finding})")
+
+    def test_card_headings_and_keys_unchanged(self):
+        want = json.loads(HEADINGS_FIXTURE.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(want), family_names(), "the family files changed")
+        for name in family_names():
+            with self.subTest(file=name):
+                self.assertEqual(card_headings(card_text(name)), want[name])
+
+
+class Lists(unittest.TestCase):
+    def test_lists(self):
+        real = set(family_names()) | {INTRO}
+        self.assertEqual(len(GUARDED_CARDS), len(set(GUARDED_CARDS)), "GUARDED_CARDS lists a file twice")
+        for name in GUARDED_CARDS:
+            with self.subTest(guarded=name):
+                self.assertIn(name, real, "GUARDED_CARDS takes family files under commands/ and INTRO.md")
+        for (name, card), reason in READ_STANDS.items():
+            with self.subTest(read_stands=(name, card)):
+                self.assertTrue(reason.strip(), "a READ_STANDS entry needs its reason")
+                self.assertIn(name, GUARDED_CARDS, "READ_STANDS names a file the rules do not check")
+                self.assertIn(card, card_bodies(name), "no such card")
+                self.assertIn(card, {c for _, c, _ in missing_starts(name)},
+                              "stale: the card has a Start-with pair or a light Read line (remove the entry)")
+        for (name, first), reason in ROW_STANDS.items():
+            with self.subTest(row_stands=(name, first)):
+                self.assertTrue(reason.strip(), "a ROW_STANDS entry needs its reason")
+                self.assertIn(name, GUARDED_CARDS, "ROW_STANDS names a file the rules do not check")
+                self.assertIn(first, {r[1] for r in row_findings(name)},
+                              "stale: no flagged Prefer row has this first cell (remove the entry)")
+        for (name, cmd), reason in ALLOWED_SUDO.items():
+            with self.subTest(allowed_sudo=(name, cmd)):
+                self.assertTrue(reason.strip(), "an ALLOWED_SUDO entry needs its reason")
+                self.assertIn(name, GUARDED_CARDS, "ALLOWED_SUDO names a file the rules do not check")
+                self.assertIn(cmd, {f[3] for f in sudo_findings(name)},
+                              "stale: the sudo rule no longer flags this command (remove the entry)")
+        for (name, card), finding in ALPINE_CARDS.items():
+            with self.subTest(alpine_cards=(name, card)):
+                self.assertTrue(finding.strip(), "an ALPINE_CARDS entry names its audit finding")
+                self.assertIn(name, real, "no such file")
+                self.assertIn(card, card_bodies(name), "no such card")
+
+
+# --------------------------------------------------------------------------- fixed examples
+MTR_CARD_TODAY = """# Network
+
+| If you would reach for | Prefer | Because |
+|---|---|---|
+| `ping 8.8.8.8` | `mtr -rwbzc 100 8.8.8.8` | ping gives one end-to-end loss figure |
+| `netstat -tulpn` | `ss -ltnp 'sport = :443'` | same socket table |
+
+### mtr — where along the path packets are lost
+Match: mtr
+Instead of: ping, traceroute
+Safety: read-only · sends probe packets to every hop on the path
+
+**In one line:** `mtr` is traceroute and ping combined.
+
+**Read the command:** `mtr -rwbzc 100 8.8.8.8`
+
+| Part | Meaning |
+|---|---|
+| `-r` | report mode |
+| `-z` | show the AS number of each hop |
+| `-T -P 443` | probe with TCP SYN to port 443 |
+
+**What the output tells you:**
+
+```
+HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev
+  1.|-- 10.0.1.1                    0.0%   100    0.4   0.5   0.3   1.1   0.1
+```
+
+**Next step:** loss from an ISP hop onward → send the `-rwbzc 100` report to the ISP.
+"""
+
+PAIR_CARD = """# Sockets
+
+### ss — which ports listen
+Match: ss
+Safety: read-only
+
+**In one line:** `ss` lists sockets.
+
+**Start with:** `sudo ss -tulpn`
+Look for your port in the Local Address column.
+
+**Read the command:** `sudo ss -tlnp 'sport = :443' | grep -v 127.0.0.1`
+
+| Part | Meaning |
+|---|---|
+| `-t` | TCP |
+| `ss -s` | a summary of every socket type |
+| `ufw status` | firewall view |
+| `-tlnp` | flags |
+| `grep -v 127.0.0.1` | an argument of the Read line's pipe, not a command of its own |
+
+  **Start with:** `ss`
+**Start with** `ss -s`
+
+```bash
+ss -s
+root@web01:~# dmesg -T | tail
+```
+
+```
+$ dmesg | tail -3
+[ 1.0] booted
+```
+"""
+
+
+class Reader(unittest.TestCase):
+    def test_places_of_the_mtr_card_as_it_is_today(self):
+        self.assertEqual(places(NETWORK_FILE, MTR_CARD_TODAY), [
+            (5, "prefer-from", "", "ping 8.8.8.8"), (5, "prefer-to", "", "mtr -rwbzc 100 8.8.8.8"),
+            (6, "prefer-from", "", "netstat -tulpn"), (6, "prefer-to", "", "ss -ltnp 'sport = :443'"),
+            (15, "read", "mtr", "mtr -rwbzc 100 8.8.8.8")])
+        self.assertEqual(missing_starts(NETWORK_FILE, MTR_CARD_TODAY), [])     # -rwbzc is one bundle: weight 1
+        self.assertEqual([FU.mtr_kind(w) for w, _ in FU.runs("mtr -rwbzc 100 8.8.8.8")], ["report"])
+        self.assertEqual(row_findings(NETWORK_FILE, MTR_CARD_TODAY), [])
+        self.assertEqual(sudo_findings(NETWORK_FILE, MTR_CARD_TODAY),     # network.md:9 in the audit (F3)
+                         [(6, "prefer-to", "", "ss -ltnp 'sport = :443'",
+                           "ss -p (process column) needs root: start it with sudo")])
+        parts = [row[0] for _, card, head, row in tables(NETWORK_FILE, MTR_CARD_TODAY) if head == PART_HEAD]
+        self.assertEqual(parts, ["`-r`", "`-z`", "`-T -P 443`"])
+
+    def test_places_read_the_pair_through_labelled(self):
+        got = places("x.md", PAIR_CARD)
+        self.assertEqual(got, [
+            (9, "start", "ss", "sudo ss -tulpn"),
+            (12, "read", "ss", "sudo ss -tlnp 'sport = :443' | grep -v 127.0.0.1"),
+            (17, "part", "ss", "ss -s"), (18, "part", "ss", "ufw status"),
+            (26, "fence", "ss", "ss -s"), (27, "fence", "ss", "dmesg -T | tail"),
+            (31, "fence", "ss", "dmesg | tail -3")])
+        # the indented label (line 22) and the one without a colon (line 23) are no pair; `-tlnp` and
+        # `grep -v 127.0.0.1` (part of the Read command) are no part places
+        self.assertEqual([n for n, kind, _, _ in got if kind == "start"], [9])
+        # root prompt on line 27 covers dmesg; the "$ dmesg" sample prompt on line 31 does not; ufw in the Part table
+        self.assertEqual([(n, kind) for n, kind, *_ in root_findings("x.md", PAIR_CARD)],
+                         [(18, "part"), (31, "fence")])
+
+    def test_weight(self):
+        for cmd, want in (("sudo ss -tlnp 'sport = :443'", 2), ("df -h", 1), ("kubectl get pods -A -o wide", 2),
+                          ("mtr 8.8.8.8", 0), ("mtr -rwbc 100 8.8.8.8", 1), ("ping -c 4 8.8.8.8", 1),
+                          ("sudo -u postgres pg_dump appdb", 0), ("journalctl -u app -b -p warning", 3),
+                          ("sudo du -xh -d 1 / | sort -rh | head", 5), ("watch 'ss -s'", 1),
+                          ("ps -p \"$(pgrep -f nginx)\"", 3), ("curl -sv -o /dev/null https://site", 2)):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(weight(cmd), want)
+        for cmd, want in (("Get-WinEvent -FilterHashtable @{...} -MaxEvents 30", 2),
+                          ("Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2,3; "
+                           "StartTime=(Get-Date).AddHours(-24)} -MaxEvents 40", 2),
+                          ("Get-Process | Where-Object { $_.CPU -gt 100 }", 1), ("ipconfig /all", 1),
+                          ("wusa /uninstall /kb:5031234 /quiet /norestart", 4), ("ls /var/log", 0),
+                          ("log show --last 1h", 1), ("sc.exe qc Spooler", 0)):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(weight(cmd, WINDOWS_FILE), want)
+
+    def test_sudo_table(self):
+        flagged = ("ufw status", "iptables-save", "ip6tables -S", "fsck.ext4 -f /dev/sdb1", "apt-get update",
+                   "apt install nginx", "apt-mark hold kubelet", "dnf install nginx", "dnf history undo 42",
+                   "snap install aws-cli --classic", "journalctl -u app -b", "systemctl restart nginx",
+                   "systemctl mask --now app", "sysctl -w net.ipv4.ip_forward=1", "crontab -l -u www-data",
+                   "mount -a", "mount /dev/sdb1 /mnt/data", "umount /data", "truncate -s 0 /var/log/app.log",
+                   "restic backup /var/lib/docker/volumes", "softwareupdate -i -a", "log collect --output x",
+                   "modprobe br_netfilter", "dmesg -T", "ss -tlnp", "nsenter -t 1 -n ss -ltn",
+                   "kubeadm certs check-expiration")
+        clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
+                 "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
+                 "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
+                 "sysctl net.ipv4.ip_forward", "crontab -l", "mount", "mount | grep /data", "mount -t nfs4",
+                 "truncate -s 0 /tmp/x", "softwareupdate -l", "log show --last 1h", "ss -tln", "df -h",
+                 "kubectl get pods", "docker ps", "ping 8.8.8.8", "sudo journalctl -u app -b", "iptables -V",
+                 "ufw --version")
+        for cmd in flagged:
+            with self.subTest(cmd=cmd):
+                self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
+        for cmd in clean:
+            with self.subTest(cmd=cmd):
+                self.assertFalse(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "flagged")
+
+    def test_postgres_rule(self):
+        def pg(cmd):
+            return [n for n, *_ in pg_findings("x.md", f"### pg — x\nMatch: pg\n\n```bash\n{cmd}\n```\n")]
+        for cmd in ("sudo -u postgres pg_dump appdb", "sudo -u postgres psql -c 'SELECT 1'",
+                    "psql -h db.internal -U app appdb", "psql postgresql://app@db/appdb",
+                    "doas -u postgres pgbackrest info"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pg(cmd), [])
+        for cmd in ("pg_dump appdb", "sudo pg_dump appdb", "sudo -u app psql", "pgbackrest info",
+                    "pg_ctlcluster 16 main status"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pg(cmd), [5])
+
+    def test_users_and_pipes(self):
+        self.assertEqual([(w[0], u) for w, u in users("sudo -u postgres psql | sudo tee x | grep y")],
+                         [("psql", "postgres"), ("tee", "root"), ("grep", None)])
+        self.assertEqual([(w[0], u) for w, u in users("sudo qm config 101")], [("qm", "root")])
+        self.assertTrue(has_pipe("ss -tln | grep 443"))
+        self.assertFalse(has_pipe("grep -E 'a|b' f"))
+        self.assertFalse(has_pipe("a || b"))
+
+    def test_cells_keep_pipes_in_code(self):
+        self.assertEqual(cells("| `| grep -v 127.0.0.1` | a pipe |"), ["`| grep -v 127.0.0.1`", "a pipe"])
+        self.assertEqual(cells("| `a` \\| b | c |"), ["`a` | b", "c"])
+
+
+if __name__ == "__main__":
+    unittest.main()
