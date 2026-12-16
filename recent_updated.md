@@ -1057,13 +1057,13 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - 13d348f adds 30 commands for 19 words.
   - 0c55994 proves them in the offline VM pass.
   - c0c3c53 draws them on the cards.
-  - 4750e12 tightens six rows after their first proof.
+  - 4750e12 tightens five rows after their first proof.
   - The records commit carries this section.
 - **What the reader sees now:**
   - Under a word's line: `No single command works everywhere. On these systems:`, then one line per command, as `Alpine: rc-status -a every service in every runlevel, and its state`.
   - Then `Or install it:` and the full install command for each system that lacks the tool (for Rocky from EPEL, the enable step first).
   - A word with no proven command keeps its note line, followed by `Install it:`.
-  - Nine words get only the install commands: `auditctl`, `git`, `logrotate`, `nft`, `openssl`, `perf`, `tcpdump`, `ufw`, `unattended-upgrade`. There is nothing sensible to run instead of them.
+  - Eight words get only the install commands: `auditctl`, `git`, `logrotate`, `nft`, `openssl`, `perf`, `tcpdump`, `ufw`. There is nothing sensible to run instead of them. `unattended-upgrade` keeps only its note: it exists on Ubuntu and Debian and is not packaged on the other three, so there is nothing to install.
 - **Proof:**
   - `python3 labs/vm/vmctl.py probe --alts` boots each of the five images offline, one at a time, and runs every check as an unprivileged user.
   - Result: 30 of 30 checks are ok on every system they list, and 14 of 14 alternatives are ok on all five (`reports/availability/alternatives-2026-12-16.md`, `availability_tips_proof.tsv`).
