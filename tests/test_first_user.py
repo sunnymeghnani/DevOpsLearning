@@ -1,0 +1,388 @@
+"""Simplest command first: the owner's rules for the commands a first-time user meets (mtr live first, sudo on
+root-only commands, the ssh unit name) and the heading snapshot of modules 01 to 26.
+
+Each batch of the plan adds its modules to GUARDED (or, outside 01 to 26, to GUARDED_MTR) and then edits them
+until the rules pass. The rules read only the command lines of the fenced blocks, as the Decoder does
+(command_decoder._block_lines: prompts stripped, continuations joined, comments and here-documents dropped),
+never prose, tables or sample output (an output fence whose "$ cmd" lines only show commands of the command
+block before it in the same section: avail_content._is_output). A pipeline or list counts command by command;
+a command needs its own `sudo`/`doas`, or a root prompt (`user@host:~#`; a fence line starting "# " is a
+comment or already a root shell, and is not read).
+
+Pure tests: no network, no Docker, no VM, nothing from the handbook is executed.
+Run: python3 -m unittest tests.test_first_user -v
+Plan: docs/superpowers/plans/2026-12-16-first-user-commands.md (Task 2).
+Spec: docs/superpowers/specs/2026-12-16-first-user-commands-design.md.
+"""
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import avail_content as C  # noqa: E402
+import command_decoder as cd  # noqa: E402
+
+# module files the mtr, sudo and sshd rules run over; each batch adds its own
+GUARDED: list[str] = []
+# files outside 01 to 26 that only the mtr rule checks (Task 9)
+GUARDED_MTR: list[str] = []
+# (file, exact command line as the reader gives it) -> why a line the sudo rule flags is right as written
+ALLOWED: dict[tuple[str, str], str] = {}
+
+HEADINGS_FIXTURE = ROOT / "tests" / "fixtures" / "first_user_headings.json"
+HEADING_RE = re.compile(r"#{1,3} ")                 # '#', '##' and '###' headings; '####' stays in its section
+SECTION_RE = re.compile(r"#{2,3} ")                 # the sections the mtr rule looks within
+MODULE_RE = re.compile(r"(\d\d)-[\w.-]+\.md")
+NOT_IN_SCOPE = ("17", "20")                          # Windows and macOS
+CONTAINER_TOOLS = ("docker", "podman", "nerdctl", "kubectl", "crictl", "oc")   # "exec" runs as the container's user
+HEREDOC_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_]+)['\"]?")  # as command_decoder._block_lines
+
+# mtr: plain is the live view with at most these options; a report form is any non-live output mode
+MTR_PLAIN = {"-n", "--no-dns", "-4", "-6"}
+MTR_PLAIN_LETTERS = set("n46")
+MTR_REPORT_LONG = ("--report", "--report-wide", "--csv", "--json", "--xml", "--raw", "--split")
+MTR_REPORT_LETTERS = set("rwCjxlp")                 # -r report, -w wide report, -C csv, -j json, -x xml, -l raw, -p split
+MTR_VALUE_LETTERS = set("FafyImUPLsBiGQMcoZ")       # the rest of the cluster is this option's value
+STRACE_VALUE_LETTERS = set("eopsuabEIOPSX")
+SSHD_VALUE_LETTERS = set("CcEfghop")
+TCPDUMP_VALUE_LETTERS = set("BcCEFGijmMrsTVwWyzZ")
+SS_VALUE_LETTERS = set("fAFN")
+ROOT_USERS = ("root", "0", "#0")
+
+
+def module_text(name: str) -> str:
+    return (ROOT / name).read_text(encoding="utf-8-sig")
+
+
+def scope_modules() -> list[str]:
+    """Modules 01 to 26 that the plan covers: not 17 (Windows) or 20 (macOS)."""
+    out = []
+    for p in sorted(ROOT.iterdir()):
+        m = MODULE_RE.fullmatch(p.name)
+        if m and 1 <= int(m.group(1)) <= 26 and m.group(1) not in NOT_IN_SCOPE:
+            out.append(p.name)
+    return out
+
+
+def headings(md_text: str) -> list[str]:
+    """Every '#', '##' and '###' heading line outside fences, in order (fences tracked as h2_sections does)."""
+    return [line.rstrip() for _, line, outside, _ in C._walk(md_text) if outside and HEADING_RE.match(line)]
+
+
+# --------------------------------------------------------------------------- reading the command lines
+def block_lines(block):
+    """(line number, command line, root prompt) for every command line of a fenced block: the lines and the
+    rules of command_decoder._block_lines (test_reader_matches_decoder keeps them in step), plus where each
+    line starts and whether its prompt is a root one ("root@host:~# cmd")."""
+    is_cmd = block.lang in cd.CMD_LANGS
+    heredoc_end, pending, start, root = None, "", 0, False
+    for k, raw in enumerate(block.body):
+        n = block.open + 1 + k
+        if heredoc_end is not None:
+            if raw.strip() == heredoc_end:
+                heredoc_end = None
+            continue
+        line, is_root = raw, False
+        pm = cd.PROMPT_RE.match(line)
+        if pm:
+            line, is_root = pm.group(1), raw[:pm.start(1)].rstrip().endswith("#")
+        elif not is_cmd and not pending:
+            continue
+        if not pending:
+            start, root = n, is_root
+        line = pending + line
+        if line.rstrip().endswith("\\"):
+            pending = line.rstrip()[:-1] + " "
+            continue
+        pending = ""
+        hd = HEREDOC_RE.search(line)
+        if hd:
+            heredoc_end = hd.group(1)
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        yield start, re.sub(r"\s+#\s.*$", "", stripped), root
+
+
+def _section_starts(md_text: str) -> list[tuple[int, str]]:
+    """(line number, heading line) of every '##' and '###' heading outside fences."""
+    return [(n, line.rstrip()) for n, line, outside, _ in C._walk(md_text) if outside and SECTION_RE.match(line)]
+
+
+def command_lines(md_text: str) -> list[tuple[str, int, str, bool]]:
+    """(section heading, line number, command line, root prompt) for the command lines of a module's fenced
+    blocks, in order. Windows fences are left out; so is a sample-output fence: an output language whose
+    "$ cmd" lines (if any) run only commands of the last command block before it in the same section."""
+    starts = _section_starts(md_text)
+
+    def section(n):
+        return next((h for s, h in reversed(starts) if s < n), "(before the first section)")
+
+    out, own, own_section = [], set(), None
+    for block in C._blocks(1, md_text):
+        if block.lang in C.WINDOWS_LANGS:
+            continue
+        head = section(block.open)
+        if own_section != head:
+            own, own_section = set(), head
+        if block.lang in C.OUTPUT_LANGS and own and C._is_output(block.lang, block.text, own):
+            continue
+        rows = list(block_lines(block))
+        if rows:
+            own = C._own_commands(md_text.split("\n"), block.close)
+        out.extend((head, n, line, root) for n, line, root in rows)
+    return out
+
+
+def _sudo_root(prefix: list[str]) -> bool:
+    """True when the wrapper words before a command include sudo or doas, not to another user (-u USER)."""
+    root = False
+    for i, w in enumerate(prefix):
+        if w in ("sudo", "doas"):
+            root = True
+        elif root and w in ("-u", "--user") and i + 1 < len(prefix):
+            root = prefix[i + 1] in ROOT_USERS
+        elif root and w.startswith("--user="):
+            root = w.split("=", 1)[1] in ROOT_USERS
+        elif root and w.startswith("-u") and len(w) > 2:
+            root = w[2:] in ROOT_USERS
+    return root
+
+
+def runs(line: str, root: bool = False, _depth: int = 0):
+    """(command words, runs as root) for every command in a line: each segment of a pipeline or list, quoted
+    scripts (watch 'ss -tnp', sh -c '...'), commands run by nsenter or ip netns exec, and $(...) substitutions
+    (these run as the line's own user, not under the sudo of the command around them). A command inside a
+    container (docker/kubectl exec) is not followed: it runs as the container's user."""
+    if _depth > 4:
+        return
+    inner = []
+
+    def grab(m):
+        inner.append(m.group(1) if m.group(1) is not None else m.group(2))
+        return " _ "
+
+    flat = cd.SUBST_RE.sub(grab, line)
+    for raw in cd._shell_words(flat):
+        words = cd.command_words(raw)
+        r = root or _sudo_root(raw[:len(raw) - len(words)])
+        while words:
+            if " " in words[0]:
+                yield from runs(" ".join(words), r, _depth + 1)
+                break
+            if not cd.WORD_RE.match(words[0]):
+                break
+            yield words, r
+            if cd.normalize_head(words[0]) in CONTAINER_TOOLS:
+                break
+            nested = cd._nested(words)
+            following = cd.command_words(nested)
+            r = r or _sudo_root(nested[:len(nested) - len(following)])
+            words = following
+    for sub in inner:
+        yield from runs(sub, root, _depth + 1)
+
+
+def _letters(words: list[str], value_letters: set) -> tuple[set, set]:
+    """(short option letters, long options) of a command's arguments. In a cluster such as "-rwc", the letters
+    after one that takes a value are that value; a long option's "=value" is dropped."""
+    letters, longs = set(), set()
+    for w in words:
+        if w.startswith("--") and len(w) > 2:
+            longs.add(w.split("=", 1)[0])
+        elif w.startswith("-") and len(w) > 1:
+            for ch in w[1:]:
+                letters.add(ch)
+                if ch in value_letters:
+                    break
+    return letters, longs
+
+
+# --------------------------------------------------------------------------- the rules
+def mtr_kind(words: list[str]):
+    """'plain' (the live view, at most -n, -4, -6), 'report' (a non-live output mode) or None for mtr."""
+    if cd.normalize_head(words[0]) != "mtr":
+        return None
+    opts = [w for w in words[1:] if w.startswith("-") and len(w) > 1]
+    if all(w in MTR_PLAIN or (not w.startswith("--") and set(w[1:]) <= MTR_PLAIN_LETTERS) for w in opts):
+        return "plain"
+    letters, longs = _letters(words[1:], MTR_VALUE_LETTERS)
+    if letters & MTR_REPORT_LETTERS or longs & set(MTR_REPORT_LONG):
+        return "report"
+    return None
+
+
+def root_only(words: list[str]):
+    """What makes the command root-only (a short reason), or None: dmesg; ss with p among its option letters
+    (--processes); strace attaching to a PID (-p, --attach); lsof; du on an absolute path (/, /var, ...);
+    iotop; tcpdump, unless it only reads a saved capture (-r); ausearch; sshd in test mode (-T, and -t,
+    which also reads the root-only host keys)."""
+    head, args = cd.normalize_head(words[0]), words[1:]
+    if head in ("dmesg", "lsof", "iotop", "ausearch"):
+        return head
+    if head == "ss":
+        letters, longs = _letters(args, SS_VALUE_LETTERS)
+        return "ss -p (process column)" if "p" in letters or "--processes" in longs else None
+    if head == "strace":
+        letters, longs = _letters(args, STRACE_VALUE_LETTERS)
+        return "strace -p (attach)" if "p" in letters or "--attach" in longs else None
+    if head == "du":
+        return "du on a system path" if any(w.startswith("/") for w in args) else None
+    if head == "tcpdump":
+        letters, longs = _letters(args, TCPDUMP_VALUE_LETTERS)
+        return None if "r" in letters or "--read-file" in longs else "tcpdump (capture)"
+    if head == "sshd":
+        letters, _ = _letters(args, SSHD_VALUE_LETTERS)
+        return "sshd -T/-t (test mode)" if letters & {"T", "t"} else None
+    return None
+
+
+def bare_sshd_unit(words: list[str]) -> bool:
+    """journalctl that names the sshd unit and not the ssh unit (the unit is ssh.service on Ubuntu, Debian)."""
+    if cd.normalize_head(words[0]) != "journalctl":
+        return False
+    units, args = set(), words[1:]
+    for i, w in enumerate(args):
+        if w in ("-u", "--unit") and i + 1 < len(args):
+            units.add(args[i + 1])
+        elif w.startswith("--unit="):
+            units.add(w.split("=", 1)[1])
+        elif w.startswith("-u") and len(w) > 2 and not w.startswith("--"):
+            units.add(w[2:])
+        elif w.startswith("_SYSTEMD_UNIT="):
+            units.add(w.split("=", 1)[1])
+    units = {u.removesuffix(".service") for u in units}
+    return "sshd" in units and "ssh" not in units
+
+
+def sudo_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
+    """(line number, command line, what is root-only) for each command line with a root-only command that
+    neither its own sudo/doas nor a root prompt covers, before ALLOWED."""
+    out = []
+    for _, n, line, root in command_lines(md_text):
+        for words, as_root in runs(line, root):
+            why = root_only(words)
+            if why and not as_root:
+                out.append((n, line, why))
+                break
+    return out
+
+
+# --------------------------------------------------------------------------- the tests
+class Lists(unittest.TestCase):
+    def test_lists_name_real_files_in_their_range(self):
+        scope = set(scope_modules())
+        for name in GUARDED:
+            with self.subTest(guarded=name):
+                self.assertIn(name, scope, "GUARDED takes modules 01 to 26 (not 17, 20)")
+        for name in GUARDED_MTR:
+            with self.subTest(guarded_mtr=name):
+                self.assertTrue((ROOT / name).is_file(), "no such file")
+                self.assertNotIn(name, scope, "a module 01 to 26 goes in GUARDED")
+        self.assertEqual(len(GUARDED), len(set(GUARDED)))
+        self.assertEqual(len(GUARDED_MTR), len(set(GUARDED_MTR)))
+
+    def test_allowed_entries_have_a_reason_and_are_still_needed(self):
+        flagged = {(name, line) for name in GUARDED for _, line, _ in sudo_findings(name, module_text(name))}
+        for (name, line), reason in ALLOWED.items():
+            with self.subTest(file=name, line=line):
+                self.assertTrue(reason.strip(), "an ALLOWED entry needs its reason")
+                self.assertIn(name, GUARDED, "ALLOWED names a file the sudo rule does not check")
+                self.assertIn((name, line), flagged, "stale: the sudo rule no longer flags this line (remove it)")
+
+
+class Reader(unittest.TestCase):
+    def test_reader_matches_decoder(self):
+        """block_lines gives the decoder's own command lines, so the rules read what the Decoder reads."""
+        for name in scope_modules():
+            for block in C._blocks(1, module_text(name)):
+                with self.subTest(file=name, line=block.open):
+                    self.assertEqual([line for _, line, _ in block_lines(block)],
+                                     list(cd._block_lines(block.lang, "\n".join(block.body) + "\n")))
+
+    def test_matching(self):
+        def kinds(line):
+            return [mtr_kind(w) for w, _ in runs(line)]
+        self.assertEqual(kinds("mtr 203.0.113.10"), ["plain"])
+        self.assertEqual(kinds("sudo mtr -n -4 HOST"), ["plain"])
+        self.assertEqual(kinds("mtr -rwbc 100 HOST > mtr-$(date +%F).txt"), ["report", None])
+        self.assertEqual(kinds("mtr --report-wide HOST"), ["report"])
+        self.assertEqual(kinds("mtr -T -P 443 HOST"), [None])
+        self.assertEqual(kinds("mtr -c 5 -P 80 HOST"), [None])           # -P 80, not --split
+        root = {line: [root_only(w) is not None and not r for w, r in runs(line)] for line in (
+            "dmesg -T | tail", "sudo dmesg -T | tail", "doas dmesg | tail", "ss -tln", "ss -tulpn",
+            "sudo ss -tulpn | sudo tee x", "ss -Htulpn | while read -r a", "strace -o t.txt ./app",
+            "strace -fp 1234", "ps -p \"$(sudo lsof -t -i:80)\"", "du -sh ~/data", "du -xh -d1 /",
+            "tcpdump -nn -r /tmp/cap.pcap", "tcpdump -ni any port 53", "sshd -T | grep -i port",
+            "sudo -u postgres lsof", "sudo nsenter -t 1 -n ss -ltnp", "nsenter -t 1 -n ss -ltnp",
+            "docker exec web ss -tlnp", "watch 'ss -tnp'", "sudo watch 'ss -tnp'")}
+        self.assertEqual(root, {
+            "dmesg -T | tail": [True, False], "sudo dmesg -T | tail": [False, False],
+            "doas dmesg | tail": [False, False], "ss -tln": [False], "ss -tulpn": [True],
+            "sudo ss -tulpn | sudo tee x": [False, False], "ss -Htulpn | while read -r a": [True, False],
+            "strace -o t.txt ./app": [False], "strace -fp 1234": [True],
+            "ps -p \"$(sudo lsof -t -i:80)\"": [False, False], "du -sh ~/data": [False], "du -xh -d1 /": [True],
+            "tcpdump -nn -r /tmp/cap.pcap": [False], "tcpdump -ni any port 53": [True],
+            "sshd -T | grep -i port": [True, False], "sudo -u postgres lsof": [True],
+            "sudo nsenter -t 1 -n ss -ltnp": [False, False], "nsenter -t 1 -n ss -ltnp": [False, True],
+            "docker exec web ss -tlnp": [False], "watch 'ss -tnp'": [True], "sudo watch 'ss -tnp'": [False]})
+        self.assertTrue(bare_sshd_unit("journalctl -u sshd -f".split()))
+        self.assertTrue(bare_sshd_unit("journalctl --unit=sshd.service".split()))
+        self.assertFalse(bare_sshd_unit("journalctl -u ssh -u sshd -f".split()))
+        self.assertFalse(bare_sshd_unit("journalctl -u ssh -f".split()))
+
+    def test_output_and_prompts(self):
+        md = "\n".join([
+            "## Path", "", "```bash", "mtr host", "```", "", "Example:", "```", "$ mtr -rwc 50 host", "HOST: x",
+            "```", "", "### Root", "", "```", "root@web01:~# dmesg -T | tail", "$ dmesg -T | tail", "```", "",
+            "```bash", "# dmesg -T   (a comment, or a root shell)", "ss -s", "```", ""])
+        got = [(h, n, line, root) for h, n, line, root in command_lines(md)]
+        self.assertEqual(got, [("## Path", 4, "mtr host", False),
+                               ("### Root", 16, "dmesg -T | tail", True),
+                               ("### Root", 17, "dmesg -T | tail", False),
+                               ("### Root", 22, "ss -s", False)])
+        self.assertEqual(sudo_findings("x.md", md), [(17, "dmesg -T | tail", "dmesg")])
+
+
+class Rules(unittest.TestCase):
+    def test_mtr_live_form_first(self):
+        for name in GUARDED + GUARDED_MTR:
+            seen_plain = {}
+            for head, n, line, _ in command_lines(module_text(name)):
+                for words, _ in runs(line):
+                    kind = mtr_kind(words)
+                    if kind == "plain":
+                        seen_plain[head] = True
+                    elif kind == "report" and not seen_plain.get(head):
+                        with self.subTest(file=name, line=n, section=head):
+                            self.fail(f"{name}:{n}: report form before a plain `mtr HOST` in {head!r}: {line}")
+
+    def test_root_only_commands_have_sudo(self):
+        for name in GUARDED:
+            for n, line, why in sudo_findings(name, module_text(name)):
+                if (name, line) in ALLOWED:
+                    continue
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {why} needs root: start it with sudo (or doas): {line}")
+
+    def test_no_bare_sshd_unit(self):
+        for name in GUARDED:
+            for _, n, line, _ in command_lines(module_text(name)):
+                for words, _ in runs(line):
+                    if bare_sshd_unit(words):
+                        with self.subTest(file=name, line=n):
+                            self.fail(f"{name}:{n}: the unit is ssh on Ubuntu and Debian: add -u ssh: {line}")
+
+    def test_headings_unchanged(self):
+        want = json.loads(HEADINGS_FIXTURE.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(want), scope_modules(), "the modules in scope changed")
+        for name in scope_modules():
+            with self.subTest(file=name):
+                self.assertEqual(headings(module_text(name)), want[name])
+
+
+if __name__ == "__main__":
+    unittest.main()
