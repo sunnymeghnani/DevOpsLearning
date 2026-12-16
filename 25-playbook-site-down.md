@@ -230,8 +230,25 @@ dependencies. In the example, `app.example.com` should resolve to `web01` at
 
 **Goal:** turn "the site is down" into one precise, reproducible sentence.
 
+Start here: reproduce it from a terminal, not a browser (browsers cache DNS, redirects and HSTS).
+
 ```bash
-# Reproduce from a terminal, not a browser (browsers cache DNS, redirects and HSTS)
+curl -I https://app.example.com/   # the first line is the status: HTTP/2 502, 200, 301...
+```
+
+- `-I` asks for the headers only. The first line is the HTTP status the server sent.
+- No status line, only `curl: (7) ...` or another number: no HTTP answer came back at all. The number tells you the layer (see below).
+- A few apps answer a headers-only request differently. If the status looks odd, use the full line below.
+
+For the ticket: one line with the status, the IP curl reached and the time of each phase, with time limits so it never hangs.
+
+- `-sS`: no progress bar, but still show errors.
+- `-o /dev/null`: throw the page away.
+- `--connect-timeout 5`: give up if the TCP connection is not made within 5 s.
+- `--max-time 20`: give up on the whole request after 20 s.
+- `-w '...'`: print the status code, the IP and the timers on one line when the request ends.
+
+```bash
 curl -sS -o /dev/null --connect-timeout 5 --max-time 20 \
   -w 'code=%{http_code} ip=%{remote_ip} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' \
   https://app.example.com/
@@ -430,7 +447,8 @@ packets stop if they do.
 ip route get 192.0.2.10            # which interface, gateway and source IP the kernel will use
 ip -br addr                        # is that interface UP with the expected address?
 ping -c 3 -W 1 192.0.2.10          # ICMP reachability (may be blocked: not proof of failure)
-mtr -rwn -c 50 192.0.2.10          # per-hop loss and latency, 50 probes
+mtr -n 192.0.2.10                  # live per-hop loss: read Loss% on the last row; q quits
+mtr -rwn -c 50 192.0.2.10          # the same as a report to paste: 50 probes, printed at the end
 tracepath -n 192.0.2.10            # path + path MTU, no root needed
 ip neigh show 192.0.2.10           # same subnet only: did ARP resolve the MAC?
 ```
@@ -455,6 +473,7 @@ $ ip neigh show 192.0.2.10
 **What it means:**
 
 - `ip route get` with `dev ens18` and no `via`: the server is on the same subnet, so delivery depends on ARP. With `via 192.0.2.1`, it goes through the gateway. A surprising `dev` (a VPN `tun0`, a Docker bridge `br-…`, a second NIC) is a finding on its own.
+- `mtr -n` is the live view: let it run 30–60 s, then press `q`. `-n` skips name lookups, because DNS may be the broken part. The report line is the same check as one table to paste: `-r` report, `-w` wide, `-c 50` probes per hop, so it prints after about 50 s. The full method is in the [Network speed playbook](24-playbook-network-speed.md#4-core-method-path-setup-and-latency-steps-03), Step 3.
 - In the mtr report, hop 3 shows 62 % loss but the final hop shows 0 %: hop 3 just rate-limits ICMP replies to itself. **Only loss that persists to the last hop is real.**
 - `ip neigh ... FAILED`: on the same subnet, nobody answered ARP for 192.0.2.10. The host is down, its interface is down, it is in a different VLAN, or there is an IP conflict. That is also what produces `No route to host`.
 - `ping` failing alone proves nothing. Many networks drop ICMP. The TCP test in Step 5 is the one that counts.
@@ -532,6 +551,7 @@ LISTEN 0      2048       127.0.0.1:8000      0.0.0.0:*     users:(("gunicorn",pi
 
 **What it means:**
 
+- `'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
 - `Local Address` is the most important column. `0.0.0.0:443` / `[::]:443` / `*:443` = all interfaces. `127.0.0.1:8000` = **this host only**: correct for an app behind a local proxy, and the reason remote clients get refused (§5.3). A specific IP means only connections to that IP are accepted.
 - `docker-proxy` on 80/443 means a container published those ports (here Traefik from Dokploy). `docker-proxy` on 3000 is the Dokploy UI: the installer publishes the `dokploy` Swarm service with `mode=host`, which maps the port like a plain container (check with `docker service inspect dokploy --format '{{json .Endpoint.Ports}}'`: `"PublishMode":"host"`). A port held by `dockerd` itself is a Swarm **ingress** (routing-mesh) published port. To see which container is behind it, use `docker ps --format '{{.Names}}\t{{.Ports}}'` (full method in [Ports inventory](22-playbook-ports-inventory.md)).
 - Apache has been moved to `192.0.2.10:8080`: off 80/443 so Traefik can own them, on an address the Traefik container can reach, with ufw allowing 8080 only from the Docker bridge range. That is the migration pattern from [the case study](21-case-apache-443-dokploy.md): Traefik forwards the remaining Apache sites to it. A `127.0.0.1` bind would not work for that, because inside the Traefik container `127.0.0.1` is Traefik itself. The port number is a choice: the case study uses 8081, your own fix used 81 and 444 (see [Deployment patterns](35-deployment-patterns.md)). What matters is the bind address and a firewall that keeps the port internal.
@@ -553,9 +573,11 @@ Listening on 127.0.0.1 only → §5.3. Listening correctly but the client times 
 **Goal:** prove whether the client's packets reach the server, and whether the
 server answers.
 
+Start here: capture port 443 traffic to and from the test client, then connect from the client. Ctrl-C stops the capture.
+
 ```bash
-# On the server. Only SYN and RST packets for port 443 from the test client:
-sudo tcpdump -ni any 'tcp port 443 and host 192.0.2.50 and (tcp[tcpflags] & (tcp-syn|tcp-rst) != 0)'
+# On the server: -n no name lookups, -i any every interface
+sudo tcpdump -ni any 'tcp port 443 and host 192.0.2.50'
 
 # Meanwhile, on the client:
 nc -vz -w 3 192.0.2.10 443
@@ -573,6 +595,14 @@ nc -vz -w 3 192.0.2.10 443
 - `[S]` in, `[R.]` out: the kernel answered "nothing here". That is a refused connection, seen from the server (§5.1).
 - `[S]` in, **nothing out**, the same `seq` retransmitted after 1 s, 2 s, 4 s: the SYN arrived and the host dropped it. tcpdump sees incoming packets **before** the host firewall, so this pattern almost always means your own ufw / nftables / iptables (Step 8), or reverse-path filtering on a multi-homed host.
 - **No lines at all** while the client is sending: the packet never reached this host. The drop is upstream (cloud SG, NACL, corporate firewall, NAT port-forward), or DNS sends clients somewhere else (compare with `%{remote_ip}` from Step 0).
+
+Busy server: keep only the handshake packets, so a client that is also sending real traffic does not flood the screen.
+
+```bash
+sudo tcpdump -ni any 'tcp port 443 and host 192.0.2.50 and (tcp[tcpflags] & (tcp-syn|tcp-rst) != 0)'
+```
+
+`tcp[tcpflags] & (tcp-syn|tcp-rst) != 0` keeps a packet only when its SYN or RST flag is set: new connections, their answers (SYN-ACK) and refusals.
 
 **Why this step (now):** a timeout has many possible causes spread across
 several teams' equipment. One capture on the server cuts the search space in

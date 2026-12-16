@@ -26,7 +26,7 @@ import avail_content as C  # noqa: E402
 import command_decoder as cd  # noqa: E402
 
 # module files the mtr, sudo and sshd rules run over; each batch adds its own
-GUARDED: list[str] = ["19-cheatsheet.md"]
+GUARDED: list[str] = ["19-cheatsheet.md", "24-playbook-network-speed.md", "25-playbook-site-down.md"]
 # files outside 01 to 26 that only the mtr rule checks (Task 9)
 GUARDED_MTR: list[str] = []
 # (file, exact command line as the reader gives it) -> why a line the sudo rule flags is right as written

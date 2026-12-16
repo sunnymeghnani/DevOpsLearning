@@ -404,6 +404,22 @@ $ getent ahosts app.example.com
 
 **Goal:** split one slow request into DNS, TCP connect, TLS, server think time and transfer, so you know which layer owns the delay.
 
+Start here: one line prints the timers of one request.
+
+```bash
+curl -o /dev/null -s -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://app.example.com/
+```
+
+```
+dns=5.012844 connect=5.041309 tls=5.103877 ttfb=5.322145 total=5.324001
+```
+
+- `-o /dev/null` throws the page away, `-s` hides the progress bar, and `-w` prints the timers when the request ends.
+- Each number counts from the start, in seconds. So the gap between two numbers is the time that phase took.
+- Here `dns` is already 5 s and the rest adds only 0.3 s: the delay is the DNS lookup. The table below reads the same run phase by phase.
+
+Reusable template and variations: the same timers and a few more, saved once in a file, then the same request with one thing changed at a time.
+
 ```bash
 # Create a reusable timing template once
 cat > ~/curl-timing.txt <<'EOF'
@@ -506,6 +522,25 @@ starttransfer:  0.141s
 
 **Goal:** get RTT, jitter and loss numbers, first to your own gateway and then to the destination.
 
+Start here:
+
+```bash
+ip route show default        # your gateway is the address after "via"
+ping -c 10 10.0.20.1         # 1. your own gateway: 10 pings, then a summary
+ping -c 10 203.0.113.10      # 2. the destination
+```
+
+- Read the last two lines of each run: `% packet loss`, and `rtt min/avg/max/mdev` (mdev = how much the time jumps).
+- Without `-c`, ping runs until you press Ctrl-C, then prints the same summary.
+- No idea where to start? `ping -c 10 8.8.8.8` tests the path to the internet (8.8.8.8 is a public resolver).
+- Firewalls may drop ping, so 100% loss alone proves nothing.
+
+For more detail: more samples, bigger packets and a long log. The sample output below comes from this block.
+
+- `-i 0.2`: one ping every 0.2 s instead of every second, so `-c 100` takes 20 s. More pings make a 1% loss visible.
+- `-s 1400`: bigger packets (1400 bytes of data instead of 56).
+- `-D -O`: a timestamp on each line, and a line for each reply that did not come. Alpine's BusyBox ping has no `-D` or `-O`.
+
 ```bash
 # Find the default gateway
 ip route show default
@@ -561,19 +596,40 @@ rtt min/avg/max/mdev = 41.213/58.912/212.401/38.716 ms
 
 **Goal:** find the hop where loss or delay starts, and prove it continues to the destination.
 
+Start here: the live view.
+
 ```bash
-# Report mode: -r report, -w wide, -z AS numbers, -b names and IPs, -c 100 cycles
-mtr -rwzbc 100 203.0.113.10
-
-# ICMP filtered somewhere? Use TCP SYNs to the real service port instead
-sudo mtr -T -P 443 -rwzbc 100 app.example.com
-
-# UDP mode (what traceroute uses by default on Linux)
-sudo mtr -u -rwzbc 100 203.0.113.10
-
-# Fewer, slower probes for long-term evidence (one per second for 10 minutes)
-mtr -rwzbc 600 -i 1 203.0.113.10 > ~/mtr-$(date +%F-%H%M).txt
+mtr 203.0.113.10
 ```
+
+- Let it run 30 to 60 seconds, read it, then press `q` to quit.
+- Each row is one hop. The last row is the destination.
+- Read Loss% on the last row first. 0.0 there means no loss end to end.
+- If the last row shows loss, walk up to the first row where the loss starts and stays down to the end.
+- Avg is the usual latency, Wrst the worst probe, StDev how much the time jumps.
+- Keys: `q` quits, `n` turns names on and off, `r` resets the counters, `p` pauses.
+- The live view shows the same columns as the reports below, updated every second.
+
+For the ticket: one fixed sample you can paste, saved to a file.
+
+```bash
+mtr -rwbc 100 203.0.113.10 > ~/mtr-$(date +%F-%H%M).txt
+```
+
+- `-r` report: no live screen. It prints one table and exits, so you can save or paste it.
+- `-w` wide: names are not cut short.
+- `-b` shows the name and the IP of each hop.
+- `-c 100` sends 100 probes per hop, so it takes about 100 s. The default report sends 10, and then one lost probe reads as 10%.
+- Add `-n` when DNS is slow or broken: no name lookups, IPs only.
+
+Extra: which network owns each hop.
+
+```bash
+mtr -rwzbc 100 203.0.113.10
+```
+
+- `-z` adds the AS number of each hop: which network (AS) owns it. It needs DNS to the internet, and shows `AS???` without it.
+- The two sample reports below were made with this command, so they have the AS column.
 
 ```
 $ mtr -rwzbc 100 203.0.113.10
@@ -607,6 +663,22 @@ HOST: web01                                        Loss%   Snt   Last   Avg  Bes
 - Loss **starts at hop 3 and persists** (6–7%) through the destination, and `Avg` jumps far above `Best` with a huge `StDev` from hop 3 onward → the link **between hop 2 and hop 3** (or hop 3 itself) is congested or faulty. That is real and it is where your ticket to the provider should point.
 - The loss and jitter appear in AS64500 (your ISP), so the ISP owns it, not the transit provider or the destination.
 - Small differences in loss between hops 3–5 (6%, 7%, 6%) are just sampling noise.
+
+When ICMP is filtered: send TCP or UDP probes instead.
+
+```bash
+# TCP SYNs to the real service port: -T TCP, -P 443 the port
+sudo mtr -T -P 443 -rwbc 100 app.example.com
+
+# UDP probes: -u (what traceroute uses by default on Linux)
+sudo mtr -u -rwbc 100 203.0.113.10
+```
+
+Long-term evidence: 600 probes, one per second (the default), so about 10 minutes.
+
+```bash
+mtr -rwbc 600 203.0.113.10 > ~/mtr-$(date +%F-%H%M).txt
+```
 
 Rules for reading mtr that most people get wrong:
 
@@ -2505,7 +2577,8 @@ nettop -P -m tcp
 
 # mtr and iperf3 from Homebrew (Homebrew's mtr needs sudo)
 brew install mtr iperf3
-sudo mtr -rwzbc 100 203.0.113.10
+sudo mtr 203.0.113.10               # live: run it 30-60 s, read Loss% on the last row, q quits
+sudo mtr -rwbc 100 203.0.113.10     # for the ticket: one report of 100 probes (flags: Step 3)
 iperf3 -c 10.0.20.15 -t 10 -R
 
 # DNS: resolver configuration and lookup time through the system resolver
@@ -2622,9 +2695,13 @@ resolver) may send you to a far-away edge; compare with `dig @YOUR_LOCAL_RESOLVE
 **Goal:** find loss or latency on the path, with evidence a provider will accept.
 
 ```bash
-mtr -rwzbc 100 198.51.100.80
-sudo mtr -T -P 443 -rwzbc 100 198.51.100.80
+mtr 198.51.100.80                             # start here: live, 30-60 s, read Loss% on the last row, q quits
+mtr -rwbc 100 198.51.100.80                   # for the ticket: one report of 100 probes (flags: Step 3)
+sudo mtr -T -P 443 -rwbc 100 198.51.100.80    # the same over TCP port 443, when ICMP is filtered
+mtr -rwzbc 100 198.51.100.80                  # extra: -z adds the network (AS) of each hop; needs DNS to the internet
 ```
+
+The report below came from the last line, so it has the AS column:
 
 ```
 HOST: web01                                        Loss%   Snt   Last   Avg  Best  Wrst StDev
@@ -3117,7 +3194,8 @@ total, shared by everyone). If instead the uplink is at its capacity in `iftop` 
 networkQuality                         # capacity + responsiveness under load
 sudo wdutil info | grep -E 'RSSI|Noise|Tx Rate|Channel'
 ping -c 60 192.168.1.1                 # home router: Wi-Fi quality
-sudo mtr -rwzbc 100 VPN_GATEWAY_PUBLIC_IP
+sudo mtr VPN_GATEWAY_PUBLIC_IP         # live: 30-60 s, read Loss% on the last row, q quits
+sudo mtr -rwbc 100 VPN_GATEWAY_PUBLIC_IP   # for the ticket: one report of 100 probes (flags: Step 3)
 ```
 
 ```
@@ -3743,7 +3821,8 @@ clients on long paths that alone explains slower downloads (section 8).
 ip route get 10.0.20.15
 ip route get 203.0.113.10
 tracepath -n 10.0.20.15
-mtr -rwzbc 50 203.0.113.10
+mtr 203.0.113.10               # live: 30-60 s, read Best and Loss% on the last row; q quits
+mtr -rwbc 50 203.0.113.10      # a report of 50 probes to keep and compare side by side (flags: Step 3)
 ```
 
 ```
