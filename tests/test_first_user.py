@@ -26,12 +26,20 @@ import avail_content as C  # noqa: E402
 import command_decoder as cd  # noqa: E402
 
 # module files the mtr, sudo and sshd rules run over; each batch adds its own
-GUARDED: list[str] = ["19-cheatsheet.md", "24-playbook-network-speed.md", "25-playbook-site-down.md",
+GUARDED: list[str] = ["19-cheatsheet.md", "21-case-apache-443-dokploy.md", "22-playbook-ports-inventory.md",
+                      "23-playbook-slow-system.md", "24-playbook-network-speed.md", "25-playbook-site-down.md",
                       "26-playbook-containers-k8s.md"]
 # files outside 01 to 26 that only the mtr rule checks (Task 9)
 GUARDED_MTR: list[str] = []
 # (file, exact command line as the reader gives it) -> why a line the sudo rule flags is right as written
-ALLOWED: dict[tuple[str, str], str] = {}
+ALLOWED: dict[tuple[str, str], str] = {
+    ("22-playbook-ports-inventory.md", "ss -Htulpn | while read -r proto _state _rq _sq local _peer users; do"):
+        "inside port-inventory.sh (section 8), whose usage line says to run it with sudo",
+    ("23-playbook-slow-system.md", "dmesg -T | tail -40"):
+        "after sudo -i at the top of the same block (Save a snapshot before you dig)",
+    ("23-playbook-slow-system.md", "ss -tnp | grep 9999"):
+        "Drill 6: both processes were started by the reader in the same block; ss -p shows a user's own processes",
+}
 
 HEADINGS_FIXTURE = ROOT / "tests" / "fixtures" / "first_user_headings.json"
 HEADING_RE = re.compile(r"#{1,3} ")                 # '#', '##' and '###' headings; '####' stays in its section

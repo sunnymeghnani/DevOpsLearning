@@ -291,7 +291,7 @@ Read it like a senior:
 
 ### ss filters and state queries
 
-The filter language saves you from `grep` mistakes like `:80` matching `:8081`.
+The filter language saves you from `grep` mistakes like `:80` matching `:8081`. `'sport = :443'` keeps only sockets whose local port is 443 (`dport` is the remote port); keep the quotes.
 
 ```bash
 # Who owns one port (TCP, then UDP — HTTP/3 uses udp/443)
@@ -313,7 +313,7 @@ sudo ss -Hltnpe 'sport = :3306'
 # Connection states — useful names: established, syn-sent, syn-recv,
 # time-wait, close-wait, fin-wait-1, fin-wait-2, listening, connected
 ss -tan state time-wait | wc -l          # recent closed connections (harmless)
-ss -tanp state close-wait                # app NOT closing sockets it got EOF on (app bug / leak)
+sudo ss -tanp state close-wait           # app NOT closing sockets it got EOF on (app bug / leak)
 ss -tan state syn-sent                   # this box trying to reach something that doesn't answer
 ss -s                                    # totals per state and protocol
 ```
@@ -532,6 +532,8 @@ sudo ss -lunp 'sport = :443'          # and UDP
 State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
 LISTEN 0      511                *:443             *:*    users:(("apache2",pid=1344,fd=6),("apache2",pid=1343,fd=6),("apache2",pid=1201,fd=6))
 ```
+
+`'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
 
 **What it means:** a dual-stack TCP listener (`*:443`) shared by three apache2 processes. Take the lowest PID, 1201, as the candidate master and confirm it in step 2. An empty UDP result is good: nothing holds `udp/443`.
 
@@ -767,8 +769,8 @@ grep -v ENOENT /tmp/apache-open.txt | grep -oE '"/etc[^"]+"' | sort -u
 **Goal:** find where this process writes its logs right now.
 
 ```bash
-journalctl -u apache2 -n 20 --no-pager        # what systemd and stdout/stderr captured
-journalctl _PID=2210 -n 20 --no-pager          # by PID (when the unit is unclear)
+sudo journalctl -u apache2 -n 20 --no-pager   # what systemd and stdout/stderr captured
+sudo journalctl _PID=2210 -n 20 --no-pager     # by PID (when the unit is unclear)
 sudo ls -l /proc/1201/fd/1 /proc/1201/fd/2 /proc/2210/fd/1   # where stdout/stderr point
 sudo lsof -nP -p 1201 | grep -E '\.log|/log/'  # log files the process holds open
 # Files written in the last 15 minutes: "where is it logging right now?"
@@ -1176,7 +1178,7 @@ docker compose -p PROJECT logs --tail 100 SERVICE   # one Compose service (by pr
 docker service logs --tail 100 -f SERVICE           # all tasks of a Swarm service, merged
 docker info --format '{{.LoggingDriver}}'           # json-file (default), local, journald...
 docker inspect -f '{{.LogPath}}' CONTAINER          # the json-file on disk
-journalctl CONTAINER_NAME=CONTAINER                  # when the driver is journald
+sudo journalctl CONTAINER_NAME=CONTAINER             # when the driver is journald
 ```
 
 ```
@@ -2348,7 +2350,7 @@ sudo launchctl bootout system/LABEL                     # system daemon
 **Goal:** be sure this is a real port conflict (errno 98) and not a permissions or address problem that looks similar.
 
 ```bash
-journalctl -u UNIT -n 30 --no-pager           # systemd services
+sudo journalctl -u UNIT -n 30 --no-pager      # systemd services
 docker logs --tail 30 CONTAINER               # containers that started then failed
 # For a docker run / compose / installer failure, the error is on your terminal
 ```
@@ -2641,6 +2643,24 @@ LISTEN 0      100        127.0.0.1:8080      0.0.0.0:*    users:(("java",pid=278
 
 **Goal:** separate "the app doesn't answer on its LAN address" from "the network path is blocked".
 
+Start here: on the server, ask the app on its LAN address, then on loopback, and let curl show each step.
+
+```bash
+curl -v -o /dev/null http://192.0.2.10:8080/   # look for "Connected to" and the "< HTTP/" line
+curl -v -o /dev/null http://127.0.0.1:8080/    # the same through loopback, to compare
+```
+
+- `-v` prints what curl does: lines starting with `*` are curl's own steps, `>` is what it sent, `<` is what came back. `-o /dev/null` throws the page away, so only those lines are left.
+- `* Connected to 192.0.2.10 (192.0.2.10) port 8080` means the TCP connection worked. A `< HTTP/1.1 200` line (or any other status) means the app answered.
+- `Connection refused` or `timed out` in place of "Connected to" means nothing answered on that address. If curl prints `Trying` and then nothing, press Ctrl-C: the packets are dropped, and curl would wait about two minutes.
+- The `% Total % Received` table is curl's progress meter. Ignore it; `-s` below hides it.
+
+To print only the lines that matter, two per test:
+
+- `-s`: no progress meter.
+- `2>&1`: `-v` writes to stderr; this sends it into the pipe so `grep` can read it.
+- `grep -E 'Connected|HTTP/|refused|timed out'`: keeps the connect line, the status line and the two failure messages.
+
 ```bash
 curl -sv http://192.0.2.10:8080/ -o /dev/null 2>&1 | grep -E 'Connected|HTTP/|refused|timed out'
 curl -sv http://127.0.0.1:8080/ -o /dev/null 2>&1 | grep -E 'Connected|HTTP/|refused|timed out'
@@ -2745,6 +2765,18 @@ net.ipv4.conf.all.rp_filter = 2
 ### Step 7 — Confirm the right application answers
 
 **Goal:** make sure that once packets flow, the response is the expected app and not a default vhost or another service.
+
+Start here: ask for the site by its name, the way the proxy or a browser will, and read the headers that come back.
+
+```bash
+curl -v -o /dev/null -H 'Host: app.example.com' http://192.0.2.10:8080/   # read the "< " lines: status, Server, Set-Cookie
+```
+
+- `-H 'Host: app.example.com'` sends the site's name while connecting to the IP, so the server picks the same vhost a real visitor gets.
+- The lines starting with `<` are the response. The first is the status (`< HTTP/1.1 200`). `Server` names the software, `Location` is where a redirect points, and `Set-Cookie` often gives the app away (a `JSESSIONID` cookie is Java's).
+- The `% Total % Received` table is curl's progress meter. Ignore it.
+
+To print only those four header lines: `-s` hides the progress meter, `2>&1` sends the `-v` lines (stderr) into the pipe, and `grep -E '^< (HTTP|Server|Location|Set-Cookie)'` keeps the status, `Server`, `Location` and `Set-Cookie` lines.
 
 ```bash
 curl -sv -H 'Host: app.example.com' http://192.0.2.10:8080/ -o /dev/null 2>&1 | grep -E '^< (HTTP|Server|Location|Set-Cookie)'
@@ -2901,7 +2933,7 @@ cat /proc/48891/cgroup
 
 ```bash
 systemctl show crm-worker.service -p Restart -p RestartUSec -p NRestarts -p TriggeredBy
-journalctl -u crm-worker.service --since '-30 min' --no-pager | tail -6
+sudo journalctl -u crm-worker.service --since '-30 min' --no-pager | tail -6
 systemctl list-dependencies --reverse crm-worker.service --no-pager
 systemctl list-timers --all --no-pager | grep -i crm
 ```
@@ -2953,7 +2985,7 @@ restart=unless-stopped project=metabase swarm=
 
 ```bash
 sudo grep -rIn -E 'crm|server\.js|pm2|3001' /etc/cron* /var/spool/cron/crontabs 2>/dev/null
-journalctl --since '-30 min' -o short-iso --no-pager | grep -iE 'CRON|ansible|puppet|salt|pm2' | tail
+sudo journalctl --since '-30 min' -o short-iso --no-pager | grep -iE 'CRON|ansible|puppet|salt|pm2' | tail
 systemctl list-timers --all --no-pager
 ps -eo pid,cmd | grep -E '[p]uppet|[s]alt-minion|[c]hef-client|[a]nsible-pull'
 ```

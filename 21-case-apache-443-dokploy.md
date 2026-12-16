@@ -303,6 +303,9 @@ $ sudo fuser -v 80/tcp 443/tcp 3000/tcp
 
 **What it means:**
 
+→ `'( sport = :80 or sport = :443 or sport = :3000 )'` keeps only sockets whose local port is 80,
+443 or 3000; keep the quotes.
+
 → `IPv6 ... *:80`: one IPv6 socket accepting both IPv4 and IPv6 (dual-stack). Moving Apache off
 IPv4 alone would not free the port; the socket must go.
 
@@ -1203,10 +1206,10 @@ errors during the cutover.
 **Goal:** see when Apache was started, reloaded or restarted, and by what.
 
 ```bash
-journalctl -u apache2 --since '30 days ago' --no-pager | tail -n 8
-journalctl -u apache2 --since '30 days ago' --no-pager | grep -c 'Reloaded'
+sudo journalctl -u apache2 --since '30 days ago' --no-pager | tail -n 8
+sudo journalctl -u apache2 --since '30 days ago' --no-pager | grep -c 'Reloaded'
 # not -p warning: an app's stdout/stderr lands in the journal at priority "info" by default
-journalctl -u php8.3-fpm -u api-node --since '7 days ago' --no-pager | grep -iE 'error|warn' | tail -n 5
+sudo journalctl -u php8.3-fpm -u api-node --since '7 days ago' --no-pager | grep -iE 'error|warn' | tail -n 5
 ```
 
 ```
@@ -2475,7 +2478,7 @@ sudo a2ensite 000-internal-default shop.example.com-internal api.example.com-int
 sudo apache2ctl configtest
 sudo apache2ctl -S 2>&1 | grep -A6 '8081'
 sudo systemctl reload apache2          # = apachectl graceful on Ubuntu
-journalctl -u apache2 -n 2 --no-pager
+sudo journalctl -u apache2 -n 2 --no-pager
 ```
 
 ```
@@ -2585,7 +2588,7 @@ sudo sed -i.bak 's#127\.0\.0\.1:3000#127.0.0.1:3001#g' \
 sudo apache2ctl configtest && sudo systemctl restart api-node && sudo systemctl reload apache2
 sudo ss -ltnp '( sport = :3000 or sport = :3001 )'
 curl -s -o /dev/null -w '%{http_code}\n' --resolve api.example.com:443:192.0.2.10 https://api.example.com/v1/health
-journalctl -u api-node -n 3 --no-pager
+sudo journalctl -u api-node -n 3 --no-pager
 ```
 
 ```
@@ -4399,7 +4402,7 @@ sudo grep '06/Oct/2026:09:12:4' /var/log/apache2/api_access.log | grep '203.0.11
 # 3. Apache's error for it
 sudo grep 'Oct 06 09:12:4' /var/log/apache2/api_error.log | tail -n 3
 # 4. the backend at that time
-journalctl -u api-node --since '2026-10-06 09:12:30' --until '2026-10-06 09:13:00' --no-pager
+sudo journalctl -u api-node --since '2026-10-06 09:12:30' --until '2026-10-06 09:13:00' --no-pager
 ```
 
 ```

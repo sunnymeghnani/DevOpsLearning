@@ -133,7 +133,7 @@ zgrep -h -A1 'Start-Date' /var/log/apt/history.log* | grep Commandline | tail
 
 # Reboots and the running kernel
 last -x reboot | head -5
-journalctl --list-boots --no-pager | tail -5
+sudo journalctl --list-boots --no-pager | tail -5
 uname -r
 
 # Config files changed in the last day
@@ -1544,7 +1544,7 @@ whether it was the whole host or a cgroup limit.
 ```bash
 sudo journalctl -k --since today --no-pager | grep -iE 'out of memory|oom-kill|killed process'
 systemctl list-units --failed --no-pager
-journalctl -u systemd-oomd --since today --no-pager | tail     # only where systemd-oomd is enabled
+sudo journalctl -u systemd-oomd --since today --no-pager | tail     # only where systemd-oomd is enabled
 docker inspect -f '{{.Name}} OOMKilled={{.State.OOMKilled}} Exit={{.State.ExitCode}} Restarts={{.RestartCount}}' $(docker ps -aq)
 grep -E '^(max|oom|oom_kill) ' /sys/fs/cgroup/system.slice/docker-$CID.scope/memory.events
 ```
@@ -2017,8 +2017,26 @@ Processes stuck in state D → Step D3.
 **Goal:** list the tasks stuck in uninterruptible sleep and find what kernel
 code they are waiting in.
 
+Start here: list the tasks in D state (uninterruptible sleep) right now.
+
 ```bash
-ps -eo state,pid,ppid,wchan:32,etime,cmd | awk 'NR==1 || $1 ~ /^D/'
+ps -eo state,pid,cmd | grep '^D'   # stuck waiting on disk or NFS
+```
+
+- One line per task in D state: the state letter, the PID and the command. Names in `[brackets]` are kernel threads.
+- On a busy disk a few D tasks come and go. The same PIDs on every run, for minutes, are stuck. No lines at all means none right now: run it a few times.
+
+To see what each one waits on, and since when:
+
+- `sudo`: a normal user sees the wait channel of their own processes only; the others show `-`.
+- `ppid`: the parent's PID (who started it).
+- `wchan:32`: the kernel function the task sleeps in, 32 characters wide so the name is not cut.
+- `etime`: how long the process has been running (not how long it has been stuck).
+- `awk 'NR==1 || $1 ~ /^D/'`: keeps the header row and the lines whose first column starts with `D`.
+- `/proc/PID/stack` and the sysrq `w` line show the whole kernel stack (below).
+
+```bash
+sudo ps -eo state,pid,ppid,wchan:32,etime,cmd | awk 'NR==1 || $1 ~ /^D/'
 sudo cat /proc/PID/stack                  # kernel stack of one stuck task
 # Dump all blocked tasks with stacks into the kernel log (read-only), then read them
 echo w | sudo tee /proc/sysrq-trigger > /dev/null
@@ -2061,6 +2079,23 @@ section 11 and section 14. RAID → Step D7.
 
 **Goal:** rule out a nearly full or exhausted filesystem as the cause of slow
 writes.
+
+Start here: how full each filesystem is.
+
+```bash
+df -h   # Use% per filesystem; above ~90% is a finding
+```
+
+- One row per mounted filesystem. Read `Use%` and `Mounted on`: the row for the disk that is slow is the one that counts.
+- `tmpfs`, `devtmpfs`, `overlay` and `/dev/loop` rows (snap packages, always 100%) are not disks you write data to. The `-x` form below hides them.
+
+The same table without that noise, plus inodes and fragmentation:
+
+- `-T`: adds a `Type` column (ext4, xfs...).
+- `-x TYPE`: hides filesystems of that type: `tmpfs` and `devtmpfs` live in memory, `squashfs` is a snap image, `overlay` is a container's layers. Alpine's BusyBox `df` has no `-x`; use plain `df -h` there.
+- `df -i`: counts inodes (one per file) instead of bytes.
+- `e4defrag -c` and `xfs_db -r -c frag`: read-only fragmentation scores for ext4 and XFS.
+- `docker system df`: the space Docker's images, containers, volumes and build cache use.
 
 ```bash
 df -hT -x tmpfs -x devtmpfs -x squashfs -x overlay      # squashfs = snap loop devices
@@ -2739,6 +2774,7 @@ IdleWorkers: 0
 
 **What it means:**
 
+- `'( sport = :443 or sport = :8000 )'` keeps only sockets whose local port is 443 or 8000 (`dport` is the remote port, as in the database line); keep the quotes.
 - Port 443 (Apache): `Recv-Q` 512 is one more than the backlog `Send-Q` 511, which is how a full accept queue looks (the kernel admits backlog + 1 before it overflows), and `ListenOverflows` keeps rising. The kernel drops new connection attempts; clients retry after 1 s, 3 s and so on. Users see slow or failed page loads even though the server's CPU might be idle.
 - All 150 Apache workers are busy and none idle, and the error log says so explicitly (AH00161 for prefork, AH00484 for the event MPM; grepping for the text "reached MaxRequestWorkers" catches every MPM). Each prefork worker handles one request; if requests are slow (waiting on the database), workers run out.
 - 20 connections to PostgreSQL, all active, equal to the app's pool size of 20: every connection is busy and other requests wait **inside the app** for a free one. That wait does not appear in any OS metric, only in the app's logs ("timeout waiting for connection from pool", HikariCP's "Connection is not available, request timed out").
@@ -3141,7 +3177,7 @@ systemctl list-timers --all --no-pager
 ls /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly
 grep -hvE '^\s*(#|$)' /etc/crontab /etc/cron.d/* 2>/dev/null
 for u in $(cut -d: -f1 /etc/passwd); do sudo crontab -l -u "$u" 2>/dev/null | grep -vE '^\s*(#|$)' | sed "s/^/$u: /"; done
-journalctl -u cron --since "2026-10-03 01:55" --until "2026-10-03 02:15" --no-pager    # RHEL: -u crond
+sudo journalctl -u cron --since "2026-10-03 01:55" --until "2026-10-03 02:15" --no-pager    # RHEL: -u crond
 # Containers and clusters schedule work too
 kubectl get cronjobs -A
 ```
@@ -3193,11 +3229,11 @@ dependencies).
 **Goal:** read everything the system logged in the slow window.
 
 ```bash
-journalctl --since "2026-10-03 02:00" --until "2026-10-03 02:30" -p warning --no-pager
-journalctl --since "2026-10-03 02:00" --until "2026-10-03 02:30" -o short-precise --no-pager | less
-journalctl -k --since "2026-10-03 02:00" --until "2026-10-03 02:30" --no-pager       # kernel only
-journalctl -b -1 -p err --no-pager | tail -30            # the previous boot, if it rebooted
-journalctl --list-boots --no-pager | tail -3             # only one boot listed = journal not persistent
+sudo journalctl --since "2026-10-03 02:00" --until "2026-10-03 02:30" -p warning --no-pager
+sudo journalctl --since "2026-10-03 02:00" --until "2026-10-03 02:30" -o short-precise --no-pager | less
+sudo journalctl -k --since "2026-10-03 02:00" --until "2026-10-03 02:30" --no-pager  # kernel only
+sudo journalctl -b -1 -p err --no-pager | tail -30       # the previous boot, if it rebooted
+sudo journalctl --list-boots --no-pager | tail -3        # only one boot listed = journal not persistent
 ```
 
 ```
@@ -3497,7 +3533,7 @@ changes nothing. The chain shows which wait matters.
 **Goal:** read the slow unit's own log for this boot.
 
 ```bash
-journalctl -b -u systemd-networkd-wait-online.service --no-pager
+sudo journalctl -b -u systemd-networkd-wait-online.service --no-pager
 networkctl
 cat /etc/netplan/*.yaml
 ```
