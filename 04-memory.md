@@ -38,8 +38,8 @@ Swap *usage* alone (from `free`) is not a problem; swap *activity* is.
 ```bash
 ps aux --sort=-%mem | head -15          # top consumers by RSS
 top                                     # then press M
-smem -tk                                # PSS view — fair shared-memory accounting
-pmap -x 1234 | tail -5                  # memory map + total for one process
+sudo smem -tk                           # PSS view — fair shared-memory accounting
+sudo pmap -x 1234 | tail -5             # memory map + total for one process
 cat /proc/1234/status | grep -E "Vm|Rss" # VmRSS (real), VmSwap, VmSize (virtual)
 ```
 Notes:
@@ -62,8 +62,8 @@ When memory truly runs out, the kernel kills the process with the highest
 oom_score. The evidence is in the kernel log:
 
 ```bash
-dmesg -T | grep -iE "out of memory|oom|killed process"
-journalctl -k | grep -i oom
+sudo dmesg -T | grep -iE "out of memory|oom|killed process"   # Alpine: doas dmesg, no -T (BusyBox)
+sudo journalctl -k | grep -i oom
 ```
 ```
 [Tue Aug  4 03:12:44 2026] Out of memory: Killed process 2134 (java)
@@ -74,7 +74,7 @@ That's your smoking gun — the app didn't "crash", the kernel killed it.
 Inspect / influence OOM choices:
 ```bash
 cat /proc/1234/oom_score               # likelihood of being chosen
-echo -1000 > /proc/1234/oom_score_adj  # protect a critical process (careful)
+echo -1000 | sudo tee /proc/1234/oom_score_adj  # protect a critical process (careful)
 ```
 systemd services: `OOMScoreAdjust=`, and check `systemctl status` — it will say
 `oom-kill` / `Result: oom-kill` for killed units.
@@ -100,7 +100,7 @@ Useful fields:
 
 ### Slab — kernel object memory ("missing" memory)
 ```bash
-slabtop -o | head -15          # biggest kernel caches (dentry/inode caches often huge)
+sudo slabtop -o | head -15     # biggest kernel caches (dentry/inode caches often huge)
 cat /proc/meminfo | grep Slab
 ```
 Huge dentry cache from workloads that scan millions of files is normal and
@@ -108,7 +108,7 @@ reclaimable; it drains under pressure.
 
 ### Drop caches (diagnostic only — brief perf hit, safe otherwise)
 ```bash
-sync; echo 3 > /proc/sys/vm/drop_caches   # confirm cache is what's using RAM
+sync; echo 3 | sudo tee /proc/sys/vm/drop_caches   # confirm cache is what's using RAM
 ```
 
 ### Swap configuration
@@ -116,7 +116,7 @@ sync; echo 3 > /proc/sys/vm/drop_caches   # confirm cache is what's using RAM
 swapon --show                  # active swap devices/files
 sysctl vm.swappiness           # 0..100 tendency to swap (60 default; DBs often 1-10)
 # add emergency swap (temporary relief on a swapless box):
-fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 ```
 
 ### Huge pages / NUMA (databases, big-memory hosts)
@@ -131,12 +131,12 @@ numastat -m                     # per-node memory stats
 ## Decision tree: "memory problems"
 
 ```
-Process disappeared?        → dmesg -T | grep -i oom   → found: reduce usage/add RAM/limit others
-                                                       → not found: app crashed on its own → its logs
+Process disappeared?        → sudo dmesg -T | grep -i oom → found: reduce usage/add RAM/limit others
+                                                          → not found: app crashed on its own → its logs
 Box slow + high wa/si/so?   → thrashing → ps --sort=-%mem → stop/limit the hog; check swappiness
 "Cannot allocate memory"?   → free -h (available≈0?) → also check ulimit -v and overcommit
                             → fork failing with free RAM? → pid limit: cat /proc/sys/kernel/pid_max,
                               threads: ulimit -u, cgroup pids.max
-Memory "missing"            → tmpfs? df -h | grep tmpfs → slab? slabtop → hugepages? grep Huge /proc/meminfo
+Memory "missing"            → tmpfs? df -h | grep tmpfs → slab? sudo slabtop → hugepages? grep Huge /proc/meminfo
 (ps doesn't add up)?
 ```

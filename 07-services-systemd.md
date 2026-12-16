@@ -9,14 +9,14 @@ service enabled, timer/cron didn't run.
 
 ```bash
 systemctl status nginx                # state, PID, last log lines — start here
-systemctl start|stop|restart nginx
-systemctl reload nginx                # re-read config without dropping connections
-systemctl enable --now nginx          # enable at boot AND start now
-systemctl disable --now nginx
+sudo systemctl start|stop|restart nginx
+sudo systemctl reload nginx           # re-read config without dropping connections
+sudo systemctl enable --now nginx     # enable at boot AND start now
+sudo systemctl disable --now nginx
 systemctl is-active nginx ; systemctl is-enabled nginx
 systemctl list-units --type=service --state=running
 systemctl --failed                    # ALL failed units — great morning check
-systemctl reset-failed nginx          # clear failed state / restart-limit counter
+sudo systemctl reset-failed nginx     # clear failed state / restart-limit counter
 ```
 
 Reading `systemctl status`:
@@ -34,8 +34,8 @@ Reading `systemctl status`:
 
 Always pair with:
 ```bash
-journalctl -xeu app.service           # the WHY behind the failure
-journalctl -u app.service -f          # watch while you retry
+sudo journalctl -xeu app.service      # the WHY behind the failure
+sudo journalctl -u app.service -f     # watch while you retry
 ```
 
 ## 2. Unit files — what is this service actually configured to do?
@@ -50,8 +50,8 @@ systemd-analyze verify app.service    # syntax check a unit
 Locations: `/etc/systemd/system/` (yours, wins) → `/run/systemd/system` →
 `/usr/lib/systemd/system/` (package default). Override safely:
 ```bash
-systemctl edit app.service            # creates a drop-in override
-systemctl daemon-reload               # REQUIRED after any manual unit edit
+sudo systemctl edit app.service       # creates a drop-in override
+sudo systemctl daemon-reload          # REQUIRED after any manual unit edit
 ```
 Forgot `daemon-reload`? systemd warns: "unit file changed on disk".
 
@@ -63,7 +63,7 @@ systemd-analyze blame                 # slowest units
 systemd-analyze critical-chain        # dependency chain that gated boot
 systemctl list-jobs                   # jobs stuck right now (e.g. waiting on a mount)
 systemctl get-default                 # boot target (multi-user vs graphical)
-systemctl set-default multi-user.target
+sudo systemctl set-default multi-user.target
 last -x reboot | head                 # reboot history
 ```
 Classic hang: a broken `/etc/fstab` entry blocks boot for 90s+ ("A start job is
@@ -74,17 +74,17 @@ verify with `findmnt --verify`.
 
 ```bash
 systemctl list-timers --all           # every timer, last run, next run
-journalctl -u backup.timer -u backup.service
-systemd-run --on-active=30s /bin/touch /tmp/proof   # ad-hoc scheduled run
+sudo journalctl -u backup.timer -u backup.service
+sudo systemd-run --on-active=30s /bin/touch /tmp/proof # ad-hoc scheduled run
 ```
 
 ## 5. Classic cron (still everywhere)
 
 ```bash
-crontab -l ; crontab -l -u appuser    # user crontabs
+crontab -l ; sudo crontab -l -u appuser   # user crontabs
 ls /etc/cron.d/ /etc/cron.{daily,hourly,weekly,monthly}/
 cat /etc/crontab
-grep CRON /var/log/syslog | tail      # did it fire? (RHEL: /var/log/cron)
+sudo grep CRON /var/log/syslog | tail # did it fire? (RHEL: /var/log/cron)
 ```
 Cron didn't do what you expected — usual causes:
 
@@ -107,9 +107,9 @@ chkconfig --list                      # RHEL6-era enablement
 ```
 systemctl status svc
 ├── status=203/EXEC        → bad path/permissions on ExecStart binary
-├── status=1..n/FAILURE    → journalctl -xeu svc + app's own log → config error? port taken?
-│                            (port taken: ss -tlnp sport = :PORT)
-├── auto-restart loop      → journalctl -u svc | tail -100 → fix root cause → reset-failed
+├── status=1..n/FAILURE    → sudo journalctl -xeu svc + app's own log → config error? port taken?
+│                            (port taken: sudo ss -tlnp sport = :PORT)
+├── auto-restart loop      → sudo journalctl -u svc | tail -100 → fix root cause → reset-failed
 ├── timeout                → app not signalling readiness: wrong Type= (simple vs forking vs notify)
-└── "changed on disk"      → systemctl daemon-reload, retry
+└── "changed on disk"      → sudo systemctl daemon-reload, retry
 ```

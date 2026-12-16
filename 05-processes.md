@@ -19,7 +19,7 @@ ps -eo pid,ppid,user,stat,etime,rss,cmd --sort=-etime | head    # oldest first
 
 Useful `ps` output selectors:
 ```bash
-ps -o pid,stat,wchan:20,cmd -p 1234     # STAT + what kernel func it's waiting in
+sudo ps -o pid,stat,wchan:20,cmd -p 1234 # STAT + what kernel func it's waiting in
 ps -eo state,pid,cmd | awk '$1=="D"'    # all uninterruptible (I/O-stuck) processes
 ps -eo state,pid,cmd | awk '$1=="Z"'    # all zombies
 ```
@@ -65,7 +65,7 @@ nginx USR1 reopens logs).
 ```bash
 nice -n 19 ./batchjob.sh       # start at lowest priority
 renice -n 10 -p 1234           # lower priority of a running process
-renice -n -5 -p 1234           # raise priority (root only for negative)
+sudo renice -n -5 -p 1234      # raise priority (root only for negative)
 ionice -c3 -p 1234             # idle-class disk I/O (backups that hurt prod)
 ionice -c2 -n0 -p 1234         # best-effort, highest
 ```
@@ -75,11 +75,30 @@ ionice -c2 -n0 -p 1234         # best-effort, highest
 ## 4. What is this process doing? (tracing)
 
 ### `strace` — system calls (slows target ~10-100x; use briefly)
+Start here: attach to the running process and watch its system calls.
+
 ```bash
-strace -p 1234                       # attach live (Ctrl-C detaches)
-strace -f -tt -T -s 200 -p 1234      # follow forks, timestamps, syscall durations
-strace -c -p 1234                    # summary table: which syscalls, how much time
-strace -e trace=network -p 1234      # only network syscalls
+sudo strace -p 1234                  # attach live (Ctrl-C detaches)
+```
+
+- One line per system call: its name, its arguments, `=` and the result. `= -1 ENOENT (No such file or directory)` is a failed call.
+- A line that stops before `=` is a call still waiting, for example `read(` or `connect(`. Ctrl-C detaches; the process keeps running.
+- `sudo`: attaching to another user's process needs root everywhere. On Ubuntu, Fedora and Alpine (Yama `ptrace_scope` = 1) it is needed even for your own process, unless strace started it.
+- strace is installed by default on Ubuntu only: `sudo apt install strace`, `sudo dnf install strace`, `doas apk add strace`.
+
+More detail, a summary, or a program from its start (`./app` runs as you: no sudo):
+
+- `-f`: follow child processes and threads too.
+- `-tt`: a time stamp with microseconds at the start of each line.
+- `-T`: the time spent in each call, in `<...>` at the end of the line.
+- `-s 200`: show up to 200 characters of each string argument (the default is 32).
+- `-c`: no lines; a table of calls, counts and time when you press Ctrl-C.
+- `-e trace=network`: only network calls. `-o FILE`: write the trace to a file.
+
+```bash
+sudo strace -f -tt -T -s 200 -p 1234 # follow forks, timestamps, syscall durations
+sudo strace -c -p 1234               # summary table: which syscalls, how much time
+sudo strace -e trace=network -p 1234 # only network syscalls
 strace -e trace=open,openat,stat ./app   # which files it tries to open (great for
                                           # "config not found" / "permission denied")
 strace -o /tmp/trace.txt ./app       # trace from launch into a file
@@ -93,26 +112,27 @@ Typical diagnoses:
 
 ### `ltrace` — library calls (malloc, str*, SSL_*)
 ```bash
-ltrace -p 1234
+sudo ltrace -p 1234
 ltrace -c ./app
 ```
 
 ### `lsof` — open files, sockets, everything
+`sudo`: without it lsof shows only your own processes' files. Alpine's BusyBox `lsof` takes no options: `doas lsof` lists every open file (PID, program, file); filter it with grep.
 ```bash
-lsof -p 1234                   # all files/sockets one process has open
-lsof -i :8080                  # who owns port 8080
-lsof -i TCP -s TCP:ESTABLISHED # established TCP by process
-lsof /var/log/app.log          # who has this file open
-lsof +D /data                  # everything open under a directory (slow)
-lsof -u appuser                # by user
-lsof -p 1234 | wc -l           # fd count → compare to limit (fd leak?)
+sudo lsof -p 1234              # all files/sockets one process has open
+sudo lsof -i :8080             # who owns port 8080
+sudo lsof -i TCP -s TCP:ESTABLISHED # established TCP by process
+sudo lsof /var/log/app.log     # who has this file open
+sudo lsof +D /data             # everything open under a directory (slow)
+sudo lsof -u appuser           # by user
+sudo lsof -p 1234 | wc -l      # fd count → compare to limit (fd leak?)
 ```
 
 ### File descriptor limits ("Too many open files")
 ```bash
 ulimit -n                              # limit of YOUR shell
 cat /proc/1234/limits | grep files     # limit of the RUNNING process (what matters)
-ls /proc/1234/fd | wc -l               # current fd count
+sudo ls /proc/1234/fd | wc -l          # current fd count
 ```
 Raise: systemd unit → `LimitNOFILE=65535`; PAM → `/etc/security/limits.conf`.
 Note: a systemd service ignores limits.conf — it takes limits from the unit file.
@@ -120,21 +140,21 @@ Note: a systemd service ignores limits.conf — it takes limits from the unit fi
 ### `/proc/<pid>/` — direct inspection
 ```bash
 cat /proc/1234/cmdline | tr '\0' ' '   # exact command line
-readlink /proc/1234/cwd                # working directory
-readlink /proc/1234/exe                # actual binary ("(deleted)" = updated on disk
+sudo readlink /proc/1234/cwd           # working directory
+sudo readlink /proc/1234/exe           # actual binary ("(deleted)" = updated on disk
                                        #   but old version still running → restart!)
-cat /proc/1234/environ | tr '\0' '\n'  # environment variables
-cat /proc/1234/stack                   # kernel stack — WHERE a D-state proc is stuck
-ls -l /proc/1234/fd                    # every open fd and what it points to
+sudo cat /proc/1234/environ | tr '\0' '\n' # environment variables
+sudo cat /proc/1234/stack              # kernel stack — WHERE a D-state proc is stuck
+sudo ls -l /proc/1234/fd               # every open fd and what it points to
 ```
 
 ### Stack dumps for hung apps
 ```bash
-cat /proc/1234/task/*/stack            # kernel-side stacks of all threads
-gdb -p 1234 -batch -ex "thread apply all bt"   # userspace stacks (pauses briefly)
-jstack 1234                            # JVM thread dump
+sudo cat /proc/1234/task/*/stack       # kernel-side stacks of all threads
+sudo gdb -p 1234 -batch -ex "thread apply all bt" # userspace stacks (pauses briefly)
+sudo -u appuser jstack 1234            # JVM thread dump (as the JVM's own user)
 kill -3 <jvm-pid>                      # JVM: dump threads to stdout/log (harmless)
-py-spy dump --pid 1234                 # Python stack without stopping it
+sudo py-spy dump --pid 1234            # Python stack without stopping it
 ```
 
 ---
@@ -155,9 +175,9 @@ disown -h %1                   # forgot nohup? detach an already-running job
 
 | Question | Command |
 |----------|---------|
-| Who is using port 443? | `ss -tlnp sport = :443` or `lsof -i :443` |
+| Who is using port 443? | `sudo ss -tlnp sport = :443` or `sudo lsof -i :443` |
 | Why can't I kill PID? | `ps -o stat= -p PID` → D = I/O hang, Z = kill the parent |
-| What files does it read? | `strace -e trace=openat -p PID` |
-| Is the running binary stale? | `readlink /proc/PID/exe` → "(deleted)" = yes, restart |
-| Is it leaking fds? | `ls /proc/PID/fd | wc -l` vs `grep files /proc/PID/limits` |
-| What's it waiting on? | `cat /proc/PID/stack`, `strace -p PID` |
+| What files does it read? | `sudo strace -e trace=openat -p PID` |
+| Is the running binary stale? | `sudo readlink /proc/PID/exe` → "(deleted)" = yes, restart |
+| Is it leaking fds? | `sudo ls /proc/PID/fd | wc -l` vs `grep files /proc/PID/limits` |
+| What's it waiting on? | `sudo cat /proc/PID/stack`, `sudo strace -p PID` |

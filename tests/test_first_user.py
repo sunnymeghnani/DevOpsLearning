@@ -26,7 +26,9 @@ import avail_content as C  # noqa: E402
 import command_decoder as cd  # noqa: E402
 
 # module files the mtr, sudo and sshd rules run over; each batch adds its own
-GUARDED: list[str] = ["19-cheatsheet.md", "21-case-apache-443-dokploy.md", "22-playbook-ports-inventory.md",
+GUARDED: list[str] = ["01-storage-disk.md", "02-network.md", "03-cpu-performance.md", "04-memory.md",
+                      "05-processes.md", "06-logs-journal.md", "07-services-systemd.md", "08-dns.md",
+                      "09-ssh-remote-access.md", "19-cheatsheet.md","21-case-apache-443-dokploy.md", "22-playbook-ports-inventory.md",
                       "23-playbook-slow-system.md", "24-playbook-network-speed.md", "25-playbook-site-down.md",
                       "26-playbook-containers-k8s.md"]
 # files outside 01 to 26 that only the mtr rule checks (Task 9)

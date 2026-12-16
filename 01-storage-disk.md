@@ -39,10 +39,10 @@ Filesystem      Inodes  IUsed  IFree IUse% Mounted on
 Answers "*what* is filling the disk".
 
 ```bash
-du -sh /var/*                          # size of each dir under /var
-du -sh /var/log                        # total size of one dir
-du -ah /var/log | sort -rh | head -20  # 20 biggest files/dirs under /var/log
-du -xh --max-depth=1 / | sort -rh      # top-level usage, -x = don't cross filesystems
+sudo du -sh /var/*                     # size of each dir under /var
+sudo du -sh /var/log                   # total size of one dir
+sudo du -ah /var/log | sort -rh | head -20 # 20 biggest files/dirs under /var/log
+sudo du -xh --max-depth=1 / | sort -rh # top-level usage, -x = don't cross filesystems
 ```
 
 Example:
@@ -55,8 +55,8 @@ $ du -sh /var/* 2>/dev/null | sort -rh | head -5
 
 ### `ncdu` — interactive du (if installed)
 ```bash
-ncdu /            # browse disk usage with arrow keys, delete with 'd'
-ncdu -x /         # stay on one filesystem
+sudo ncdu /       # browse disk usage with arrow keys, delete with 'd'
+sudo ncdu -x /    # stay on one filesystem
 ```
 
 ### Deleted-but-open files (classic trap)
@@ -64,8 +64,8 @@ ncdu -x /         # stay on one filesystem
 space isn't freed until the process closes it.
 
 ```bash
-lsof +L1                       # list open files with link count 0 (deleted)
-lsof | grep deleted            # alternative
+sudo lsof +L1                  # list open files with link count 0 (deleted)
+sudo lsof | grep deleted       # alternative (Alpine: doas lsof | grep deleted; BusyBox lsof takes no options)
 ```
 Example:
 ```
@@ -73,15 +73,15 @@ $ lsof +L1
 COMMAND  PID USER  FD  TYPE DEVICE SIZE/OFF NLINK NODE NAME
 java    2134 app   4w  REG  202,1  21474836480  0  131 /var/log/app.log (deleted)
 ```
-Fix: restart/reload the process (`systemctl restart app`), or truncate via
-`> /proc/2134/fd/4`. **Never `rm` an active log — `truncate -s 0 file` instead.**
+Fix: restart/reload the process (`sudo systemctl restart app`), or truncate via
+`sudo truncate -s 0 /proc/2134/fd/4`. **Never `rm` an active log — `truncate -s 0 file` instead.**
 
 ### Finding big/old files fast
 ```bash
-find / -xdev -type f -size +1G                      # files over 1 GB
-find /var/log -type f -mtime +30 -name "*.gz"       # compressed logs older than 30 days
-find /tmp -type f -atime +7 -delete                 # (careful) purge old tmp files
-truncate -s 0 /var/log/huge.log                     # empty a file safely, keeps fd valid
+sudo find / -xdev -type f -size +1G                 # files over 1 GB
+sudo find /var/log -type f -mtime +30 -name "*.gz"  # compressed logs older than 30 days
+sudo find /tmp -type f -atime +7 -delete            # (careful) purge old tmp files
+sudo truncate -s 0 /var/log/huge.log                # empty a file safely, keeps fd valid
 ```
 
 ---
@@ -109,17 +109,17 @@ xvdf    202:80   0  500G  0 disk            ← attached but NOT partitioned/mou
 
 ### `blkid` — UUIDs and filesystem types
 ```bash
-blkid                          # UUID + TYPE of every formatted device
-blkid /dev/xvdf1
+sudo blkid                     # UUID + TYPE of every formatted device
+sudo blkid /dev/xvdf1
 ```
 Use UUIDs in `/etc/fstab` — device names (`/dev/sdX`) can change across reboots,
 especially on AWS (NVMe renaming).
 
 ### `fdisk` / `parted` — partition tables
 ```bash
-fdisk -l                       # list all disks and partition tables (read-only)
-parted -l                      # same, also shows GPT labels
-fdisk /dev/xvdf                # INTERACTIVE — modifies partition table, be careful
+sudo fdisk -l                  # list all disks and partition tables (read-only)
+sudo parted -l                 # same, also shows GPT labels
+sudo fdisk /dev/xvdf           # INTERACTIVE — modifies partition table, be careful
 ```
 
 ### `mount` / `findmnt` / `umount`
@@ -128,23 +128,23 @@ findmnt                        # tree of all mounts (nicer than plain `mount`)
 findmnt /data                  # details of a single mountpoint
 findmnt --verify               # sanity-check /etc/fstab (catch typos BEFORE reboot!)
 mount | grep nfs               # show NFS mounts
-mount -o remount,rw /          # remount read-only root as read-write
-mount /dev/xvdf1 /data         # manual mount
-umount /data                   # unmount; fails with "target is busy" if in use
+sudo mount -o remount,rw /     # remount read-only root as read-write
+sudo mount /dev/xvdf1 /data    # manual mount
+sudo umount /data              # unmount; fails with "target is busy" if in use
 ```
 
 **`findmnt` not installed?** On any system: `cat /proc/mounts` (every mount with its type and options, one per line; no tree, and no fstab check as --verify does)
 
 **"umount: target is busy"** — find who's using it:
 ```bash
-lsof +f -- /data               # processes with open files on the mount
-fuser -vm /data                # same idea
-fuser -km /data                # kill them (destructive — last resort)
+sudo lsof +f -- /data          # processes with open files on the mount
+sudo fuser -vm /data           # same idea
+sudo fuser -km /data           # kill them (destructive — last resort)
 ```
 
 **Read-only filesystem errors** — kernel remounts ro after disk errors:
 ```bash
-dmesg -T | grep -iE "error|ext4|xfs|i/o"
+sudo dmesg -T | grep -iE "error|ext4|xfs|i/o"
 mount | grep " / "             # look for (ro,...)
 ```
 On AWS this often means the EBS volume had an issue → check volume status; on-prem
@@ -152,9 +152,9 @@ check RAID/SMART. After fixing, `fsck` then remount.
 
 ### Growing a filesystem (very common on AWS after EBS resize)
 ```bash
-growpart /dev/xvda 1           # grow partition 1 to fill the disk
-resize2fs /dev/xvda1           # ext4: grow filesystem (online)
-xfs_growfs /                   # xfs: grow by MOUNTPOINT (online)
+sudo growpart /dev/xvda 1      # grow partition 1 to fill the disk
+sudo resize2fs /dev/xvda1      # ext4: grow filesystem (online)
+sudo xfs_growfs /              # xfs: grow by MOUNTPOINT (online)
 lsblk                          # verify new size
 ```
 
@@ -163,31 +163,39 @@ lsblk                          # verify new size
 ## 3. Disk performance / I/O
 
 ### `iostat` — per-device I/O stats (package: sysstat)
+Start here: five one-second reports for every disk that is doing I/O.
+
+- `-x`: extended columns (latency per request, queue size, %util).
+- `-y`: skips the first report, which is an average since boot and hides what is happening now.
+- `-z`: leaves out devices with no I/O in the interval.
+- `1 5`: one report per second, five reports, then it exits.
+- Alpine: BusyBox `iostat` has no `-x` or `-y`; `doas apk add sysstat` installs the full one.
+
 ```bash
-iostat -xz 1                   # extended stats, 1s interval, skip idle devices
+iostat -xyz 1 5                # 5 reports, 1 s apart
 ```
-Example:
+Example (one report, some columns left out):
 ```
-Device   r/s   w/s   rkB/s   wkB/s  await  %util
-xvda    05.0  210.0   20.0  8400.0  35.20  99.6
+Device   r/s   rkB/s  r_await    w/s    wkB/s  w_await  aqu-sz  %util
+xvda     5.0    20.0     1.10  210.0   8400.0    35.20    7.40   99.6
 ```
 
 Key columns:
 
-- `%util` ~100% → device saturated
-- `await` (ms) → avg latency; >20ms on SSD/EBS gp3 is bad
-- `avgqu-sz`/`aqu-sz` → queue depth; sustained >1 per disk = backlog
+- `r_await` / `w_await` (ms) → average time per read / write request, time in the queue included; read these first. >20ms on SSD/EBS gp3 is bad. Here: writes wait 35 ms.
+- `aqu-sz` → requests waiting or in service on average; sustained >1 per disk = backlog (older sysstat calls it `avgqu-sz` and also prints a combined `await`)
+- `%util` → share of the time the device had any request. Near 100% means saturated only for a single HDD; SSD, NVMe, EBS and RAID serve many requests in parallel, so read `await` there
 
 **`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 
 ### `iotop` — which PROCESS is doing the I/O (needs root)
 ```bash
-iotop -oPa                     # only active processes, accumulated totals
+sudo iotop -oPa                # only active processes, accumulated totals
 ```
 
 ### `pidstat -d` — per-process disk I/O (sysstat)
 ```bash
-pidstat -d 1                   # kB read/written per process per second
+sudo pidstat -d 1              # kB read/written per process per second
 ```
 
 ### `vmstat` — check `wa` (I/O wait)
@@ -201,10 +209,10 @@ High `wa` column = CPUs idle waiting on disk → storage is the bottleneck.
 
 ### Quick throughput sanity tests (test volumes only — writes data!)
 ```bash
-dd if=/dev/zero of=/data/testfile bs=1M count=1024 oflag=direct   # write test
+sudo dd if=/dev/zero of=/data/testfile bs=1M count=1024 oflag=direct # write test
 dd if=/data/testfile of=/dev/null bs=1M iflag=direct              # read test
 fio --name=randread --rw=randread --bs=4k --size=1G --numjobs=4 --runtime=30 --group_reporting
-hdparm -tT /dev/sda            # simple read benchmark (on-prem)
+sudo hdparm -tT /dev/sda       # simple read benchmark (on-prem)
 ```
 On AWS: if throughput tops out suspiciously flat, you're hitting **EBS IOPS/
 throughput limits or EC2 instance EBS bandwidth limits** — check CloudWatch
@@ -216,21 +224,21 @@ throughput limits or EC2 instance EBS bandwidth limits** — check CloudWatch
 
 ### `fsck` — check/repair ext filesystems (**unmounted only!**)
 ```bash
-fsck -n /dev/xvdb1             # dry-run, report only
-fsck -y /dev/xvdb1             # auto-fix (unmount first!)
+sudo fsck -n /dev/xvdb1        # dry-run, report only
+sudo fsck -y /dev/xvdb1        # auto-fix (unmount first!)
 ```
 Never run fsck on a mounted rw filesystem — you will corrupt it.
 
 ### XFS equivalents
 ```bash
-xfs_repair -n /dev/xvdb1       # dry-run
-xfs_repair /dev/xvdb1          # repair (unmounted)
+sudo xfs_repair -n /dev/xvdb1  # dry-run
+sudo xfs_repair /dev/xvdb1     # repair (unmounted)
 ```
 
 ### `tune2fs` — ext filesystem parameters
 ```bash
-tune2fs -l /dev/xvda1          # show superblock info (mount count, reserved blocks)
-tune2fs -m 1 /dev/xvda1        # reduce root-reserved space 5%→1% (reclaims space)
+sudo tune2fs -l /dev/xvda1     # show superblock info (mount count, reserved blocks)
+sudo tune2fs -m 1 /dev/xvda1   # reduce root-reserved space 5%→1% (reclaims space)
 ```
 
 ---
@@ -238,9 +246,9 @@ tune2fs -m 1 /dev/xvda1        # reduce root-reserved space 5%→1% (reclaims sp
 ## 5. LVM (Logical Volume Manager)
 
 ```bash
-pvs ; pvdisplay                # physical volumes (disks in LVM)
-vgs ; vgdisplay                # volume groups (pools)
-lvs ; lvdisplay                # logical volumes (what you mount)
+sudo pvs ; sudo pvdisplay      # physical volumes (disks in LVM)
+sudo vgs ; sudo vgdisplay      # volume groups (pools)
+sudo lvs ; sudo lvdisplay      # logical volumes (what you mount)
 ```
 Example:
 ```
@@ -251,10 +259,10 @@ $ vgs
 
 Extend a logical volume + filesystem (online):
 ```bash
-pvcreate /dev/sdc                    # new disk into LVM
-vgextend vgdata /dev/sdc             # add it to the volume group
-lvextend -L +50G /dev/vgdata/lvlogs  # grow LV by 50G   (-l +100%FREE for all)
-resize2fs /dev/vgdata/lvlogs         # ext4 — or: xfs_growfs /mountpoint
+sudo pvcreate /dev/sdc               # new disk into LVM
+sudo vgextend vgdata /dev/sdc        # add it to the volume group
+sudo lvextend -L +50G /dev/vgdata/lvlogs # grow LV by 50G   (-l +100%FREE for all)
+sudo resize2fs /dev/vgdata/lvlogs    # ext4 — or: xfs_growfs /mountpoint
 ```
 
 ---
@@ -263,8 +271,8 @@ resize2fs /dev/vgdata/lvlogs         # ext4 — or: xfs_growfs /mountpoint
 
 ```bash
 cat /proc/mdstat               # RAID health at a glance — look for [UU] vs [U_]
-mdadm --detail /dev/md0        # full array status
-mdadm /dev/md0 --add /dev/sdc1 # add replacement disk (starts rebuild)
+sudo mdadm --detail /dev/md0   # full array status
+sudo mdadm /dev/md0 --add /dev/sdc1 # add replacement disk (starts rebuild)
 watch cat /proc/mdstat         # watch rebuild progress
 ```
 `[U_]` = one member failed/missing. Replace disk, re-add, monitor rebuild.
@@ -275,22 +283,22 @@ watch cat /proc/mdstat         # watch rebuild progress
 
 ### `smartctl` — SMART data (package: smartmontools)
 ```bash
-smartctl -H /dev/sda           # overall health PASSED/FAILED
-smartctl -a /dev/sda           # all attributes — watch Reallocated_Sector_Ct,
+sudo smartctl -H /dev/sda      # overall health PASSED/FAILED
+sudo smartctl -a /dev/sda      # all attributes — watch Reallocated_Sector_Ct,
                                # Current_Pending_Sector, UDMA_CRC_Error_Count
-smartctl -t short /dev/sda     # run a short self-test
+sudo smartctl -t short /dev/sda # run a short self-test
 ```
 
 ### Kernel-level disk errors
 ```bash
-dmesg -T | grep -iE "i/o error|sector|ata|scsi|nvme"
-journalctl -k | grep -i error
+sudo dmesg -T | grep -iE "i/o error|sector|ata|scsi|nvme"
+sudo journalctl -k | grep -i error
 ```
 
 ### NVMe tools
 ```bash
-nvme list                      # list NVMe devices
-nvme smart-log /dev/nvme0      # health/wear info
+sudo nvme list                 # list NVMe devices
+sudo nvme smart-log /dev/nvme0 # health/wear info
 ```
 
 ---
@@ -299,14 +307,14 @@ nvme smart-log /dev/nvme0      # health/wear info
 
 ```bash
 showmount -e nfsserver         # what the server exports
-mount -t nfs nfsserver:/export /mnt/nfs
+sudo mount -t nfs nfsserver:/export /mnt/nfs
 nfsstat -c                     # client-side NFS stats (retransmits = network issue)
 # soft/hard, timeo and retrans cannot be changed with "-o remount" (NFS rejects it): mount again
-umount /mnt/nfs && mount -t nfs -o soft,timeo=30,retrans=3 nfsserver:/export /mnt/nfs
+sudo umount /mnt/nfs && sudo mount -t nfs -o soft,timeo=30,retrans=3 nfsserver:/export /mnt/nfs
 ```
 Processes stuck in `D` (uninterruptible sleep) forever are the classic symptom of
 a **dead NFS server with a hard mount** — they can't be killed; fix the server or
-force-unmount: `umount -f -l /mnt/nfs` (lazy unmount). A `soft` mount returns an I/O
+force-unmount: `sudo umount -f -l /mnt/nfs` (lazy unmount). A `soft` mount returns an I/O
 error instead of hanging (`timeo` is in tenths of a second), but it can lose writes:
 use it only for read-mostly data, and keep `hard` for anything the application writes.
 
@@ -315,8 +323,8 @@ use it only for read-mostly data, and keep `hard` for anything the application w
 ## Decision tree: "No space left on device"
 
 ```
-df -h shows 100%?  → du -xh --max-depth=1 / | sort -rh   → delete/rotate/truncate
-df -h shows space? → df -i (inodes full?)                → delete masses of small files
-inodes fine too?   → lsof +L1 (deleted-but-open files)   → restart holding process
-still weird?       → mount (read-only fs? overlay full?) → dmesg for fs errors
+df -h shows 100%?  → sudo du -xh -d 1 / | sort -rh | head   → delete/rotate/truncate
+df -h shows space? → df -i (inodes full?)                   → delete masses of small files
+inodes fine too?   → sudo lsof +L1 (deleted-but-open files) → restart holding process
+still weird?       → mount (read-only fs? overlay full?)    → sudo dmesg for fs errors
 ```

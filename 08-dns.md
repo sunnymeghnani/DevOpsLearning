@@ -71,7 +71,7 @@ cat /etc/resolv.conf                   # nameserver / search / options lines
 resolvectl status                      # systemd-resolved: real upstream per interface
 resolvectl query example.com           # resolve exactly as the system would
 resolvectl statistics                  # cache hits, failures
-resolvectl flush-caches                # clear systemd-resolved cache
+sudo resolvectl flush-caches           # clear systemd-resolved cache
 cat /etc/nsswitch.conf | grep hosts    # order: files dns myhostname ...
 cat /etc/hosts                         # static overrides — check for surprises!
 getent hosts example.com               # resolve THROUGH nsswitch (what apps really get)
@@ -91,8 +91,8 @@ resolve", compare these two, and check /etc/hosts for a stale entry.
 ## 4. Watching DNS on the wire
 
 ```bash
-tcpdump -i any -nn port 53                       # queries and answers live
-tcpdump -i any -nn port 53 and host 10.0.0.2     # to one resolver
+sudo tcpdump -i any -nn port 53                  # queries and answers live
+sudo tcpdump -i any -nn port 53 and host 10.0.0.2 # to one resolver
 ```
 See the query leave with no reply → resolver/firewall issue.
 See NXDOMAIN replies for names like `db.corp.internal.corp.internal` → search-domain expansion bug.
@@ -100,11 +100,11 @@ See NXDOMAIN replies for names like `db.corp.internal.corp.internal` → search-
 ## 5. DNS server side (if you run BIND/unbound/dnsmasq)
 
 ```bash
-named-checkconf                        # BIND config syntax
+sudo named-checkconf                   # BIND config syntax
 named-checkzone example.com db.example.com     # zone file syntax
-rndc status ; rndc flush               # BIND control
+sudo rndc status ; sudo rndc flush     # BIND control
 systemctl status dnsmasq unbound named # is it even running?
-ss -ulpn sport = :53                   # is something listening on 53?
+sudo ss -ulpn sport = :53              # is something listening on 53?
 ```
 
 ## 6. AWS specifics

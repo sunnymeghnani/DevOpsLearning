@@ -35,20 +35,20 @@ ssh -o ConnectTimeout=5 user@host
 ## 2. Server side — where the real answer usually is
 
 ```bash
-systemctl status sshd                          # running?
-journalctl -u sshd -f                          # watch WHILE the client retries —
+systemctl status ssh                           # running? (the unit is sshd on Rocky and Fedora)
+sudo journalctl -u ssh -u sshd -f              # watch WHILE the client retries —
                                                # server logs say exactly why it refused
-tail -f /var/log/auth.log                      # Debian/Ubuntu (RHEL: /var/log/secure)
-sshd -t                                        # config syntax check BEFORE restart
-sshd -T | grep -iE "permitroot|passwordauth|pubkey|allowusers|port"
+sudo tail -f /var/log/auth.log                 # Debian/Ubuntu (RHEL: /var/log/secure)
+sudo sshd -t                                   # config syntax check BEFORE restart
+sudo sshd -T | grep -iE "permitroot|passwordauth|pubkey|allowusers|port"
                                                # EFFECTIVE config (after all includes/matches)
-ss -tlnp sport = :22                           # actually listening? on which address?
+sudo ss -tlnp sport = :22                      # actually listening? on which address?
 ```
 Common server log lines and meaning:
 
 - `Authentication refused: bad ownership or modes for directory /home/user` →
   **permissions problem** (fix below)
-- `User app not allowed because account is locked` → `passwd -u app` / check `/etc/shadow` (`!` prefix)
+- `User app not allowed because account is locked` → `sudo passwd -u app` / check `/etc/shadow` (`!` prefix)
 - `no matching key exchange method` → ancient client/server → algo mismatch
 - `Did not receive identification string` → something TCP-connects but isn't SSH (probe/LB healthcheck)
 - nothing at all logged → traffic never arrives → network/firewall (02-network.md)
@@ -66,7 +66,7 @@ Also verify the key really is in the file:
 ```bash
 ssh-keygen -lf ~/.ssh/id_ed25519.pub           # fingerprint of your key
 ssh-add -l                                      # fingerprints in your agent
-grep "$(cut -d' ' -f2 ~/.ssh/id_ed25519.pub)" ~user/.ssh/authorized_keys  # on server
+sudo grep "$(cut -d' ' -f2 ~/.ssh/id_ed25519.pub)" ~user/.ssh/authorized_keys  # on server
 ```
 
 ## 3. Keys & agent
@@ -93,7 +93,7 @@ verify — it can indicate interception.
 |---|---|---|
 | ~10s pause pre-password | server reverse-DNS of your IP | `UseDNS no` in sshd_config |
 | pause mid-auth | GSSAPI attempts | `GSSAPIAuthentication no` |
-| pause after auth | systemd/logind session setup, or slow shell rc files | check `journalctl`, profile your .bashrc |
+| pause after auth | systemd/logind session setup, or slow shell rc files | check `sudo journalctl`, profile your .bashrc |
 | every command laggy | packet loss | `mtr host` (02-network.md) |
 
 Session drops on idle → keepalives, client side:
@@ -143,7 +143,7 @@ running, outbound 443 (or VPC endpoints).
 ```
 ssh fails
 ├── timeout            → network path: nc -zv host 22 → 02-network.md (AWS: SG allows 22 from you?)
-├── connection refused → sshd down / wrong port / listening on wrong iface → server: systemctl status sshd, ss -tlnp
+├── connection refused → sshd down / wrong port / listening on wrong iface → server: systemctl status ssh (sshd on Rocky, Fedora), sudo ss -tlnp
 ├── permission denied  → ssh -vvv (is key offered?) + server auth.log (why rejected?)
 │                        → 90%: authorized_keys content, ~/.ssh perms, wrong username
 │                        (ubuntu vs ec2-user vs admin vs root — AMIs differ!)

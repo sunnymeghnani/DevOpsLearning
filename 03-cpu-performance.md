@@ -64,7 +64,7 @@ htop                           # F5 tree view, F6 sort, F4 filter
 ps aux --sort=-%cpu | head     # top CPU consumers
 ps aux --sort=-%mem | head     # top memory consumers
 ps -eLf | wc -l                # total thread count
-ps -o pid,ppid,state,wchan,cmd -p 1234    # what a stuck process is waiting on
+sudo ps -o pid,ppid,state,wchan,cmd -p 1234 # what a stuck process is waiting on
 ```
 
 ---
@@ -81,7 +81,7 @@ pinned to one core — check `/proc/interrupts`).
 ### `pidstat` — per-process over time (better than eyeballing top)
 ```bash
 pidstat 1                      # per-process CPU every second
-pidstat -d 1                   # disk I/O per process
+sudo pidstat -d 1              # disk I/O per process
 pidstat -r 1                   # memory (page faults, RSS) per process
 pidstat -w 1                   # context switches per process (cswch = voluntary,
                                # nvcswch = involuntary → fighting for CPU)
@@ -114,7 +114,7 @@ sar -b                          # I/O history
 sar -n DEV                      # network history
 sar -u -s 02:30:00 -e 04:00:00  # zoom into a time window
 ```
-If sar has no data: enable the collector — `systemctl enable --now sysstat`.
+If sar has no data: enable the collector — `sudo systemctl enable --now sysstat`.
 
 ---
 
@@ -122,17 +122,17 @@ If sar has no data: enable the collector — `systemctl enable --now sysstat`.
 
 ### `perf` — where is the CPU time actually going?
 ```bash
-perf top                        # live: hottest functions system-wide
-perf top -p 1234                # hottest functions of one process
-perf record -g -p 1234 -- sleep 30   # sample 30s with call graphs
-perf report                     # analyze the recording
-perf stat -p 1234 -- sleep 10   # IPC, cache misses, branch misses
+sudo perf top                   # live: hottest functions system-wide
+sudo perf top -p 1234           # hottest functions of one process
+sudo perf record -g -p 1234 -- sleep 30 # sample 30s with call graphs
+sudo perf report                # analyze the recording
+sudo perf stat -p 1234 -- sleep 10 # IPC, cache misses, branch misses
 ```
 
 ### `strace` — is it stuck in a syscall? (big slowdown — avoid on hot prod paths)
 ```bash
-strace -c -p 1234               # syscall count/time summary (Ctrl-C to stop)
-strace -f -tt -T -p 1234        # live syscalls with timestamps and durations
+sudo strace -c -p 1234          # syscall count/time summary (Ctrl-C to stop)
+sudo strace -f -tt -T -p 1234   # live syscalls with timestamps and durations
 ```
 Common findings: thousands of `stat()`/`open()` calls (config re-read loop),
 `futex` waits (lock contention), blocking `connect()`/`read()` (slow dependency).
@@ -141,7 +141,7 @@ Common findings: thousands of `stat()`/`open()` calls (config re-read loop),
 ```bash
 lscpu                                        # topology, max MHz
 grep MHz /proc/cpuinfo                       # current per-core frequency
-turbostat --quiet --interval 5               # freq + C-states (on-prem thermal issues)
+sudo turbostat --quiet --interval 5          # freq + C-states (on-prem thermal issues)
 cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor   # "powersave" can hurt
 ```
 
@@ -162,9 +162,9 @@ In Kubernetes this shows up as CPU throttling from `limits.cpu` — see 15-kuber
 uptime: load high?
 ├── no  → not a CPU issue → check memory (04), disk latency (01), network (02), app logs
 └── yes → top:
-    ├── high %us  → ps --sort=-%cpu → profile the top process (perf top -p)
-    ├── high %sy  → strace -c the busy process; check cs in vmstat
-    ├── high %wa  → iostat -xz 1 → storage bottleneck (01-storage-disk.md)
+    ├── high %us  → ps --sort=-%cpu → profile the top process (sudo perf top -p PID)
+    ├── high %sy  → sudo strace -c -p PID (the busy process); check cs in vmstat
+    ├── high %wa  → iostat -xyz 1 5 → storage bottleneck (01-storage-disk.md)
     ├── high %st  → hypervisor starving you (AWS: t2/t3 CPU credits! CloudWatch CPUCreditBalance)
     └── all idle but load high → D-state processes → NFS/disk hang
 ```
