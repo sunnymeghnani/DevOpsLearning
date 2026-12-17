@@ -145,7 +145,7 @@ The first runs. `/bin` links to `/usr/bin` on current Ubuntu (one file); `/snap/
 
 **Compared with `which`:** paths only, blind to aliases, functions and builtins: on Ubuntu `which cd` finds nothing, yet `cd` works.
 
-**Trap:** sudo has its own `secure_path` (`sudo sh -c 'command -v docker'`), and `sudo cd` fails: `cd` is a builtin. bash caches paths (`hash -r`). History is per terminal, saved at exit, editable: no audit log. Alpine's shell is BusyBox ash, whose `type` may not take `-a`: `which -a docker` lists every copy.
+**Trap:** sudo has its own `secure_path` (`sudo sh -c 'command -v docker'`), and `sudo cd` fails: `cd` is a builtin. bash caches paths (`hash -r`). History is per terminal, saved at exit, editable: no audit log. Alpine: the shell is BusyBox ash, whose `type` may not take `-a`: `which -a docker` lists every copy.
 
 **Next step:** wrong copy first → remove it (`dpkg -S`, `snap list`) or fix `PATH`. Not found → `apt-file search bin/NAME`.
 
@@ -213,7 +213,7 @@ Three lines from `date`, about 2 seconds apart, then the prompt returns: seq pri
 2026-10-03T10:30:00 0.55 0.41 0.33 2/415 51388
 ```
 
-One row per round: a timestamp, then the figures of `/proc/loadavg`. Fewer than 288 rows after a day means the loop died.
+One row per round in the file (nothing shows on screen): a timestamp, then the figures of `/proc/loadavg`. Fewer than 288 rows after a day means the loop died.
 
 **Why it is effective:** a fixed interval and count make samples comparable, and the run ends by itself: leave it in `tmux` overnight.
 
@@ -304,8 +304,8 @@ Safety: changes state: whatever the script or string does · under sudo, all of 
 
 **In one line:** `bash FILE` runs a script in a new bash, no execute bit needed; `sh -c 'STRING'` runs a command line in a new shell, so after `sudo` its globs and redirects run as root.
 
-**Start with:** `bash script.sh`
-Runs script.sh in a new bash, no execute bit needed: its output and errors print here, and `echo $?` then shows its exit status. `bash -n script.sh` checks the syntax only.
+**Start with:** `bash -n script.sh`
+No output: no syntax error found; it does not run the script. An error names the line (a missing `fi`, an open quote). `bash script.sh` then runs it, no execute bit needed.
 
 **Read the command:** `sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log' | sort -h | tail -5`
 
@@ -400,6 +400,6 @@ Prompt, command and output as they appeared: the change window's timeline. Colou
 
 **Compared with copying output by hand:** you keep only what looked important then; `history` keeps commands without output or, by default, times.
 
-**Trap:** everything on screen is recorded: a printed secret (`printenv`, `cat .env`) is now in a file, so keep logs private and redact before sharing. A forgotten `exit` leaves you recording in a nested shell. `sudo nano` runs the editor as root; `sudoedit` edits a copy as you.
+**Trap:** everything on screen is recorded: a printed secret (`printenv`, `cat .env`) is now in a file, so keep logs private and redact before sharing. A forgotten `exit` leaves you recording in a nested shell. `sudo nano` runs the editor as root; `sudoedit` edits a copy as you. Not installed by default: Fedora `sudo dnf install util-linux-script`, Alpine `doas apk add util-linux-misc nano`, Rocky `sudo dnf install nano`.
 
 **Next step:** session over → link the log in the ticket. File edited → validate (`python3 -m json.tool`, `sudo netplan try`, `sudo nginx -t`), then reload.

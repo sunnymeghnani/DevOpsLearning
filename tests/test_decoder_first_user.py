@@ -198,6 +198,8 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("shell-basics.md", "set -euo pipefail / trap / exit"): "C F29 and Ruling 9: -E and the ERR trap are bash; dash "
                                                             "and BusyBox ash may lack pipefail (not VM-checked)",
     ("shell-basics.md", "python3"): "availability.tsv: python3 is a package on Alpine (the card's Start and Read lines)",
+    ("shell-basics.md", "script / nano"): "availability.tsv: script is the package util-linux-misc and nano the "
+                                          "package nano on Alpine (the card's Start line)",
     ("shell-basics.md", "bash / sh"): "availability.tsv (C F30): bash is the package bash on Alpine; sh is BusyBox ash",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)

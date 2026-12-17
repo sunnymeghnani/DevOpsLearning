@@ -60,7 +60,7 @@ Safety: read-only · /var/log/apache2 and auth.log need sudo or the adm group
 **In one line:** logrotate compresses old logs (`.2.gz` … `.14.gz`), so most history is gzip data that plain grep cannot read; `zgrep` searches it and `zcat -f` streams plain and compressed files alike into a pipeline.
 
 **Start with:** `sudo zgrep error /var/log/syslog*`
-Lines containing `error` from today's log and every rotation (`.1`, `.2.gz` …), each after its file name; no output means no match in any of them. Ubuntu's file: Rocky writes `/var/log/messages*`; Alpine needs `doas apk add gzip`.
+Lines with `error` from today's log and every rotation (`.1`, `.2.gz` …), the file name in front once there is more than one file; no output: no match. Rocky: `/var/log/messages*`; Debian 12 and Fedora keep no syslog file: use the journal.
 
 **Read the command:** `sudo sh -c 'zcat -f /var/log/apache2/other_vhosts_access.log*' | awk '{print $1}' | sort | uniq -c | sort -rn`
 
@@ -968,13 +968,13 @@ $ basename /etc/apache2/conf-available/php*-fpm.conf .conf
 php8.3-fpm
 ```
 
-An empty file the script owns: write the metrics, then `mv "$tmp" …/backup.prom`. basename yields the PHP-FPM name, which is also its unit name.
+An empty file the script owns: write the metrics, then (in a script run as root) `mv "$tmp" …/backup.prom`. basename yields the PHP-FPM name, which is also its unit name.
 
 **Why it is effective:** node_exporter never reads a half-written file, overlapping runs never share one, and nobody can pre-create `/tmp/script.tmp` as a symlink to a file that root then overwrites.
 
 **Compared with a fixed name:** `/tmp/backup.tmp` works until two runs overlap or someone else creates that name first.
 
-**Trap:** mktemp files are mode 600: `chmod 644` before the `mv` when another account (node_exporter runs as its own user) must read the result. Temp files outlive a crashed script unless `trap 'rm -f "$tmp"' EXIT` removes them. If the glob matches two PHP versions, basename fails with `extra operand`. Alpine: BusyBox mktemp needs six `X`; fewer fail.
+**Trap:** mktemp files are mode 600: `chmod 644` (in a script run as root) before the `mv` when another account (node_exporter runs as its own user) must read the result. Temp files outlive a crashed script unless `trap 'rm -f "$tmp"' EXIT` removes them. If the glob matches two PHP versions, basename fails with `extra operand`. Alpine: BusyBox mktemp needs six `X`; fewer fail.
 
 **Next step:** scheduled script → `flock` against overlapping runs, and `shellcheck` before deploying it. Metric missing → check the file's name and mode, and `node_textfile_scrape_error`.
 
