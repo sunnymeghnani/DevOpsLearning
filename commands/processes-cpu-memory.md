@@ -4,14 +4,14 @@ These commands answer "where do the time and the memory go?", from the whole box
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `top` | `vmstat 1 5`, `mpstat -P ALL 1 5`, `pidstat 1 5` | one line per second that separates CPU work, iowait, steal and swapping, for the box, each core and each process |
+| `top` | `top` first (`1` shows each core, `q` quits), then `vmstat 1 5` | vmstat prints one line per second that separates CPU work, iowait, steal and swapping; `mpstat` and `pidstat` (package `sysstat`) split it by core and by process |
 | `uptime` alone | `uptime` with `nproc`, then `vmstat 1 5` (`r` versus `b`) | Linux load also counts tasks stuck on disk or NFS (state D), so high load does not prove a CPU problem |
 | the `free` column of `free -h` | the `available` column, and `si`/`so` in `vmstat` | spare RAM is used as cache; available memory and swap traffic show real pressure |
 | `ps aux --sort=-%cpu` for "busy now" | `pidstat 1` | ps `%CPU` is an average over the process's whole lifetime |
-| summing RSS from `ps` | `smem -tk -s pss -r` | RSS counts a shared page in every process that maps it; PSS splits it fairly |
+| summing RSS from `ps` | `sudo smem -k` (read PSS), then `sudo smem -tk -s pss -r` | RSS counts a shared page in every process that maps it; PSS splits it fairly |
 | `ps aux | grep app`, then `kill -9` | `pgrep -af app`, then `kill PID` | no self-match, and TERM lets the process flush data and release locks |
-| `top` the morning after | `sar -q -f FILE`, `atopsar -r FILE -O` | live tools cannot show what happened at 02:00 |
-| `strace -p PID` left running | `strace -c -f -p PID` for 10 seconds, or `perf top -p PID` | strace stops the target at every system call; perf samples it at low cost |
+| `top` the morning after | `sar` (today's history), then `sar -q -f FILE`, `atopsar -r FILE -O` | live tools cannot show what happened at 02:00 |
+| `strace -p PID` left running | `sudo timeout 10 strace -c -f -p PID`, or `sudo perf top -p PID` | strace stops the target at every system call (`timeout 10` ends it for you); perf samples it at low cost |
 
 ### uptime / nproc — is the box overloaded, compared with how many CPUs it has?
 Match: uptime, nproc
@@ -75,9 +75,9 @@ procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
 
 **Compared with `top`:** top shows the same CPU split and names processes, but has no blocked-task count or swap traffic. **Compared with `free`:** free shows swap *used*; only `si`/`so` show swapping *now*.
 
-**Trap:** `wa` is idle time averaged over all CPUs: on 32 cores one thread stuck on a slow disk barely moves it, so a low `wa` does not clear the disks (`iostat -xz 1` does). A large `swpd` with `si`/`so` at 0 is old pages parked in swap: harmless.
+**Trap:** `wa` is idle time averaged over all CPUs: on 32 cores one thread stuck on a slow disk barely moves it, so a low `wa` does not clear the disks (`iostat -xyz 1 5` does). A large `swpd` with `si`/`so` at 0 is old pages parked in swap: harmless.
 
-**Next step:** `r` high → `mpstat -P ALL 1 5`, `pidstat 1 5`. `b` or `wa` high → `iostat -xz 1`, then the D-state tasks with `ps`. `si`/`so` → `free -h`, then who holds the memory. `st` above 5–10 → cloud CPU credits or an overcommitted host.
+**Next step:** `r` high → `mpstat -P ALL 1 5`, `pidstat 1 5`. `b` or `wa` high → `iostat -xyz 1 5`, then the D-state tasks with `ps`. `si`/`so` → `free -h`, then who holds the memory. `st` above 5–10 → cloud CPU credits or an overcommitted host.
 
 ### mpstat — are all cores busy, or is one pinned?
 Match: mpstat
@@ -120,12 +120,15 @@ Safety: read-only · run it as root to see disk I/O (-d) of other users' process
 
 **In one line:** `pidstat` prints per-process statistics for every interval, listing only the processes active in it: CPU by default, disk I/O with `-d`, memory and page faults with `-r`, context switches with `-w`, threads with `-t`.
 
-**Read the command:** `pidstat -l 1 3`
+**Start with:** `pidstat 1 5`
+One block per second for five seconds, listing only the processes that used CPU in it; read `%CPU` and `Command`, then the `Average:` lines at the end.
+
+**Read the command:** `pidstat -l 1 5`
 
 | Part | Meaning |
 |---|---|
 | `-l` | show the full command line (tells two java apps or PHP pools apart) |
-| `1 3` | 1-second interval, 3 reports, then `Average:` lines |
+| `1 5` | 1-second interval, 5 reports, then `Average:` lines |
 | `-d` | disk: kB read and written per second, `iodelay` (clock ticks waiting for block I/O) |
 | `-r` | memory: minor and major page faults per second, VSZ, RSS |
 | `-w` | context switches: `cswch/s` voluntary, `nvcswch/s` involuntary |
@@ -147,7 +150,7 @@ Safety: read-only · run it as root to see disk I/O (-d) of other users' process
 
 **Trap:** processes that start and exit within one interval (fork storms, health checks) never appear: use `execsnoop-bpfcc`. `iodelay` stays 0 while the kernel's delay accounting (`kernel.task_delayacct`) is off. High `cswch/s` with little CPU means waiting (locks, chatty I/O); high `nvcswch/s` means fighting for a CPU.
 
-**Next step:** one process dominates → `pidstat -t -p PID 1`, then `perf top -p PID` or the runtime's profiler. Heavy disk I/O → `iostat -xz 1` for the device. RSS climbing → `pidstat -r -p PID 60` for an hour: a leak keeps growing, a warm-up levels off.
+**Next step:** one process dominates → `pidstat -t -p PID 1`, then `sudo perf top -p PID` or the runtime's profiler. Heavy disk I/O → `iostat -xyz 1 5` for the device. RSS climbing → `pidstat -r -p PID 60` for an hour: a leak keeps growing, a warm-up levels off.
 
 ### top / htop — what is busy right now, on one screen
 Match: top, htop
@@ -156,12 +159,15 @@ Safety: read-only (the k key in top and F9 in htop send signals)
 
 **In one line:** `top` refreshes a live process table under a summary header (load, CPU split, memory, swap); `htop` is the friendlier version with per-core bars, a tree view and mouse support.
 
-**Read the command:** `top -b -n 1 -o %CPU`
+**Start with:** `top`
+Live view: the header holds load, CPU split and memory, the busiest processes follow; `1` shows each core, `P` sorts by CPU, `M` by memory, `q` quits.
+
+**Read the command:** `top -b -n 2 -d 1 -o %CPU`
 
 | Part | Meaning |
 |---|---|
 | `-b` | batch mode: plain text for `head`, a file or a ticket |
-| `-n 1` | one refresh, then exit |
+| `-n 2 -d 1` | two refreshes one second apart, then exit: the first covers only a moment at start-up and can be far off, so read the second |
 | `-o %CPU` | sort by this field (`%MEM`, `RES`, `TIME+` also work) |
 | `-H -p 1234` | the threads of process 1234 instead of processes |
 | keys `1` `P` `M` `c` | per-CPU lines, sort by CPU, by memory, full command lines |
@@ -179,13 +185,13 @@ MiB Swap:   2048.0 total,    417.9 free,   1630.1 used.    811.9 avail Mem
   41522 www-data  20   0  412880  61204  31120 D   7.9   0.8   0:41.13 apache2
 ```
 
-(Lines trimmed.) `us` application code, `sy` kernel, `wa` idle waiting for I/O, `hi`/`si` interrupt work, `st` CPU time the hypervisor gave to someone else. `avail Mem` is the memory headroom. `RES` is real RAM; `VIRT` is mostly reserved address space. `S` = `D`: stuck in the kernel waiting for I/O.
+(The second refresh, lines trimmed.) `us` application code, `sy` kernel, `wa` idle waiting for I/O, `hi`/`si` interrupt work, `st` CPU time the hypervisor gave to someone else. `avail Mem` is the memory headroom. `RES` is real RAM; `VIRT` is mostly reserved address space. `S` = `D`: stuck in the kernel waiting for I/O.
 
 **Why it is effective:** it is everywhere and shows load, CPU split, memory and the top processes together, so it confirms what the per-second tools found and catches surprises: zombies, a forgotten `tar`, a D-state worker.
 
-**Trap:** process `%CPU` is per core (400% is possible on 4 cores), but the `%Cpu(s)` header averages all cores: one pinned core out of 16 looks like 6% busy until you press `1`. htop shows threads by default, so one JVM fills the screen with copies of the same memory figure.
+**Trap:** process `%CPU` is per core (400% is possible on 4 cores), but the `%Cpu(s)` header averages all cores: one pinned core out of 16 looks like 6% busy until you press `1`. htop shows threads by default, so one JVM fills the screen with copies of the same memory figure. Alpine: BusyBox top has no `-o` and heads its screen `CPU:`, not `%Cpu(s)`; press `P` (sort by CPU) in the live view.
 
-**Next step:** high `us` → `pidstat 1`, then `perf top -p PID`. High `wa` or `D` processes → `iostat -xz 1`, `ps -eo state,pid,wchan:32,cmd`. High `st` → steal. Memory → `free -h`, then `vmstat` `si`/`so`.
+**Next step:** high `us` → `pidstat 1`, then `sudo perf top -p PID`. High `wa` or `D` processes → `iostat -xyz 1 5`, `ps -eo state,pid,wchan:32,cmd`. High `st` → steal. Memory → `free -h`, then `vmstat` `si`/`so`.
 
 ### ps — which processes exist, in what state, holding how much memory
 Match: ps
@@ -193,6 +199,9 @@ Instead of: —
 Safety: read-only
 
 **In one line:** `ps` takes a one-off snapshot of the process table: who runs what, as which user, in which state, with how much real memory, in columns you can sort, filter and script.
+
+**Start with:** `ps aux`
+Every process of every user, one line each: read USER, PID, %CPU, %MEM, RSS (KiB in RAM), STAT (its state) and COMMAND; pipe it to `less` or `grep` for one program.
 
 **Read the command:** `ps aux --sort=-%mem`
 
@@ -218,9 +227,9 @@ www-data 41522  0.9  0.8  412880   61204 ?    D    09:27    0:41 /usr/sbin/apach
 
 **Why it is effective:** it is on every box and its custom columns answer exact questions: `ps -eo state,pid,wchan:32,cmd` lists every D-state task with the kernel function it waits in, which explains "load 20, CPUs idle" in one screen.
 
-**Trap:** `%CPU` is CPU time divided by the process's whole lifetime, not current usage: a process that started spinning a minute ago after days idle shows 1% (use `pidstat 1` or `top`). RSS counts shared pages in every process that maps them, so summing RSS overstates usage (use `smem`). A `D` task usually ignores even `kill -9` until its I/O returns.
+**Trap:** `%CPU` is CPU time divided by the process's whole lifetime, not current usage: a process that started spinning a minute ago after days idle shows 1% (use `pidstat 1` or `top`). RSS counts shared pages in every process that maps them, so summing RSS overstates usage (use `smem`). A `D` task usually ignores even `kill -9` until its I/O returns. Alpine: BusyBox `ps aux` is plain `ps` (only PID, USER, TIME and COMMAND) and has no `--sort` or `-p`: `doas apk add procps-ng` for the forms on this card.
 
-**Next step:** large RSS → `pidstat -r -p PID 60` to see whether it grows. Many `D` tasks → group them by WCHAN: disk → `iostat -xz 1`, NFS → the server. Zombie → its parent (`ps -o ppid= -p PID`). Unknown process → `pstree -aps PID`, `ps -o unit= -p PID`.
+**Next step:** large RSS → `pidstat -r -p PID 60` to see whether it grows. Many `D` tasks → group them by WCHAN: disk → `iostat -xyz 1 5`, NFS → the server. Zombie → its parent (`ps -o ppid= -p PID`). Unknown process → `pstree -aps PID`, `ps -o unit= -p PID`.
 
 ### pstree — who started this process, and what did it start?
 Match: pstree
@@ -228,6 +237,9 @@ Instead of: ps -ef (following PPIDs by hand)
 Safety: read-only
 
 **In one line:** `pstree` draws processes as a family tree, so you see at once which service, cron job, login session or container a process belongs to and what it spawned.
+
+**Start with:** `pstree -s 1343`
+The chain from the top (PID 1) down to 1343 is who started it; anything drawn below 1343 is what it started. The Read line adds PIDs and arguments.
 
 **Read the command:** `pstree -aps 1343`
 
@@ -254,9 +266,9 @@ PID 1343 is an Apache worker under the master 1123, which systemd started: it be
 
 **Compared with `ps -ef`:** ps shows the PPID column, so you can walk up the chain one PID at a time; pstree does the walk and draws it.
 
-**Trap:** when a parent dies, its children are re-parented to PID 1 (or a subreaper such as `systemd --user`), so a branch hanging from `systemd` does not prove systemd started it; ask `ps -o unit= -p PID` or `systemctl status PID`. Killing a parent does not kill its children either.
+**Trap:** when a parent dies, its children are re-parented to PID 1 (or a subreaper such as `systemd --user`), so a branch hanging from `systemd` does not prove systemd started it; ask `ps -o unit= -p PID` or `systemctl status PID`. Killing a parent does not kill its children either. Alpine: BusyBox `pstree` may know only `-p`; `doas apk add psmisc` for `-a` and `-s`.
 
-**Next step:** container shim → `docker ps` or `crictl ps` to name the container. `cron` → the crontab or timer. Login session → `who`, `loginctl`. Then `lsof -p PID` for what it holds open.
+**Next step:** container shim → `docker ps` or `sudo crictl ps` to name the container. `cron` → the crontab or timer. Login session → `who`, `loginctl`. Then `sudo lsof -p PID` for what it holds open.
 
 ### pgrep / pkill — find, then signal, processes by name, user or command line
 Match: pgrep, pkill, pidof
@@ -264,6 +276,9 @@ Instead of: ps aux | grep
 Safety: pgrep is read-only · pkill changes state: it signals every matching process (TERM by default)
 
 **In one line:** `pgrep` prints the PIDs of processes whose name, full command line or owner matches a pattern; `pkill` sends a signal to exactly the same set, so preview with `pgrep -a` first.
+
+**Start with:** `pgrep -a python3`
+Each process whose name contains `python3`: its PID, then its full command line; no output (exit status 1) means none is running.
 
 **Read the command:** `pgrep -a -f 'python3 -m http.server'`
 
@@ -274,7 +289,7 @@ Safety: pgrep is read-only · pkill changes state: it signals every matching pro
 | `'python3 -m http.server'` | the pattern: an extended regular expression, quoted to stay one word |
 | `-x` | the name must match exactly (`pkill -x yes` spares `yes-server`) |
 | `-u appuser` | only processes of this user |
-| `pkill -INT -x tcpdump` | send SIGINT (like Ctrl-C), so tcpdump flushes its capture file |
+| `sudo pkill -INT -x tcpdump` | send SIGINT (like Ctrl-C), so tcpdump flushes its capture file (started with sudo, it is not your process) |
 | `pkill -TERM -x stress-ng` | send TERM, which is also the default |
 
 **What the output tells you:**
@@ -291,7 +306,7 @@ One line per match. Exit status 0 means at least one match and 1 means none, so 
 
 **Trap:** without `-f`, matching uses the kernel's process name, which is cut to 15 characters, so a pattern for a longer name matches nothing (pgrep warns). With `-f`, the regex matches anywhere: `pkill -f app` also hits `tail -f /var/log/app.log` and someone's `vim app.conf`. A too-loose `pkill` stops production processes.
 
-**Next step:** several matches → `pstree -aps PID` to see which service each belongs to. A systemd service → `systemctl stop UNIT`, not `pkill`, or systemd may restart it. No match but the program runs → try `-f`: scripts run as `python3` or `java`, not under their own name. Related: `pidof java` prints the PIDs of processes whose program name is exactly `java`, on one line; unlike `pgrep -f` it never matches arguments.
+**Next step:** several matches → `pstree -aps PID` to see which service each belongs to. A systemd service → `sudo systemctl stop UNIT`, not `pkill`, or systemd may restart it. No match but the program runs → try `-f`: scripts run as `python3` or `java`, not under their own name. Related: `pidof java` prints the PIDs of processes whose program name is exactly `java`, on one line; unlike `pgrep -f` it never matches arguments.
 
 ### kill / killall — ask a process to stop, reload, pause or dump its threads
 Match: kill, killall
@@ -300,11 +315,14 @@ Safety: changes state: delivers a signal · -9 ends the process with no cleanup 
 
 **In one line:** `kill` sends a signal to a PID (TERM unless you name another): the program decides what TERM, HUP or QUIT mean, while KILL and STOP are enforced by the kernel. `killall` does the same by process name.
 
+**Start with:** `ps -p PID`
+The process you are about to signal: check that its CMD is the program you mean; no line under the header means it is gone. Alpine's BusyBox ps has no `-p`: look in plain `ps`.
+
 **Read the command:** `kill -TERM PID`
 
 | Part | Meaning |
 |---|---|
-| `-TERM` (15, the default) | "please exit": the process can flush data, release locks and remove its PID file |
+| `-TERM` (15, the default: plain `kill PID` sends it) | "please exit": the process can flush data, release locks and remove its PID file |
 | `-9` / `-KILL` | the kernel ends it at once, with no cleanup; exit code 137 |
 | `-HUP` (1) | many daemons reload their configuration |
 | `-0` | sends nothing: succeeds if the PID exists and you may signal it |
@@ -316,9 +334,9 @@ Safety: changes state: delivers a signal · -9 ends the process with no cleanup 
 
 **Why it is effective:** signals are the process's own interface: TERM for a clean shutdown, HUP for a reload without a restart, QUIT for a Java thread dump.
 
-**Compared with `kill -9`:** KILL always works on a process that is not stuck in the kernel, which is why people start with it. It also skips every cleanup handler: half-written files, stale lock and PID files, databases that need recovery, and lost evidence (take a `jstack` or `py-spy dump` first).
+**Compared with `kill -9`:** KILL always works on a process that is not stuck in the kernel, which is why people start with it. It also skips every cleanup handler: half-written files, stale lock and PID files, databases that need recovery, and lost evidence (take a `jstack` or a `py-spy` dump first).
 
-**Trap:** HUP or QUIT sent to a program that does not handle them **terminates** it (QUIT also dumps core). A `D`-state task usually ignores even KILL until its I/O returns; a zombie is already dead, so the fix is its parent. `killall java` hits every Java process on the host, including other teams' services. For a systemd service use `systemctl stop` or `reload`, or systemd may restart what you killed.
+**Trap:** HUP or QUIT sent to a program that does not handle them **terminates** it (QUIT also dumps core). A `D`-state task usually ignores even KILL until its I/O returns; a zombie is already dead, so the fix is its parent. `killall java` hits every Java process on the host, including other teams' services. For a systemd service use `sudo systemctl stop UNIT` or `reload`, or systemd may restart what you killed.
 
 **Next step:** still running after TERM → wait 10–30 s, check `ps -o stat= -p PID` (D? Z?), then `-9`. Reload ignored → check the unit's `ExecReload=`. Zombie → `ps -o ppid= -p PID`, then fix or restart the parent.
 
@@ -352,7 +370,7 @@ Swap:          2.0Gi       1.6Gi       417Mi
 
 **Trap:** swap *used* is not swapping: idle pages can sit in swap for weeks. Only `vmstat 1 5` `si`/`so` (or `sar -W`) show swapping now. How `used` is computed differs between procps versions, so compare `available` across hosts, not `used`. Inside a container, `free` usually shows the **host's** memory, while the container's own limit (`memory.max`) is what triggers its OOM kill. A large `shared` usually means files in `/dev/shm` or another tmpfs.
 
-**Next step:** `available` low and `si`/`so` busy → who holds memory (`ps -eo pid,rss,comm --sort=-rss`, `smem`, `systemd-cgtop -m`). `available` low but no process big enough → kernel memory (`slabtop`), tmpfs (`df -h -t tmpfs`), huge pages (`grep Huge /proc/meminfo`). A process vanished → `journalctl -k | grep -i oom`.
+**Next step:** `available` low and `si`/`so` busy → who holds memory (`ps -eo pid,rss,comm --sort=-rss`, `smem`, `systemd-cgtop -m`). `available` low but no process big enough → kernel memory (`slabtop`), tmpfs (`df -h -t tmpfs`), huge pages (`grep Huge /proc/meminfo`). A process vanished → `sudo journalctl -k | grep -i oom`.
 
 ### smem / slabtop — whose memory is it really: shared pages and kernel caches
 Match: smem, slabtop, pmap
@@ -361,7 +379,10 @@ Safety: read-only · needs root to read every process's smaps and /proc/slabinfo
 
 **In one line:** `smem` reports each process's PSS (shared pages divided between the processes that share them) and USS (memory only that process uses); `slabtop` lists the kernel's own object caches, memory that belongs to no process.
 
-**Read the command:** `smem -tk -s pss -r`
+**Start with:** `sudo smem -k`
+One line per process with sizes in K, M or G: read PSS (its fair share of shared pages) and USS (what killing it would free); sudo is what lists every user's processes.
+
+**Read the command:** `sudo smem -tk -s pss -r`
 
 | Part | Meaning |
 |---|---|
@@ -370,7 +391,7 @@ Safety: read-only · needs root to read every process's smaps and /proc/slabinfo
 | `-s pss` | sort by PSS |
 | `-r` | reverse the sort: biggest first |
 | `-P apache2` | only processes whose command line matches this regex |
-| `slabtop -o -s c` | print the slab caches once (`-o`), sorted by cache size (`-s c`) |
+| `sudo slabtop -o -s c` | print the slab caches once (`-o`), sorted by cache size (`-s c`) |
 
 **What the output tells you:**
 
@@ -390,7 +411,7 @@ The Apache worker has 60 MB resident but only 18 MB of its own (USS): killing it
 
 **Trap:** smem reads `/proc/PID/smaps` for every process: slow on hosts with thousands of processes, and without root it sees only your own. slabtop does not say whether a cache can be reclaimed; `SReclaimable` versus `SUnreclaim` in `/proc/meminfo` does. Big reclaimable dentry and inode caches are normal and shrink under pressure; an `SUnreclaim` that keeps growing suggests a kernel or driver leak.
 
-**Next step:** one process large in USS → watch it over time (`pidstat -r -p PID 60`). Growing `SUnreclaim` → kernel or driver update, vendor ticket. Still unexplained → tmpfs (`df -h -t tmpfs`) and huge pages. Related: `pmap -x PID` lists one process's mappings (heap, libraries, anonymous memory) with RSS and dirty kB for each; the last line is the total.
+**Next step:** one process large in USS → watch it over time (`pidstat -r -p PID 60`). Growing `SUnreclaim` → kernel or driver update, vendor ticket. Still unexplained → tmpfs (`df -h -t tmpfs`) and huge pages. Related: `sudo pmap -x PID` lists one process's mappings (heap, libraries, anonymous memory) with RSS and dirty kB for each; the last line is the total.
 
 ### sar — what did CPU, load and memory look like at 02:00 last night?
 Match: sar
@@ -398,6 +419,9 @@ Instead of: top, uptime
 Safety: read-only · history exists only if the sysstat collector is enabled
 
 **In one line:** `sar` reads the history that the sysstat collector records (every 10 minutes by default) and prints CPU, load, memory, paging, disk and network figures for any past window; given an interval instead of a file, it samples live.
+
+**Start with:** `sar`
+Today's CPU history, one line per 10-minute sample: read `%iowait`, `%steal` and `%idle`; an error that it cannot open a file means the collector was never enabled (Trap).
 
 **Read the command:** `sar -u -f /var/log/sysstat/sa03 -s 10:00:00 -e 10:30:00`
 
@@ -428,7 +452,7 @@ Between 10:10 and 10:20 user CPU jumped from 12% to 72% and stayed: a CPU story,
 
 **Trap:** each line is a 10-minute average, so a 2-minute spike is flattened into a small bump; shorten the collection interval where problems are short. If `sar` cannot open the file, collection was never enabled (check `systemctl is-enabled sysstat` and `ls /var/log/sysstat/`): enable it now so the next incident is recorded.
 
-**Next step:** CPU high → which process (`atopsar -r FILE -O`, if atop was logging). `-q` shows `blocked` tasks → `sar -d -p` for disk latency in the same window. Memory → `sar -B` for page-cache thrash. Then line the start time up with `systemctl list-timers` and `journalctl --since`.
+**Next step:** CPU high → which process (`atopsar -r FILE -O`, if atop was logging). `-q` shows `blocked` tasks → `sar -d -p` for disk latency in the same window. Memory → `sar -B` for page-cache thrash. Then line the start time up with `systemctl list-timers` and `sudo journalctl --since 10:00`.
 
 ### atop / atopsar — which process was it, at a minute nobody was watching?
 Match: atop, atopsar
@@ -436,6 +460,9 @@ Instead of: top, sar
 Safety: read-only when reading logs · installing atop starts a service that writes a daily log under /var/log/atop/
 
 **In one line:** atop records system **and per-process** CPU, memory and disk use at fixed intervals (every 10 minutes by default); `atop -r` replays a day's log sample by sample, and `atopsar` prints reports from it, such as the top three processes per sample.
+
+**Start with:** `atopsar -O`
+Today's atop log: for each sample, the three processes that used the most CPU, left to right; an error about a missing file means atop was not logging today.
 
 **Read the command:** `atopsar -r /var/log/atop/atop_20261003 -b 02:00 -e 02:30 -D`
 
@@ -511,7 +538,7 @@ Safety: turbostat needs root (reads CPU model-specific registers) · cpupower fr
 
 **In one line:** `turbostat` measures how busy each CPU is, the clock it actually ran at while busy, the package temperature and power; `cpupower` shows and sets the frequency driver and governor. Both are for bare metal: inside most VMs there is nothing to read.
 
-**Read the command:** `turbostat --quiet --show Busy%,Bzy_MHz,PkgTmp,PkgWatt --interval 5`
+**Read the command:** `sudo turbostat --quiet --show Busy%,Bzy_MHz,PkgTmp,PkgWatt --interval 5`
 
 | Part | Meaning |
 |---|---|
@@ -519,7 +546,7 @@ Safety: turbostat needs root (reads CPU model-specific registers) · cpupower fr
 | `--show Busy%,Bzy_MHz,PkgTmp,PkgWatt` | only these columns: % of time not idle, average MHz while busy, package °C, package watts |
 | `--interval 5` | one report every 5 seconds |
 | `cpupower frequency-info` | driver, available governors, current policy and frequency |
-| `cpupower frequency-set -g performance` | switch every CPU to the `performance` governor (`-g powersave` to go back) |
+| `sudo cpupower frequency-set -g performance` | switch every CPU to the `performance` governor (`-g powersave` to go back) |
 
 **What the output tells you:**
 
@@ -536,7 +563,7 @@ Busy%   Bzy_MHz PkgTmp  PkgWatt
 
 **Trap:** with the `intel_pstate` driver, the `powersave` governor is normal and still boosts under load; with `acpi-cpufreq`, `powersave` pins the lowest frequency, a real problem. A BIOS power profile can cap the clock whatever the governor says. `frequency-set` does not survive a reboot; make it permanent only once you know the cause.
 
-**Next step:** hot package and throttle messages in `dmesg` → hardware ticket (fans, airflow) and the BMC sensors. Low clock with `powersave` on `acpi-cpufreq` → `performance`, then verify latency. Normal clock → the CPU really is busy: `pidstat 1`, `perf top`.
+**Next step:** hot package and throttle messages in `dmesg` → hardware ticket (fans, airflow) and the BMC sensors. Low clock with `powersave` on `acpi-cpufreq` → `performance`, then verify latency. Normal clock → the CPU really is busy: `pidstat 1`, `sudo perf top`.
 
 ### systemd-cgtop / lsns — resources per service or container, and the namespaces behind them
 Match: systemd-cgtop, lsns, systemd-cgls
@@ -544,6 +571,9 @@ Instead of: top, docker stats
 Safety: read-only · lsns needs root to see every namespace
 
 **In one line:** `systemd-cgtop` is `top` for control groups: CPU, memory and task count per systemd service, slice and container; `lsns` lists the namespaces (network, PID, mount and so on) on the host and a process inside each.
+
+**Start with:** `systemd-cgtop`
+Live, like `top` but one line per service, slice and container, ordered by CPU (shown as `-` until the second refresh); `m` orders by memory, `q` quits.
 
 **Read the command:** `systemd-cgtop -n 2 -d 1 --depth 3`
 
@@ -553,8 +583,8 @@ Safety: read-only · lsns needs root to see every namespace
 | `-d 1` | one second between refreshes |
 | `--depth 3` | levels below `/` to show (`/system.slice` is 1, `/system.slice/apache2.service` is 2) |
 | `-m` | sort by memory instead of CPU (same as `--order=memory`) |
-| `lsns -t net` | network namespaces only: one per container or `ip netns` |
-| `lsns -p PID` | every namespace that one process lives in |
+| `sudo lsns -t net` | network namespaces only: one per container or `ip netns` |
+| `sudo lsns -p PID` | every namespace that one process lives in |
 
 **What the output tells you:**
 
@@ -573,7 +603,7 @@ Apache's 157 tasks together use 343% of the 400% the box has; a Docker container
 
 **Trap:** `Memory` is the cgroup's charge, which includes page cache the service caused, so a service that reads big files looks larger than its processes' RSS. Container IDs are cut; match them with `docker ps --no-trunc`. `lsns` shows one PID per namespace (the lowest), not every member.
 
-**Next step:** one service dominates → `pidstat -l 1 5` for its processes, then profile. A busy container → also check its CPU throttling (`cpu.stat` in its cgroup). A namespace of interest → look inside with `nsenter -t PID -n ss -ltn`. Related: `systemd-cgls --no-pager` prints the same cgroup tree once, every process under its slice, service or scope: which unit owns a PID.
+**Next step:** one service dominates → `pidstat -l 1 5` for its processes, then profile. A busy container → also check its CPU throttling (`cpu.stat` in its cgroup). A namespace of interest → look inside with `sudo nsenter -t PID -n ss -ltn`. Related: `systemd-cgls --no-pager` prints the same cgroup tree once, every process under its slice, service or scope: which unit owns a PID.
 
 ### taskset / renice — which CPUs a process may use, and how readily it yields
 Match: taskset, renice
@@ -582,17 +612,19 @@ Safety: changes state: CPU affinity or scheduling priority of a process · raisi
 
 **In one line:** `taskset` pins a process to a set of CPUs; `renice` changes the nice value (-20 highest priority to 19 lowest) of a running process, so a backup or batch job yields CPU to the web tier instead of being killed.
 
-**Read the command:** `taskset -c 0 nice -n 15 yes > /dev/null &`
+**Start with:** `ps -o pid,ni,comm -p 1234`
+Look before you change: one line with the process's nice value (`NI`: 0 is the default, 19 yields the most) and its name; check that 1234 is the batch job, not the web server.
+
+**Read the command:** `sudo renice -n 10 -p 1234`
 
 | Part | Meaning |
 |---|---|
-| `taskset -c 0` | allow only CPU 0 (lists work too: `0,2` or `0-3`) |
-| `nice -n 15` | start the program at nice 15, a low priority |
-| `yes > /dev/null` | a pure CPU burner, its output thrown away |
-| `&` | run it in the background |
-| `renice -n 10 -p 1234` | give running PID 1234 nice value 10 |
-| `renice -n -5 -p 1234` | raise its priority (root only) |
-| `taskset -cp 1234` | show which CPUs PID 1234 may use |
+| `-n 10` | the new nice value: at 10 it yields CPU to processes at 0 (sudo: here 1234 belongs to another user) |
+| `-p 1234` | the running process; on Linux, only the thread with that ID (Trap) |
+| `sudo renice -n -5 -p 1234` | raise its priority: a lower value always needs root |
+| `taskset -cp 1234` | show which CPUs PID 1234 may use (`taskset -c 0-3 CMD` starts a program on CPUs 0 to 3) |
+| `nice -n 15 CMD` | start a program at nice 15, a low priority |
+| `taskset -c 0 nice -n 15 yes > /dev/null &` | lab: a CPU burner pinned to CPU 0 at nice 15, in the background; `kill %1` stops it |
 
 **What the output tells you:** `renice` prints the old and the new priority; check that the new one is what you meant. In `top`, the `NI` column shows the nice value: with two burners pinned to CPU 0, one at nice 0 and one at nice 15, the niced one gets only a small share of that core.
 
@@ -610,6 +642,9 @@ Instead of: —
 Safety: read-only when reading · with a value it changes the limit of the current shell and its children only
 
 **In one line:** `ulimit` is a shell builtin that shows or sets the per-process limits (open files, processes, core-dump size) that the shell and every program started from it inherit.
+
+**Start with:** `ulimit -n`
+One number: how many files this shell, and every program it starts, may open at once (often 1024); a service has its own limit, in `/proc/PID/limits`.
 
 **Read the command:** `ulimit -n; ulimit -Hn`
 
@@ -636,7 +671,7 @@ This shell may open 1,024 files and could raise that to 524,288 without root. A 
 
 **Trap:** `ulimit` shows **your shell's** limits, not a service's. systemd services take theirs from the unit (`LimitNOFILE=`), containers from `--ulimit` or the Docker daemon, and `/etc/security/limits.conf` applies only to PAM logins (SSH, su), never to services. The truth for a running process is `/proc/PID/limits`. A normal user who lowers the hard limit cannot raise it again in that shell.
 
-**Next step:** a service near its limit (`ls /proc/PID/fd | wc -l` versus `/proc/PID/limits`) → `LimitNOFILE=` in a drop-in (`systemctl edit UNIT`), restart, verify in `/proc/PID/limits`. A count that only grows → a descriptor leak (`lsof -p PID`). `fork: Resource temporarily unavailable` → `ulimit -u` and the unit's `TasksMax=`.
+**Next step:** a service near its limit (`sudo ls /proc/PID/fd | wc -l` versus `/proc/PID/limits`) → `LimitNOFILE=` in a drop-in (`sudo systemctl edit UNIT`), restart, verify in `/proc/PID/limits`. A count that only grows → a descriptor leak (`sudo lsof -p PID`). `fork: Resource temporarily unavailable` → `ulimit -u` and the unit's `TasksMax=`.
 
 ### lsof — which process holds this port, file, mount or deleted file?
 Match: lsof
@@ -645,7 +680,10 @@ Safety: read-only · needs root to see other users' processes; can hang on a dea
 
 **In one line:** `lsof` lists the open files of every process (regular files, directories, pipes, sockets) and answers both "what does this process hold open?" and "who holds this file, mount or port?".
 
-**Read the command:** `lsof -nP -iTCP:443 -sTCP:LISTEN`
+**Start with:** `sudo lsof -i :443`
+Who uses port 443: one line per listener and connection, with COMMAND, PID and USER; no output means nothing does (with sudo only: without it you see your own processes alone).
+
+**Read the command:** `sudo lsof -nP -iTCP:443 -sTCP:LISTEN`
 
 | Part | Meaning |
 |---|---|
@@ -672,9 +710,9 @@ java    2671  app    5w   REG  252,0 7516192768     0 131202 /var/log/app/app.lo
 
 **Why it is effective:** it closes the two most confusing disk incidents (space `du` cannot find, `umount: target is busy`) and finds any process's logs and connections without knowing anything about the app.
 
-**Compared with `du -sh`:** du adds up directory entries, so a deleted-but-open file is invisible to it. **Compared with `netstat -tulpn`:** for ports alone, `ss -tlnp` is faster and names the same owner; lsof is the tool when files matter too, and on macOS, which has no `ss`.
+**Compared with `du -sh`:** du adds up directory entries, so a deleted-but-open file is invisible to it. **Compared with `netstat -tulpn`:** for ports alone, `sudo ss -tlnp` is faster and names the same owner; lsof is the tool when files matter too, and on macOS, which has no `ss`.
 
-**Trap:** without root it silently lists only your own processes, so "nothing listens" may be wrong. The COMMAND column is cut to 9 characters (`docker-pr` is `docker-proxy`). Freeing deleted space means reloading or restarting the holder; truncating through `/proc/PID/fd/N` works but destroys the content.
+**Trap:** without root it silently lists only your own processes, so "nothing listens" may be wrong. The COMMAND column is cut to 9 characters (`docker-pr` is `docker-proxy`). Freeing deleted space means reloading or restarting the holder; truncating through `/proc/PID/fd/N` works but destroys the content. Alpine: BusyBox `lsof` ignores every option and lists your own open files, so it is no port filter: use `doas netstat -tlnp`, or `doas apk add lsof`.
 
 **Next step:** deleted log held open → reload or restart the service, then fix logrotate (`copytruncate`, or a reload in `postrotate`). Busy mount → stop or move the listed processes. Unknown listener → `pstree -aps PID`, `ps -o unit= -p PID`.
 
@@ -685,7 +723,10 @@ Safety: needs root to attach to a running process · slows the traced process 10
 
 **In one line:** `strace` stops the process at every system call (open a file, read a socket, wait on a lock) and prints the call, its arguments, its result and its duration, so you see what a hung or slow program is actually doing.
 
-**Read the command:** `strace -f -tt -T -s 200 -p 1234`
+**Start with:** `sudo strace -p 1234`
+One line per system call, its result after `=`; watch 5 seconds, then Ctrl-C detaches (the process carries on). A last line left open, with no `=` yet, is the call it waits in.
+
+**Read the command:** `sudo strace -f -tt -T -s 200 -p 1234`
 
 | Part | Meaning |
 |---|---|
@@ -705,13 +746,13 @@ Safety: needs root to attach to a running process · slows the traced process 10
 [pid  3127] 11:31:07.204201 poll([{fd=12, events=POLLIN|POLLERR}], 1, -1) = 1 ([{fd=12, revents=POLLIN}]) <2.913552>
 ```
 
-The thread sends a SQL query on file descriptor 12, then waits 2.9 s in `poll` for the answer: the database is the slow part, and `ls -l /proc/PID/fd/12` plus `ss -tnp` name the peer. `ENOENT` and `EACCES` results explain "config not found" and "permission denied"; long `futex` calls are threads waiting for each other.
+The thread sends a SQL query on file descriptor 12, then waits 2.9 s in `poll` for the answer: the database is the slow part, and `sudo ls -l /proc/PID/fd/12` plus `sudo ss -tnp` name the peer. `ENOENT` and `EACCES` results explain "config not found" and "permission denied"; long `futex` calls are threads waiting for each other.
 
 **Why it is effective:** it works on any binary in any language, with no logs, debug builds or restarts, and shows exactly where the program meets the outside world: files, sockets, locks, child processes.
 
-**Trap:** a busy server slows down for every user while traced; prefer `-c -w` for 10 s, or `perf trace` and `syscount-bpfcc` on hot paths. Pure computation makes few syscalls, so a process at 100% CPU in its own code shows almost nothing (use `perf top`). Current glibc often makes `stat()` through `newfstatat` or `statx`, so a filter on `stat` alone can print nothing.
+**Trap:** a busy server slows down for every user while traced; prefer `-c -w` for 10 s, or `sudo perf trace -p PID` and `syscount-bpfcc` on hot paths. Pure computation makes few syscalls, so a process at 100% CPU in its own code shows almost nothing (use `sudo perf top`). Current glibc often makes `stat()` through `newfstatat` or `statx`, so a filter on `stat` alone can print nothing.
 
-**Next step:** waiting on a socket → name the peer and time that dependency. `futex` dominates → thread dumps or `offcputime-bpfcc`. Slow `read` or `fsync` → `iostat -xz 1`. Nothing useful → `ltrace` or the runtime's profiler.
+**Next step:** waiting on a socket → name the peer and time that dependency. `futex` dominates → thread dumps or `offcputime-bpfcc`. Slow `read` or `fsync` → `iostat -xyz 1 5`. Nothing useful → `ltrace` or the runtime's profiler.
 
 ### ltrace — time the calls a program makes into shared libraries
 Match: ltrace
@@ -754,15 +795,15 @@ Safety: needs root on Ubuntu (kernel.perf_event_paranoid) · read-only, low over
 
 **In one line:** `perf top` is `top` for functions: a live ranking of the code using the CPU, system-wide or for one process, kernel included; `perf stat` counts events (CPU time, context switches, page faults and, on bare metal, cycles and instructions) for a process or a command.
 
-**Read the command:** `perf top -p 1234`
+**Read the command:** `sudo perf top -p 1234`
 
 | Part | Meaning |
 |---|---|
 | `top` | live sampling view, refreshed every few seconds |
 | `-p 1234` | only this process; without it, the whole system |
 | `--sort comm,symbol` | group by command and function, to see who causes kernel (`sy`) time |
-| `perf stat -p 1234 -- sleep 10` | count events for process 1234 for 10 seconds |
-| `perf stat -e task-clock CMD` | count only the CPU time of a command you start |
+| `sudo perf stat -p 1234 -- sleep 10` | count events for process 1234 for 10 seconds |
+| `sudo perf stat -e task-clock CMD` | count only the CPU time of a command you start |
 
 **What the output tells you:**
 
@@ -782,7 +823,7 @@ Overhead  Shared Object            Symbol
 
 **Trap:** perf must match the running kernel: on Ubuntu install `linux-tools-$(uname -r)` (otherwise the `perf` wrapper warns that perf is not found for this kernel), and run it with sudo. Raw addresses or `[unknown]` mean missing symbols or JIT-compiled code, not a perf failure. It sees only on-CPU time: a process that is slow because it waits looks idle.
 
-**Next step:** hot function confirmed → `perf record -g` for call stacks and a flame graph. Kernel lock or syscall symbols → `strace -c -f -p PID`, `pidstat -w 1`. Interpreted language → `py-spy top` or the runtime's own profiler.
+**Next step:** hot function confirmed → `sudo perf record -g -p PID` for call stacks and a flame graph. Kernel lock or syscall symbols → `sudo strace -c -f -p PID`, `pidstat -w 1`. Interpreted language → `sudo py-spy top --pid PID` or the runtime's own profiler.
 
 ### perf record / report / script — a CPU profile you can keep, read and turn into a flame graph
 Match: perf record, perf report, perf script
@@ -791,7 +832,10 @@ Safety: needs root · read-only for the target, but writes perf.data, which grow
 
 **In one line:** `perf record` samples the call stacks running on the CPU for a process or the whole box, `perf report` ranks the functions by their share of samples, and `perf script` exports the stacks for a flame graph.
 
-**Read the command:** `perf record -F 99 -g -p PID -o /var/tmp/perf.data -- sleep 30`
+**Start with:** `sudo perf record -g -p PID`
+Samples PID's call stacks (`-g`) until you press Ctrl-C, then says how many samples it wrote to `perf.data`; `sudo perf report` ranks the functions: the top line is where the CPU went.
+
+**Read the command:** `sudo perf record -F 99 -g -p PID -o /var/tmp/perf.data -- sleep 30`
 
 | Part | Meaning |
 |---|---|
@@ -801,8 +845,8 @@ Safety: needs root · read-only for the target, but writes perf.data, which grow
 | `-a` | instead of `-p`: every CPU, kernel included |
 | `-o /var/tmp/perf.data` | output file (default: `./perf.data`) |
 | `-- sleep 30` | record while this command runs: 30 seconds |
-| `perf report -i FILE --stdio --sort comm,dso,symbol` | text report by command, library (DSO) and function |
-| `perf script -i FILE > /var/tmp/out.perf` | one stack per sample, the input for the FlameGraph scripts |
+| `sudo perf report -i FILE --stdio --sort comm,dso,symbol` | text report by command, library (DSO) and function |
+| `sudo perf script -i FILE > /var/tmp/out.perf` | one stack per sample, the input for the FlameGraph scripts |
 
 **What the output tells you:**
 
@@ -830,15 +874,18 @@ Safety: needs root (loads eBPF programs into the kernel) · read-only, low overh
 
 **In one line:** these BCC tools (package `bpfcc-tools` on Ubuntu, hence the `-bpfcc` suffix) run small verified eBPF programs in the kernel: `execsnoop` prints every new process as it starts, `offcputime` sums where threads sleep instead of running, `biolatency` draws a histogram of disk I/O latency.
 
-**Read the command:** `execsnoop-bpfcc -T`
+**Start with:** `sudo execsnoop-bpfcc`
+One line per new process as it starts (name, PID, parent PID, return code, arguments) until Ctrl-C; the same command scrolling past many times a second is a process storm.
+
+**Read the command:** `sudo execsnoop-bpfcc -T`
 
 | Part | Meaning |
 |---|---|
 | `execsnoop-bpfcc` | trace every `exec()` on the host until Ctrl-C |
 | `-T` | add a time-of-day column |
-| `offcputime-bpfcc -p PID 10` | for 10 s, the stacks where PID's threads were blocked, with total blocked microseconds |
+| `sudo offcputime-bpfcc -p PID 10` | for 10 s, the stacks where PID's threads were blocked, with total blocked microseconds |
 | `-f` | folded output for `flamegraph.pl`: an off-CPU flame graph |
-| `biolatency-bpfcc -D 10 1` | one 10-second histogram of block I/O latency, per disk (`-D`) |
+| `sudo biolatency-bpfcc -D 10 1` | one 10-second histogram of block I/O latency, per disk (`-D`) |
 
 **What the output tells you:**
 
@@ -856,7 +903,7 @@ Hundreds of these per second: a container health check forks `sh` and `curl` aga
 
 **Trap:** on RHEL the package is `bcc-tools`, installed in `/usr/share/bcc/tools/` without the suffix. offcputime also counts idle threads that simply wait for work, so read the stacks, not only the totals.
 
-**Next step:** a process storm → find what spawns it (the PPID, a health check, a cron job), then lengthen its interval or make it cheaper. Off-CPU time in locks → thread dumps (`jstack`, `py-spy dump`). A latency tail on one disk → `iostat -xz 1` for that device.
+**Next step:** a process storm → find what spawns it (the PPID, a health check, a cron job), then lengthen its interval or make it cheaper. Off-CPU time in locks → thread dumps (`jstack`, `py-spy`). A latency tail on one disk → `iostat -xyz 1 5` for that device.
 
 ### py-spy — which Python function and line, in a live process, without restarting it
 Match: py-spy
@@ -865,7 +912,10 @@ Safety: needs root to read another process's memory (in a container: the SYS_PTR
 
 **In one line:** `py-spy` reads a running CPython process's memory from outside and shows every thread's Python stack (`dump`), a live top of Python functions (`top`), or records a flame graph (`record`), without changing the code or restarting the service.
 
-**Read the command:** `py-spy record -o /var/tmp/profile.svg --pid PID --duration 30`
+**Start with:** `sudo py-spy dump --pid PID`
+Every thread's Python stack, printed once with the current call on top: `active` threads are running, `idle` ones wait in a call (sample below).
+
+**Read the command:** `sudo py-spy record -o /var/tmp/profile.svg --pid PID --duration 30`
 
 | Part | Meaning |
 |---|---|
@@ -876,7 +926,7 @@ Safety: needs root to read another process's memory (in a container: the SYS_PTR
 | `dump --pid PID` | print the current stack of every thread once |
 | `top --pid PID` | live view of the functions using the most time |
 
-**What the output tells you:** a `py-spy dump`:
+**What the output tells you:** the Start command's dump:
 
 ```
 Thread 3127 (idle): "ThreadPoolExecutor-0_7"
@@ -902,15 +952,16 @@ Safety: read-only · run as the JVM's user or inside its container · a thread d
 
 **In one line:** `jstack` prints a thread dump of a running JVM (every thread's state and Java stack); `jstat` samples the garbage collector's counters, showing how full the heap is and how much time goes to collection.
 
-**Read the command:** `jstat -gcutil PID 1000 5`
+**Read the command:** `sudo -u APPUSER jstat -gcutil PID 1000 5`
 
 | Part | Meaning |
 |---|---|
+| `sudo -u APPUSER` | run it as the JVM's user (Trap); as yourself it finds only your own JVMs |
 | `-gcutil` | GC summary: fill level of each heap area in %, GC counts and times |
 | `PID` | the JVM's process ID (`1` when run inside its container) |
 | `1000` | sample every 1000 ms |
 | `5` | five samples |
-| `jstack PID > /var/tmp/jstack.txt` | a thread dump into a file; take three, 5 s apart |
+| `sudo -u APPUSER jstack PID > /var/tmp/jstack.txt` | a thread dump into a file; take three, 5 s apart |
 
 **What the output tells you:**
 
@@ -936,6 +987,9 @@ Instead of: yes > /dev/null, dd if=/dev/zero
 Safety: changes state: deliberately loads CPU, memory or disk and can trigger the OOM killer · test VMs only, always with a timeout
 
 **In one line:** `stress-ng` generates a chosen kind of load (CPU, memory, disk, context switches, sockets) so you can see what each looks like in `vmstat`, `mpstat` and `pidstat`; `sysbench` is a benchmark that prints comparable numbers (events per second, latency percentiles) for CPU, memory and file I/O.
+
+**Start with:** `stress-ng --cpu 2 --timeout 60s`
+Two CPU workers for 60 seconds, then it stops by itself after a few info lines; watch `vmstat 1` in a second terminal: `r` and `us` rise.
 
 **Read the command:** `stress-ng --vm 2 --vm-bytes 60% --vm-keep --timeout 300s &`
 
@@ -976,6 +1030,9 @@ Safety: read-only (wait blocks the shell until the jobs end)
 
 **In one line:** `jobs` lists the background and stopped jobs of the current shell with their job numbers (`%1`); `wait` blocks until background jobs finish and hands back their exit status, so a script continues exactly when the work is done.
 
+**Start with:** `jobs -l`
+One line per background or stopped job of this shell (`-l` adds the PID): job number, `+` for the current job, PID, state and command; no output means none.
+
 **Read the command:** `kill %1; wait %1; echo "exit=$?"`
 
 | Part | Meaning |
@@ -990,8 +1047,10 @@ Safety: read-only (wait blocks the shell until the jobs end)
 **What the output tells you:**
 
 ```
+$ jobs -l
 [1]-  4211 Running                 sleep 900 &
 [2]+  4230 Running                 taskset -c 0 yes > /dev/null &
+$ kill %1; wait %1; echo "exit=$?"
 exit=143
 ```
 

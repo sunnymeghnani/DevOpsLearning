@@ -32,7 +32,7 @@ cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
 GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
-                             "users-permissions-ssh.md"]
+                             "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -53,6 +53,18 @@ READ_STANDS: dict[tuple[str, str], str] = {
     ("dns-web-tls.md", "haproxy -c / caddy validate"):
         "haproxy has no default configuration path: -c (check) and -f FILE are both needed for any check, so the "
         "Read line is already the plainest form (audit A: fine)",
+    ("processes-cpu-memory.md", "turbostat / cpupower"):
+        "plain `sudo turbostat` prints a long hardware description, then dozens of columns for every CPU; --quiet and "
+        "--show with four columns are what make the answer (busy, clock, temperature, watts) readable, and --interval "
+        "5 keeps it to one line every 5 s (audit B F10: keep the flags, add sudo)",
+    ("processes-cpu-memory.md", "ltrace"):
+        "each flag is part of the one measurement: without -e getaddrinfo ltrace prints every library call curl makes, "
+        "without -T there is no time, -f follows the threads and children where the lookup may run, and -so /dev/null "
+        "keeps curl's own output out of the trace (audit B: fine)",
+    ("more-linux-tools.md", "gdb"):
+        "plain `sudo gdb -p 1234` opens the interactive debugger and leaves every thread stopped until you type the "
+        "right commands; -batch -ex \"thread apply all bt\" prints the stacks and detaches by itself, so it is the "
+        "safest form for a beginner (audit B F61: keep the flags, add sudo)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -80,6 +92,16 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
     ("firewall-and-intrusion.md", "semanage port"): "the firewall-cmd Next step points at SELinux's port labels as "
         "the cause of a failed bind; not runnable as written (no -l or -a); the runnable lines, with sudo, are on the "
         "semanage card in users-permissions-ssh.md (semanage became a root head in batch 5)",
+    ("processes-cpu-memory.md", "perf top"): "names the subcommand the perf top card is about, in its In one line "
+        "('`perf top` is `top` for functions'); the runnable lines say `sudo perf top`",
+    ("processes-cpu-memory.md", "perf stat"): "names the subcommand in the perf top card's In one line and output text "
+        "('In `perf stat`, ...'); the runnable table rows say `sudo perf stat`",
+    ("processes-cpu-memory.md", "perf record"): "names the subcommand in the perf record card's In one line; the Start "
+        "and Read lines say `sudo perf record`",
+    ("processes-cpu-memory.md", "perf report"): "names the subcommand in the perf record card's In one line; the Start "
+        "reading line and the table row say `sudo perf report`",
+    ("processes-cpu-memory.md", "perf script"): "names the subcommand in the perf record card's In one line; the table "
+        "row says `sudo perf script`",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -98,6 +120,13 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                                           "libselinux-utils)",
     ("users-permissions-ssh.md", "useradd / adduser"): "availability.tsv (no finding): useradd is the package shadow "
                                                         "on Alpine; BusyBox has adduser only",
+    ("processes-cpu-memory.md", "top / htop"): "B F6 and facts.md: BusyBox top has no -o; its header says CPU:, not "
+                                               "%Cpu(s)",
+    ("processes-cpu-memory.md", "ps"): "B F7 and facts.md: BusyBox ps aux is plain ps (PID USER TIME COMMAND), no "
+                                       "--sort, no -p",
+    ("processes-cpu-memory.md", "pstree"): "B G1 (BusyBox source, not VM-checked): BusyBox pstree may take only -p",
+    ("processes-cpu-memory.md", "lsof"): "B F13 and facts.md: BusyBox lsof ignores -i and lists your own files: no "
+                                         "port filter",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}
@@ -134,7 +163,11 @@ ROOT_HEADS: dict[str, str] = {
                      "lynis"), "accounts"),
     **dict.fromkeys(("mdadm", "fdisk", "parted", "sgdisk", "growpart", "fsck", "e2fsck", "tune2fs", "losetup",
                      "lvextend", "pvs", "vgs", "lvs", "umount", "chattr", "smartctl"), "disk"),
-    **dict.fromkeys(("smem", "turbostat", "perf", "execsnoop-bpfcc", "py-spy"), "process"),
+    # slabtop reads /proc/slabinfo (mode 0400); the *-bpfcc tools (ROOT_SUFFIXES) load eBPF programs. User-dependent
+    # (by hand): kill, renice, taskset, ps, top, pidstat, lsns, pmap, gdb -p, ltrace -p, gcore, cpupower frequency-info.
+    **dict.fromkeys(("smem", "turbostat", "perf", "py-spy", "slabtop", "bpftrace"), "process"),
+    # rewrite /boot or the boot loader; grubby --default-kernel without root prints a wrong "/boot" (facts.md, Rocky 9)
+    **dict.fromkeys(("update-grub", "grub-mkconfig", "grub2-mkconfig", "grub-install", "grubby"), "boot"),
     **dict.fromkeys(("unattended-upgrade",), "packages"),
     **dict.fromkeys(("modprobe", "reboot", "shutdown"), "services"),
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "kubeadm"), "node tools"),
@@ -152,6 +185,7 @@ ROOT_HEADS: dict[str, str] = {
                      "apparmor_parser"), "audit and MAC"),
 }
 ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.")    # iptables-save, iptables-legacy, ip6tables -S, fsck.ext4
+ROOT_SUFFIXES = ("-bpfcc",)                             # BCC tools on Ubuntu/Debian: execsnoop-bpfcc, runqlat-bpfcc
 APT_CHANGING = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "autoremove", "autopurge",
                 "update", "reinstall", "clean", "autoclean", "build-dep", "satisfy", "edit-sources"}
 APT_SIMULATE = {"-s", "--simulate", "--dry-run", "--just-print", "--no-act", "--recon"}
@@ -200,6 +234,8 @@ def decoder_root(words: list[str]):
         return f"{head} ({ROOT_HEADS[head]})"
     if head.startswith(ROOT_PREFIXES):
         return head
+    if head.endswith(ROOT_SUFFIXES):
+        return f"{head} (loads eBPF programs)"
     subs = _subcommand(args)
     first = subs[0] if subs else ""
     if head in ("apt", "apt-get"):
@@ -1032,7 +1068,10 @@ class Reader(unittest.TestCase):
                    "apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld", "setcap cap_net_raw+ep /usr/local/bin/x",
                    "setsebool -P httpd_can_network_connect on", "setenforce 0", "semanage port -l",
                    "auditctl -l", "augenrules --load", "aureport -au", "ausearch -k sudoers", "lynis audit system",
-                   "sshd -t")
+                   "sshd -t", "smem -k", "slabtop -o -s c", "turbostat --quiet", "perf top -p 1234",
+                   "py-spy dump --pid 1234", "execsnoop-bpfcc -T", "offcputime-bpfcc -p 1234 10", "bpftrace -l",
+                   "lsof -i :443", "strace -p 1234", "timeout 10 strace -c -f -p 1234", "update-grub",
+                   "grubby --default-kernel", "grub-install /dev/sdb", "grub2-mkconfig -o /boot/grub2/grub.cfg")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1050,7 +1089,12 @@ class Reader(unittest.TestCase):
                  "ssh -v deploy@192.0.2.20", "ls -Z /srv/www",
                  # user-dependent, written by hand (Ruling 7): your own account or files need no root
                  "chage -l deploy", "passwd -S deploy", "faillock --user deploy", "gpasswd -d ubuntu lxd",
-                 "restorecon -R /srv/www", "chown -R 999:999 /srv/shop/data")
+                 "restorecon -R /srv/www", "chown -R 999:999 /srv/shop/data",
+                 "sudo execsnoop-bpfcc", "sudo timeout 10 strace -c -f -p 1234", "strace -c ls", "cat /proc/cmdline",
+                 # user-dependent (Ruling 7), by hand: your own processes need no root; another user's do
+                 "kill -TERM 1234", "renice -n 10 -p 1234", "taskset -cp 1234", "ps aux", "top -b -n 2 -d 1",
+                 "free -h", "vmstat 1 5", "pidstat 1 5", "gdb -p 1234 -batch", "lsns -t net", "pmap -x 1234",
+                 "cpupower frequency-info", "ldconfig -p")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")

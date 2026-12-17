@@ -6,9 +6,9 @@ Tools the handbook uses once or twice, each for one precise question: keep a job
 |---|---|---|
 | a long upgrade in a plain SSH session | `tmux new -s work`, later `tmux attach -t work` | a dropped connection no longer kills the job |
 | cron jobs that might overlap | `flock -n /run/lock/JOB.lock CMD` | the kernel releases the lock even after a crash |
-| restarting a hung native service blind | `gdb -p PID -batch -ex "thread apply all bt"` first | the stacks show where it hangs; a restart erases that |
+| restarting a hung native service blind | `sudo gdb -p PID -batch -ex "thread apply all bt"` first | the stacks show where it hangs; a restart erases that |
 | symlinking a library to the name an app wants | `ldd BINARY` | it lists every missing library and the file the loader would use |
-| editing `/boot/grub/grub.cfg` | `/etc/default/grub`, then `update-grub`; `grubby` on RHEL | grub.cfg is regenerated, and your edit with it |
+| editing `/boot/grub/grub.cfg` | `/etc/default/grub`, then `sudo update-grub`; RHEL: `sudo grubby --update-kernel=ALL --args="…"` | grub.cfg is regenerated, and your edit with it |
 | a web search for a flag | `man 5 crontab`, `man -k WORD` | the page matches the version installed here |
 
 ### tmux / screen / setsid / disown — keep a long job running after the SSH session ends
@@ -18,17 +18,20 @@ Safety: read-only themselves · what runs inside keeps running, and changing thi
 
 **In one line:** when an SSH session closes, the shell sends SIGHUP to its jobs and they usually die; `tmux` keeps a whole terminal session alive to reattach later, `setsid` starts a command outside your session, `disown -h` shields a running job.
 
-**Read the command:** `setsid ./long.sh </dev/null &>/dev/null &`
+**Start with:** `tmux new -s work`
+A shell inside tmux, a status bar at the bottom: start the job there, press Ctrl-b then d to leave it running, and `tmux attach -t work` after you reconnect. Outside Ubuntu, install `tmux` first.
+
+**Read the command:** `setsid ./long.sh </dev/null &>/var/tmp/long.log &`
 
 | Part | Meaning |
 |---|---|
-| `setsid` | run in a new session without a controlling terminal: logout sends it no SIGHUP |
-| `</dev/null &>/dev/null &` | nothing tied to the terminal (output discarded: name a log file instead), prompt back |
+| `setsid` | run in a new session without a controlling terminal: logout sends it no SIGHUP (the way when tmux is not installed) |
+| `</dev/null &>/var/tmp/long.log &` | nothing tied to the terminal: no input, output and errors to a log file, prompt back |
 | `tmux new -s work` · Ctrl-b d · `tmux attach -t work` | start a named session · detach · reattach after reconnecting |
 | `screen -S work` · Ctrl-a d · `screen -r work` | the same with screen |
 | `disown -h %1` | bash: do not send HUP to job 1 when the shell gets it (forgot nohup) |
 
-**Why it is effective:** a dropped Wi-Fi during `apt upgrade` or a data copy leaves half-done work; inside tmux the job never notices, and you reattach to its output and prompts.
+**Why it is effective:** a dropped Wi-Fi during `sudo apt upgrade` or a data copy leaves half-done work; inside tmux the job never notices, and you reattach to its output and prompts.
 
 **Compared with `nohup`:** it ignores HUP and logs to `nohup.out`, fine for fire-and-forget, but you cannot reattach to answer a prompt.
 
@@ -70,11 +73,11 @@ Last night's run still holds the lock, so tonight's `flock -n` exits 1: the back
 ### gdb — what is every thread of a hung native program doing, right now?
 Match: gdb
 Instead of: cat /proc/PID/task/*/stack, restarting the hung service blind
-Safety: pauses the target while attached · needs root or the same user (Ubuntu's ptrace_scope blocks attaching to processes that are not your children)
+Safety: pauses the target while attached · needs root or the same user (ptrace_scope 1, the default on Ubuntu, Fedora and Alpine, blocks attaching to processes that are not your children)
 
 **In one line:** `gdb -p PID` attaches the debugger to a running process; in batch mode it prints every thread's call stack and detaches: a thread dump for C, C++ and other native programs.
 
-**Read the command:** `gdb -p 1234 -batch -ex "thread apply all bt"`
+**Read the command:** `sudo gdb -p 1234 -batch -ex "thread apply all bt"`
 
 | Part | Meaning |
 |---|---|
@@ -98,9 +101,9 @@ Read upwards: `handle_request` called `cache_get`, now waiting for a mutex. Many
 
 **Compared with `/proc/PID/task/*/stack`:** the kernel side only (a futex wait), not the application function behind it.
 
-**Trap:** without debug symbols frames show `??` (install the `-dbgsym` or `debuginfo` packages). All threads stop while gdb runs. For a JVM use `jstack`, for Python `py-spy dump`: gdb shows only the interpreter's C frames.
+**Trap:** without debug symbols frames show `??` (install the `-dbgsym` or `debuginfo` packages). All threads stop while gdb runs. For a JVM use `jstack`, for Python a `py-spy` dump: gdb shows only the interpreter's C frames.
 
-**Next step:** threads queued on one lock → the code holding it (`offcputime-bpfcc`). Stuck inside a system call → `strace -p PID`. Evidence before a restart → `gcore PID` writes a core file (as big as its memory).
+**Next step:** threads queued on one lock → the code holding it (`offcputime-bpfcc`). Stuck inside a system call → `sudo strace -p PID`. Evidence before a restart → `sudo gcore PID` writes a core file (as big as its memory).
 
 ### ldd / ldconfig — which shared libraries does this binary need, and can the loader find them?
 Match: ldd, ldconfig
@@ -114,7 +117,7 @@ Safety: `ldd` reads, but may execute the program: never on an untrusted binary �
 | Part | Meaning |
 |---|---|
 | `ldd FILE` | each needed library `=>` the path it resolves to, or `not found` |
-| `ldconfig -p | grep libssl` | is the library in the cache (`/etc/ld.so.cache`), and where |
+| `ldconfig -p | grep libssl` | is the library in the cache (`/etc/ld.so.cache`), and where (Debian: type `/sbin/ldconfig`) |
 | `sudo ldconfig` | rebuild the cache after adding a library to a directory listed in `/etc/ld.so.conf.d/` |
 | `objdump -p FILE | grep NEEDED` | the needed names only, without running anything (binutils) |
 
@@ -149,8 +152,8 @@ Safety: needs root (loads eBPF programs) · read-only; biosnoop on a busy disk p
 | Part | Meaning |
 |---|---|
 | `10 1` | one 10-second interval, one histogram, then exit (without: until Ctrl-C) |
-| `biosnoop-bpfcc | head -30` | per I/O: time, process, PID, disk, R or W, sector, bytes, latency in ms |
-| `tcpretrans-bpfcc` | per retransmit: local and remote address and port, TCP state |
+| `sudo biosnoop-bpfcc | head -30` | per I/O: time, process, PID, disk, R or W, sector, bytes, latency in ms |
+| `sudo tcpretrans-bpfcc` | per retransmit: local and remote address and port, TCP state |
 
 **What the output tells you:**
 
@@ -170,22 +173,25 @@ Most waits are microseconds: the CPUs keep up. Counts in millisecond buckets mea
 
 **Trap:** tcpretrans's PID is usually 0 or unrelated (kernel context): trust the addresses. biosnoop often names a kernel flusher thread for buffered writes. Missing kernel headers → `linux-headers-$(uname -r)`.
 
-**Next step:** long run-queue tail → `mpstat -P ALL 1`. Slow I/Os on one disk → `iostat -xz 1`, `smartctl`. Retransmits to one peer → `mtr`, `ethtool -S`.
+**Next step:** long run-queue tail → `mpstat -P ALL 1`. Slow I/Os on one disk → `iostat -xyz 1 5`, `smartctl`. Retransmits to one peer → `mtr`, `ethtool -S`.
 
 ### update-grub / grubby / grub-install — which kernel boots next, with which options, and can this disk boot?
 Match: update-grub, grub-mkconfig, grub2-mkconfig, grubby, grub-install
 Instead of: editing grub.cfg by hand
-Safety: changes state: what the next boot does (`grubby --default-kernel` only reads) · needs root
+Safety: changes state: what the next boot does (`sudo grubby --default-kernel` only reads) · needs root
 
 **In one line:** on Ubuntu, `update-grub` regenerates `/boot/grub/grub.cfg` from `/etc/default/grub` and the kernels in `/boot`; on RHEL, `grubby` reads and sets the default kernel and its arguments; `grub-install` writes the boot loader onto a disk.
 
-**Read the command:** `grubby --default-kernel`
+**Start with:** `cat /proc/cmdline`
+The kernel and options this boot started with (with GRUB, `BOOT_IMAGE=` names the kernel file); after a change and a reboot, this line shows whether it took effect.
+
+**Read the command:** `sudo update-grub`
 
 | Part | Meaning |
 |---|---|
-| `grubby --default-kernel` | RHEL: the kernel the next boot picks |
-| `grubby --update-kernel=ALL --args="…"` | add kernel arguments to every entry (`--remove-args` removes) |
-| `sudo update-grub` | Ubuntu: rebuild the menu (it runs `grub-mkconfig -o /boot/grub/grub.cfg`) |
+| `update-grub` | Debian/Ubuntu: rebuild `/boot/grub/grub.cfg` from `/etc/default/grub` and the kernels in `/boot` (a wrapper for `grub-mkconfig`) |
+| `sudo grubby --default-kernel` | RHEL/Fedora: the kernel the next boot picks; it only reads, but without sudo it can print a wrong `/boot` |
+| `sudo grubby --update-kernel=ALL --args="…"` | RHEL/Fedora: add kernel arguments to every entry (`--remove-args` removes) |
 | `sudo grub-install /dev/sdb` | BIOS boot: GRUB onto the second disk of a RAID 1, so either disk boots |
 
 **What the output tells you:**
@@ -216,6 +222,9 @@ Instead of: for x in $(cmd), parsing "$1" by hand
 Safety: read-only · they change only variables and options of the running shell
 
 **In one line:** bash builtins for sturdier scripts: `declare -A` makes a lookup table, `mapfile -t` reads lines into an array, `getopts` parses `-d 90`-style options, and `shopt -s nullglob` makes a glob that matches nothing expand to nothing.
+
+**Start with:** `mapfile -t lines < /etc/hosts; echo "${#lines[@]}"`
+Reads the file into the array `lines`, one element per line without its newline, and prints how many lines that is; `"${lines[0]}"` is the first one.
 
 **Read the command:** `mapfile -t failed < <(systemctl list-units --state=failed --no-legend --plain | awk '{print $1}')`
 
