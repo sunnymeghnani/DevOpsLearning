@@ -2,7 +2,7 @@
 
 Containers fail in layers, so check them in that order: the container's state and exit code (`docker ps -a`, `docker inspect`), what the app said (`docker logs`) and what the engine did to it (`docker events`), then its network, volumes and image, then the engine and the orchestrator around it (Compose, Swarm, Dokploy). On Kubernetes nodes the Docker CLI is often missing or blind; `crictl`, `ctr` and `nsenter` reach the runtime and the namespaces directly.
 
-A fresh system has no Docker: install `docker.io` (Ubuntu, Debian), `moby-engine` and `docker-cli` (Fedora), Docker's own `docker-ce` (Rocky) or `docker` (Alpine: `doas apk add docker`, then `doas rc-service docker start`). The `docker` lines below talk to the daemon's root-owned socket: run them as a member of the docker group, or put `sudo` in front (`sudo docker ps`); the group is as powerful as root. A permission-denied error naming `docker.sock` means neither; an error that it cannot connect to the daemon means the daemon is not running (`sudo systemctl enable --now docker`).
+A fresh system has no Docker: install `docker.io` (Ubuntu, Debian), `moby-engine` and `docker-cli` (Fedora), Docker's own `docker-ce` (Rocky) or `docker` (Alpine: `doas apk add docker`, then `doas rc-service docker start`). The `docker` lines below talk to the daemon's root-owned socket: run them as a member of the docker group (`sudo usermod -aG docker $USER`, then log out and back in), or put `sudo` in front (`sudo docker ps`); the group is as powerful as root. A permission-denied error naming `docker.sock` means neither; an error that it cannot connect to the daemon means the daemon is not running (`sudo systemctl enable --now docker`).
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
@@ -535,7 +535,7 @@ Safety: read-only · except docker image prune, which deletes images
 **In one line:** `docker images` lists local images with tag, ID, age and size; `docker image inspect` shows one image's platform, config and digests; `docker history` lists its layers with the instruction and size of each.
 
 **Start with:** `docker images`
-One row per local image with its tag, ID and size; `<none>` tags are leftovers of rebuilds. Pick one and list its layers with `docker history IMAGE`, the form below.
+One row per local image with its tag, ID and size; `<none>` rows (with `-a` on newer engines) are leftovers of rebuilds. Pick one and list its layers with `docker history IMAGE`, the form below.
 
 **Read the command:** `docker history --format 'table {{.Size}}\t{{.CreatedBy}}' --no-trunc shop-web:dev`
 
@@ -654,7 +654,7 @@ Builds the Dockerfile in this directory into the image `shop-api:dev`: numbered 
 | `--progress=plain` | every step's full output instead of the collapsed live view |
 | `--target build` | stop after the stage named `build` of a multi-stage Dockerfile |
 | `buildx build --platform linux/amd64,linux/arm64 … --push` | build for two CPU architectures and push straight to the registry |
-| `builder prune -af --filter until=72h` | delete all build cache older than 72 hours, without asking |
+| `builder prune -af --filter until=72h` | **deletes build cache:** all build cache older than 72 hours, without asking |
 
 **What the output tells you:** with `--progress=plain`, each step is numbered (`#7 [build 3/6] RUN npm ci`), followed by its output and `#7 DONE 41.2s`, or by `ERROR: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1`. `CACHED` means the step did not run at all.
 
@@ -712,7 +712,7 @@ Safety: ps and logs are read-only · down, stop, restart, rm and exec can change
 **In one line:** `docker compose` acts on a **project** (the services in a compose file, named after its directory unless set otherwise): it lists, logs, enters, stops or removes the project's containers by **service** name.
 
 **Start with:** `docker compose ps`
-In the project's directory: its running containers with SERVICE, STATUS and PORTS; empty: wrong directory, or nothing up. An error that compose is not a docker command: install `docker-compose-v2` (Ubuntu) or `docker-cli-compose` (Alpine).
+Its running containers, SERVICE, STATUS, PORTS. Empty: nothing up, or another project's directory; no configuration file: wrong directory. 'compose' unknown: package `docker-compose-v2` (Ubuntu), `docker-cli-compose` (Alpine).
 
 **Read the command:** `docker compose ps ; docker compose logs -f svc`
 
@@ -721,7 +721,7 @@ In the project's directory: its running containers with SERVICE, STATUS and PORT
 | `compose ps` | this project's containers: NAME, SERVICE, STATUS, PORTS (`-a` adds stopped ones) |
 | `compose logs -f svc` | follow the logs of every container of service `svc`, each line prefixed with the container name |
 | `compose exec svc sh` | a shell in the service's container, addressed by service |
-| `compose down` | stop and remove the containers and the project's networks; volumes stay unless `-v` |
+| `compose down` | stop and remove the containers and the project's networks; **with `-v` it also deletes the volumes (databases included), no undo** |
 | `compose restart` | restart the containers **without** applying changes made to the file |
 | `-f FILE`, `-p NAME` | another compose file, another project name |
 
@@ -943,7 +943,7 @@ Safety: deploy and rm create, update or remove services; ls, services, ps and co
 **In one line:** `docker stack deploy` turns a compose file into Swarm services named `<stack>_<service>` and updates them on every re-run; `stack services` and `stack ps` show the state of the whole stack at once.
 
 **Start with:** `docker stack config -c compose.yml`
-Changes nothing: prints the file as Swarm would deploy it, with shell variables filled in (`.env` is not read). An empty value or an error here would deploy broken; the output can hold secrets.
+Changes nothing: prints the file as Swarm would deploy it, shell variables filled in (`.env` is not read); an empty value or an error would deploy broken; it can hold secrets. Docker 25.0 or newer; older ones print the stack help.
 
 **Read the command:** `docker stack deploy --with-registry-auth -c compose.yml shop`
 
@@ -1077,7 +1077,7 @@ Safety: read-only as used here · needs root (containerd's socket) · ctr can al
 **In one line:** `ctr` is containerd's low-level debug client: it lists the containers, images and tasks containerd holds in each **namespace**, the layer underneath both Docker and Kubernetes.
 
 **Start with:** `sudo ctr namespaces ls`
-The containerd namespaces on this host: `k8s.io` holds Kubernetes' containers, `moby` Docker's, `default` the rest; pass one with `-n` (below). ctr comes with the `containerd` package (Alpine: `containerd-ctr`).
+The containerd namespaces here: `k8s.io` holds Kubernetes' containers, `moby` Docker's, `default` the rest; pass one with `-n` (below). ctr comes with `containerd` (Docker's repository: `containerd.io`; Alpine: `containerd-ctr`).
 
 **Read the command:** `sudo ctr -n k8s.io containers ls`
 
@@ -1138,7 +1138,7 @@ Safety: needs root · nsenter runs host programs inside the container's namespac
 **In one line:** `nsenter` joins the namespaces of a running process, usually a container's main process, so the **host's** `ss`, `ip` and `tcpdump` see the container's network; `unshare` does the opposite and creates new namespaces, which is how a container is built by hand.
 
 **Start with:** `sudo nsenter -t 1234 -n ss -tlnp`
-What listens in the container (1234: its PID, from `docker inspect -f '{{.State.Pid}}' c1`): `0.0.0.0:8000` takes outside connections, `127.0.0.1:8000` only its own. Alpine: ss is the package iproute2-ss.
+What listens in the container: replace 1234 with the PID `docker inspect -f '{{.State.Pid}}' c1` prints. `0.0.0.0:8000` takes outside connections, `127.0.0.1:8000` only its own. Alpine: ss is the package iproute2-ss.
 
 **Read the command:** `sudo nsenter -t 1234 -n tcpdump -ni any -c 20 port 53`
 

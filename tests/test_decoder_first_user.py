@@ -234,6 +234,8 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("docker-and-containers.md", "nsenter / unshare"): "availability.tsv (D F3): its Start line runs the host's ss, the "
                                                         "package iproute2-ss on Alpine; BusyBox nsenter takes the same "
                                                         "flags (facts.md)",
+    ("docker-and-containers.md", "ctr / nerdctl"): "availability.tsv: ctr is the package containerd-ctr on Alpine (the "
+                                                    "card's Start line names it)",
     ("more-apps-and-services.md", "postconf / postmap"): "C F44 (from memory, VERIFY): Alpine's Postfix may have no "
                                                          "hash: tables; postconf default_database_type names lmdb",
 }
