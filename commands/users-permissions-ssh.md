@@ -339,7 +339,7 @@ Safety: changes state: whatever the command does, with that user's rights · run
 **In one line:** `runuser` lets root drop to a service account for one command, with no password or sudo rule; `pkexec` goes the other way, raising you to root through polkit, which still works when a broken sudoers file has disabled sudo.
 
 **Start with:** `sudo runuser -u postgres -- whoami`
-It prints `postgres`: the switch works, and whatever follows `--` runs with that account's rights and nothing more.
+With PostgreSQL installed it prints `postgres`: the switch works, and whatever follows `--` runs with that account's rights and nothing more.
 
 **Read the command:** `sudo runuser -u postgres -- pg_dump -Fc -f /var/backups/db/appdb.dump appdb`
 
@@ -574,7 +574,7 @@ The deployers entry says `rwx`, but the mask is `r--`, so deployers may only rea
 
 **Trap:** the mask caps every named entry and the owning group, and a later `chmod g-w` or a program that creates files 600 or 644 lowers it silently (`#effective:` reveals it). Default ACLs affect only files created afterwards: use `-R` for existing ones. Copies made with tools that ignore ACLs (plain `cp`, `rsync` without `-A`) lose them.
 
-**Next step:** effective right lower than the entry → raise the mask (`m::rwX`) and fix the creating program's mode (`UMask=0002`, `rsync --chmod`). Still denied → `namei -l` for the path, then SELinux or AppArmor. Remove a grant → `setfacl -x u:USER FILE`. The tools are the package `acl`, installed by default on Rocky only: `sudo apt install acl`, `sudo dnf install acl`; Alpine: `doas apk add acl`.
+**Next step:** effective right lower than the entry → raise the mask (`m::rwX`) and fix the creating program's mode (`UMask=0002`, `rsync --chmod`). Still denied → `namei -l` for the path, then SELinux or AppArmor. Remove a grant → `setfacl -x u:USER FILE` (sudo if you do not own it). The tools are the package `acl`, installed by default on Rocky only: `sudo apt install acl`, `sudo dnf install acl`; Alpine: `doas apk add acl`.
 
 ### getcap / setcap / capsh — which single root powers does this binary or process have?
 Match: getcap, setcap, capsh
@@ -627,7 +627,7 @@ Safety: getenforce is read-only · setenforce changes state for the whole host u
 **In one line:** on RHEL-family hosts (Rocky, Fedora) SELinux checks every access a second time, by labels; `getenforce` says whether it enforces, `sudo setenforce 0` is a one-minute test of whether SELinux is the cause, and `setsebool` flips one of the policy's built-in switches (booleans).
 
 **Start with:** `getenforce`
-One word: `Enforcing` (blocks and logs), `Permissive` (logs only) or `Disabled`. Ubuntu and Debian do not install the SELinux tools and Alpine has none: there this card does not apply.
+One word: `Enforcing` (blocks and logs), `Permissive` (logs only) or `Disabled`. Ubuntu, Debian and Alpine do not install the SELinux tools: there this card does not apply.
 
 **Read the command:** `sudo setsebool -P httpd_can_network_connect on`
 
@@ -670,7 +670,7 @@ Safety: `-l` only reads · changes state: `fcontext -a` and `port -a` add perman
 **In one line:** SELinux decides by labels: semanage's `fcontext` records which label files under a path should carry, `restorecon` applies the recorded labels to the files that exist, and its `port` lists or adds the port labels that say which service may use which port.
 
 **Start with:** `ls -Z /srv/www`
-Look first: each label ends in a type (`…_t`); web content needs `httpd_sys_content_t`, and a file that shows `user_home_t` is one nginx is refused.
+Look first: the third field of each label is the type (`…_t`); web content needs `httpd_sys_content_t`, and a file that shows `user_home_t` is one nginx is refused.
 
 **Read the command:** `sudo semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?" && sudo restorecon -R /srv/www`
 
@@ -752,7 +752,7 @@ Safety: read-only for `-v`, `-G` and `true` tests · remote commands run with th
 **In one line:** `ssh` opens an encrypted session to log in, run a command or carry traffic (jump hosts, tunnels); `-v` narrates each phase, from TCP connect to the key the server accepted or refused.
 
 **Start with:** `ssh deploy@192.0.2.20`
-A shell prompt from the server means the login works (`exit` leaves). On an error, run it again as `ssh -v deploy@192.0.2.20` and read the `debug1:` lines as below.
+First time, it asks to trust the host key (`yes` only if the fingerprint is the one you expect), then for a password or passphrase. A prompt means it works (`exit` leaves); on an error, rerun with `ssh -v`.
 
 **Read the command:** `ssh -v -o BatchMode=yes deploy@192.0.2.20 true`
 
@@ -782,7 +782,7 @@ TCP works, the host key is trusted, the key goes out, and no `Server accepts key
 
 **Compared with `ping host` / `telnet host 22`:** they only prove the host or port answers (`nc -zv -w 3 HOST 22` does that better), not users or keys.
 
-**Trap:** the client never learns **why** a key was refused (not in authorized_keys, bad modes on the server's `~/.ssh`, `AllowGroups`, an expired account); only the server log says (`sudo journalctl -u ssh -u sshd`: the unit is `ssh` on Ubuntu and Debian, `sshd` on Rocky and Fedora; Alpine has no journal, sshd logs to `/var/log/messages`). A host key changed without a rebuild: stop. `StrictHostKeyChecking=accept-new` trusts new hosts but refuses changed keys; `=no` accepts anything.
+**Trap:** the client never learns **why** a key was refused (not in authorized_keys, bad modes on the server's `~/.ssh`, `AllowGroups`, an expired account); only the server log says (`sudo journalctl -u ssh -u sshd`: the unit is `ssh` on Ubuntu and Debian, `sshd` on Rocky and Fedora; Alpine has no journal, sshd normally logs to `/var/log/messages`). A host key changed without a rebuild: stop. `StrictHostKeyChecking=accept-new` trusts new hosts but refuses changed keys; `=no` accepts anything.
 
 **Next step:** timeout or refused → firewall, `sudo ss -ltnp` on the server. Key refused → server log, `namei -l` on authorized_keys, `sudo sshd -T`. Wrong key → `ssh-add -l`. Expected host-key change → `ssh-keygen -R HOST`. Slow → where `ssh -vvv` pauses.
 
@@ -873,6 +873,9 @@ Instead of: pasting keys into authorized_keys by hand, StrictHostKeyChecking=no
 Safety: ssh-copy-id changes state: appends to the remote authorized_keys and creates `~/.ssh` there if missing · ssh-keyscan only reads; appending its output to known_hosts makes your side trust that key
 
 **In one line:** SSH trust runs both ways: the server must know your public key (`authorized_keys`, installed by `ssh-copy-id`), and you must know the server's host key (`known_hosts`, which `ssh-keyscan` fetches in advance for automation).
+
+**Start with:** `ssh-copy-id -n deploy@10.0.1.10`
+Dry run: it lists the keys it would install (without `-i`, every key your agent holds or your default key file) and changes nothing.
 
 **Read the command:** `ssh-copy-id -i ~/.ssh/id_ed25519.pub deploy@10.0.1.10`
 
@@ -1070,7 +1073,7 @@ Safety: changes state: `-w` adds and `-W` removes a rule in the running kernel; 
 **In one line:** `auditctl` controls the kernel's audit system: a watch rule makes it record every access of a chosen kind to a file or directory, with the login user behind it; `sudo augenrules --load` loads the permanent rule files.
 
 **Start with:** `sudo auditctl -l`
-The rules loaded now, one per line, written as you would type them (output below); if it lists none, nothing is being recorded yet.
+The rules loaded now, one per line, written as you would type them (output below); if it lists none, no watch rule is loaded yet.
 
 **Read the command:** `sudo auditctl -w /etc/passwd -p wa -k passwd_watch`
 

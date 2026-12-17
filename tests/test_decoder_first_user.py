@@ -93,7 +93,9 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                              "all; use plain last",
     ("users-permissions-ssh.md", "ssh"): "A F41: Alpine has no journal; sshd logs to /var/log/messages",
     ("users-permissions-ssh.md", "getfacl / setfacl"): "A F45: acl is a package on Alpine too (doas apk add acl)",
-    ("users-permissions-ssh.md", "getenforce / setenforce / setsebool"): "A F46: no SELinux tools on Alpine",
+    ("users-permissions-ssh.md", "getenforce / setenforce / setsebool"): "A F46 and availability.tsv: the SELinux "
+                                                                          "tools are not installed on Alpine (package "
+                                                                          "libselinux-utils)",
     ("users-permissions-ssh.md", "useradd / adduser"): "availability.tsv (no finding): useradd is the package shadow "
                                                         "on Alpine; BusyBox has adduser only",
 }
