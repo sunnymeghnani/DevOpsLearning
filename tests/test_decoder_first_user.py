@@ -412,9 +412,10 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "k3s"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
     # macOS (batch 15): powermetrics, spindump and wdutil refuse a normal user; periodic runs root's maintenance
-    # scripts. Rules below: dscacheutil -flushcache, tmutil listbackups/latestbackup (Apple's man page: root and
-    # Full Disk Access), launchctl changes in the system domain. By hand: killall -HUP mDNSResponder (root's
-    # process), tmutil thinlocalsnapshots/deletelocalsnapshots (written with sudo, VERIFY), lsof on your own app.
+    # scripts. Rules below: dscacheutil -flushcache, mdutil -i/-E (change indexing), tmutil listbackups/latestbackup
+    # (Apple's man page: root and Full Disk Access), launchctl changes in the system domain. By hand: killall -HUP
+    # mDNSResponder (root's process), tmutil thinlocalsnapshots/deletelocalsnapshots (written with sudo, VERIFY),
+    # lsof on your own app.
     **dict.fromkeys(("fs_usage", "sysdiagnose", "powermetrics", "spindump", "wdutil", "periodic"), "macOS"),
     **dict.fromkeys(("arping", "iftop", "nethogs", "conntrack", "ipvsadm", "wg-quick"), "network"),
     # certbot's config, work and log dirs are root's; rndc reads the root-only control key; the rest rewrite /etc
@@ -475,6 +476,7 @@ NETPLAN_CHANGING = {"try", "apply"}
 WG_NO_ROOT = {"genkey", "genpsk", "pubkey"}                              # key helpers; `wg`, `wg show` need root
 # kubeadm (batch 13): init, join, reset, upgrade, certs, token, phase, kubeconfig write or read /etc/kubernetes; these
 # print the binary's version or built-in defaults only
+MDUTIL_CHANGING = {"-i", "-E"}
 TMUTIL_ROOT = {"listbackups", "latestbackup"}                          # Apple's tmutil(8) marks these two
 LAUNCHCTL_CHANGING = {"bootstrap", "bootout", "kickstart", "enable", "disable", "kill", "load", "unload", "remove"}
 KUBEADM_NO_ROOT = {("version",), ("completion",), ("config", "images", "list"), ("config", "print")}
@@ -564,6 +566,8 @@ def decoder_root(words: list[str]):
         return "softwareupdate -i (installs)" if install else None
     if head == "log":
         return "log collect" if first == "collect" else None
+    if head == "mdutil":                     # -i on/off and -E change indexing; -s (status) reads
+        return "mdutil -i/-E (changes indexing)" if any(w in MDUTIL_CHANGING for w in args) else None
     if head == "dscacheutil":
         return "dscacheutil -flushcache" if "-flushcache" in args else None
     if head == "tmutil":
@@ -1433,7 +1437,8 @@ class Reader(unittest.TestCase):
                    "tmutil listbackups", "tmutil latestbackup", "launchctl bootout system/com.example.daemon",
                    "launchctl kickstart -k system/com.example.daemon",
                    "launchctl bootstrap system /Library/LaunchDaemons/com.example.plist",
-                   "softwareupdate --install-rosetta", "softwareupdate --install --all")
+                   "softwareupdate --install-rosetta", "softwareupdate --install --all",
+                   "mdutil -i off /Volumes/Dev", "mdutil -E /")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1513,6 +1518,7 @@ class Reader(unittest.TestCase):
                  "tmutil listlocalsnapshots /", "tmutil status", "launchctl print system/com.openssh.sshd",
                  "launchctl list", "launchctl disable gui/501/com.example.agent", "pmset -g assertions",
                  "networkQuality", "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder",
+                 "mdutil -s /", "sudo mdutil -i off /Volumes/Dev", "sudo mdutil -E /",
                  "Get-Service MSSQLSERVER", "sc.exe qc MSSQLSERVER", "chkdsk D:", "nltest /dsgetdc:corp.local")
         for cmd in flagged:
             with self.subTest(cmd=cmd):

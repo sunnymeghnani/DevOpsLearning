@@ -7,7 +7,7 @@ The Linux method does not change on these systems (port → PID → service → 
 | `netstat -ano`, then `tasklist` by hand | `Get-NetTCPConnection -State Listen`, then its card's one-table form with the process name | netstat stays a fine first look (the last column is the PID); the cmdlet gives port and PID as objects to sort and filter; PID 4 sends you to `netsh http show servicestate` |
 | `ping host` to ask "is the service up?" | `Test-NetConnection host -Port 443` | the service lives on a TCP port, and a failure also says whether the host answers |
 | one `tracert host` snapshot | `tracert host` to start, then `pathping host` | tracert shows the route in seconds; pathping adds loss per hop and per link, read like mtr, after about 25 s per hop. For a ticket: `pathping -n -q 50 host` |
-| scrolling Event Viewer | `Get-WinEvent -LogName System -MaxEvents 30` | the newest events, pasteable, on Server Core too; add `-FilterHashtable @{LogName='System'; Id=6008}` to filter by log, ID, level and time at the source |
+| scrolling Event Viewer | `Get-WinEvent -LogName System -MaxEvents 30` | the newest events, pasteable, on Server Core too; to filter by ID, level and time at the source, replace `-LogName System` with `-FilterHashtable @{LogName='System'; Id=6008}` |
 | Task Manager screenshots | `Get-Counter` with the key counters, `logman` for history | numbers per resource, also on Server Core, and a record of the next incident |
 | `cat /etc/resolv.conf` on a Mac | `scutil --dns` | per-domain and VPN resolvers exist only in scutil's view |
 | `tail -f /var/log/system.log` | `log stream --predicate 'process == "myapp"'` | most macOS logging goes only to the unified log |
@@ -138,7 +138,7 @@ Safety: read-only · run elevated, or other users' command lines come back empty
 **In one line:** queries WMI, Windows' live inventory: `Win32_Process` gives a process's command line and parent, `Win32_Service` the services in a process, `Win32_OperatingSystem` the last boot and free memory.
 
 **Start with:** `(Get-CimInstance Win32_Process -Filter "ProcessId = 9412").CommandLine`
-One line: the program and the arguments it was started with. Empty: the process has exited, or it belongs to another user and the prompt is not elevated.
+One line: the program and the arguments it was started with (put your PID for 9412). Empty: the process has exited, or it belongs to another user and the prompt is not elevated.
 
 **Read the command:** `Get-CimInstance Win32_Process -Filter "ProcessId = 9412" | Select-Object ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine | Format-List`
 
@@ -696,7 +696,7 @@ Safety: read-only for `nltest`, `w32tm /query` and `/stripchart`, `klist`, `gpre
 **In one line:** a domain logon needs a reachable DC, a valid machine account (the secure channel) and clocks within Kerberos' tolerance, 5 minutes by default; `nltest` checks the first two, `w32tm` the third, `klist` and `gpresult` the tickets and policies that follow.
 
 **Start with:** `nltest /dsgetdc:corp.local`
-Run elevated, like every nltest line. `DC:` names the domain controller found, `Address:` its IP, `Dc Site Name:` its site; an error instead: no DC was found (DNS, firewall, site).
+Run elevated, like every nltest line; put your domain for corp.local. `DC:` names the domain controller, `Address:` its IP, `Dc Site Name:` its site. An error: no DC found (DNS, firewall, site), or the machine is in no domain.
 
 **Read the command:** `nltest /sc_verify:corp.local`
 
@@ -738,7 +738,7 @@ Safety: read-only · a recursive scan of C:\ reads every folder and takes minute
 **In one line:** `Get-Volume` is Windows' `df -h`, `Get-PhysicalDisk` adds disk type and health, and this `Get-ChildItem` pipeline is the `du` that names the folders eating the space.
 
 **Start with:** `Get-Volume`
-One row per volume: DriveLetter, FileSystem, HealthStatus, SizeRemaining and Size (the sample below). Under 10% free on C: is too little; the Read line then ranks the folders.
+One row per volume: drive letter, the file system, HealthStatus, SizeRemaining and Size (the sample below). Under 10% free on C: is too little; the Read line then ranks the folders.
 
 **Read the command:** `Get-ChildItem C:\ -Directory | ForEach-Object { [pscustomobject]@{ Dir=$_.FullName; GB=[math]::Round((Get-ChildItem -LiteralPath $_.FullName -Recurse -File -EA SilentlyContinue | Measure-Object Length -Sum).Sum/1GB,2) } } | Sort GB -Descending | Select -First 10`
 
@@ -772,7 +772,7 @@ About 5% free on C: is too little: updates, shadow copies and the page file need
 ### chkdsk — is the NTFS file system damaged, and can Windows repair it?
 Match: chkdsk, fsutil, sfc, defrag
 Instead of: —
-Safety: read-only without switches · run every form, the read-only scan too, in an elevated prompt · changes state: `/f` repairs and locks the volume (C: is checked at the next restart); `/r` reads every sector, for hours; `sfc /scannow` replaces system files
+Safety: read-only without switches · run every form, the read-only scan too, and `fsutil dirty query` and `sfc /scannow`, in an elevated prompt · changes state: `/f` repairs and locks the volume (C: is checked at the next restart); `/r` reads every sector, for hours; `sfc /scannow` replaces system files
 
 **In one line:** `chkdsk` checks a volume's file system and, with `/r`, its surface; `fsutil dirty query` shows whether a boot-time check is pending; `sfc` checks Windows' own system files, a different kind of damage.
 
@@ -1034,7 +1034,7 @@ Timestamp               Ty Process[PID:TID]
 
 **Trap:** `--last 1h` without a predicate prints hundreds of thousands of lines. Debug entries are not kept on disk by default: catch them live with `log stream --level debug`. Single quotes go around the predicate, double quotes inside it.
 
-**Next step:** a daemon's errors → `launchctl print` for its plist and log files. App crashes → the `.ips` reports under `Library/Logs/DiagnosticReports`. A case for Apple or a vendor → `sysdiagnose`.
+**Next step:** a daemon's errors → `launchctl print` for its plist and log files. App crashes → the `.ips` reports under `Library/Logs/DiagnosticReports`. A case for Apple or a vendor → `sudo sysdiagnose`.
 
 ### launchctl — is this launchd job loaded and running, what does it run, and how do I restart or stop it?
 Match: launchctl, plutil, periodic
@@ -1272,7 +1272,7 @@ vm.swapusage: total = 4096.00M  used = 3411.25M  free = 684.75M  (encrypted)
 ### fs_usage / mdutil — which process is hammering the disk, and is it Spotlight?
 Match: fs_usage, mdutil
 Instead of: Activity Monitor's Disk tab, iostat
-Safety: read-only for `fs_usage` (sudo, very verbose) and `mdutil -s` · changes state: `mdutil -E` rebuilds the index; `-i off`/`on` switches indexing for a volume
+Safety: read-only for `fs_usage` (sudo, very verbose) and `mdutil -s` · changes state, with sudo: `sudo mdutil -E` rebuilds the index; `-i off`/`on` switches indexing for a volume
 
 **In one line:** `fs_usage` traces file system and disk calls live with process and path, the macOS `strace` for files; `mdutil` shows and controls Spotlight indexing, the usual background disk user.
 
@@ -1286,7 +1286,7 @@ Safety: read-only for `fs_usage` (sudo, very verbose) and `mdutil -s` · changes
 | `-t 10` | stop after 10 seconds |
 | `pid 1234`, `mds_stores` | trace one process, by PID or by name |
 | `mdutil -s /` | the indexing state of a volume |
-| `mdutil -i off /Volumes/Dev`, `mdutil -E /` | **changes state**: stop indexing a volume / erase and rebuild the index |
+| `sudo mdutil -i off /Volumes/Dev`, `sudo mdutil -E /` | **changes state**: stop indexing a volume / erase and rebuild the index |
 
 **What the output tells you:**
 
@@ -1301,7 +1301,7 @@ Safety: read-only for `fs_usage` (sudo, very verbose) and `mdutil -s` · changes
 
 **Compared with Activity Monitor and `iostat`:** bytes per process, or throughput per disk; neither names the file.
 
-**Trap:** unfiltered output floods: narrow it with `-f`, a process or `-t`, and pipe it into `head`. `mdutil -E` makes indexing heavier before it gets lighter. Folders on the system volume are excluded in System Settings → Spotlight.
+**Trap:** unfiltered output floods: narrow it with `-f`, a process or `-t`, and pipe it into `head`. Rebuilding the index (`-E`) makes indexing heavier before it gets lighter. Folders on the system volume are excluded in System Settings → Spotlight.
 
 **Next step:** `mds_stores` on development folders → stop indexing that volume or exclude the folders. `backupd` → `tmutil status`. `kernel_task` on the swap file → the vm_stat card.
 
@@ -1490,7 +1490,7 @@ safeboot                Minimal
 
 **Trap:** in PowerShell, quote the braces (`"{current}"`): bare `{…}` is a script block. Ticking Safe boot in msconfig stays in force until you untick it.
 
-**Next step:** remove `safeboot`, restart. No boot at all → Windows Recovery Environment (from a running system: `shutdown /r /o /t 0`), Startup Repair.
+**Next step:** remove `safeboot`, restart. No boot at all → Windows Recovery Environment (from a running system: `shutdown /r /o /t 0`, which restarts at once into the recovery menu: save work first, and you need console access), Startup Repair.
 
 ### Enter-PSSession / Invoke-Command — PowerShell remoting: a shell on one server, or one command on many
 Match: enter-pssession, invoke-command, test-wsman, enable-psremoting
