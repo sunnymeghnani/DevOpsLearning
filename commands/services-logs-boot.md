@@ -1,17 +1,17 @@
 # systemd, logs, time, kernel & boot
 
-systemd starts and supervises every service, journald keeps what they print, and the kernel, the clock and the boot chain sit underneath. Work in that order: what state is the unit in (`systemctl status`, `systemctl --failed`), why (`journalctl`), how is it configured (`systemctl cat`, `show`), then change it safely (`edit`, `daemon-reload`, `restart`). When the service itself is fine, go down a layer: kernel messages, tunables, time and boot.
+systemd starts and supervises every service, journald keeps what they print, and the kernel, the clock and the boot chain sit underneath. Work in that order: what state is the unit in (`systemctl status`, `systemctl --failed`), why (`journalctl`), how is it configured (`systemctl cat`, `show`), then change it safely (`edit`, `daemon-reload`, `restart`). When the service itself is fine, go down a layer: kernel messages, tunables, time and boot. Alpine has no systemd or journal: services run under OpenRC (`rc-status`, `doas rc-service nginx restart`), and logs normally go to `/var/log/messages`.
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `systemctl status app`, and stop there | `systemctl status app`, then `journalctl -u app -b` | status shows only the last 10 log lines |
-| `grep app /var/log/syslog` | `journalctl -u app --since "30 min ago" -p warning` | exact filters by unit, boot, time and priority, across rotations |
-| `systemctl restart app` after editing its unit | `systemctl daemon-reload`, then `restart` | without the reload systemd restarts the old definition |
-| `vi /lib/systemd/system/app.service` | `systemctl edit app` | a drop-in survives package upgrades and shows in `systemctl cat` |
-| `systemctl disable` to keep a service off | `systemctl mask --now` | a disabled unit can still be started by hand, a dependency or a socket |
+| `systemctl status app`, and stop there | `systemctl status app`, then `sudo journalctl -u app -b` | status shows only the last 10 log lines |
+| `grep app /var/log/syslog` | `sudo journalctl -u app` | this unit's whole log across rotations (`G` jumps to the end, `q` quits); then filter by boot, time or priority |
+| `systemctl restart app` after editing its unit | `sudo systemctl daemon-reload`, then `sudo systemctl restart app` | without the reload systemd restarts the old definition |
+| `vi /lib/systemd/system/app.service` | `sudo systemctl edit app` | a drop-in survives package upgrades and shows in `systemctl cat` |
+| `systemctl disable` to keep a service off | `sudo systemctl mask --now app` | a disabled unit can still be started by hand, a dependency or a socket |
 | `systemd-analyze blame` | `systemd-analyze critical-chain` | blame sorts durations; critical-chain shows what boot actually waited for |
 | `date` | `timedatectl`, `chronyc tracking` | they show whether the clock is synchronised and how far off it is |
-| `dmesg` | `dmesg -T --level=err,warn`, `journalctl -k -b -1` | readable times, problems only, and the boot before the crash |
+| `dmesg` | `sudo dmesg -T`, `sudo journalctl -k -b -1` | readable times, newest at the bottom (`--level=err,warn` for problems only), and the boot before the crash |
 
 ### systemctl status — what state is this unit in, and how did it last exit?
 Match: systemctl status, service
@@ -19,6 +19,9 @@ Instead of: ps aux | grep nginx, service nginx status
 Safety: read-only
 
 **In one line:** `systemctl status` puts a unit's whole state on one screen: the file that defines it, whether it starts at boot, whether it runs, crash-loops or failed, how its last process exited, every process it owns and its last 10 journal lines.
+
+**Start with:** `systemctl status apache2`
+Read Loaded (unit file, enabled at boot?), Active (running, failed or auto-restart) and the last log lines; `q` quits. Rocky and Fedora call the unit `httpd`; an unknown name is reported as not found.
 
 **Read the command:** `systemctl status apache2 --no-pager -l`
 
@@ -50,7 +53,7 @@ Safety: read-only
 
 **Trap:** the 10 log lines can be older than the latest restart, and are cut short without `-l`. `active (running)` only means the main process is alive (with `Type=simple`, from the moment it was forked): it is not a health check. A `Warning: ... changed on disk` line means systemd still runs the old unit definition.
 
-**Next step:** exit code or crash loop → `journalctl -u UNIT -b -n 50`. `203`, `217` or `200` → `systemctl cat UNIT` and fix the path or user. Running but not answering → `ss -ltnp`, `curl -v`. "changed on disk" → `systemctl daemon-reload`.
+**Next step:** exit code or crash loop → `sudo journalctl -u UNIT -b -n 50`. `203`, `217` or `200` → `systemctl cat UNIT` and fix the path or user. Running but not answering → `sudo ss -ltnp`, `curl -v`. "changed on disk" → `sudo systemctl daemon-reload`.
 
 ### journalctl — filter the journal by unit, boot, time and priority
 Match: journalctl
@@ -59,7 +62,10 @@ Safety: read-only · --vacuum-* deletes archived journal files · other users' a
 
 **In one line:** journald stores every line with fields (unit, PID, boot, priority, time), so `journalctl` filters on facts instead of text, merges services into one timeline, and holds the output of services that write no log file.
 
-**Read the command:** `journalctl -u docker --since '30 min ago' -p warning --no-pager`
+**Start with:** `sudo journalctl -u docker -e`
+The unit's whole log in a pager, opened at the newest lines: read up from the last error; `q` quits. `-- No entries --` means a wrong unit name, or Docker is not installed here.
+
+**Read the command:** `sudo journalctl -u docker --since '30 min ago' -p warning --no-pager`
 
 | Part | Meaning |
 |---|---|
@@ -87,7 +93,7 @@ Each line: time, host, identifier[PID], message. With `-p warning` you see syste
 
 **Trap:** `-- No entries --` usually means a wrong unit name (`ssh` vs `sshd`), a time-zone mismatch in `--since`, a volatile journal (no earlier boots) or no permission ("not seeing messages from other users"). `-k` implies the current boot: add `-b -1` for the boot that crashed. `--vacuum-size=` removes only archived files, never the active one.
 
-**Next step:** error found → `systemctl status UNIT` (exit code), then the app's own log. No earlier boots → create `/var/log/journal`. Journal too big → `--disk-usage`, then `SystemMaxUse=`.
+**Next step:** error found → `systemctl status UNIT` (exit code), then the app's own log. No earlier boots → create `/var/log/journal`. Journal too big → `--disk-usage`, then `SystemMaxUse=`. Alpine: no journal; read `/var/log/messages`.
 
 ### systemctl list-units / list-unit-files — what is loaded, running or failed on this host?
 Match: systemctl list-units, systemctl list-unit-files
@@ -95,6 +101,9 @@ Instead of: ps aux, service --status-all
 Safety: read-only
 
 **In one line:** `list-units` lists the units systemd has loaded now, with their load, active and sub state; `list-unit-files` lists the installed unit files with their boot state (`enabled`, `disabled`, `static`, `masked`).
+
+**Start with:** `systemctl list-units --type=service`
+Every loaded service, one per line, in a pager (`q` quits): read ACTIVE and SUB; a ● in front and `failed` mark a service that needs you.
 
 **Read the command:** `systemctl list-units --type=service --state=running --no-pager`
 
@@ -124,7 +133,7 @@ Safety: read-only
 
 **Trap:** `list-units` shows only **loaded** units: an installed unit nothing has started or referenced is missing (use `list-unit-files`). `--state=running` hides successful oneshots and failed units. `enabled` does not mean running, `disabled` does not mean stopped. User services need `systemctl --user list-units`.
 
-**Next step:** failed unit → `systemctl status UNIT`, `journalctl -u UNIT -b`. Unknown service running → `systemctl cat UNIT` and the CGroup in `status`. Enabled but not running → `systemctl status UNIT` for why it did not start.
+**Next step:** failed unit → `systemctl status UNIT`, `sudo journalctl -u UNIT -b`. Unknown service running → `systemctl cat UNIT` and the CGroup in `status`. Enabled but not running → `systemctl status UNIT` for why it did not start.
 
 ### systemctl — failed units, jobs, targets and user units
 Match: systemctl
@@ -132,6 +141,9 @@ Instead of: —
 Safety: read-only for --failed, list-jobs, get-default · changes state: set-default, default, kill, and --user start/stop · system units need root to change
 
 **In one line:** the bare command and its rarer verbs: `systemctl --failed` is the one-line health check of a host, `list-jobs` shows what boot or a start is waiting for, and `--user` talks to your per-user systemd instead of the system one.
+
+**Start with:** `systemctl --failed`
+Every unit in failed state; the count at the bottom is 0 when nothing has failed. `--no-legend` (below) drops the header and the footer for scripts.
 
 **Read the command:** `systemctl --failed --no-legend`
 
@@ -158,7 +170,7 @@ Each line is a unit that failed and was not reset. No output means nothing is in
 
 **Trap:** a unit in a restart loop is `activating`, not `failed`, so it is missing here until it hits its start limit. Units cleared with `reset-failed` vanish too. User units appear only with `--user`, and `systemctl --user` run through `sudo -u` or `su` usually fails with "Failed to connect to bus": log in as that user over SSH instead.
 
-**Next step:** a failed unit → `systemctl status UNIT`, `journalctl -u UNIT -b`. A failed `.mount` → `/etc/fstab` and `findmnt --verify`. Boot hangs → `systemctl list-jobs`, then `systemd-analyze critical-chain`.
+**Next step:** a failed unit → `systemctl status UNIT`, `sudo journalctl -u UNIT -b`. A failed `.mount` → `/etc/fstab` and `findmnt --verify`. Boot hangs → `systemctl list-jobs`, then `systemd-analyze critical-chain`.
 
 ### systemctl is-active / is-enabled / is-failed — one-word answers for scripts
 Match: systemctl is-active, systemctl is-enabled, systemctl is-failed
@@ -166,6 +178,9 @@ Instead of: systemctl status | grep running, pgrep nginx
 Safety: read-only
 
 **In one line:** each prints one word per unit (`active`, `enabled`, `failed`…) and sets the exit code, so scripts, health checks and Ansible tasks can test a unit without parsing `status`.
+
+**Start with:** `systemctl is-active nginx`
+One word for one unit: `active` (exit code 0) is running, anything else is not. A unit that is not installed prints `inactive` too, so check the name.
 
 **Read the command:** `systemctl is-active kubelet containerd`
 
@@ -193,7 +208,7 @@ active
 
 **Trap:** with several units the exit code is 0 if **any** of them matches, so `systemctl is-active kubelet containerd && echo OK` prints OK here although kubelet is down: test one unit per call. `active` means the main process lives, not that its port answers.
 
-**Next step:** `activating` or `failed` → `systemctl status UNIT`, `journalctl -u UNIT -b -n 50`. `disabled` but must survive a reboot → `systemctl enable UNIT`. Real health check → follow the state test with `curl -fsS` or `ss -ltn`.
+**Next step:** `activating` or `failed` → `systemctl status UNIT`, `sudo journalctl -u UNIT -b -n 50`. `disabled` but must survive a reboot → `sudo systemctl enable UNIT`. Real health check → follow the state test with `curl -fsS` or `ss -ltn`.
 
 ### systemctl cat / systemd-delta — what is this unit really configured to do?
 Match: systemctl cat, systemd-delta
@@ -232,7 +247,7 @@ The main file comes first, the drop-in after it. `systemd-delta` prints one line
 
 **Trap:** cat shows the files **on disk**; if someone edited them without `daemon-reload`, systemd still runs the old version (`status` warns "changed on disk"). It shows no defaults: `systemctl show` gives the resulting values. A second `ExecStart=` in a drop-in is valid only after an empty `ExecStart=` line that clears the first.
 
-**Next step:** an unintended full copy in `/etc` → `systemctl revert UNIT`. Effective value in doubt → `systemctl show -p SETTING UNIT`. Unfamiliar server → `systemd-delta --type=extended,overridden` lists every local customisation.
+**Next step:** an unintended full copy in `/etc` → `sudo systemctl revert UNIT`. Effective value in doubt → `systemctl show -p SETTING UNIT`. Unfamiliar server → `systemd-delta --type=extended,overridden` lists every local customisation.
 
 ### systemctl show — the exact effective value of any unit setting
 Match: systemctl show
@@ -240,6 +255,9 @@ Instead of: grep on the unit file, systemctl status
 Safety: read-only
 
 **In one line:** `show` prints systemd's own view of a unit as `Key=value` properties, after all drop-ins and defaults, including runtime values such as the main PID, the restart counter and timestamps.
+
+**Start with:** `systemctl show -p NRestarts apache2`
+One line, `NRestarts=N`: how often systemd restarted the service by itself; 0 is calm, a rising number is a crash loop. A mistyped name still prints a value (Trap).
 
 **Read the command:** `systemctl show apache2 -p ActiveEnterTimestamp -p NRestarts -p UnitFileState -p FragmentPath`
 
@@ -270,7 +288,7 @@ Properties come in systemd's order, not yours. Fourteen automatic restarts and a
 
 **Trap:** show does not fail on a mistyped unit or property: it prints defaults with `LoadState=not-found`, or nothing. `Environment` lists only `Environment=` lines; variables from `EnvironmentFile=` appear only as the file path in `EnvironmentFiles`. Time properties end in `USec` (`RestartUSec=5s`).
 
-**Next step:** restarts above 0 → `journalctl -u UNIT -b | grep -E 'Scheduled restart|Main process exited'`. Unexpected `FragmentPath` → `systemctl cat UNIT`. Limit too low → `systemctl edit UNIT` with `LimitNOFILE=`, restart, check `/proc/PID/limits`.
+**Next step:** restarts above 0 → `sudo journalctl -u UNIT -b | grep -E 'Scheduled restart|Main process exited'`. Unexpected `FragmentPath` → `systemctl cat UNIT`. Limit too low → `sudo systemctl edit UNIT` with `LimitNOFILE=`, restart, check `/proc/PID/limits`.
 
 ### systemctl list-dependencies — what does this unit pull in, and what needs it?
 Match: systemctl list-dependencies
@@ -278,6 +296,9 @@ Instead of: reading Wants= and Requires= by hand
 Safety: read-only
 
 **In one line:** `list-dependencies` draws the tree of units a unit wants or requires; with `--reverse` it shows which units depend on it, i.e. what may stop or fail along with it.
+
+**Start with:** `systemctl list-dependencies multi-user.target`
+A tree of the units this one pulls in, a coloured dot per unit (green active, red failed); `q` quits. Put your own unit there; `--reverse` (below) shows what needs it.
 
 **Read the command:** `systemctl list-dependencies --reverse crm-worker.service --no-pager`
 
@@ -316,6 +337,9 @@ Safety: read-only
 
 **In one line:** with socket activation systemd itself listens on a port or socket and starts the service on the first connection; `list-sockets` maps each such listener to its `.socket` unit and the service it activates.
 
+**Start with:** `systemctl list-sockets`
+One row per listening socket unit: LISTEN (port or path), UNIT, and ACTIVATES, the service started on the first connection; `q` quits.
+
 **Read the command:** `systemctl list-sockets --all --no-pager`
 
 | Part | Meaning |
@@ -336,13 +360,13 @@ LISTEN               UNIT              ACTIVATES
 
 `LISTEN` is the address or path systemd holds, `ACTIVATES` the service that gets the connections. Port 22 belongs to `ssh.socket` (Ubuntu 22.10 and later), 9090 to Cockpit.
 
-**Why it is effective:** when `ss -ltnp` names `systemd` (PID 1) as a port's owner, this is the command that names the real service, which a port inventory or migration plan needs.
+**Why it is effective:** when `sudo ss -ltnp` names `systemd` (PID 1) as a port's owner, this is the command that names the real service, which a port inventory or migration plan needs.
 
 **Compared with `ss -ltnp`:** ss shows the port and the processes holding it (`systemd`, perhaps `sshd`), but not the unit or its config. It is enough when a normal daemon owns the port.
 
-**Trap:** stopping the service is not enough: the socket stays and starts it again on the next connection, so stop and disable both (`systemctl disable --now cockpit.socket cockpit.service`). A changed `ListenStream=`, or sshd's `Port` on Ubuntu 22.10+, needs `daemon-reload` and a restart of the `.socket`.
+**Trap:** stopping the service is not enough: the socket stays and starts it again on the next connection, so stop and disable both (`sudo systemctl disable --now cockpit.socket cockpit.service`). A changed `ListenStream=`, or sshd's `Port` on Ubuntu 22.10+, needs `daemon-reload` and a restart of the `.socket`.
 
-**Next step:** port to free → `systemctl disable --now NAME.socket NAME.service`, then `ss -ltnp 'sport = :PORT'`. Socket settings → `systemctl cat NAME.socket`. Service failing → `systemctl status NAME.service`.
+**Next step:** port to free → `sudo systemctl disable --now NAME.socket NAME.service`, then `sudo ss -ltnp 'sport = :PORT'`. Socket settings → `systemctl cat NAME.socket`. Service failing → `systemctl status NAME.service`.
 
 ### systemctl list-timers — when do scheduled units run, and when did they last run?
 Match: systemctl list-timers
@@ -350,6 +374,9 @@ Instead of: crontab -l, ls /etc/cron.*
 Safety: read-only
 
 **In one line:** `list-timers` shows every timer unit with its next run, time left, last run, time since, and the service it activates, sorted by what fires next.
+
+**Start with:** `systemctl list-timers`
+Every active timer, next to fire first: NEXT and LEFT say when it runs, LAST and PASSED whether it fired; `q` quits.
 
 **Read the command:** `systemctl list-timers 'sysstat*' --no-pager`
 
@@ -374,9 +401,9 @@ Sun 2026-10-04 00:07:00 UTC 13h   Sat 2026-10-03 00:07:00 UTC 10h ago  sysstat-s
 
 **Compared with `crontab -l`:** crontab lists one user's cron lines and has no "last run" column; list-timers shows no cron jobs at all, so an inherited server needs both.
 
-**Trap:** `LAST` says the timer fired, not that the job succeeded: check `systemctl status NAME.service`. Times are in the server's time zone, and `RandomizedDelaySec=` shifts runs. Transient timers from `systemd-run --on-active` appear here too, and a forgotten `fw-rollback.timer` still fires.
+**Trap:** `LAST` says the timer fired, not that the job succeeded: check `systemctl status NAME.service`. Times are in the server's time zone, and `RandomizedDelaySec=` shifts runs. Transient timers from systemd-run's `--on-active` appear here too, and a forgotten `fw-rollback.timer` still fires.
 
-**Next step:** timer missing → `systemctl enable --now NAME.timer`. Job failed → `journalctl -u NAME.service -n 20`. Unclear schedule → `systemd-analyze calendar 'EXPR'`. Cancel a transient rollback → `systemctl stop NAME.timer`.
+**Next step:** timer missing → `sudo systemctl enable --now NAME.timer`. Job failed → `sudo journalctl -u NAME.service -n 20`. Unclear schedule → `systemd-analyze calendar 'EXPR'`. Cancel a transient rollback → `sudo systemctl stop NAME.timer`.
 
 ### systemctl restart / start / stop — run, stop or bounce a unit
 Match: systemctl restart, systemctl start, systemctl stop
@@ -385,13 +412,16 @@ Safety: changes state: starts or stops the service; restart drops its connection
 
 **In one line:** these tell systemd to start, stop, or stop-then-start a unit; systemd runs the unit's own commands and stops **every process in its cgroup**, so nothing is left behind.
 
-**Read the command:** `sudo systemctl stop docker.socket docker`
+**Start with:** `systemctl status nginx`
+Check before you bounce it: Active says whether it runs now, the last log lines what it did; `q` quits. Use your unit's name (nginx may not be installed).
+
+**Read the command:** `sudo systemctl restart nginx`
 
 | Part | Meaning |
 |---|---|
 | `stop` | run `ExecStop=` if set, SIGTERM to the remaining processes, SIGKILL after `TimeoutStopSec=` (90 s by default) |
-| `docker.socket` | stop the socket too, or the next client of `/run/docker.sock` starts Docker again |
-| `docker` | short for `docker.service` |
+| `nginx` | short for `nginx.service` |
+| `sudo systemctl stop docker.socket docker` | stop the socket too, or the next client of `/run/docker.sock` starts Docker again |
 | `start` | start now; does **not** enable it at boot |
 | `restart` | stop then start: new PID, open connections dropped; starts the unit if it was stopped |
 | `wg-quick@wg0` | an instance of a template unit (`wg-quick@.service` with `wg0` as `%i`) |
@@ -411,7 +441,7 @@ The message is only a pointer: the reason is in the journal. "attempted too ofte
 
 **Trap:** `stop` lasts until something starts the unit again: a socket, a timer, a dependency or the next boot; use `disable --now` or `mask` for that. Restarting `docker` or `containerd` restarts the containers unless live-restore is on, and `restart` drops connections where `reload` would not.
 
-**Next step:** after any of them → `systemctl status UNIT`, `journalctl -u UNIT -n 30`, `ss -ltnp`. "attempted too often" → fix the cause, then `systemctl reset-failed UNIT`. Config change only → `systemctl reload UNIT`.
+**Next step:** after any of them → `systemctl status UNIT`, `sudo journalctl -u UNIT -n 30`, `sudo ss -ltnp`. "attempted too often" → fix the cause, then `sudo systemctl reset-failed UNIT`. Config change only → `sudo systemctl reload UNIT`.
 
 ### systemctl reload — apply new config without dropping connections
 Match: systemctl reload
@@ -427,8 +457,8 @@ Safety: changes state: the daemon re-reads its config (a broken config can fail 
 | `reload` | ask the running daemon to re-read its own config files |
 | `nginx` | the unit; it must define `ExecReload=` |
 | `ExecReload=` | what reload runs, e.g. `kill -HUP $MAINPID` or `apachectl graceful` |
-| `systemctl reload ssh` | sshd re-reads `sshd_config`; open sessions stay |
-| `nginx -t` · `apache2ctl configtest` | test the config **before** reloading |
+| `sudo systemctl reload ssh` | sshd re-reads `sshd_config`; open sessions stay (the unit is `sshd` on Rocky and Fedora) |
+| `sudo nginx -t` · `sudo apache2ctl configtest` | test the config **before** reloading |
 
 **What the output tells you:** nothing on success; `systemctl status` keeps the same `Main PID` and the journal shows `Reloading…` then `Reloaded…`. A unit without a reload command answers:
 
@@ -440,9 +470,9 @@ Failed to reload app.service: Job type reload is not applicable for unit app.ser
 
 **Compared with `systemctl restart`:** restart also applies the config but kills the process: in-flight requests fail, keep-alive and WebSocket connections drop, caches empty. Restart is still needed after a unit-file change (after `daemon-reload`) or when the daemon has no reload.
 
-**Trap:** `reload` is not `daemon-reload`, which is for unit files. A reload with a broken config may fail or be ignored while the old config keeps serving, so "no error" does not prove the new config is live: test first (`nginx -t`, `apache2ctl configtest`, `haproxy -c -f FILE`) and read the error log after.
+**Trap:** `reload` is not `daemon-reload`, which is for unit files. A reload with a broken config may fail or be ignored while the old config keeps serving, so "no error" does not prove the new config is live: test first (`sudo nginx -t`, `sudo apache2ctl configtest`, `haproxy -c -f FILE`) and read the error log after.
 
-**Next step:** config test fails → fix and test again before touching the service. Reloaded but nothing changed → `journalctl -u UNIT -n 20` and the daemon's error log. "not applicable" → `restart` in a quiet moment.
+**Next step:** config test fails → fix and test again before touching the service. Reloaded but nothing changed → `sudo journalctl -u UNIT -n 20` and the daemon's error log. "not applicable" → `restart` in a quiet moment.
 
 ### systemctl enable / disable — will it start at boot?
 Match: systemctl enable, systemctl disable, chkconfig
@@ -450,6 +480,9 @@ Instead of: systemctl start, update-rc.d, chkconfig
 Safety: changes state: creates or removes boot symlinks; with --now also starts or stops the unit · needs root
 
 **In one line:** `enable` creates the symlinks named in the unit's `[Install]` section (for example in `multi-user.target.wants/`) so it starts at boot; `disable` removes them. Neither changes the running state unless you add `--now`.
+
+**Start with:** `systemctl is-enabled backup-volumes.timer`
+One word: `disabled` means enable has work to do, `enabled` that it is done already; an error means no such unit file here (use your own unit).
 
 **Read the command:** `sudo systemctl enable --now backup-volumes.timer`
 
@@ -475,7 +508,7 @@ Created symlink /etc/systemd/system/timers.target.wants/backup-volumes.timer →
 
 **Trap:** for socket- or timer-activated services enable the `.socket` or `.timer`; enabling the service too makes it start at boot unconditionally. A disabled unit can still be started by hand, by a dependency or by a socket: use `mask` to prevent that.
 
-**Next step:** verify → `systemctl is-enabled UNIT`, and for timers `systemctl list-timers UNIT`. Stopped service back after reboot → still enabled, or pulled in by another unit (`systemctl list-dependencies --reverse UNIT`). Must never run → `systemctl mask --now UNIT`. Related: `chkconfig --list` is the RHEL 6-era view, on or off per runlevel for each SysV script; on systemd hosts it lists only leftover SysV scripts.
+**Next step:** verify → `systemctl is-enabled UNIT`, and for timers `systemctl list-timers UNIT`. Stopped service back after reboot → still enabled, or pulled in by another unit (`systemctl list-dependencies --reverse UNIT`). Must never run → `sudo systemctl mask --now UNIT`. Related: `chkconfig --list` is the RHEL 6-era view, on or off per runlevel for each SysV script; on systemd hosts it lists only leftover SysV scripts.
 
 ### systemctl mask / unmask — make a unit impossible to start
 Match: systemctl mask, systemctl unmask
@@ -483,6 +516,9 @@ Instead of: systemctl disable, systemctl stop
 Safety: changes state: links the unit to /dev/null so nothing can start it (--now also stops it) · needs root
 
 **In one line:** `mask` puts a link to `/dev/null` in `/etc/systemd/system` in place of the unit, so it cannot be started by anyone or anything: not you, not a dependency, not a socket, not a package script. `unmask` removes the link.
+
+**Start with:** `systemctl is-enabled apache2`
+One word: `enabled` or `disabled` is the state mask replaces, `masked` means it is done already; an error means no such unit here (Rocky and Fedora call it `httpd`).
 
 **Read the command:** `sudo systemctl mask --now apache2`
 
@@ -507,7 +543,7 @@ Any later start fails with `Unit apache2.service is masked.`, and `systemctl sta
 
 **Trap:** units that `Requires=` a masked unit fail to start too. `mask` refuses a custom unit whose own file lives in `/etc/systemd/system`, because the link would replace it. A `.socket` for the service keeps listening: mask or disable it as well. Write the rollback (`unmask`, then `enable --now`) into the change before you mask.
 
-**Next step:** verify → `systemctl is-enabled apache2` prints `masked`; `ss -ltnp 'sport = :443'` shows the new owner. Rollback → `sudo systemctl unmask apache2 && sudo systemctl enable --now apache2`.
+**Next step:** verify → `systemctl is-enabled apache2` prints `masked`; `sudo ss -ltnp 'sport = :443'` shows the new owner. Rollback → `sudo systemctl unmask apache2 && sudo systemctl enable --now apache2`.
 
 ### systemctl edit / revert — change a packaged unit without touching its file
 Match: systemctl edit, systemctl revert
@@ -515,6 +551,9 @@ Instead of: vi /lib/systemd/system/app.service, copying the unit to /etc/systemd
 Safety: changes state: writes a drop-in under /etc/systemd/system and reloads systemd; revert deletes your overrides · needs root
 
 **In one line:** `systemctl edit` opens an editor on a drop-in (`/etc/systemd/system/UNIT.d/override.conf`) that holds only the settings you change, and reloads systemd when you save; package upgrades never overwrite it.
+
+**Start with:** `systemctl cat gunicorn-app.service`
+The unit file and any drop-ins it has, each under a `# /path` line: read them first so your override changes only what you mean. An error means no such unit.
 
 **Read the command:** `sudo systemctl edit gunicorn-app.service`
 
@@ -541,7 +580,7 @@ LimitNOFILE=65536
 
 **Compared with editing `/lib/systemd/system/app.service`:** the next package upgrade silently overwrites it. A full copy in `/etc/systemd/system` wins forever and never gets the vendor's fixes; a drop-in changes only what you meant to change.
 
-**Trap:** edit reloads unit files but does **not** restart the service: run `systemctl restart UNIT`. A setting under the wrong section header is ignored. Saving an empty file cancels the edit. `revert` removes every drop-in of the unit, including ones a colleague added.
+**Trap:** edit reloads unit files but does **not** restart the service: run `sudo systemctl restart UNIT`. A setting under the wrong section header is ignored. Saving an empty file cancels the edit. `revert` removes every drop-in of the unit, including ones a colleague added.
 
 **Next step:** after saving → `sudo systemctl restart UNIT`, then `systemctl show -p Restart,LimitNOFILE UNIT`. "more than one ExecStart= setting" → add the empty `ExecStart=` line. Whole-host audit → `systemd-delta`.
 
@@ -551,6 +590,9 @@ Instead of: systemctl restart (alone, after editing a unit)
 Safety: changes state: systemd re-reads all unit files and reruns its generators; running services are not restarted · needs root
 
 **In one line:** systemd works from its in-memory copy of every unit; `daemon-reload` re-reads all unit files and drop-ins and reruns the generators (`/etc/fstab` becomes mount units), so edits take effect at the **next** start or restart.
+
+**Start with:** `systemctl status app`
+A `Warning: ... changed on disk` line means systemd still runs the old unit and daemon-reload is due; no warning, no need. `app` stands for your unit; `q` quits.
 
 **Read the command:** `sudo systemctl daemon-reload`
 
@@ -573,7 +615,7 @@ Warning: The unit file, source configuration file or drop-ins of app.service cha
 
 **Trap:** daemon-reload does not touch running processes: the service keeps its old environment, limits and command line until you restart it. A typo is only logged: the setting is ignored, or the unit refuses to load (`Loaded: bad-setting`). Check with `systemd-analyze verify` first.
 
-**Next step:** after the reload → `systemctl restart UNIT`, then `systemctl show -p ExecStart UNIT`. Warning persists → another drop-in or a full copy in `/etc` wins: `systemctl cat UNIT`.
+**Next step:** after the reload → `sudo systemctl restart UNIT`, then `systemctl show -p ExecStart UNIT`. Warning persists → another drop-in or a full copy in `/etc` wins: `systemctl cat UNIT`.
 
 ### systemctl reset-failed — clear a failed state and the start-limit counter
 Match: systemctl reset-failed
@@ -581,6 +623,9 @@ Instead of: rebooting, systemctl restart (on a start-limited unit)
 Safety: changes state: clears the failed state and the start and restart counters (the evidence in systemctl --failed) · needs root
 
 **In one line:** after too many quick starts systemd refuses to start a unit again ("start request repeated too quickly"); `reset-failed` clears that counter and the `failed` state so the unit can be started.
+
+**Start with:** `systemctl status lab-fail.service`
+Read why it failed before you erase it: Active shows `failed` and the Result, the log lines below give the cause; `q` quits. Use your unit's name.
 
 **Read the command:** `sudo systemctl reset-failed lab-fail.service`
 
@@ -604,9 +649,9 @@ systemd[1]: lab-fail.service: Failed with result 'start-limit-hit'.
 
 **Compared with `systemctl restart`:** a restart of a start-limited unit is refused with the message above until you reset it or the interval has passed.
 
-**Trap:** it fixes nothing: the next start fails the same way if the cause remains, and you have wiped the evidence that `systemctl --failed` and monitoring were showing. Read `journalctl -u UNIT -b` first.
+**Trap:** it fixes nothing: the next start fails the same way if the cause remains, and you have wiped the evidence that `systemctl --failed` and monitoring were showing. Read `sudo journalctl -u UNIT -b` first.
 
-**Next step:** find why it failed → `journalctl -u UNIT -b -n 50`, fix it (often `systemctl edit`), then reset-failed and `systemctl start UNIT`. Still failing → `systemctl status UNIT` for the exit code.
+**Next step:** find why it failed → `sudo journalctl -u UNIT -b -n 50`, fix it (often `systemctl edit`), then reset-failed and `sudo systemctl start UNIT`. Still failing → `systemctl status UNIT` for the exit code.
 
 ### systemctl set-property — cap a unit's CPU, memory or I/O while it runs
 Match: systemctl set-property
@@ -614,6 +659,9 @@ Instead of: renice, ionice, kill
 Safety: changes state: changes the unit's cgroup limits at once; permanent unless --runtime · needs root
 
 **In one line:** `set-property` changes resource controls of a running unit (CPU quota, memory limits, I/O bandwidth) by writing its cgroup, with no restart.
+
+**Start with:** `systemctl show -p CPUQuotaPerSecUSec UNIT`
+The CPU cap in force now: `infinity` means none; after the change below it reads `500ms` (50%). UNIT is the service, scope or slice to cap.
 
 **Read the command:** `sudo systemctl set-property --runtime UNIT CPUQuota=50%`
 
@@ -632,9 +680,9 @@ Safety: changes state: changes the unit's cgroup limits at once; permanent unles
 
 **Compared with `renice`/`ionice`:** priorities only matter when processes compete, apply per process and set no ceiling; a quota is a hard limit for the whole cgroup. Killing the job loses its work.
 
-**Trap:** without `--runtime` the limit is permanent, and the service is still throttled next month: undo with an empty value or `systemctl revert UNIT`. `MemoryMax=` set too low makes the kernel OOM-kill the service, which looks like a crash. The I/O limits need cgroup v2 (Ubuntu 22.04 and later use it).
+**Trap:** without `--runtime` the limit is permanent, and the service is still throttled next month: undo with an empty value or `sudo systemctl revert UNIT`. `MemoryMax=` set too low makes the kernel OOM-kill the service, which looks like a crash. The I/O limits need cgroup v2 (Ubuntu 22.04 and later use it).
 
-**Next step:** confirm the throttle → `systemd-cgtop`, `systemctl show -p CPUQuotaPerSecUSec,MemoryMax UNIT`. Service OOM-killed → `journalctl -k | grep -i 'memory cgroup'`. One-off job → set limits at launch: `systemd-run --scope -p MemoryMax=… CMD`.
+**Next step:** confirm the throttle → `systemd-cgtop`, `systemctl show -p CPUQuotaPerSecUSec,MemoryMax UNIT`. Service OOM-killed → `sudo journalctl -k | grep -i 'memory cgroup'`. One-off job → set limits at launch: `sudo systemd-run --scope -p MemoryMax=… CMD`.
 
 ### systemd-run — run a command as a managed, limited or delayed unit
 Match: systemd-run
@@ -643,13 +691,16 @@ Safety: changes state: runs a command (as root under sudo), now or later; read t
 
 **In one line:** `systemd-run` starts a command as a **transient** unit: supervised, logged to the journal under a name, inside its own cgroup with any limits you set, and if you like delayed by a one-shot timer, all without writing a unit file.
 
+**Start with:** `sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello`
+It prints the unit name it ran as (`hello.service`): the command ran as its own unit, and `sudo journalctl -u hello` shows its log. Nothing is delayed or disabled.
+
 **Read the command:** `sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw disable`
 
 | Part | Meaning |
 |---|---|
 | `--on-active=5min` | do not run now: a transient timer fires once, 5 minutes from now |
 | `--unit=fw-rollback` | name it (`fw-rollback.timer` + `fw-rollback.service`) to find, read and cancel it |
-| `/usr/sbin/ufw disable` | the command; use absolute paths, the unit gets a clean environment |
+| `/usr/sbin/ufw disable` | the command (ufw ships with Ubuntu); use absolute paths, the unit gets a clean environment |
 | `--scope` | run in your terminal, in the foreground, but in a new cgroup so limits apply |
 | `-p MemoryMax=300M` | any unit setting (`--property=`): `CPUQuota=`, `IOWriteBandwidthMax=`, `Nice=`, `PrivateTmp=` |
 | `--uid=demo` | run as that user |
@@ -662,15 +713,15 @@ Running timer as unit: fw-rollback.timer
 Will run service as unit: fw-rollback.service
 ```
 
-These names are what you use next: `systemctl list-timers fw-rollback.timer` shows when it fires, `journalctl -u fw-rollback` what it did.
+These names are what you use next: `systemctl list-timers fw-rollback.timer` shows when it fires, `sudo journalctl -u fw-rollback` what it did.
 
 **Why it is effective:** it turns a risky remote change into a reversible one (a dead man's switch: arm the rollback, make the change, cancel it if you can still log in), and gives ad-hoc jobs the logging and limits of real services.
 
 **Compared with `nohup cmd &` or `sleep 300 && cmd &`:** a background job inherits your shell, can die with your SSH session, logs nowhere and has no limits. `at now + 5 minutes` also works as a dead man's switch, but needs `atd` and mails its output instead of journaling it.
 
-**Trap:** a forgotten switch fires anyway: cancel with `sudo systemctl stop fw-rollback.timer` once the change is confirmed. A failed transient unit keeps its name until `systemctl reset-failed NAME`. Without `--scope` the command runs in systemd's clean environment: none of your shell's variables, PATH additions or current directory.
+**Trap:** a forgotten switch fires anyway: cancel with `sudo systemctl stop fw-rollback.timer` once the change is confirmed. A failed transient unit keeps its name until `sudo systemctl reset-failed NAME`. Without `--scope` the command runs in systemd's clean environment: none of your shell's variables, PATH additions or current directory.
 
-**Next step:** after arming → `systemctl list-timers --all | grep rollback`. Change confirmed → stop the timer. Locked out → wait; later `journalctl -u fw-rollback` shows the rollback ran. Heavy one-off job → `systemd-run --scope -p IOWriteBandwidthMax='/dev/sdb 20M' CMD`.
+**Next step:** after arming → `systemctl list-timers --all | grep rollback`. Change confirmed → stop the timer. Locked out → wait; later `sudo journalctl -u fw-rollback` shows the rollback ran. Heavy one-off job → `sudo systemd-run --scope -p IOWriteBandwidthMax='/dev/sdb 20M' CMD`.
 
 ### systemd-analyze — where did the boot time go?
 Match: systemd-analyze, systemd-analyze blame, systemd-analyze critical-chain, systemd-analyze plot
@@ -709,7 +760,7 @@ Read it from the bottom up: Docker waited for `network-online.target`, and `syst
 
 **Trap:** "Bootup is not yet finished" means a start job is still running, and that is the finding: run `systemctl list-jobs`. The numbers describe the last boot only, so reboot after a fix and compare. `systemd-networkd-wait-online` on top usually means a netplan interface that never gets a link or address, not slow DHCP.
 
-**Next step:** wait-online slow → fix the interface, or mark it `optional: true` in netplan. Mount slow → `/etc/fstab` (`nofail`, wrong UUID). One service slow → `journalctl -b -u UNIT`.
+**Next step:** wait-online slow → fix the interface, or mark it `optional: true` in netplan. Mount slow → `/etc/fstab` (`nofail`, wrong UUID). One service slow → `sudo journalctl -b -u UNIT`.
 
 ### systemd-analyze verify / calendar / security — check units, schedules and sandboxing
 Match: systemd-analyze verify, systemd-analyze calendar, systemd-analyze security, systemd-analyze cat-config
@@ -751,6 +802,9 @@ Safety: read-only for list-sessions, session-status · changes state: enable-lin
 
 **In one line:** `loginctl` asks systemd-logind who has which session, which processes belong to a session, and whether a user's own systemd (and its services) keeps running without a login, which is called **lingering**.
 
+**Start with:** `loginctl`
+One row per session: SESSION, UID, USER and TTY; your own login is one of them. The output below is this list; the session ID is what `session-status` takes.
+
 **Read the command:** `sudo loginctl enable-linger ci`
 
 | Part | Meaning |
@@ -761,7 +815,7 @@ Safety: read-only for list-sessions, session-status · changes state: enable-lin
 | `terminate-user deploy` | end every session and process of that user |
 | `/var/lib/systemd/linger/` | one file per user with lingering enabled |
 
-**What the output tells you:**
+**What the output tells you:** `loginctl` (the Start line):
 
 ```
 SESSION  UID USER   SEAT TTY
@@ -786,13 +840,16 @@ Safety: read-only for crontab -l, atq, run-parts --test · changes state: cronta
 
 **In one line:** `crontab` lists or edits one user's recurring jobs, `run-parts` runs (or with `--test` lists) the scripts in a directory such as `/etc/cron.daily`, and `at` queues a command to run once later; `atq` lists and `atrm` cancels those.
 
-**Read the command:** `crontab -l -u www-data 2>/dev/null`
+**Start with:** `crontab -l`
+Your own jobs, one per line (fields below); a "no crontab" message means you have none. "command not found": cron is a package on Debian (`cron`) and Fedora (`cronie`).
+
+**Read the command:** `sudo crontab -l -u www-data`
 
 | Part | Meaning |
 |---|---|
 | `-l` | list the crontab (`-e` edits it, with a syntax check on save) |
 | `-u www-data` | of this user; other users' crontabs need root |
-| `2>/dev/null` | hide "no crontab for www-data" when looping over all users |
+| `2>/dev/null` | hide "no crontab for www-data" when looping over all users; it hides a permission error too, so keep sudo |
 | `run-parts --test /etc/cron.daily` | which scripts would run; names with a dot (`backup.sh`) are skipped |
 | `echo 'ufw --force disable' | sudo at now + 5 minutes` | run once in 5 minutes: a dead man's switch for risky remote changes |
 | `atq` · `atrm 3` | list pending at jobs · cancel job 3 |
@@ -812,7 +869,7 @@ Fields: minute, hour, day of month, month, day of week, command. A watchdog ever
 
 **Trap:** cron runs jobs with a minimal environment (short PATH, no profile), `%` means newline unless escaped, and output is discarded without a mail system ("No MTA installed"). `crontab -r` deletes the whole crontab without asking, and `r` sits next to `e`. An `at` job needs `atd` running, and a dead man's switch you forget to cancel fires anyway.
 
-**Next step:** did it run? → `journalctl -u cron --since today` (RHEL: `crond`). Works by hand, fails in cron → absolute paths, output redirected to a log. New jobs → a systemd timer, which records status and output.
+**Next step:** did it run? → `sudo journalctl -u cron --since today` (RHEL: `crond`). Works by hand, fails in cron → absolute paths, output redirected to a log. New jobs → a systemd timer, which records status and output.
 
 ### pm2 — the Node.js process manager behind a systemd unit
 Match: pm2
@@ -820,6 +877,9 @@ Instead of: kill PID, systemctl restart pm2-deploy
 Safety: changes state: restart, stop and start change running apps; save rewrites the list restored at boot · run it as the app's user
 
 **In one line:** pm2 keeps Node.js apps running, restarts them when they die and keeps their logs in `~/.pm2/logs`; each user has their own pm2 daemon and app list, usually started at boot by a `pm2-USER.service` unit.
+
+**Start with:** `sudo -u deploy pm2 list`
+One row per app of user deploy: read status (`online`, `stopped`, `errored`), the restart count and memory; a restart count that keeps climbing is a crash loop.
 
 **Read the command:** `pm2 restart ecosystem.config.js --only crm --update-env && pm2 save`
 
@@ -840,7 +900,7 @@ Safety: changes state: restart, stop and start change running apps; save rewrite
 
 **Trap:** `sudo pm2 list` shows root's (usually empty) list, not the app user's. `pm2 stop` keeps the app in the saved list, so a later `pm2 resurrect` may start it again, depending on the pm2 version. Without `pm2 save` the next boot brings back the old list. Look for a second supervisor too (cron `@reboot`, a watchdog).
 
-**Next step:** where are its logs → `pm2 describe APP` as that user. App must stay off → `pm2 delete APP && pm2 save`, and disable `pm2-USER.service` if pm2 itself should go. Other starters → `crontab -l -u USER`.
+**Next step:** where are its logs → `pm2 describe APP` as that user. App must stay off → `pm2 delete APP && pm2 save`, and disable `pm2-USER.service` if pm2 itself should go. Other starters → `sudo crontab -l -u USER`.
 
 ### logger — write a test line into the system log
 Match: logger
@@ -849,16 +909,19 @@ Safety: changes state: adds one log entry (harmless)
 
 **In one line:** `logger` sends a message down the normal syslog path, so it lands in the journal, in rsyslog's files and in any remote forwarding: a known string that proves the log pipeline end to end.
 
+**Start with:** `logger -t myapp hello`
+Prints nothing; `sudo journalctl -t myapp -n 1` should then show your `hello` line under the tag myapp, which proves the local log path works.
+
 **Read the command:** `logger -p local0.err -t myapp "test error"`
 
 | Part | Meaning |
 |---|---|
 | `-p local0.err` | facility.priority: `local0` (free for local apps), priority `err` |
-| `-t myapp` | the tag (`SYSLOG_IDENTIFIER`); find it with `journalctl -t myapp` |
+| `-t myapp` | the tag (`SYSLOG_IDENTIFIER`); find it with `sudo journalctl -t myapp` |
 | `"test error"` | the message |
 | `-p auth.notice` | the auth facility: goes to `auth.log` and to SIEM rules that watch it |
 
-**What the output tells you:** nothing; read it back with `journalctl -t myapp -n 1`:
+**What the output tells you:** nothing; read it back with `sudo journalctl -t myapp -n 1`:
 
 ```
 Oct 03 10:15:02 web01 myapp[50433]: test error
@@ -908,14 +971,17 @@ The pattern line gives the schedule and how many old copies are kept; each `cons
 
 **Trap:** `-f` really rotates and runs `postrotate`, often a service reload. Testing one file skips the global defaults, so the nightly run may differ. An app that never reopens its log keeps writing into `app.log.1` after a rotation (fix: a `postrotate` reload or `copytruncate`). Docker's container logs are not handled by logrotate.
 
-**Next step:** never rotates → `systemctl status logrotate.timer`, `journalctl -u logrotate --since "2 days ago"`. "insecure permissions" → add `su USER GROUP`. Disk still full → `lsof +L1` for deleted files held open.
+**Next step:** never rotates → `systemctl status logrotate.timer`, `sudo journalctl -u logrotate --since "2 days ago"`. "insecure permissions" → add `su USER GROUP`. Disk still full → `sudo lsof +L1` for deleted files held open.
 
 ### dmesg — what is the kernel saying?
 Match: dmesg
 Instead of: dmesg (no flags), application logs only
-Safety: read-only · Ubuntu allows it only for root · never -c, which clears the buffer
+Safety: read-only · a normal user is refused on most systems (Rocky 9 allows it) · never -c, which clears the buffer
 
 **In one line:** `dmesg` prints the kernel's ring buffer: OOM kills, segfaults, disk and filesystem errors, NIC link changes and conntrack overflows, the evidence for problems an application cannot log about itself.
+
+**Start with:** `sudo dmesg`
+The kernel's messages since boot, oldest first, stamped in seconds since boot: the newest are at the bottom. sudo because most systems refuse a normal user.
 
 **Read the command:** `sudo dmesg -T --level=err,warn`
 
@@ -924,7 +990,7 @@ Safety: read-only · Ubuntu allows it only for root · never -c, which clears th
 | `-T` | human-readable timestamps instead of seconds since boot (approximate) |
 | `--level=err,warn` | only these priorities; `-l err,crit,alert,emerg` is the short form |
 | `-w` | follow new messages as they arrive (`-Tw`) |
-| `sudo` | on Ubuntu only root may read the buffer (`kernel.dmesg_restrict=1`) |
+| `sudo` | Ubuntu, Debian, Fedora and Alpine let only root read the buffer (`kernel.dmesg_restrict=1`); Rocky 9 lets any user |
 | `> /dev/shm/dmesg-$(date +%F).txt` | save a copy in RAM: works on a full or read-only disk, and the buffer is lost at reboot |
 
 **What the output tells you:**
@@ -939,11 +1005,11 @@ Read the order: the disk failed a write first, then ext4 aborted its journal and
 
 **Why it is effective:** when a process vanished or a filesystem went read-only, the kernel is often the only witness, and one command finds it.
 
-**Compared with `journalctl -k`:** the journal holds the same kernel messages with exact timestamps and, if persistent, from earlier boots (`journalctl -k -b -1`). dmesg needs no journal, but covers only the current boot, and old lines are overwritten when the buffer fills.
+**Compared with `journalctl -k`:** the journal holds the same kernel messages with exact timestamps and, if persistent, from earlier boots (`sudo journalctl -k -b -1`). dmesg needs no journal, but covers only the current boot, and old lines are overwritten when the buffer fills.
 
-**Trap:** `-T` times drift after suspend/resume or a paused VM; trust `journalctl -k` for timing. The buffer empties at reboot, so save it before rebooting a broken host. `dmesg -c` clears it for everyone.
+**Trap:** `-T` times drift after suspend/resume or a paused VM; trust `sudo journalctl -k` for timing. The buffer empties at reboot, so save it before rebooting a broken host. `dmesg -c` clears it for everyone. Alpine: BusyBox dmesg has no `-T` or `--level`: drop them (`doas dmesg | tail -30`).
 
-**Next step:** OOM → `journalctl -k | grep -i 'killed process'`, then memory limits. I/O errors → `smartctl -a`, the storage layer. Link flaps → `ethtool`, cable and switch. Segfaults → `coredumpctl list`.
+**Next step:** OOM → `sudo journalctl -k | grep -i 'killed process'`, then memory limits. I/O errors → `sudo smartctl -a /dev/sda`, the storage layer. Link flaps → `ethtool`, cable and switch. Segfaults → `sudo coredumpctl list`.
 
 ### coredumpctl — which program crashed, and where in its code?
 Match: coredumpctl
@@ -952,7 +1018,10 @@ Safety: read-only · core dumps contain process memory, possibly secrets: treat 
 
 **In one line:** when systemd-coredump is the crash handler, every crash is stored with metadata; `coredumpctl` lists them, shows the details with a short stack trace, and opens a dump in gdb.
 
-**Read the command:** `coredumpctl info 1234`
+**Start with:** `sudo coredumpctl list`
+One row per stored crash: TIME, PID, UID, SIG, COREFILE and EXE. Without sudo you see only your own crashes; no rows means none was stored (Trap).
+
+**Read the command:** `sudo coredumpctl info 1234`
 
 | Part | Meaning |
 |---|---|
@@ -968,7 +1037,7 @@ TIME                         PID UID GID SIG     COREFILE EXE
 Sat 2026-10-03 09:41:12 UTC 1234  33  33 SIGSEGV present  /usr/sbin/php-fpm8.3
 ```
 
-(`coredumpctl list`): php-fpm running as UID 33 (www-data) died of a segfault, and its core is still stored.
+(`sudo coredumpctl list`, the Start line): php-fpm running as UID 33 (www-data) died of a segfault, and its core is still stored.
 
 **Why it is effective:** a segfault leaves one kernel line; the dump and `info` show which function crashed, which a bug report or a "roll back that library" decision needs.
 
@@ -985,11 +1054,14 @@ Safety: read-only without -w · changes state: -w, -p and --system change the ru
 
 **In one line:** `sysctl` reads and writes the kernel settings under `/proc/sys` (`net.ipv4.ip_forward` is `/proc/sys/net/ipv4/ip_forward`) and shows the value the kernel uses **now**, whatever the files say.
 
+**Start with:** `sudo sysctl net.netfilter.nf_conntrack_max`
+One line, `net.netfilter.nf_conntrack_max = N`: the limit in force now; "cannot stat" means the conntrack module is not loaded. sudo only because Debian keeps sysctl in /usr/sbin.
+
 **Read the command:** `sudo sysctl -w net.netfilter.nf_conntrack_max=524288`
 
 | Part | Meaning |
 |---|---|
-| `sysctl NAME …` | read one or several values |
+| `sudo sysctl NAME …` | read one or several values |
 | `-w NAME=VALUE` | write now; lost at reboot |
 | `--system` | apply every file in the `sysctl.d` directories and `/etc/sysctl.conf`, printing each file |
 | `-p FILE` | apply one file (default `/etc/sysctl.conf`) |
@@ -1003,7 +1075,7 @@ net.netfilter.nf_conntrack_count = 261880
 net.netfilter.nf_conntrack_max = 262144
 ```
 
-(`sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max`): the connection-tracking table is almost full; once it is, the kernel drops new connections and logs `nf_conntrack: table full, dropping packet`.
+(`sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max`): the connection-tracking table is almost full; once it is, the kernel drops new connections and logs `nf_conntrack: table full, dropping packet`.
 
 **Why it is effective:** it shows the live value, which is what counts during an incident, and `-w` lets you test a change without a reboot.
 
@@ -1011,7 +1083,7 @@ net.netfilter.nf_conntrack_max = 262144
 
 **Trap:** `-w` does not persist: put the value in `/etc/sysctl.d/NN-name.conf`. Files apply in name order and the later file wins (`99-` beats `60-`), so read the `--system` output when a value is not what you set. `net.bridge.*` and `net.netfilter.*` keys exist only once their module is loaded. Containers share the host's `vm.*` and `kernel.*` values, while many `net.*` keys are per network namespace.
 
-**Next step:** lost after reboot → a file in `/etc/sysctl.d/`, then `sysctl --system`. `cannot stat /proc/sys/...` → load the module (`modprobe`). Conntrack full → raise the limit and find who opens so many connections (`ss -s`, `conntrack -S`). Related: on RHEL, `tuned-adm active` names the tuned profile in force; profiles can set sysctl keys too, so check it when a value differs from your files.
+**Next step:** lost after reboot → a file in `/etc/sysctl.d/`, then `sudo sysctl --system`. `cannot stat /proc/sys/...` → load the module (`modprobe`). Conntrack full → raise the limit and find who opens so many connections (`ss -s`, `sudo conntrack -S`). Related: on RHEL, `tuned-adm active` names the tuned profile in force; profiles can set sysctl keys too, so check it when a value differs from your files.
 
 ### lsmod / modprobe / modinfo — is the kernel module this needs loaded?
 Match: lsmod, modprobe, modinfo
@@ -1020,14 +1092,17 @@ Safety: read-only for lsmod and modinfo · modprobe changes state: loads, or wit
 
 **In one line:** much of the kernel (drivers, filesystems, netfilter features) comes as modules; `lsmod` lists what is loaded, `modinfo` describes a module, and `modprobe` loads or unloads one together with its dependencies.
 
+**Start with:** `lsmod`
+Every loaded module, one per line: name, size, use count and the modules using it. No br_netfilter line means it is not loaded (or built in, Trap): then the modprobe below.
+
 **Read the command:** `sudo modprobe br_netfilter`
 
 | Part | Meaning |
 |---|---|
 | `modprobe br_netfilter` | load the module and the modules it needs, for the running kernel |
-| `modprobe -r module` | unload it (refused while it is in use) |
+| `sudo modprobe -r module` | unload it (refused while it is in use) |
 | `lsmod` | loaded modules: name, size, use count, which modules use it |
-| `modinfo br_netfilter` | file path, description, version, parameters, dependencies |
+| `sudo modinfo br_netfilter` | file path, description, version, parameters, dependencies |
 | `/etc/modules-load.d/k8s.conf` | module names listed here load at every boot |
 | `/etc/modprobe.d/*.conf` | `options` and `blacklist` lines |
 
@@ -1047,7 +1122,7 @@ nf_conntrack          196608  6 xt_conntrack,nf_nat,xt_nat,nf_conntrack_netlink,
 
 **Trap:** a feature built into the kernel never appears in `lsmod`, yet works (see `/lib/modules/$(uname -r)/modules.builtin`). `modprobe` lasts until reboot unless the name is in `modules-load.d`. `Module X not found in directory /lib/modules/...` means it is not built for this kernel (on Ubuntu often the `linux-modules-extra` package).
 
-**Next step:** module missing → `modprobe`, then add it to `/etc/modules-load.d/`. Which driver a device uses → `lspci -k`. Loaded but the feature is off → its sysctl (`sysctl net.bridge.bridge-nf-call-iptables`).
+**Next step:** module missing → `modprobe`, then add it to `/etc/modules-load.d/`. Which driver a device uses → `lspci -k`. Loaded but the feature is off → its sysctl (`sudo sysctl net.bridge.bridge-nf-call-iptables`).
 
 ### uname / lsb_release / hostnamectl / hostname — which kernel, OS and name is this?
 Match: uname, lsb_release, hostnamectl, hostname
@@ -1056,16 +1131,20 @@ Safety: read-only · hostnamectl set-hostname and hostname NAME change the hostn
 
 **In one line:** these identify the box before you trust any instructions: kernel release and CPU architecture (`uname`), distribution (`lsb_release`), and hostname, OS, kernel and virtualization in one view (`hostnamectl`).
 
-**Read the command:** `lsb_release -ds; uname -r`
+**Start with:** `hostnamectl`
+Static hostname, Operating System, Kernel, Architecture and Virtualization in one view (the output below). Alpine has no hostnamectl: use the Read line there.
+
+**Read the command:** `cat /etc/os-release; uname -r`
 
 | Part | Meaning |
 |---|---|
-| `lsb_release -ds` | `-d` the distribution description, `-s` short (value only): `Ubuntu 24.04.1 LTS` |
+| `cat /etc/os-release` | the distribution on every system, also inside a container: read `PRETTY_NAME` |
+| `lsb_release -ds` | the same in one line (`-d` description, `-s` value only); not installed on Rocky, Fedora or Alpine by default |
 | `uname -r` | the running kernel, `6.8.0-45-generic`: modules, headers and initramfs must match it |
 | `uname -m` · `uname -a` | CPU architecture (`x86_64`, `aarch64`) · all fields in one line |
 | `hostnamectl` | static hostname, OS, kernel, architecture, virtualization, hardware model |
 | `hostnamectl --static` | only the static hostname |
-| `hostnamectl set-hostname cp1` | set it persistently (`/etc/hostname`); Kubernetes nodes need unique names |
+| `sudo hostnamectl set-hostname cp1` | set it persistently (`/etc/hostname`); Kubernetes nodes need unique names |
 | `hostname -I` · `hostname -f` | every IP address on the host · the fully qualified name (from `/etc/hosts` or DNS) |
 
 **What the output tells you:** an excerpt of `hostnamectl`:
@@ -1082,7 +1161,7 @@ A KVM guest on Ubuntu 24.04 with kernel 6.8: Ubuntu 24.04 docs, amd64 images and
 
 **Why it is effective:** many wrong fixes start from a wrong assumption (a RHEL command on Ubuntu, an arm64 image on x86, a bare-metal tuning guide on a VM); one line removes the guesswork.
 
-**Compared with `cat /etc/os-release`:** os-release is the portable way to get the distribution, also inside containers, but shows no kernel, architecture or virtualization.
+**Compared with `cat /etc/issue`:** it is the login banner: often the distribution name, sometimes a legal notice or nothing. `/etc/os-release` is the file meant to be read, and `hostnamectl` adds kernel, architecture and virtualization.
 
 **Trap:** inside a container `uname -r` shows the **host's** kernel (containers share it) while `/etc/os-release` shows the image's distribution. `hostname -I` includes Docker bridge addresses such as 172.17.0.1, and `hostname -i` often returns 127.0.1.1 on Ubuntu. `hostname NAME` lasts only until reboot (or applies only inside a UTS namespace); after `set-hostname`, add the name to `/etc/hosts` or sudo complains "unable to resolve host".
 
@@ -1095,18 +1174,21 @@ Safety: read-only · dmidecode and ipmitool need root
 
 **In one line:** first find out whether you are on a VM or bare metal and which hardware and drivers are involved; on bare metal, then read temperatures and the BMC's event log, which records faults the OS never sees.
 
+**Start with:** `systemd-detect-virt`
+One word: `none` is bare metal, where the server's BMC (if any) keeps the log below; `kvm`, `vmware`, `microsoft` or `amazon` is a VM, with no BMC of its own. Alpine lacks this tool.
+
 **Read the command:** `sudo ipmitool sel list`
 
 | Part | Meaning |
 |---|---|
 | `systemd-detect-virt` | hypervisor or container type (`kvm`, `vmware`, `microsoft`, `amazon`, `docker`…) or `none` |
-| `dmidecode -s system-product-name` | the server model from the firmware tables (a VM shows its hypervisor's) |
-| `dmidecode -t memory` | every DIMM slot: size, speed, type, empty slots |
+| `sudo dmidecode -s system-product-name` | the server model from the firmware tables (a VM shows its hypervisor's) |
+| `sudo dmidecode -t memory` | every DIMM slot: size, speed, type, empty slots |
 | `lspci -k` | PCI devices (NICs, RAID controllers) and the kernel driver in use for each |
 | `sensors` | CPU and board temperatures, fans, voltages, with high and critical limits |
-| `ipmitool sensor` · `sdr type Temperature` | the BMC's sensors with thresholds · only temperatures |
+| `sudo ipmitool sensor` · `sdr type Temperature` | the BMC's sensors with thresholds · only temperatures |
 | `ipmitool sel list` | the BMC's System Event Log: ECC errors, PSU and fan failures, with time |
-| `ipmitool chassis status` | power state, last power event, fault flags |
+| `sudo ipmitool chassis status` | power state, last power event, fault flags |
 
 **What the output tells you:**
 
@@ -1123,7 +1205,7 @@ Correctable ECC errors that keep coming point to a failing DIMM; "AC lost" on on
 
 **Trap:** VMs have no real sensors or BMC (`No sensors found!`, `Could not open device at /dev/ipmi0…`): virtual, not broken. `sensors` may need `sensors-detect` once. dmidecode data comes from firmware and can be blank or generic.
 
-**Next step:** VM → look at the hypervisor (host load, steal time in `top`). ECC or PSU events → vendor support with the SEL. Hot CPU → fans, airflow, throttling with `turbostat`. Wrong NIC driver → `modinfo DRIVER`, firmware. Related: `lsusb` lists USB devices, `lshw -short` (as root) one line per device, and `mcelog` decodes CPU and memory machine-check errors where still used (newer hosts: rasdaemon).
+**Next step:** VM → look at the hypervisor (host load, steal time in `top`). ECC or PSU events → vendor support with the SEL. Hot CPU → fans, airflow, throttling with `turbostat`. Wrong NIC driver → `sudo modinfo DRIVER`, firmware. Related: `lsusb` lists USB devices, `sudo lshw -short` one line per device, and `mcelog` decodes CPU and memory machine-check errors where still used (newer hosts: rasdaemon).
 
 ### timedatectl / hwclock — is the clock synchronised, and in which time zone?
 Match: timedatectl, hwclock
@@ -1141,8 +1223,8 @@ Safety: read-only for the status views · changes state: set-ntp, set-timezone, 
 | `timesync-status` | systemd-timesyncd details: server, offset, poll interval |
 | `set-ntp true` | enable and start that NTP client |
 | `set-timezone Asia/Kolkata` | change the zone; find names with `list-timezones` |
-| `hwclock --show` | read the hardware clock (RTC) directly |
-| `hwclock --systohc` | copy the (correct) system time into the RTC |
+| `sudo hwclock --show` | read the hardware clock (RTC) directly |
+| `sudo hwclock --systohc` | copy the (correct) system time into the RTC |
 
 **What the output tells you:**
 
@@ -1161,9 +1243,9 @@ System clock synchronized: no
 
 **Compared with `date`:** date prints the time, and a clock five minutes off looks normal; it cannot say whether the clock is synchronised.
 
-**Trap:** `synchronized: yes` says nothing about which server is used or how big the offset was; with chrony ask `chronyc tracking`. Only one time daemon should run (timesyncd, chrony or ntpd). Containers use the host's clock, so fix it on the host. Cron and `journalctl --since` use the server's zone, not yours.
+**Trap:** `synchronized: yes` says nothing about which server is used or how big the offset was; with chrony ask `chronyc tracking`. Only one time daemon should run (timesyncd, chrony or ntpd). Containers use the host's clock, so fix it on the host. Cron and journalctl's `--since` use the server's zone, not yours.
 
-**Next step:** not synchronised → `timedatectl timesync-status` or `chronyc sources`, then the firewall for UDP 123. Big offset with chrony → `chronyc makestep`. RTC wrong after the fix → `hwclock --systohc`.
+**Next step:** not synchronised → `timedatectl timesync-status` or `chronyc sources`, then the firewall for UDP 123. Big offset with chrony → `sudo chronyc makestep`. RTC wrong after the fix → `sudo hwclock --systohc`.
 
 ### chronyc / ntpq — which time server is used, and how far off is the clock?
 Match: chronyc, ntpq, chronyd, ntpdate, ntpstat
@@ -1171,6 +1253,9 @@ Instead of: date, timedatectl (alone)
 Safety: read-only · makestep jumps the clock (needs root)
 
 **In one line:** `chronyc` asks the running chrony daemon for its sources and its estimate of the clock error; `ntpq -p` gives the same peer view for the older ntpd.
+
+**Start with:** `chronyc tracking`
+Read System time (how far the clock is off now) and Leap status (`Normal` when synchronised); `506 Cannot talk to daemon` means chronyd is not running; "command not found" that chrony is not installed (often so on Ubuntu and Debian).
 
 **Read the command:** `chronyc -n sources -v`
 
@@ -1201,7 +1286,7 @@ MS Name/IP address         Stratum Poll Reach LastRx Last sample
 
 **Trap:** with the usual `makestep 1 3` in chrony.conf, chrony steps the clock only in its first updates after start and then slews slowly, so a 5-minute error after a VM resume can last an hour. `makestep` jumps the time, which can confuse running software and log order. `506 Cannot talk to daemon` means chronyd is not running (timesyncd may be the client).
 
-**Next step:** all `^?` or Reach 0 → allow UDP 123 to the servers, or use an internal NTP server. Source selected but big offset → `sudo chronyc makestep`, then `hwclock --systohc`. ntpd hosts → `ntpq -p`. Related: `chronyd -Q 'server pool.ntp.org iburst'` and the legacy `ntpdate -q pool.ntp.org` only measure the offset, never set the clock; `ntpstat` prints one sync line (exit 0 = synchronised).
+**Next step:** all `^?` or Reach 0 → allow UDP 123 to the servers, or use an internal NTP server. Source selected but big offset → `sudo chronyc makestep`, then `sudo hwclock --systohc`. ntpd hosts → `ntpq -p`. Related: `chronyd -Q 'server pool.ntp.org iburst'` and the legacy `ntpdate -q pool.ntp.org` only measure the offset, never set the clock; `ntpstat` prints one sync line (exit 0 = synchronised).
 
 ### cloud-init — has first-boot provisioning finished, and did it fail?
 Match: cloud-init
@@ -1227,7 +1312,7 @@ Safety: read-only for status · clean changes state: removes cloud-init's record
 
 **Trap:** `done` means no cloud-init module failed; it does not prove your application works. `clean` on a running server makes the next boot redo first-boot steps (new SSH host keys and machine-id, user and network setup), so use it only on templates. User-data changed after the first boot is not applied again by default.
 
-**Next step:** error → `/var/log/cloud-init-output.log`, then `/var/log/cloud-init.log`. Scripts racing provisioning → start them with `cloud-init status --wait`. Clones sharing an IP or machine-id → `cloud-init clean --logs --machine-id` in the template.
+**Next step:** error → `/var/log/cloud-init-output.log`, then `/var/log/cloud-init.log`. Scripts racing provisioning → start them with `cloud-init status --wait`. Clones sharing an IP or machine-id → `sudo cloud-init clean --logs --machine-id` in the template.
 
 ### update-initramfs / lsinitramfs — rebuild and inspect the early-boot image
 Match: update-initramfs, lsinitramfs
@@ -1236,7 +1321,10 @@ Safety: update-initramfs changes state: rewrites files in /boot (a broken image 
 
 **In one line:** the initramfs is the small root filesystem the kernel starts first to find the real root (storage drivers, LVM, RAID, LUKS); `update-initramfs` rebuilds it, `lsinitramfs` lists what is inside.
 
-**Read the command:** `sudo update-initramfs -u -k all`
+**Start with:** `df -h /boot`
+The filesystem that holds /boot: Avail must be well above the size of one `/boot/initrd.img-*` file (`ls -lh /boot`), or the rebuild fails half-way.
+
+**Read the command:** `sudo update-initramfs -u`
 
 | Part | Meaning |
 |---|---|
@@ -1249,16 +1337,15 @@ Safety: update-initramfs changes state: rewrites files in /boot (a broken image 
 
 ```
 update-initramfs: Generating /boot/initrd.img-6.8.0-85-generic
-update-initramfs: Generating /boot/initrd.img-6.8.0-79-generic
 ```
 
-One line per kernel. `update-initramfs: failed for /boot/initrd.img-… with 1` usually means a full `/boot`.
+One line per image rebuilt: `-u` alone does the newest kernel, `-k all` every kernel. `update-initramfs: failed for /boot/initrd.img-… with 1` usually means a full `/boot`.
 
 **Why it is effective:** anything needed at early boot (a storage driver, `mdadm.conf`, `crypttab`, module options for the root disk) takes effect only once it is in the image, and `lsinitramfs | grep` proves it is there.
 
 **Compared with rebooting to see:** an image without the right driver drops you at an `(initramfs)` BusyBox prompt, far from your SSH session.
 
-**Trap:** `/boot` is often a small partition: check `df -h /boot` first. Keep a known-good older kernel and image to boot from the GRUB menu. RHEL uses `dracut -f` and `lsinitrd` instead.
+**Trap:** `/boot` is often a small partition: check `df -h /boot` first. Keep a known-good older kernel and image to boot from the GRUB menu. RHEL uses `sudo dracut -f` and `lsinitrd` instead.
 
 **Next step:** `/boot` full → `sudo apt autoremove --purge` (never remove the running kernel, `uname -r`). Driver missing from the image → add it to `/etc/initramfs-tools/modules`, rebuild, check with `lsinitramfs`.
 
@@ -1267,7 +1354,10 @@ Match: needrestart, needs-restarting, checkrestart
 Instead of: ls /var/run/reboot-required
 Safety: read-only with -r l · in interactive or automatic mode it can restart services, including containerd and so every container · needs root
 
-**In one line:** after `apt upgrade`, running daemons keep the old libraries in memory until they restart; `needrestart` finds them, and compares the running kernel with the newest installed one.
+**In one line:** after `sudo apt upgrade`, running daemons keep the old libraries in memory until they restart; `needrestart` finds them, and compares the running kernel with the newest installed one.
+
+**Start with:** `sudo needrestart -r l`
+List mode, in plain words: whether the running kernel is the newest installed one, and which services still run old libraries; it restarts nothing. `-b` (below) is for scripts.
 
 **Read the command:** `sudo needrestart -r l -b`
 
@@ -1305,24 +1395,25 @@ Match: reboot, shutdown, systemctl reboot, poweroff
 Instead of: a hard power cycle from the hypervisor or BMC
 Safety: changes state: stops every service and restarts the host · needs root (Administrator on Windows)
 
-**In one line:** on Linux `reboot` asks systemd to stop all services in order, unmount filesystems and restart; on Windows `shutdown /r` does the same, with options for a delay or the recovery menu.
+**In one line:** on Linux `reboot` asks systemd to stop all services in order, unmount filesystems and restart; on Windows, shutdown's `/r` option does the same, with options for a delay or the recovery menu.
 
-**Read the command:** `shutdown /r /o /t 0`
+**Start with:** `who`
+Who else is logged in, one line per session (your own included): warn them, or wait, before the reboot below ends every session.
+
+**Read the command:** `sudo reboot`
 
 | Part | Meaning |
 |---|---|
-| `shutdown /r` | Windows: restart |
-| `/o` | Windows: restart into the advanced boot options (recovery) menu; only with `/r` |
-| `/t 0` | Windows: after 0 seconds (default 30) |
-| `sudo reboot` | Linux: reboot now; the same as `systemctl reboot` |
-| `shutdown -r +5 "kernel update"` | Linux: reboot in 5 minutes and warn logged-in users; `shutdown -c` cancels |
+| `reboot` | stop every service in order, unmount, restart now; the same as `sudo systemctl reboot` |
+| `sudo shutdown -r +5 "kernel update"` | reboot in 5 minutes and warn logged-in users; `sudo shutdown -c` cancels |
+| `shutdown /r /o /t 0` | Windows, elevated: restart (`/r`) after 0 seconds (`/t 0`, default 30) into the recovery menu (`/o`) |
 
-**What the output tells you:** nothing useful: the session ends. Check afterwards with `uptime -s`, `last -x reboot | head`, and `journalctl -b -1 -e` for how the previous boot ended.
+**What the output tells you:** nothing useful: the session ends. Check afterwards with `uptime -s`, `last -x reboot | head`, and `sudo journalctl -b -1 -e` for how the previous boot ended.
 
 **Why it is effective:** a clean reboot lets databases flush, services stop with their own stop commands and filesystems unmount, so the host comes back without fsck or crash recovery.
 
 **Compared with a hard power cycle:** a reset from the hypervisor or BMC works when the host hangs, but nothing stops cleanly; use it only when a clean reboot is impossible.
 
-**Trap:** after kernel, GRUB, fstab or network changes the host may not come back: secure console or BMC access first. Check `who`, announce it, and make sure you are in the right terminal (the `molly-guard` package asks for the hostname before a reboot over SSH). `/t 0` gives Windows users no warning.
+**Trap:** after kernel, GRUB, fstab or network changes the host may not come back: secure console or BMC access first. Check `who`, announce it, and make sure you are in the right terminal (the `molly-guard` package asks for the hostname before a reboot over SSH). `/t 0` gives Windows users no warning. Alpine: no `shutdown`; `reboot` and `poweroff` work.
 
-**Next step:** after the reboot → `systemctl --failed`, `uname -r` (new kernel?), your service checks. Unexpected reboots → `last -x`, `journalctl -b -1 -p err`, the BMC event log. Related: `poweroff` switches the machine off at once (`systemctl poweroff`): the last step when sealing a VM template, never on a host nobody can power on again.
+**Next step:** after the reboot → `systemctl --failed`, `uname -r` (new kernel?), your service checks. Unexpected reboots → `last -x`, `sudo journalctl -b -1 -p err`, the BMC event log. Related: `poweroff` switches the machine off at once (`sudo systemctl poweroff`): the last step when sealing a VM template, never on a host nobody can power on again.

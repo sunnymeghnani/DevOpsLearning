@@ -33,7 +33,7 @@ cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
 GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
                              "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
-                             "disk-and-storage.md"]
+                             "disk-and-storage.md", "services-logs-boot.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -121,6 +121,17 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "Compared-with and Trap (what an edit needs, what it does to clients); the table row says `sudo exportfs -ra`",
     ("disk-and-storage.md", "ceph osd df"): "names the subcommand in the ceph card's In one line; the Read line says "
         "`sudo ceph osd df`",
+    ("services-logs-boot.md", "systemctl edit"): "names the subcommand in the edit card's In one line, the daemon-reload "
+        "card's 'not needed after' cell and the reset-failed Next step ('often `systemctl edit`'); the runnable lines "
+        "(Prefer row, Read line, Next steps with a unit) say `sudo systemctl edit`",
+    ("services-logs-boot.md", "systemctl reload"): "names the other command in the daemon-reload card's Compared-with "
+        "('`systemctl reload` is different again'); not runnable (no unit); the reload card's lines say sudo",
+    ("services-logs-boot.md", "systemctl start"): "names the command that printed the first sample line in the "
+        "reset-failed card's output text; the runnable Next step says `sudo systemctl start UNIT`",
+    ("services-logs-boot.md", "dmesg -c"): "named in a warning in the dmesg Trap (it clears the buffer for everyone), "
+        "not a line to run",
+    ("services-logs-boot.md", "shutdown /r /o /t 0"): "the Windows row of the reboot card, labelled 'Windows, "
+        "elevated': it runs in an Administrator prompt, where there is no sudo (Linux rows say `sudo shutdown`)",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -159,6 +170,15 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("disk-and-storage.md", "iostat"): "B G1 (BusyBox source, not VM-checked): BusyBox iostat lacks -x and -y",
     ("disk-and-storage.md", "swapon / swapoff / mkswap"): "B F37 (BusyBox usage, not VM-checked): BusyBox swapon may "
                                                           "have no --show; cat /proc/swaps works everywhere",
+    ("services-logs-boot.md", "journalctl"): "facts.md (Task 1 table, journal_persistent): Alpine has no journald; "
+                                             "logs normally go to /var/log/messages",
+    ("services-logs-boot.md", "dmesg"): "B F44, G1 and facts.md: BusyBox dmesg has no -T and no --level",
+    ("services-logs-boot.md", "reboot / shutdown"): "B F60 and facts.md: Alpine has no shutdown; reboot and poweroff "
+                                                    "are there",
+    ("services-logs-boot.md", "uname / lsb_release / hostnamectl / hostname"): "availability.tsv: no hostnamectl on "
+                                                                               "Alpine (the card's Start line)",
+    ("services-logs-boot.md", "systemd-detect-virt / dmidecode / lspci / sensors / ipmitool"):
+        "availability.tsv: no systemd-detect-virt on Alpine (the card's Start line)",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}
@@ -209,7 +229,11 @@ ROOT_HEADS: dict[str, str] = {
     # rewrite /boot or the boot loader; grubby --default-kernel without root prints a wrong "/boot" (facts.md, Rocky 9)
     **dict.fromkeys(("update-grub", "grub-mkconfig", "grub2-mkconfig", "grub-install", "grubby"), "boot"),
     **dict.fromkeys(("unattended-upgrade",), "packages"),
-    **dict.fromkeys(("modprobe", "reboot", "shutdown"), "services"),
+    **dict.fromkeys(("modprobe", "reboot", "shutdown", "poweroff", "halt"), "services"),
+    # rewrite the initramfs in /boot; read the firmware tables (/sys/firmware/dmi, mode 0400), the BMC (/dev/ipmi0)
+    # or the RTC (/dev/rtc0). User-dependent (by hand): coredumpctl (your own crashes), loginctl, chronyc makestep,
+    # rc-service (status may run unprivileged), needrestart (user mode lists your own processes), lsinitrd.
+    **dict.fromkeys(("update-initramfs", "dracut", "dmidecode", "ipmitool", "hwclock"), "boot and hardware"),
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "kubeadm"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
     **dict.fromkeys(("fs_usage", "sysdiagnose"), "macOS"),
@@ -1127,7 +1151,14 @@ class Reader(unittest.TestCase):
                    "mkfs -t ext4 /dev/sdb1", "mkfs.xfs -f /dev/sdb1", "wipefs -n /dev/sdb", "blkid /dev/sdb1",
                    "hdparm -tT /dev/sda", "smartctl -a /dev/sda", "nvme list", "swapon /swapfile", "swapon -a",
                    "swapoff -a", "umount /data", "chattr -i /srv/site/index.html", "ceph status", "ceph osd df",
-                   "iotop -o", "du -sh /var/log", "exportfs -v", "exportfs -ra")
+                   "iotop -o", "du -sh /var/log", "exportfs -v", "exportfs -ra",
+                   # services, logs and boot (batch 8)
+                   "journalctl -u docker -e", "journalctl -k -b -1", "journalctl --disk-usage", "journalctl -t myapp",
+                   "systemctl daemon-reload", "systemctl set-default multi-user.target", "systemctl reset-failed",
+                   "systemctl disable --now cockpit.socket", "systemctl revert UNIT", "systemctl poweroff",
+                   "reboot", "poweroff", "halt", "shutdown -r +5", "shutdown /r /o /t 0", "update-initramfs -u",
+                   "dracut -f", "dmidecode -t memory", "ipmitool sel list", "hwclock --show",
+                   "sysctl --system")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1156,7 +1187,15 @@ class Reader(unittest.TestCase):
                  "swapon --show", "swapon", "swapon --show=NAME,SIZE", "cat /proc/swaps", "cat /proc/mdstat",
                  "lsblk -f", "findmnt -T /tmp", "lsattr /srv/site/index.html", "nfsstat -m", "zfs list",
                  "fuser -vm /data", "fallocate -l 2G /var/tmp/x", "iostat -xyz 1 3", "sync", "ceph --version",
-                 "sudo mdadm --detail /dev/md0", "sudo swapon --show", "du -sh .", "sudo exportfs -ra")
+                 "sudo mdadm --detail /dev/md0", "sudo swapon --show", "du -sh .", "sudo exportfs -ra",
+                 # services, logs and boot (batch 8): read-only views, and the user-dependent ones (by hand)
+                 "systemctl is-active nginx", "systemctl is-enabled apache2", "systemctl list-units --type=service",
+                 "systemctl --failed", "systemctl cat gunicorn-app.service", "systemctl show -p NRestarts apache2",
+                 "systemctl get-default", "systemctl list-timers", "systemctl --user daemon-reload",
+                 "journalctl --user -n 20", "sudo journalctl -u docker -e", "sudo reboot", "doas reboot", "lsmod",
+                 "loginctl", "coredumpctl list", "timedatectl", "chronyc tracking", "hostnamectl",
+                 "systemd-detect-virt", "who", "logger -t myapp hello", "sudo -u deploy pm2 list",
+                 "sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
