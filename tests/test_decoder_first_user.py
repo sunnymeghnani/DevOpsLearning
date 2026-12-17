@@ -66,10 +66,6 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "plain `sudo gdb -p 1234` opens the interactive debugger and leaves every thread stopped until you type the "
         "right commands; -batch -ex \"thread apply all bt\" prints the stacks and detaches by itself, so it is the "
         "safest form for a beginner (audit B F61: keep the flags, add sudo)",
-    ("disk-and-storage.md", "fio"):
-        "each option is part of the one measurement: without --direct=1 fio times the page cache, without --rw, --bs "
-        "and --iodepth it is not the workload's pattern, --filename and --size keep it to a test file instead of a "
-        "device, and --runtime=30 --time_based bounds it; every option has its own row (audit B: fine, no plain form)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -115,6 +111,14 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "and `sgdisk` change it from scripts'); not runnable as written (no disk); the table row has the sudo form",
     ("disk-and-storage.md", "ceph -s"): "names the subcommand in the ceph card's In one line and output text ('In `ceph "
         "-s`, …'); the runnable Start line is `sudo ceph status`, the same view",
+    ("disk-and-storage.md", "mdadm --create"): "named in a warning in the mdadm Trap (it can destroy an array's "
+        "metadata), not a line to run",
+    ("disk-and-storage.md", "journalctl --vacuum-size"): "names the cleanup that fits a full /var/log/journal in the "
+        "du card's Next step; not runnable as written (no size) and it deletes journal files, so no copyable line",
+    ("disk-and-storage.md", "exportfs -v"): "names the read-only view in the exportfs card's Safety and In one line; the "
+        "runnable lines (table row, output block, mount and umount Next steps) say `sudo exportfs -v`",
+    ("disk-and-storage.md", "exportfs -ra"): "names the changing form in the exportfs card's Safety, In one line, "
+        "Compared-with and Trap (what an edit needs, what it does to clients); the table row says `sudo exportfs -ra`",
     ("disk-and-storage.md", "ceph osd df"): "names the subcommand in the ceph card's In one line; the Read line says "
         "`sudo ceph osd df`",
 }
@@ -192,12 +196,13 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("mdadm", "fdisk", "parted", "sgdisk", "growpart", "fsck", "e2fsck", "tune2fs", "losetup",
                      "lvextend", "pvs", "vgs", "lvs", "umount", "chattr", "smartctl"), "disk"),
     # they open a block device, write LVM metadata or the swap state, or (ceph) read the root-only admin keyring;
+    # exportfs -ra rewrites the kernel's export table (and Debian/Ubuntu keep exportfs in /usr/sbin);
     # blkid without root prints only its cache (stale, or nothing for a new disk). Rules below: swapon (--show
     # needs no root, but Debian keeps it in /usr/sbin), mkfs* (ROOT_PREFIXES). User-dependent (by hand): fuser,
-    # fallocate, mkswap, findmnt --verify, exportfs -v, zfs, iotop-c, e4defrag.
+    # fallocate, mkswap, findmnt --verify, zfs, iotop-c, e4defrag.
     **dict.fromkeys(("resize2fs", "xfs_growfs", "xfs_repair", "xfs_db", "dumpe2fs", "wipefs", "blkid", "hdparm",
                      "nvme", "pvresize", "pvcreate", "vgcreate", "vgextend", "lvcreate", "lvreduce", "pvdisplay",
-                     "vgdisplay", "lvdisplay", "swapoff", "ceph"), "disk"),
+                     "vgdisplay", "lvdisplay", "swapoff", "ceph", "exportfs"), "disk"),
     # slabtop reads /proc/slabinfo (mode 0400); the *-bpfcc tools (ROOT_SUFFIXES) load eBPF programs. User-dependent
     # (by hand): kill, renice, taskset, ps, top, pidstat, lsns, pmap, gdb -p, ltrace -p, gcore, cpupower frequency-info.
     **dict.fromkeys(("smem", "turbostat", "perf", "py-spy", "slabtop", "bpftrace"), "process"),
@@ -1122,7 +1127,7 @@ class Reader(unittest.TestCase):
                    "mkfs -t ext4 /dev/sdb1", "mkfs.xfs -f /dev/sdb1", "wipefs -n /dev/sdb", "blkid /dev/sdb1",
                    "hdparm -tT /dev/sda", "smartctl -a /dev/sda", "nvme list", "swapon /swapfile", "swapon -a",
                    "swapoff -a", "umount /data", "chattr -i /srv/site/index.html", "ceph status", "ceph osd df",
-                   "iotop -o", "du -sh /var/log")
+                   "iotop -o", "du -sh /var/log", "exportfs -v", "exportfs -ra")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1151,7 +1156,7 @@ class Reader(unittest.TestCase):
                  "swapon --show", "swapon", "swapon --show=NAME,SIZE", "cat /proc/swaps", "cat /proc/mdstat",
                  "lsblk -f", "findmnt -T /tmp", "lsattr /srv/site/index.html", "nfsstat -m", "zfs list",
                  "fuser -vm /data", "fallocate -l 2G /var/tmp/x", "iostat -xyz 1 3", "sync", "ceph --version",
-                 "sudo mdadm --detail /dev/md0", "sudo swapon --show", "du -sh .")
+                 "sudo mdadm --detail /dev/md0", "sudo swapon --show", "du -sh .", "sudo exportfs -ra")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")

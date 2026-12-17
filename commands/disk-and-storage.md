@@ -98,7 +98,7 @@ The first line is the path's own total. Drill into the biggest entry one level a
 
 **Trap:** du cannot see a deleted file that is still open (df counts it; `sudo lsof -nP +L1` finds it), nor files written into a directory **before** a disk was mounted over it: bind-mount the parent (`sudo mount --bind / /mnt/rootonly`) and run du there. It counts allocated blocks, so a sparse 2 GB image looks almost empty (`--apparent-size` shows the length). Alpine: BusyBox du takes `-d 1`, not `--max-depth`, and BusyBox `find -size` knows no `G`: `doas apk add coreutils findutils` for the GNU forms.
 
-**Next step:** a directory you recognise → its own cleanup (`sudo journalctl --vacuum-size=500M`, `docker system df`, logrotate). du total far below df's Used → `sudo lsof +L1`, then the bind-mount check. Inodes → `sudo du --inodes -x / | sort -n | tail`.
+**Next step:** a directory you recognise → its own cleanup (`journalctl --vacuum-size`, `docker system df`, logrotate). du total far below df's Used → `sudo lsof +L1`, then the bind-mount check. Inodes → `sudo du --inodes -x / | sort -n | tail`.
 
 ### fallocate / truncate — make a file of a given size, or empty one in place
 Match: fallocate, truncate
@@ -420,6 +420,9 @@ Safety: changes state: creates a test file of `--size` and loads the disk for `-
 
 **In one line:** `fio` generates a precisely described I/O workload (pattern, block size, queue depth, cached or direct, with or without fsync, duration) and reports IOPS, bandwidth and the full latency distribution.
 
+**Start with:** `df -h /var/tmp`
+Avail must be well above the 1G test file before you run fio; this family is often read when a disk is already full.
+
 **Read the command:** `fio --name=rand --filename=/var/tmp/fio.test --size=1G --direct=1 --rw=randread --bs=4k --ioengine=libaio --iodepth=32 --runtime=30 --time_based --group_reporting`
 
 | Part | Meaning |
@@ -576,7 +579,7 @@ Safety: read-only for --detail · changes state: --fail, --remove and --add chan
 **In one line:** `mdadm` manages Linux software RAID (`/dev/md0`): `--detail` shows the array's state, members and any rebuild, and `--fail`, `--remove` and `--add` swap a member out and a new disk in.
 
 **Start with:** `cat /proc/mdstat`
-The kernel's short view of every array: `[2/2] [UU]` is healthy, an `_` in place of a `U` is a missing member, and a `recovery =` line shows a rebuild; `unused devices: <none>` alone means no array.
+The kernel's short view of every array: `[2/2] [UU]` is healthy, an `_` in place of a `U` is a missing member, a `recovery =` line a rebuild; no `md…` line means no array, and "No such file" means the md driver is not loaded (no RAID here).
 
 **Read the command:** `sudo mdadm --detail /dev/md0`
 
@@ -608,7 +611,7 @@ The kernel's short view of every array: `[2/2] [UU]` is healthy, an `_` in place
 
 **Compared with `/proc/mdstat`:** mdstat is enough to spot `[U_]` and watch progress, but shows neither member states nor failure counts.
 
-**Trap:** before `--fail`, confirm with `--detail` that every **other** member is `active sync`: failing the last good one stops the array. Identify the physical disk by serial (`ls -l /dev/disk/by-id/`), never by sdX alone. The new disk needs the same partition layout first (`sudo sgdisk -R`, then `-G`). `sudo mdadm --create` over existing members to "repair" an array can destroy its metadata.
+**Trap:** before `--fail`, confirm with `--detail` that every **other** member is `active sync`: failing the last good one stops the array. Identify the physical disk by serial (`ls -l /dev/disk/by-id/`), never by sdX alone. The new disk needs the same partition layout first (`sudo sgdisk -R`, then `-G`). `mdadm --create` over existing members to "repair" an array can destroy its metadata.
 
 **Next step:** member failed → `sudo smartctl -a` on it, then `--fail`, `--remove`, swap, partition, `--add`, `watch cat /proc/mdstat`. OS array → `grub-install` on the new disk too. Rebuild hurting production → lower `dev.raid.speed_limit_max`. Alerts → `MAILADDR` in mdadm.conf.
 
@@ -624,7 +627,7 @@ Safety: read-only for `sudo fdisk -l` and `sudo parted -l` · changes state: `su
 | Part | Meaning |
 |---|---|
 | `-l /dev/sda` | list this disk's table in sectors, with types (read-only); without a disk, every disk's (also `sudo parted -l`) |
-| `sudo parted -s /dev/loop7 mklabel gpt mkpart data ext4 1MiB 100%` | **lab only, on a loop device** (the losetup card): a new table with one partition |
+| `sudo parted -s "$LOOP" mklabel gpt mkpart data ext4 1MiB 100%` | **lab only, on a loop device** (the losetup card): a new table with one partition |
 | `-s` | script mode: **no confirmations** |
 | `mklabel gpt` | write a new, empty GPT table: every existing partition is forgotten |
 | `mkpart data ext4 1MiB 100%` | one partition named `data` from 1 MiB (alignment) to the end; `ext4` is only a type hint, no filesystem is made |
@@ -769,7 +772,7 @@ These two lines are LVM's; extents are its allocation unit, 4 MiB by default. Wi
 
 **Trap:** without `-r` only the LV grows (fix: `sudo resize2fs DEVICE` or `sudo xfs_growfs MOUNTPOINT`). `pvcreate` on the wrong device destroys what is on it: check `lsblk -f` first, and answer **no** when it offers to wipe a signature you did not expect. A VG over two disks without RAID means one dead disk takes down the LVs on it. Never `lvreduce` before shrinking the filesystem; XFS cannot shrink at all.
 
-**Next step:** confirm with `df -h` and `lvs`. No free space in the VG → `pvcreate` and `vgextend` a new disk, or `growpart` and `pvresize` after enlarging the current one. Keep some VFree for a snapshot before risky upgrades (`sudo lvcreate -s`). Building LVM from scratch: `sudo vgcreate VG PV…` makes the group and `sudo lvcreate -n NAME -L SIZE VG` a volume; both change state.
+**Next step:** confirm with `df -h` and `sudo lvs`. No free space in the VG → `pvcreate` and `vgextend` a new disk, or `growpart` and `pvresize` after enlarging the current one. Keep some VFree for a snapshot before risky upgrades (`sudo lvcreate -s`). Building LVM from scratch: `sudo vgcreate VG PV…` makes the group and `sudo lvcreate -n NAME -L SIZE VG` a volume; both change state.
 
 ### fsck / xfs_repair — check and repair an unmounted filesystem
 Match: fsck, fsck.ext4, e2fsck, xfs_repair, xfs_db
@@ -892,7 +895,7 @@ NAME       SIZELIMIT OFFSET AUTOCLEAR RO BACK-FILE                              
 
 **Trap:** loop devices do not survive a reboot, so an fstab line for one fails at the next boot (the lab adds `nofail`). Deleting the image while it is attached frees nothing: the loop device holds it open, the deleted-but-open effect again. Use the name `--show` printed, never a guessed `/dev/loopN`.
 
-**Next step:** partition → `sudo parted -s /dev/loop7 mklabel gpt …`. Format → `sudo mkfs.ext4 /dev/loop7p1`. LVM lab → `pvcreate` on two loop devices. Clean up → `umount`, `sudo losetup -d /dev/loop7`, then remove the image.
+**Next step:** partition → `sudo parted -s "$LOOP" mklabel gpt …`. Format → `sudo mkfs.ext4 "${LOOP}p1"`. LVM lab → `pvcreate` on two loop devices. Clean up → `umount`, `sudo losetup -d "$LOOP"`, then remove the image.
 
 ### swapon / swapoff / mkswap — which swap is active, and how to add or remove it
 Match: swapon, swapoff, mkswap
