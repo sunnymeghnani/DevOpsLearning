@@ -2,16 +2,18 @@
 
 Containers fail in layers, so check them in that order: the container's state and exit code (`docker ps -a`, `docker inspect`), what the app said (`docker logs`) and what the engine did to it (`docker events`), then its network, volumes and image, then the engine and the orchestrator around it (Compose, Swarm, Dokploy). On Kubernetes nodes the Docker CLI is often missing or blind; `crictl`, `ctr` and `nsenter` reach the runtime and the namespaces directly.
 
+A fresh system has no Docker: install `docker.io` (Ubuntu, Debian), `moby-engine` and `docker-cli` (Fedora), Docker's own `docker-ce` (Rocky) or `docker` (Alpine: `doas apk add docker`, then `doas rc-service docker start`). The `docker` lines below talk to the daemon's root-owned socket: run them as a member of the docker group, or put `sudo` in front (`sudo docker ps`); the group is as powerful as root. A permission-denied error naming `docker.sock` means neither; an error that it cannot connect to the daemon means the daemon is not running (`sudo systemctl enable --now docker`).
+
 | If you would reach for | Prefer | Because |
 |---|---|---|
 | `docker ps` | `docker ps -a` | a container that crashed and stayed down is missing from plain `ps`; `-a` shows it with its exit code |
-| `docker logs c1 | grep error` | `docker logs --since 10m c1 2>&1 | grep -i error` | the app's stderr arrives on docker's stderr, which a plain pipe never sees |
+| `docker logs c1 | grep error` | `docker logs c1 2>&1 | grep -i error` | the app's stderr arrives on docker's stderr, which a plain pipe never sees |
 | reading `Exited (137)` in `docker ps` as "it crashed" | `docker inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}}' c1` | 137 is any SIGKILL; OOMKilled says whether memory was the reason |
-| `docker exec c1 ss -tlnp` in a slim image | `nsenter -t PID -n ss -tlnp` | the host's tools in the container's network, even when the image has none |
+| `docker exec c1 ss -tlnp` in a slim image | `sudo nsenter -t PID -n ss -tlnp` | the host's tools in the container's network, even when the image has none (PID: `docker inspect -f '{{.State.Pid}}' c1`) |
 | `docker ps` on a Swarm or Dokploy host | `docker service ps --no-trunc SERVICE` | a task that never got a container (no image, no node) exists only in the task list |
 | `docker restart c1` | `docker logs`, `docker inspect`, `docker events --since 1h` first | the restart replaces the failing process, and its state goes with it |
 | `docker compose restart` | `docker compose up -d` | restart ignores changes to the compose file and `.env` |
-| `docker system prune -a --volumes` | `docker system df -v`, then a targeted prune | see what is reclaimable first; volumes hold data |
+| `docker system prune -a --volumes` | `docker system df`, then `docker system df -v`, then a targeted prune | see what is reclaimable first; volumes hold data |
 
 ### docker ps — which containers exist, which crashed, and how they exited
 Match: docker ps
@@ -19,6 +21,9 @@ Instead of: docker ps without -a, ps aux | grep
 Safety: read-only
 
 **In one line:** `docker ps` lists containers with image, status and published ports; `-a` adds the stopped ones, whose STATUS carries the exit code that says how each one ended.
+
+**Start with:** `docker ps -a`
+Every container, stopped ones too: STATUS `Up …` is running, `Exited (N)` ended with exit code N, `Restarting` is a crash loop; PORTS reads host → container. On a narrow terminal the table wraps: the form below picks columns.
 
 **Read the command:** `docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'`
 
@@ -49,7 +54,7 @@ redis     redis:7       Exited (137) 10 minutes ago
 
 **Trap:** `Up 2 seconds` may be one moment of a crash loop: run it again, or check `{{.RestartCount}}` with `docker inspect`. "Up" is not "working": without a healthcheck Docker only knows the process exists. Containers behind Traefik or Dokploy normally show **empty** PORTS; they are reached over a Docker network, not a host port.
 
-**Next step:** `Exited (137)` → `docker inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}}'`. `Restarting` or `Exited (1)` → `docker logs --tail 100`. Port missing → `docker port`, then `ss -tlnp`. Dokploy or Swarm app without a container → `docker service ps --no-trunc`.
+**Next step:** `Exited (137)` → `docker inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}}'`. `Restarting` or `Exited (1)` → `docker logs --tail 100`. Port missing → `docker port`, then `sudo ss -tlnp`. Dokploy or Swarm app without a container → `docker service ps --no-trunc`.
 
 ### docker inspect — why it stopped, and what it really runs with
 Match: docker inspect
@@ -95,6 +100,9 @@ Safety: read-only
 
 **In one line:** `docker logs` replays what the container's main process wrote to stdout and stderr, as stored by the logging driver, for running **and** stopped containers.
 
+**Start with:** `docker logs --tail 50 c1`
+The last 50 lines the app printed (`c1`: your container's name), then the prompt returns; a crash's cause is usually in the last few. A stopped container works too. Empty: the app logs elsewhere (Trap).
+
 **Read the command:** `docker logs -f --tail 100 c1`
 
 | Part | Meaning |
@@ -119,7 +127,7 @@ The last lines before a crash usually name the cause. The history includes **eve
 
 **Why it is effective:** it is the application's own explanation (stack trace, "address already in use", "permission denied") without knowing where any log file lives, and it still works after the container died, when `docker exec` no longer can.
 
-**Compared with the json file or `journalctl -u docker`:** the file under `/var/lib/docker/containers/` holds the same lines as raw JSON, useful only when the CLI is unusable. `journalctl -u docker` is the **daemon's** log (pulls, networking), not the app's.
+**Compared with the json file or `journalctl -u docker`:** the file under `/var/lib/docker/containers/` holds the same lines as raw JSON, useful only when the CLI is unusable. `sudo journalctl -u docker` is the **daemon's** log (pulls, networking), not the app's.
 
 **Trap:** without `2>&1`, `docker logs c1 | grep -i error` silently skips stderr. Empty output does not mean "no errors": the app may log to a file inside the container, or the log driver may send logs elsewhere (`docker info --format '{{.LoggingDriver}}'`). Logs belong to one container: after `docker rm`, `compose up --force-recreate` or a Dokploy redeploy, the new container starts empty.
 
@@ -131,6 +139,9 @@ Instead of: journalctl -u docker, docker ps
 Safety: read-only
 
 **In one line:** `docker events` prints the daemon's event stream (container create, start, die with exit code, oom, kill, restart and health changes, plus image, network and volume events), so you can rebuild the timeline of an incident.
+
+**Start with:** `docker events --since 30m --until 0s`
+Everything the engine did in the last 30 minutes, one event per line, then it returns; without `--until` it waits for new events until Ctrl-C. No lines: nothing happened, or the daemon restarted since (Trap).
 
 **Read the command:** `docker events --since 30m --filter type=container --filter event=die --filter event=oom`
 
@@ -167,6 +178,9 @@ Instead of: top, htop, free -h
 Safety: read-only
 
 **In one line:** `docker stats` reads each container's cgroup counters and shows CPU %, memory against its limit, network and block I/O and the number of processes, one row per container.
+
+**Start with:** `docker stats --no-stream`
+One snapshot, one row per running container: CPU % (100% is one core), MEM USAGE / LIMIT and MEM %, NET I/O, BLOCK I/O, PIDS. A LIMIT as big as the host's RAM means none is set. Without `--no-stream` it refreshes until Ctrl-C.
 
 **Read the command:** `docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.BlockIO}}\t{{.PIDs}}'`
 
@@ -205,6 +219,9 @@ Safety: read-only
 
 **In one line:** `docker top` lists a running container's processes using the **host's** `ps`, so it works even when the image has no `ps`, and it shows host PIDs that other host tools understand.
 
+**Start with:** `docker top CONTAINER`
+The container's processes as the host's `ps -ef` shows them: UID, PID and PPID (host numbers), STIME and CMD. The container must be running; `docker ps` names the running ones.
+
 **Read the command:** `docker top CONTAINER -o pid,ppid,user,etime,args`
 
 | Part | Meaning |
@@ -227,7 +244,7 @@ PID      PPID     USER   ELAPSED       COMMAND
 
 PID 48211 is the host PID of what the container calls PID 1; its parent is the container's shim process.
 
-**Why it is effective:** nothing has to exist inside the image and no shell is started in the container; the host PIDs go straight into `nsenter -t`, `strace -p` or `/proc/PID/status`.
+**Why it is effective:** nothing has to exist inside the image and no shell is started in the container; the host PIDs go straight into `sudo nsenter -t`, `sudo strace -p` or `/proc/PID/status`.
 
 **Compared with `docker exec c1 ps aux`:** shows container-local PIDs (1, 7, 12 …) and the image's user names, which match the app's own logs, but only if the image ships `ps`.
 
@@ -241,6 +258,9 @@ Instead of: docker attach
 Safety: depends on what you run · the extra process can change the container (lost again on recreate)
 
 **In one line:** `docker exec` starts an **extra** process inside a running container's namespaces, so you see its filesystem, network, DNS and environment exactly as the app sees them.
+
+**Start with:** `docker exec -it c1 sh`
+A shell inside the running container: the prompt changes; look around with `ls`, `env`, `cat /etc/resolv.conf`, and `exit` leaves it running. 'executable file not found': the image has no `sh` (Trap).
 
 **Read the command:** `docker exec dokploy-traefik wget -qO- http://127.0.0.1:8080/api/http/routers`
 
@@ -261,7 +281,7 @@ Safety: depends on what you run · the extra process can change the container (l
 
 **Trap:** distroless and slim images have no `sh`, `curl` or `ps`, and exec fails with "executable file not found". `docker exec c1 env` shows the configured environment, not what the entrypoint script exported for PID 1 (that is in `/proc/1/environ`). Anything you change inside disappears when the container is recreated.
 
-**Next step:** no tools in the image → `docker run --rm --network container:c1 nicolaka/netshoot …` or `nsenter -t PID -n`. Container not running → `docker logs`, `docker inspect`, or `docker run -it --entrypoint sh image:tag` to explore the image.
+**Next step:** no tools in the image → `docker run --rm --network container:c1 nicolaka/netshoot …` or `sudo nsenter -t PID -n`. Container not running → `docker logs`, `docker inspect`, or `docker run -it --entrypoint sh image:tag` to explore the image.
 
 ### docker port — which host addresses and ports a container publishes
 Match: docker port
@@ -287,7 +307,7 @@ Safety: read-only
 443/tcp -> [::]:443
 ```
 
-Left: the port inside the container. Right: the host side. `0.0.0.0` and `[::]` mean every IPv4 and IPv6 interface, so reachable from outside unless something blocks it; `127.0.0.1:18000` would mean "only from this host", the usual pattern behind a host reverse proxy such as Apache. No output: nothing is published, or the container uses `--network host` and binds host ports directly (then `ss -tlnp` shows the real process).
+Left: the port inside the container. Right: the host side. `0.0.0.0` and `[::]` mean every IPv4 and IPv6 interface, so reachable from outside unless something blocks it; `127.0.0.1:18000` would mean "only from this host", the usual pattern behind a host reverse proxy such as Apache. No output: nothing is published, or the container uses `--network host` and binds host ports directly (then `sudo ss -tlnp` shows the real process).
 
 **Why it is effective:** a clean, untruncated answer to "where can the host reach this container?", easier to read and to script than the crowded PORTS column of `docker ps`.
 
@@ -295,7 +315,7 @@ Left: the port inside the container. Right: the host side. `0.0.0.0` and `[::]` 
 
 **Trap:** a mapping proves only that Docker forwards the port: if the app inside binds `127.0.0.1` instead of `0.0.0.0`, connections are reset. Published ports are handled by Docker's own iptables rules (NAT and FORWARD), so UFW's INPUT rules do not block them. Swarm services published through the ingress mesh may show nothing here: check `docker service inspect`.
 
-**Next step:** mapping present but no answer → `nsenter -t PID -n ss -tlnp` to see what the app binds. Exposed to the world by mistake → publish as `-p 127.0.0.1:HOST:CONTAINER`, or filter in the `DOCKER-USER` chain.
+**Next step:** mapping present but no answer → `sudo nsenter -t PID -n ss -tlnp` to see what the app binds. Exposed to the world by mistake → publish as `-p 127.0.0.1:HOST:CONTAINER`, or filter in the `DOCKER-USER` chain.
 
 ### docker network — who is on which network, with which subnet
 Match: docker network
@@ -303,6 +323,9 @@ Instead of: ip addr, docker inspect on every container
 Safety: read-only for ls and inspect · create, rm, connect, disconnect and prune change networking
 
 **In one line:** `docker network ls` lists networks with driver and scope; `docker network inspect` shows a network's subnet, gateway, options and the containers attached to it, with their IPs.
+
+**Start with:** `docker network ls`
+NAME, DRIVER and SCOPE of every network: `bridge`, `host` and `none` always exist, the rest were made by you, Compose (`PROJECT_default`) or Swarm. `docker network inspect NAME` shows one network's subnet and containers.
 
 **Read the command:** `docker network inspect dokploy-network --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'`
 
@@ -349,7 +372,7 @@ Safety: read-only for ls and inspect · create, rm and prune change state (prune
 | `--filter name=dokploy` | only names containing `dokploy` |
 | `inspect shop_pgdata --format '{{.Mountpoint}}'` | the host directory with the data, normally under `/var/lib/docker/volumes/` |
 | `inspect -f '{{.Name}} {{.CreatedAt}} {{.Labels}}' VOLUME` | age and labels; Compose sets `com.docker.compose.project` |
-| `volume prune` | delete unused volumes, after a prompt |
+| `volume prune` | **deletes data, no undo:** unused volumes, after a prompt |
 
 **What the output tells you:**
 
@@ -376,13 +399,16 @@ Safety: df is read-only · prune deletes stopped containers, unused networks, im
 
 **In one line:** `docker system df` splits Docker's disk use into images, containers, volumes and build cache, with how much of each is reclaimable; `docker system prune` removes the unused parts.
 
+**Start with:** `docker system df`
+Four lines, Images, Containers, Local Volumes and Build Cache, each with SIZE and RECLAIMABLE: what a prune could free (the sample below). `-v` then names the images and volumes behind each line.
+
 **Read the command:** `docker system df -v`
 
 | Part | Meaning |
 |---|---|
 | `system df` | per type: TOTAL, ACTIVE (in use), SIZE and RECLAIMABLE |
 | `-v` | every image, container and volume with its size and whether it is in use |
-| `system prune` | remove stopped containers, unused networks, dangling images and unused build cache (asks first) |
+| `system prune` | **no undo:** remove stopped containers, unused networks, dangling images and unused build cache (asks first) |
 | `-a` | also every image no container uses, not just dangling ones |
 | `--volumes` | also unused volumes (only anonymous ones on current engines): **data** |
 | `-f` | no confirmation prompt |
@@ -397,15 +423,15 @@ Local Volumes   15        6         36.5GB    4.2GB (11%)
 Build Cache     230       0         9.8GB     9.8GB
 ```
 
-Old images and build cache are the cheap wins here; the volumes are large but mostly in use.
+The Start line's summary: old images and build cache are the cheap wins here; the volumes are large but mostly in use.
 
-**Why it is effective:** `du -sh /var/lib/docker` only says "Docker is big". system df says *which kind* of object is big and how much a prune would free, before you delete anything.
+**Why it is effective:** `sudo du -sh /var/lib/docker` only says "Docker is big". system df says *which kind* of object is big and how much a prune would free, before you delete anything.
 
 **Compared with `du`:** still needed for what system df does not count, and the only view when the daemon is down. Never delete files under `/var/lib/docker` by hand: the daemon's metadata goes out of sync.
 
 **Trap:** container **log files** are not in these numbers: a runaway json log under `/var/lib/docker/containers/` fills the disk while system df looks harmless. "Images no container uses" include the previous release you may need for a rollback. `-a --volumes` while a stack is briefly down removes its images and data.
 
-**Next step:** logs → `du -sh /var/lib/docker/containers/*/*-json.log`, then set `log-opts`. Images or cache → `docker image prune -a --filter until=…`, `docker builder prune --filter until=…`. Volumes → `docker volume ls -f dangling=true`, and inspect each before deleting.
+**Next step:** logs → `sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log'`, then set `log-opts`. Images or cache → `docker image prune -a --filter until=…`, `docker builder prune --filter until=…`. Volumes → `docker volume ls -f dangling=true`, and inspect each before deleting.
 
 ### docker run — create and start a new container, with every setting fixed at creation
 Match: docker run
@@ -413,6 +439,9 @@ Instead of: —
 Safety: changes state: creates and starts a container; -p opens host ports
 
 **In one line:** `docker run` creates a **new** container from an image and starts it; ports, environment, restart policy, limits, log rotation and network are fixed into that container, and most can only be changed by recreating it.
+
+**Start with:** `docker run --rm hello-world`
+Does the engine work at all? It pulls the tiny `hello-world` image from Docker Hub, prints a greeting that explains what Docker just did, and `--rm` deletes the container. An error here is the engine's, not your app's.
 
 **Read the command:** `docker run -d --name app --restart unless-stopped -p 127.0.0.1:18000:8000 --env-file /opt/app/app.env --log-opt max-size=50m --log-opt max-file=3 harbor.example.com/client/app:1.4.2`
 
@@ -435,7 +464,7 @@ Safety: changes state: creates and starts a container; -p opens host ports
 
 **Trap:** everything **after the image name** goes to the container's command, not to Docker: `docker run nginx -p 80:80` publishes nothing. `--env-file` takes values literally, so quotes become part of the value. Without log limits (here or in daemon.json) the json log grows until the disk is full. `-p 18000:8000` without an address listens on every interface.
 
-**Next step:** exits at once → `docker logs app`, then `docker run -it --entrypoint sh IMAGE`. Port taken → `ss -tlnp 'sport = :18000'`. Different limits → `docker update`; anything else → remove and run again, or move it into a compose file.
+**Next step:** exits at once → `docker logs app`, then `docker run -it --entrypoint sh IMAGE`. Port taken → `sudo ss -tlnp 'sport = :18000'`. Different limits → `docker update`; anything else → remove and run again, or move it into a compose file.
 
 ### docker update — change limits or the restart policy of a live container
 Match: docker update
@@ -443,6 +472,9 @@ Instead of: docker rm and docker run again
 Safety: changes state: rewrites the container's resource limits or restart policy while it runs
 
 **In one line:** `docker update` changes a container's memory and CPU limits and its restart policy **in place**, without recreating it, so you can relieve an OOM loop or freeze a crash loop and keep the evidence.
+
+**Start with:** `docker stats --no-stream c1`
+What `c1` uses now against its current LIMIT: set the new limit well above MEM USAGE (below it the update can fail or the container is OOM-killed at once). A LIMIT as big as the host's RAM means none is set yet.
 
 **Read the command:** `docker update -m 1g --memory-swap 2g c1`
 
@@ -471,6 +503,9 @@ Safety: changes state: stop and kill end processes; rm deletes the container wit
 
 **In one line:** `stop` asks the main process to exit (stop signal, then SIGKILL after a timeout), `start` runs an existing container again with its original settings, `restart` does both, `kill` sends one signal, and `rm` deletes the container.
 
+**Start with:** `docker ps`
+The running containers: find the NAME you mean before you stop it. A name like `app.1.x7k2…` belongs to a Swarm or Dokploy service, which starts a replacement (Trap).
+
 **Read the command:** `docker stop -t 30 CONTAINER`
 
 | Part | Meaning |
@@ -479,7 +514,7 @@ Safety: changes state: stop and kill end processes; rm deletes the container wit
 | `-t 30` | wait up to 30 s for a clean exit instead of the default 10 s |
 | `start` | run a stopped container again: same config, same writable layer, logs kept |
 | `restart` | stop + start; the container ID and log history stay |
-| `rm -f` | kill if running, then delete the container, its writable layer and its logs (named volumes stay) |
+| `rm -f` | **deletes data, no undo:** kill if running, then delete the container, its writable layer and its logs (named volumes stay) |
 | `kill --signal=HUP` | send just this signal: Prometheus, for example, reloads its config on SIGHUP |
 
 **What the output tells you:** each prints the container name. The way it ended shows later in `docker ps -a`: `Exited (0)` or `Exited (143)` after a clean SIGTERM exit, `Exited (137)` when the timeout ran out and Docker had to SIGKILL.
@@ -499,6 +534,9 @@ Safety: read-only · except docker image prune, which deletes images
 
 **In one line:** `docker images` lists local images with tag, ID, age and size; `docker image inspect` shows one image's platform, config and digests; `docker history` lists its layers with the instruction and size of each.
 
+**Start with:** `docker images`
+One row per local image with its tag, ID and size; `<none>` tags are leftovers of rebuilds. Pick one and list its layers with `docker history IMAGE`, the form below.
+
 **Read the command:** `docker history --format 'table {{.Size}}\t{{.CreatedBy}}' --no-trunc shop-web:dev`
 
 | Part | Meaning |
@@ -509,7 +547,7 @@ Safety: read-only · except docker image prune, which deletes images
 | `images --digests` | adds the registry digest (`sha256:…`) that identifies the exact content |
 | `image inspect --format '{{.Os}}/{{.Architecture}}'` | the platform the image was built for |
 | `image inspect --format '{{index .RepoDigests 0}}'` | the pinned `name@sha256:…` reference |
-| `image prune -a -f --filter until=336h` | delete every image no container uses that is older than 14 days, without asking |
+| `image prune -a -f --filter until=336h` | **deletes images, no undo:** every image no container uses that is older than 14 days, without asking |
 
 **What the output tells you:**
 
@@ -564,7 +602,7 @@ Or the real failure: `unauthorized` (login, robot account), `manifest unknown` (
 
 **Trap:** the daemon, not your shell, downloads: `export https_proxy` in your terminal does not help (the daemon needs its own proxy settings, e.g. a systemd drop-in), and a private CA goes into `/etc/docker/certs.d/HOST/ca.crt`. Logins are per user: `sudo docker pull` uses root's. A tag can be overwritten; deploy by digest or use immutable tags.
 
-**Next step:** `unauthorized` → `docker login`. `manifest unknown` or wrong platform → `docker buildx imagetools inspect IMAGE`. x509 → install the CA. Kubernetes node → repeat with `crictl pull`, which uses containerd's settings, not Docker's.
+**Next step:** `unauthorized` → `docker login`. `manifest unknown` or wrong platform → `docker buildx imagetools inspect IMAGE`. x509 → install the CA. Kubernetes node → repeat with `sudo crictl pull`, which uses containerd's settings, not Docker's.
 
 ### docker login — store registry credentials for pull and push
 Match: docker login
@@ -572,6 +610,9 @@ Instead of: docker login -p PASSWORD
 Safety: changes state: writes credentials to the user's Docker config file
 
 **In one line:** `docker login` checks a username and password or token against a registry and, if accepted, stores them so later pulls and pushes to that registry are authenticated.
+
+**Start with:** `docker login harbor.example.com`
+Asks for the username, then the password or token (typing is not shown), then prints a success line or `unauthorized`. In scripts and CI pipe the secret into `--password-stdin` (below), never after `-p`.
 
 **Read the command:** `docker login harbor.example.com -u 'robot$shop+ci' --password-stdin`
 
@@ -598,6 +639,9 @@ Instead of: docker build -t app . with cached, collapsed output
 Safety: changes state: creates images and build cache; buildx --push publishes to a registry; builder prune deletes cache
 
 **In one line:** `docker build` runs a Dockerfile's steps against a build context and produces an image; its flags decide whether the cache is trusted, whether base images are refreshed and how much of each step's output you see.
+
+**Start with:** `docker build -t shop-api:dev .`
+Builds the Dockerfile in this directory into the image `shop-api:dev`: numbered steps (reused ones marked as cached), and on failure the step and its error at the end. `docker images` lists the result.
 
 **Read the command:** `docker build --no-cache --pull -t shop-api:fresh .`
 
@@ -629,6 +673,9 @@ Safety: read-only
 
 **In one line:** `docker info` reports the daemon's configuration and state (storage and log drivers, cgroup setup, root directory, Swarm state, registries, proxy, warnings); `docker version` reports client **and** server versions and the API versions each side speaks.
 
+**Start with:** `docker version`
+A Client block, then a Server block with the engine's Version and API version. An error in place of the Server block: the CLI does not reach the daemon (not running, or no access to its socket).
+
 **Read the command:** `docker info --format '{{.ServerVersion}} {{.Driver}} swarm={{.Swarm.LocalNodeState}}'`
 
 | Part | Meaning |
@@ -655,7 +702,7 @@ Plain `docker info` also lists `Docker Root Dir`, `Cgroup Driver` (`systemd` or 
 
 **Trap:** tools that call the Docker API themselves (Traefik, Portainer, CI runners) can fail after an engine upgrade with "client version … is too old": compare the API version they use with `MinAPIVersion`. `.Swarm.Cluster` fields exist only on managers. Another user, context or rootless daemon gives a different answer, so run it the way the failing command runs.
 
-**Next step:** daemon unreachable → `systemctl status docker`, `journalctl -u docker -b`. Settings not as expected → `dockerd --validate --config-file /etc/docker/daemon.json`, then restart the daemon. Swarm `inactive` on a Dokploy host → `docker swarm`.
+**Next step:** daemon unreachable → `systemctl status docker`, `sudo journalctl -u docker -b`. Settings not as expected → `sudo dockerd --validate --config-file /etc/docker/daemon.json`, then restart the daemon. Swarm `inactive` on a Dokploy host → `docker swarm`.
 
 ### docker compose — work with all containers of one project
 Match: docker compose
@@ -663,6 +710,9 @@ Instead of: docker ps, docker logs per container
 Safety: ps and logs are read-only · down, stop, restart, rm and exec can change state
 
 **In one line:** `docker compose` acts on a **project** (the services in a compose file, named after its directory unless set otherwise): it lists, logs, enters, stops or removes the project's containers by **service** name.
+
+**Start with:** `docker compose ps`
+In the project's directory: its running containers with SERVICE, STATUS and PORTS; empty: wrong directory, or nothing up. An error that compose is not a docker command: install `docker-compose-v2` (Ubuntu) or `docker-cli-compose` (Alpine).
 
 **Read the command:** `docker compose ps ; docker compose logs -f svc`
 
@@ -699,6 +749,9 @@ Instead of: docker compose restart, docker restart
 Safety: changes state: creates, recreates and starts containers; a recreated container loses its old logs
 
 **In one line:** `docker compose up -d` compares each service's container with the compose file and image, recreates those whose configuration changed, starts what is missing and leaves the rest running.
+
+**Start with:** `docker compose up -d`
+In the project's directory: one line per container, created, recreated, started or left running; only services whose definition changed are recreated. A warning that a variable is not set means an empty `${…}`.
 
 **Read the command:** `docker compose up -d --force-recreate svc`
 
@@ -779,6 +832,9 @@ Safety: changes state: init, join and leave reconfigure the engine; leave --forc
 
 **In one line:** `docker swarm init` turns this engine into a Swarm manager (Dokploy needs one), `join-token` prints the command other nodes use to join, and `leave` takes a node out.
 
+**Start with:** `docker info`
+Find the `Swarm:` line: `inactive` means this engine is in no Swarm, so init is safe; `active` means it already is in one, and init refuses (do not leave and re-init a live Swarm).
+
 **Read the command:** `docker swarm init --advertise-addr 192.0.2.10 --default-addr-pool 10.220.0.0/16 --default-addr-pool-mask-length 24`
 
 | Part | Meaning |
@@ -804,6 +860,9 @@ Instead of: docker info
 Safety: ls and inspect are read-only · update (drain, labels) changes where tasks run
 
 **In one line:** `docker node ls`, run on a manager, lists every Swarm node with its status, availability and manager role; `docker node update` drains a node for maintenance or labels it for placement rules.
+
+**Start with:** `docker node ls`
+On a manager: every node with STATUS (`Ready` or `Down`), AVAILABILITY (`Active`, `Pause`, `Drain`) and MANAGER STATUS; `*` is this node. Drain only when other nodes are Ready to take its tasks.
 
 **Read the command:** `docker node update --availability drain web03`
 
@@ -842,6 +901,9 @@ Safety: ls, ps, logs and inspect are read-only · update, scale and rm change th
 
 **In one line:** `docker service ls` compares running with desired replicas for every Swarm service; `docker service ps` lists a service's tasks with state and error, including tasks that never got a container; `docker service logs` merges the logs of all its tasks.
 
+**Start with:** `docker service ls`
+On a manager: every service with REPLICAS running/desired; `0/1` is not running. The tasks and errors of one: `docker service ps --no-trunc NAME`, then the form below.
+
 **Read the command:** `docker service ps --no-trunc --format '{{.Name}} {{.CurrentState}} {{.Error}}' client-app-x7k2qd`
 
 | Part | Meaning |
@@ -879,6 +941,9 @@ Instead of: docker compose up
 Safety: deploy and rm create, update or remove services; ls, services, ps and config are read-only
 
 **In one line:** `docker stack deploy` turns a compose file into Swarm services named `<stack>_<service>` and updates them on every re-run; `stack services` and `stack ps` show the state of the whole stack at once.
+
+**Start with:** `docker stack config -c compose.yml`
+Changes nothing: prints the file as Swarm would deploy it, with shell variables filled in (`.env` is not read). An empty value or an error here would deploy broken; the output can hold secrets.
 
 **Read the command:** `docker stack deploy --with-registry-auth -c compose.yml shop`
 
@@ -920,7 +985,7 @@ Safety: depends on the subcommand · cp out of a container, diff, export and the
 | `--context dokploy-1 ps` / `context use default` | run against another engine (one made with `--docker host=ssh://ops@10.10.0.10`) / switch back |
 | `secret create db_password_v2 -` | a Swarm secret whose value is read from stdin (`-`); also `secret ls`, `secret rm` |
 | `manifest inspect image:tag` | which platforms an image exists for in the registry, without pulling it |
-| `container prune -f --filter until=168h` | delete stopped containers older than 7 days, without asking |
+| `container prune -f --filter until=168h` | **deletes containers, no undo:** stopped containers older than 7 days, without asking |
 
 **What the output tells you:** `docker diff` lines such as `C /etc`, `A /etc/nginx/conf.d/extra.conf` and `A /tmp/x.sh` show what changed at runtime: hand-made hot fixes that the next redeploy will lose, or files an attacker dropped.
 
@@ -935,16 +1000,20 @@ Match: dockerd, containerd
 Instead of: systemctl restart docker, then hope
 Safety: --validate and config dump/default are read-only · a foreground dockerd --debug needs root and the service stopped
 
-**In one line:** `dockerd --validate` checks `daemon.json` and exits without starting anything; `containerd config dump` prints the configuration containerd really uses, which on Kubernetes nodes decides the cgroup driver, whether the CRI plugin runs and which sandbox image is used.
+**In one line:** `sudo dockerd --validate` checks `daemon.json` and exits without starting anything; `containerd config dump` prints the configuration containerd really uses, which on Kubernetes nodes decides the cgroup driver, whether the CRI plugin runs and which sandbox image is used.
 
-**Read the command:** `dockerd --validate --config-file /etc/docker/daemon.json`
+**Start with:** `sudo dockerd --validate`
+Checks the default `/etc/docker/daemon.json` and exits: a line that the configuration is OK, or the error. sudo: Debian keeps dockerd in `/usr/sbin`. An unknown-flag error: an engine older than 23.0 (Debian 12's `docker.io`).
+
+**Read the command:** `sudo dockerd --validate --config-file /etc/docker/daemon.json`
 
 | Part | Meaning |
 |---|---|
+| `sudo` | dockerd needs root; Debian keeps it in `/usr/sbin` |
 | `dockerd` | the Docker Engine daemon (normally started by systemd as `docker.service`) |
 | `--validate` | check the configuration and exit: `configuration OK` or the error |
 | `--config-file /etc/docker/daemon.json` | which file to check (this is the default path) |
-| `dockerd --debug` | run the daemon in the foreground with debug logging, to watch why it fails to start |
+| `sudo dockerd --debug` | run the daemon in the foreground with debug logging, to watch why it fails to start |
 | `containerd config dump` | the effective config: the file merged with built-in defaults |
 | `containerd config default` | the defaults of **this** containerd version, to start a config file from |
 | `containerd --version` | the installed containerd version |
@@ -955,9 +1024,9 @@ Safety: --validate and config dump/default are read-only · a foreground dockerd
 
 **Compared with `systemctl restart docker`, then `journalctl -u docker`:** you find the same error, but only after the outage has started.
 
-**Trap:** `--validate` checks syntax and options, not the system: a `data-root` on a disk that is not mounted passes, and the daemon then starts with an empty store. A foreground `dockerd --debug` needs `docker.service` and `docker.socket` stopped first, or it clashes with them. containerd's section names differ between major versions, so copy settings from `config default` of the installed version, not from an old guide.
+**Trap:** `--validate` checks syntax and options, not the system: a `data-root` on a disk that is not mounted passes, and the daemon then starts with an empty store. A foreground `sudo dockerd --debug` needs `docker.service` and `docker.socket` stopped first, or it clashes with them. containerd's section names differ between major versions, so copy settings from `config default` of the installed version, not from an old guide.
 
-**Next step:** config OK but the daemon still fails → `journalctl -u docker -b` or `journalctl -u containerd -b`. Pods failing on a new node → compare `SystemdCgroup` with the kubelet config, restart containerd, then `crictl info`.
+**Next step:** config OK but the daemon still fails → `sudo journalctl -u docker -b` or `sudo journalctl -u containerd -b`. Pods failing on a new node → compare `SystemdCgroup` with the kubelet config, restart containerd, then `sudo crictl info`.
 
 ### crictl — pods and containers on a Kubernetes node, through the kubelet's own API
 Match: crictl
@@ -966,7 +1035,10 @@ Safety: ps, logs, inspect, pods, images and info are read-only · pull downloads
 
 **In one line:** `crictl` talks to the node's container runtime (containerd or CRI-O) through the CRI socket, so it shows this node's pods and containers, exited ones and their logs included, even when `kubectl` cannot reach the API server.
 
-**Read the command:** `crictl ps -a --name kube-apiserver`
+**Start with:** `sudo crictl ps -a`
+Every container on this node, exited ones too: STATE, NAME, ATTEMPT (restarts) and POD. Warnings about default endpoints: set `/etc/crictl.yaml` (Trap). Package `cri-tools` (Kubernetes repository on Ubuntu, Debian, Rocky).
+
+**Read the command:** `sudo crictl ps -a --name kube-apiserver`
 
 | Part | Meaning |
 |---|---|
@@ -974,9 +1046,9 @@ Safety: ps, logs, inspect, pods, images and info are read-only · pull downloads
 | `-a` | include exited containers: the earlier, crashed attempts |
 | `--name kube-apiserver` | filter on the container name (a regular expression) |
 | `-q` | IDs only, to feed into `logs` or `inspect` |
-| `logs --tail 20 ID` | the last lines of that container's log, also after it exited |
-| `inspect ID` | JSON with state, exit code, reason (e.g. `OOMKilled`), mounts and PID |
-| `pull --creds 'robot$shop+k8s-pull:TOKEN' IMAGE` | test a pull with the runtime's own registry settings |
+| `sudo crictl logs --tail 20 ID` | the last lines of that container's log, also after it exited |
+| `sudo crictl inspect ID` | JSON with state, exit code, reason (e.g. `OOMKilled`), mounts and PID |
+| `sudo crictl pull IMAGE` | test a pull with the runtime's own registry settings and logins (`--creds USER:TOKEN` would put the token in shell history) |
 | `--runtime-endpoint unix:///run/containerd/containerd.sock` | which runtime socket to use (normally set in `/etc/crictl.yaml`) |
 
 **What the output tells you:**
@@ -987,7 +1059,7 @@ CONTAINER      IMAGE          CREATED          STATE     NAME             ATTEMP
 1f7a2c9e8d4b3  6f1d3c0e2b9a4  2 minutes ago    Exited    kube-apiserver   6         c3a1e9d2b4f60  kube-apiserver-cp1
 ```
 
-`ATTEMPT` counts restarts: 7 is a crash loop. The **exited** attempt holds the error: run `crictl logs` on its ID.
+`ATTEMPT` counts restarts: 7 is a crash loop. The **exited** attempt holds the error: run `sudo crictl logs` on its ID.
 
 **Why it is effective:** when the control plane itself is down (a bad API server flag, an expired certificate, etcd unhealthy), `kubectl` only says "connection refused"; crictl reads the failing static-pod containers straight from the runtime.
 
@@ -995,16 +1067,19 @@ CONTAINER      IMAGE          CREATED          STATE     NAME             ATTEMP
 
 **Trap:** without `/etc/crictl.yaml`, crictl tries several default sockets and prints warnings or connection errors: set the endpoint. The newest container is not always the useful one: the running attempt may have just started, the exited one holds the crash. It only sees this node.
 
-**Next step:** API server exiting → `crictl logs` of the exited attempt, then fix `/etc/kubernetes/manifests/kube-apiserver.yaml`. ImagePullBackOff → `crictl pull` the same image on the same node. Runtime errors → `crictl info`, `journalctl -u containerd`.
+**Next step:** API server exiting → `sudo crictl logs` of the exited attempt, then fix `/etc/kubernetes/manifests/kube-apiserver.yaml`. ImagePullBackOff → `sudo crictl pull` the same image on the same node. Runtime errors → `sudo crictl info`, `sudo journalctl -u containerd`.
 
 ### ctr / nerdctl — containerd's own view, below Docker and Kubernetes
 Match: ctr, nerdctl
 Instead of: docker ps on a node without Docker
-Safety: read-only as used here · ctr can also pull and delete behind the kubelet's and Docker's back
+Safety: read-only as used here · needs root (containerd's socket) · ctr can also pull and delete behind the kubelet's and Docker's back
 
 **In one line:** `ctr` is containerd's low-level debug client: it lists the containers, images and tasks containerd holds in each **namespace**, the layer underneath both Docker and Kubernetes.
 
-**Read the command:** `ctr -n k8s.io containers ls`
+**Start with:** `sudo ctr namespaces ls`
+The containerd namespaces on this host: `k8s.io` holds Kubernetes' containers, `moby` Docker's, `default` the rest; pass one with `-n` (below). ctr comes with the `containerd` package (Alpine: `containerd-ctr`).
+
+**Read the command:** `sudo ctr -n k8s.io containers ls`
 
 | Part | Meaning |
 |---|---|
@@ -1013,9 +1088,9 @@ Safety: read-only as used here · ctr can also pull and delete behind the kubele
 | `images ls -q` | image references only |
 | `tasks ls` | the processes actually **running**; a container record can exist without one |
 | `namespaces ls` | which namespaces exist on this host |
-| `nerdctl -n k8s.io ps` | nerdctl, if installed, is a Docker-style CLI for the same containerd |
+| `sudo nerdctl -n k8s.io ps` | nerdctl, if installed, is a Docker-style CLI for the same containerd |
 
-**What the output tells you:** one record per container, including the `pause` containers that hold each pod's namespaces; the IDs are the full forms of the ones `crictl ps` shows. An empty list usually means the wrong namespace, not "no containers".
+**What the output tells you:** one record per container, including the `pause` containers that hold each pod's namespaces; the IDs are the full forms of the ones `sudo crictl ps` shows. An empty list usually means the wrong namespace, not "no containers".
 
 **Why it is effective:** when the kubelet, the API server or dockerd are broken, containerd itself may be fine; ctr shows what the runtime holds, independent of all of them.
 
@@ -1023,7 +1098,7 @@ Safety: read-only as used here · ctr can also pull and delete behind the kubele
 
 **Trap:** forgetting `-n k8s.io` gives an empty list that looks like "containerd lost everything". Changing things with ctr behind the kubelet's back confuses it; leave changes to `kubectl` and `crictl`.
 
-**Next step:** pod names, logs, restart counts → `crictl ps -a`, `crictl logs`. containerd unhealthy → `journalctl -u containerd -b`, `containerd config dump`.
+**Next step:** pod names, logs, restart counts → `sudo crictl ps -a`, `sudo crictl logs`. containerd unhealthy → `sudo journalctl -u containerd -b`, `containerd config dump`.
 
 ### podman — the daemonless, often rootless, Docker-style CLI
 Match: podman
@@ -1031,6 +1106,9 @@ Instead of: docker ps on a host that runs Podman
 Safety: read-only as used here (ps, port, inspect, logs)
 
 **In one line:** `podman` runs the same OCI containers as Docker with nearly the same commands, but without a central daemon, and containers started by a normal user are **rootless**: they belong to, and are visible only to, that user.
+
+**Start with:** `podman ps -a`
+Your own containers, stopped ones too, with the columns of `docker ps`; each user sees only theirs (rootless), so empty may mean another user runs them. Package `podman` (Fedora has it already).
 
 **Read the command:** `podman ps --format "table {{.Names}} {{.Ports}} {{.Status}}"`
 
@@ -1042,7 +1120,7 @@ Safety: read-only as used here (ps, port, inspect, logs)
 | `inspect -f '{{.State.Pid}}' CONTAINER` | host PID of the main process, for `nsenter` |
 | `logs --tail 100 -f CONTAINER` | the last 100 log lines, then follow |
 
-**What the output tells you:** the columns you know from Docker. In a port inventory, a rootless container's published port is held by a Podman helper process (such as `rootlessport` or `pasta`) instead of `docker-proxy`, which is how you recognise Podman in `ss -tlnp`.
+**What the output tells you:** the columns you know from Docker. In a port inventory, a rootless container's published port is held by a Podman helper process (such as `rootlessport` or `pasta`) instead of `docker-proxy`, which is how you recognise Podman in `sudo ss -tlnp`.
 
 **Why it is effective:** some hosts, especially in the RHEL family, run containers with Podman (often as systemd services) instead of Docker; there `docker ps` is empty or missing, and only podman shows them.
 
@@ -1050,7 +1128,7 @@ Safety: read-only as used here (ps, port, inspect, logs)
 
 **Trap:** `podman ps` as `ops` and `sudo podman ps` show **different** containers, because each user has separate storage: check every user that runs containers. Rootless containers cannot publish ports below 1024 by default.
 
-**Next step:** unknown process on a port → find its owner with `ss -tlnp`, then run `podman ps` as that user. Need to look inside the network namespace → `nsenter -t PID -n`.
+**Next step:** unknown process on a port → find its owner with `sudo ss -tlnp`, then run `podman ps` as that user. Need to look inside the network namespace → `sudo nsenter -t PID -n`.
 
 ### nsenter / unshare — the host's tools inside a container's namespaces
 Match: nsenter, unshare
@@ -1059,20 +1137,24 @@ Safety: needs root · nsenter runs host programs inside the container's namespac
 
 **In one line:** `nsenter` joins the namespaces of a running process, usually a container's main process, so the **host's** `ss`, `ip` and `tcpdump` see the container's network; `unshare` does the opposite and creates new namespaces, which is how a container is built by hand.
 
-**Read the command:** `nsenter -t "$PID" -n tcpdump -ni any -c 20 port 53`
+**Start with:** `sudo nsenter -t 1234 -n ss -tlnp`
+What listens in the container (1234: its PID, from `docker inspect -f '{{.State.Pid}}' c1`): `0.0.0.0:8000` takes outside connections, `127.0.0.1:8000` only its own. Alpine: ss is the package iproute2-ss.
+
+**Read the command:** `sudo nsenter -t 1234 -n tcpdump -ni any -c 20 port 53`
 
 | Part | Meaning |
 |---|---|
-| `-t "$PID"` | the target process: the container's host PID from `docker inspect -f '{{.State.Pid}}' c1` |
+| `sudo` | entering another process's namespaces needs root |
+| `-t 1234` | the target process: the container's host PID, from `docker inspect -f '{{.State.Pid}}' c1` |
 | `-n` | enter its **network** namespace only: interfaces, routes, sockets |
 | `tcpdump -ni any -c 20 port 53` | the host's tcpdump: no name lookups, all interfaces, 20 packets, DNS only |
 | `-m -p` | also its mount and PID namespaces, so `ps aux` shows the container's processes |
 | `-u` | its UTS namespace: `hostname` prints the container's hostname |
-| `unshare --pid --fork --mount-proc --uts --net --ipc bash` | a shell in new PID, mount, UTS, network and IPC namespaces, with its own `/proc` |
+| `sudo unshare --pid --fork --mount-proc --uts --net --ipc bash` | a shell in new PID, mount, UTS, network and IPC namespaces, with its own `/proc` |
 
-**What the output tells you:** exactly what the tool would print inside the container: `nsenter -t $PID -n ss -tlnp` shows whether the app listens on `0.0.0.0:8000` or only on `127.0.0.1:8000`; the tcpdump above shows whether DNS queries leave the container and whether answers come back.
+**What the output tells you:** exactly what the tool would print inside the container: the Start line shows whether the app listens on `0.0.0.0:8000` or only on `127.0.0.1:8000`; the tcpdump above shows whether DNS queries leave the container and whether answers come back.
 
-**Why it is effective:** distroless and slim images have no shell, `ss` or `tcpdump`, so `docker exec` fails; nsenter brings the host's binaries and still sees the container's network. It works the same for Kubernetes pods (PID from `crictl inspect`) and Podman.
+**Why it is effective:** distroless and slim images have no shell, `ss` or `tcpdump`, so `docker exec` fails; nsenter brings the host's binaries and still sees the container's network. It works the same for Kubernetes pods (PID from `sudo crictl inspect`) and Podman.
 
 **Compared with `docker exec`:** exec runs programs from the **image**, fine when the image has them. A `nicolaka/netshoot` container with `--network container:c1` gives the same network view plus a full toolbox, but needs an image pull.
 
@@ -1087,11 +1169,14 @@ Safety: changes state: installs and starts a per-user dockerd as a systemd user 
 
 **In one line:** `dockerd-rootless-setuptool.sh install`, run as a **normal user**, sets up a second Docker daemon that runs entirely as that user, so a container breakout lands in an unprivileged account instead of root.
 
+**Start with:** `dockerd-rootless-setuptool.sh check`
+Checks the prerequisites (the uidmap tools, your range in `/etc/subuid` and `/etc/subgid`) and changes nothing. Command not found: package `docker-ce-rootless-extras` (Docker's repository; Fedora: `moby-engine-rootless-extras`).
+
 **Read the command:** `dockerd-rootless-setuptool.sh install`
 
 | Part | Meaning |
 |---|---|
-| `dockerd-rootless-setuptool.sh` | helper from Docker's rootless extras package |
+| `dockerd-rootless-setuptool.sh` | helper from `docker-ce-rootless-extras` or Fedora's `moby-engine-rootless-extras`; Debian's and Ubuntu's `docker.io` keep it in `/usr/share/docker.io/contrib/` |
 | `install` | check prerequisites, then create and start a systemd **user** service for the daemon |
 | no `sudo` | run it as the target user; it refuses to set this up as root |
 

@@ -35,7 +35,7 @@ GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewal
                              "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
                              "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
                              "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md",
-                             "databases-backup-observability.md"]
+                             "databases-backup-observability.md", "docker-and-containers.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -71,6 +71,10 @@ READ_STANDS: dict[tuple[str, str], str] = {
     ("more-apps-and-services.md", "zabbix_get"):
         "-s (which agent) and -k (which item) are both required: zabbix_get has no form without them, so the Read "
         "line is already the plainest one that asks an agent anything (audit C: fine)",
+    ("docker-and-containers.md", "docker inspect"):
+        "plain `docker inspect c1` prints hundreds of lines of JSON, Config.Env with its passwords and tokens included "
+        "(the card's Trap: never paste it whole); the --format template is the plainest safe form that answers 'how "
+        "did it end, and was it OOM' (audit D: fine)",
     ("more-apps-and-services.md", "pwgen"):
         "every plainer form prints the secret on the screen (scrollback, screen sharing, terminal logs); $( ) is "
         "what keeps it off, -s and the length are what make it a secret, -N 1 makes it one value (audit C: fine)",
@@ -149,6 +153,8 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "row (no target directory, not a line to run); the pg_basebackup card's lines say `sudo -u postgres`",
     ("databases-backup-observability.md", "restic restore / check"): "names a card ('→ the `restic restore / check` "
         "card') in the restic backup Next step, not a line to run (the '/' is the card name's separator, not a path)",
+    ("docker-and-containers.md", "apt-get update"): "names the Dockerfile RUN step whose cached layer goes stale, in "
+        "the docker build card's Why; it runs inside the build as the image's user, not on the host",
     ("databases-backup-observability.md", "restic / borg"): "names a card ('the `restic / borg` card') in two Next "
         "steps, not a line to run (the '/' is the card name's separator, not a path)",
 }
@@ -225,6 +231,9 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("packages-and-supply-chain.md", "apt install / remove / purge"): "C F33: its Next step gives the other "
                                                                       "families' install line, Alpine `doas apk add "
                                                                       "nginx`",
+    ("docker-and-containers.md", "nsenter / unshare"): "availability.tsv (D F3): its Start line runs the host's ss, the "
+                                                        "package iproute2-ss on Alpine; BusyBox nsenter takes the same "
+                                                        "flags (facts.md)",
     ("more-apps-and-services.md", "postconf / postmap"): "C F44 (from memory, VERIFY): Alpine's Postfix may have no "
                                                          "hash: tables; postconf default_database_type names lmdb",
 }
@@ -1265,7 +1274,11 @@ class Reader(unittest.TestCase):
                    "unattended-upgrade --dry-run --debug",
                    # databases and backups (batch 11): heads from Task 2, and restic on a system path
                    "filebeat test output", "mysqldump --single-transaction appdb", "xtrabackup --backup --target-dir=/srv/x",
-                   "mysqlbinlog /var/lib/mysql/binlog.000003", "restic restore latest --target /srv/restore-test")
+                   "mysqlbinlog /var/lib/mysql/binlog.000003", "restic restore latest --target /srv/restore-test",
+                   # docker and containers (batch 12): node tools on the runtime's root-only socket; dockerd
+                   "crictl ps -a", "crictl logs --tail 20 ID", "ctr namespaces ls", "ctr -n k8s.io containers ls",
+                   "dockerd --validate", "dockerd --debug", "nsenter -t 1234 -n ss -tlnp",
+                   "docker inspect -f '{{.State.Pid}}' c1 | xargs -I{} nsenter -t {} -n ss -tln")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1317,7 +1330,13 @@ class Reader(unittest.TestCase):
                  # databases and backups (batch 11): probes and clients that log in as a database role, not root
                  "pg_isready", "pg_lsclusters", "redis-cli ping", "xtrabackup --version", "sudo -E restic snapshots",
                  "restic -r ~/restic-repo backup ~/lab", "sudo filebeat test output", "sudo mysql -e 'SHOW BINARY LOGS;'",
-                 "amtool alert query --alertmanager.url=http://127.0.0.1:9093", "liquibase list-locks")
+                 "amtool alert query --alertmanager.url=http://127.0.0.1:9093", "liquibase list-locks",
+                 # docker and containers (batch 12): docker and podman lines carry no sudo (the docker group note);
+                 # a command inside a container runs as the container's user
+                 "docker ps -a", "docker system df", "docker exec c1 ss -tlnp", "docker compose ps", "podman ps -a",
+                 "dockerd --version", "containerd config dump", "sudo crictl ps -a", "sudo ctr namespaces ls",
+                 "sudo dockerd --validate", "sudo nsenter -t 1234 -n ss -tlnp",
+                 "sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log'")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
