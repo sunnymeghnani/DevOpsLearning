@@ -5,13 +5,13 @@ These are the words around the real tools in almost every example of this handbo
 | If you would reach for | Prefer | Because |
 |---|---|---|
 | `sudo echo x > /etc/file` | `echo x | sudo tee /etc/file`, or `sudo sh -c '… > /etc/file'` | your own shell opens the `>` file, without root |
-| `echo -e` for a report | `printf '%-22s %s\n' "$a" "$b"` | the same bytes in every shell, in aligned columns |
+| `echo -e` for a report | `printf '%s\n' "$x"`, then `printf '%-22s %s\n' "$a" "$b"` for columns | the same bytes in every shell; `%-22s` pads to 22 characters, so columns line up |
 | editing a live config in place | `cp -a` a backup, `install` a `.tmp` copy with the right mode, then `mv` it over | owner and mode stay right, and no program reads a half-written file |
 | `which docker` | `type -a docker` | it shows aliases, functions and every copy on `PATH`, first one wins |
-| `cat FILE | while read line` | `while IFS= read -r line; do …; done < FILE` | no subshell, so variables survive, and backslashes stay |
+| `cat FILE | while read line` | `while IFS= read -r line; do …; done < FILE` | no subshell, so variables survive; `IFS=` keeps leading spaces, `-r` backslashes |
 | a script with no error handling | `set -Eeuo pipefail` plus `trap … EXIT` | it stops at the first failure and still cleans up |
-| `export PASSWORD=…` typed in the shell | `read -rsp 'Password: ' PW`, use `"$PW"`, then `unset PW` | nothing lands in `~/.bash_history` |
-| `rm -rf "$DIR"/*` | `rm -rf -- "${DIR:?}"/*` after listing what it matches | an empty `DIR` aborts instead of becoming `/*` |
+| `export PASSWORD=…` typed in the shell | `read -rs PW`, use `"$PW"`, then `unset PW` | `-s`: nothing shows as you type (Enter ends it), and nothing lands in `~/.bash_history` |
+| `rm -rf "$DIR"/*` | `rm -rf -- "${DIR:?}"/*` after listing what it matches | an empty `DIR` aborts instead of becoming `/*`; `--` ends the options |
 
 ### echo / printf — print a line, or a formatted report with aligned columns
 Match: echo, printf
@@ -20,23 +20,26 @@ Safety: read-only · a `>` after them writes a file, opened by your own shell ev
 
 **In one line:** `echo` prints its arguments plus a newline; `printf` fills a format (`%s` text, `%d` number), so columns line up and every shell prints the same bytes.
 
-**Read the command:** `printf '%-22s https=%s  http=%s  %s\n' "$name" "$https" "$http" "$cert"`
+**Start with:** `echo "disk check done"`
+Prints the words and a newline. Quote text that holds spaces or `*`; to print a variable's value exactly, even `-n` or a backslash, use `printf '%s\n' "$x"`.
+
+**Read the command:** `printf '%-22s %s\n' shop.example.com 200 wiki.example.com 000`
 
 | Part | Meaning |
 |---|---|
 | `'%-22s …\n'` | the format: `%-22s` is the next argument, left-aligned, 22 wide; `\n` is the only newline |
-| `"$name" …` | one argument per `%s`, quoted so spaces do not split it |
+| `shop.example.com 200 …` | two arguments per round: printf repeats the format until they run out; in a loop, `"$h" "$code"` (quoted) |
 | `printf '%s\n' a b c` · `printf '%d' 0x0CEA` | one line per argument · `%d` reads hex: `3306` (a port in `/proc/net/tcp`) |
 | `echo -n` · `echo -e` | no final newline · expand `\t`, `\n` (bash; Ubuntu's `sh` always expands them) |
 
 **What the output tells you:**
 
 ```
-shop.example.com       https=200  http=301->https://shop.example.com/  issuer=… CN = R11 …
-wiki.example.com       https=000  http=301->https://wiki.example.com/  issuer=CN = TRAEFIK DEFAULT CERT …
+shop.example.com       200
+wiki.example.com       000
 ```
 
-The odd line stands out: wiki gets Traefik's default certificate, so none was issued.
+One format, two aligned lines: the odd value (`000`, no HTTP answer) stands out at a glance.
 
 **Why it is effective:** a loop becomes a report to scan, sort or paste into a ticket; `printf '%s\n' "$x"` prints any value exactly, even `-n` or a backslash, which `echo` may misread.
 
@@ -53,6 +56,9 @@ Safety: changes state: all three overwrite an existing target without asking · 
 
 **In one line:** `cp -a` copies with owner, mode and times, the backup before any change; `install` copies and sets the mode in one step; `mv` within a filesystem renames: readers see the old file or the new, never half.
 
+**Start with:** `ls -l /etc/dokploy/traefik/dynamic/`
+The files already in the target directory, with mode and owner: if legacy-apache.yml is listed, the mv below replaces it without asking, so keep a copy first (`cp -a`, table).
+
 **Read the command:** `sudo install -m 600 ~/case-web01/legacy-apache.yml /etc/dokploy/traefik/legacy-apache.yml.tmp && sudo mv /etc/dokploy/traefik/legacy-apache.yml.tmp /etc/dokploy/traefik/dynamic/legacy-apache.yml`
 
 | Part | Meaning |
@@ -68,7 +74,7 @@ Safety: changes state: all three overwrite an existing target without asking · 
 
 **Compared with `cp` then `chmod`:** same end state, but for a moment a key has default permissions.
 
-**Trap:** `mv` across filesystems (from a tmpfs `/tmp`) is copy-and-delete, not atomic. A moved file keeps its own owner, mode and SELinux label, not the replaced file's (`restorecon` on RHEL). `cp` without `-a` gives a new copy your ownership and a fresh time. None of them asks before overwriting.
+**Trap:** `mv` across filesystems (from a tmpfs `/tmp`) is copy-and-delete, not atomic. A moved file keeps its own owner, mode and SELinux label, not the replaced file's (`restorecon` on RHEL). `cp` without `-a` gives a new copy your ownership and a fresh time. None of them asks before overwriting (`-i` asks).
 
 **Next step:** after the swap → the service's log. Prove an edit → `diff -u FILE.pre-window FILE`.
 
@@ -79,6 +85,9 @@ Safety: changes state: `rm` deletes at once (no trash), `ln -f` replaces the exi
 
 **In one line:** `mkdir -p` creates a directory and its parents, `touch` an empty file, `ln -s` a symlink, the switch between releases; `rm` and `rmdir` delete for good.
 
+**Start with:** `ls -l /srv/docs/`
+`current -> …` names the live release, which the ln below replaces; no `current` line means nothing is linked yet. List a path like this before any `rm` too.
+
 **Read the command:** `ln -sfn /srv/docs/releases/2026-09-28 /srv/docs/current`
 
 | Part | Meaning |
@@ -86,7 +95,7 @@ Safety: changes state: `rm` deletes at once (no trash), `ln -f` replaces the exi
 | `-s` · `-f` | symbolic: stores the target path as text · replace an existing link (else `File exists`) |
 | `-n` | replace a link to a directory; without it, ln puts the new link *inside* the old release |
 | `mkdir -p DIR` · `touch FILE` | parents too, no error if it exists · an empty file: proof you may write there |
-| `rm -f FILE` · `rmdir DIR` | delete, silent if missing · remove an empty directory |
+| `rm -f FILE` · `rmdir DIR` | delete for good, no trash, silent if missing (`rm -i` asks first) · remove an empty directory |
 
 **What the output tells you:**
 
@@ -101,7 +110,7 @@ In `ls -l /srv/docs/`, `->` shows what is live; the rollback is the same `ln -sf
 
 **Compared with `rm -rf` on a variable path:** `rm -rf "$DIR"/` with an empty `DIR` is `rm -rf /`, which GNU rm refuses (`--preserve-root`); `rm -rf "$DIR"/*` becomes `rm -rf /*`, which it runs. `"${DIR:?}"` aborts when empty.
 
-**Trap:** a relative target counts from the link's directory: `ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf` means `/run/…`. Deleting a file a process holds open frees no space (`lsof +L1`).
+**Trap:** a relative target counts from the link's directory: `ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf` means `/run/…`. Deleting a file a process holds open frees no space (`sudo lsof +L1`).
 
 **Next step:** wrong target → `readlink -f`. Before deleting a tree → `find "${DIR:?}" -mindepth 1 -maxdepth 1 -print`.
 
@@ -136,7 +145,7 @@ The first runs. `/bin` links to `/usr/bin` on current Ubuntu (one file); `/snap/
 
 **Compared with `which`:** paths only, blind to aliases, functions and builtins: on Ubuntu `which cd` finds nothing, yet `cd` works.
 
-**Trap:** sudo has its own `secure_path` (`sudo sh -c 'command -v docker'`), and `sudo cd` fails: `cd` is a builtin. bash caches paths (`hash -r`). History is per terminal, saved at exit, editable: no audit log.
+**Trap:** sudo has its own `secure_path` (`sudo sh -c 'command -v docker'`), and `sudo cd` fails: `cd` is a builtin. bash caches paths (`hash -r`). History is per terminal, saved at exit, editable: no audit log. Alpine's shell is BusyBox ash, whose `type` may not take `-a`: `which -a docker` lists every copy.
 
 **Next step:** wrong copy first → remove it (`dpkg -S`, `snap list`) or fix `PATH`. Not found → `apt-file search bin/NAME`.
 
@@ -147,13 +156,16 @@ Safety: read-only themselves · the body runs once per item, changes included
 
 **In one line:** `for` runs a body once per word, `while read` once per input line, `case` takes the first matching pattern, `if` branches on an exit status; `done`, `esac`, `fi` close them.
 
+**Start with:** `for h in web01 web02 db01; do echo "$h"; done`
+Prints web01, web02 and db01, one per line: the body ran once per word, with `$h` set to it. Put a real check in place of echo, such as `ping -c 1 "$h"`.
+
 **Read the command:** `for h in app.example.com shop.example.com legacy.example.com; do printf '%-22s ' "$h"; curl -sS -o /dev/null -m 10 -w '%{http_code}\n' "https://$h/" 2>&1; done`
 
 | Part | Meaning |
 |---|---|
 | `for h in …; do … done` | `h` takes each word in turn; quote it: `"$h"` |
-| `curl … 2>&1` | status code per host, errors included (see `curl`) |
-| `while read -r h p; do … done < FILE` | one round per line, split into fields, the last taking the rest; `-r` keeps backslashes |
+| `curl -sS -o /dev/null -m 10` | quiet but show errors, drop the body, give up after 10 s; `-w '%{http_code}\n'` prints only the status, `2>&1` keeps errors in the report |
+| `while IFS= read -r line; do … done < FILE` | one round per line; `IFS=` keeps leading and trailing spaces, `-r` backslashes; `read -r h p` splits fields, the last taking the rest |
 | `case $1 in start|stop) … ;; *) … ;; esac` | the first matching pattern wins; `*)` catches the rest |
 
 **What the output tells you:**
@@ -168,7 +180,7 @@ Only `app` fails behind the same proxy: the shared layers work, so look at what 
 
 **Why it is effective:** one paste checks every host the same way: a comparison instead of an anecdote, rerun after the fix.
 
-**Compared with `cat FILE | while read line`:** works, but the loop runs in a subshell, so variables set inside are lost; `done < <(cmd)` avoids that.
+**Compared with `cat FILE | while read line`:** works, but the loop runs in a subshell, so variables set inside are lost; `done < <(cmd)` (bash) avoids that.
 
 **Trap:** `for x in $(cat FILE)` splits on spaces and expands `*`. Inside `while read`, `ssh` swallows the remaining lines: use `ssh -n`. A glob matching nothing stays literal.
 
@@ -181,38 +193,45 @@ Safety: read-only themselves
 
 **In one line:** `seq` prints a range of numbers, so `for i in $(seq 1 288)` runs 288 rounds; `sleep` pauses between them: a sampler with a known interval and end.
 
-**Read the command:** `for i in $(seq 1 288); do …; sleep 300; done >> ~/conn-sample-$(hostname)-$(date +%F).csv`
+**Start with:** `for i in $(seq 1 3); do date; sleep 2; done`
+Three lines from `date`, about 2 seconds apart, then the prompt returns: seq printed 1 to 3, the loop ran once per number, sleep paused in between. Ctrl-C stops a loop early.
+
+**Read the command:** `for i in $(seq 1 288); do echo "$(date +%FT%T) $(cat /proc/loadavg)"; sleep 300; done >> ~/load-$(hostname)-$(date +%F).log`
 
 | Part | Meaning |
 |---|---|
 | `seq 1 288` | 1 to 288, one per line |
 | `sleep 300` | wait 5 minutes: 288 rounds ≈ 24 hours (`0.5` and `2m` work too) |
+| `echo "$(date +%FT%T) $(cat /proc/loadavg)"` | one row: a timestamp, then the load figures (see `cat`) |
 | `done >> FILE` | append the loop's whole output to one file, named once at the start |
 | `until CMD; do sleep 2; done` · `timeout 60 CMD` | retry until CMD succeeds · stop CMD after 60 s (exit status 124) |
 
 **What the output tells you:**
 
 ```
-2026-10-03T10:25:00+00:00,3,18,4,0,1
-2026-10-03T10:30:00+00:00,2,22,5,0,0
+2026-10-03T10:25:00 0.42 0.38 0.31 1/412 51022
+2026-10-03T10:30:00 0.55 0.41 0.33 2/415 51388
 ```
 
-One row per round: a timestamp, then connections per port. Fewer than 288 rows after a day means the loop died.
+One row per round: a timestamp, then the figures of `/proc/loadavg`. Fewer than 288 rows after a day means the loop died.
 
 **Why it is effective:** a fixed interval and count make samples comparable, and the run ends by itself: leave it in `tmux` overnight.
 
 **Compared with `while true; do …; sleep 60; done`:** fine while watching, but endless: a forgotten one keeps growing a file or hitting an endpoint.
 
-**Trap:** each round lasts the sleep plus the body, so samples drift and 288 rounds exceed 24 hours: stamp each row with `date`. `until` waits forever if the service never comes up: `timeout 120 bash -c 'until …; do sleep 2; done'`. A loop in a plain SSH session dies with it.
+**Trap:** each round lasts the sleep plus the body, so samples drift and 288 rounds exceed 24 hours: stamp each row with `date`. `until` waits forever if the service never comes up: `timeout 120 sh -c 'until …; do sleep 2; done'`. A loop in a plain SSH session dies with it.
 
-**Next step:** longer → a systemd timer or real metrics (node_exporter). Reading rows → `column -s, -t`.
+**Next step:** longer → a systemd timer or real metrics (node_exporter). Reading rows → `column -t`.
 
 ### set -euo pipefail / trap / exit — make a script stop at the first failure, say where, and clean up
 Match: set, trap, exit
 Instead of: a script without error handling
-Safety: changes state: options and traps of the running shell · `exit` in your login shell or a sourced file closes that shell
+Safety: changes state: options and traps of the running shell · for the top of a script: typed in your terminal, `-e` closes the shell (and an SSH session) at the first failed command · `exit` in your login shell or a sourced file closes that shell
 
 **In one line:** `set` switches shell options; `trap` runs code when the script exits or fails; `exit N` ends it with a status the caller can test.
+
+**Start with:** `set -o`
+Each shell option with `on` or `off`: errexit (`-e`), nounset (`-u`) and pipefail are off in a terminal, the right default for typing. Set them at the top of a script, not here.
 
 **Read the command:** `set -Eeuo pipefail`
 
@@ -220,7 +239,7 @@ Safety: changes state: options and traps of the running shell · `exit` in your 
 |---|---|
 | `-e` | exit when a command fails (not in `if`/`while` tests, before `&&`/`||`, after `!`) |
 | `-u` | unset variables are errors: a typo like `$DRI` stops the script |
-| `-o pipefail` | any failing part fails the pipeline: `mysqldump … | gzip > FILE` cannot hide a failed dump |
+| `-o pipefail` | any failing part fails the pipeline: `sudo mysqldump … | gzip > FILE` cannot hide a failed dump |
 | `-E` | `ERR` traps also fire inside functions and subshells |
 | `trap 'rm -rf "$TMP"' EXIT` · `trap '… $LINENO …' ERR` | clean up however bash exits (not after `kill -9`) · name the failing line |
 
@@ -239,7 +258,7 @@ The error, the line from the ERR trap, and a non-zero status for cron or CI.
 
 **Compared with no options:** the default suits typing: errors print and the next command runs anyway.
 
-**Trap:** `-e` ignores failures inside `if`, `&&` and `local x=$(cmd)`, yet stops on expected ones: `grep` finding nothing, `(( n++ ))` while n is 0 (add `|| true`). `set -x` prints secrets into CI logs.
+**Trap:** `-e` ignores failures inside `if`, `&&` and `local x=$(cmd)`, yet stops on expected ones: `grep` finding nothing, `(( n++ ))` while n is 0 (add `|| true`). `set -x` prints secrets into CI logs. `-E` and `trap … ERR` are bash only, and dash (Ubuntu's `sh`) or BusyBox ash may lack `pipefail`: run such scripts with bash (Alpine: `doas apk add bash`).
 
 **Next step:** stops silently → `bash -x script.sh`. Lint → `shellcheck`. Unattended → `flock`, a systemd timer with `OnFailure=`.
 
@@ -272,7 +291,7 @@ Tildes expanded, no stray `AWS_ACCESS_KEY_ID` overriding the profile. A variable
 
 **Why it is effective:** "works in my shell, fails in cron, sudo or CI" is usually a missing or extra variable; `printenv` in each place shows which.
 
-**Compared with typing `export PGPASSWORD=…`:** works, but the value lands in `~/.bash_history`; `read -rsp 'Password: ' PW` or `"$(pass show lab/pve-token)"` keeps it out, then `unset PW`.
+**Compared with typing `export PGPASSWORD=…`:** works, but the value lands in `~/.bash_history`; `read -rsp 'Password: ' PW` (`-s` hides the typing, `-p` prints the prompt, `-r` keeps backslashes; bash and BusyBox ash, not dash) or `"$(pass show lab/pve-token)"` keeps it out, then `unset PW`.
 
 **Trap:** sudo resets the environment (`env_reset`) and `PATH` (`secure_path`), so `sudo aws …` ignores your `AWS_PROFILE`; `sudo VAR=value cmd` passes one. An exported secret reaches every child process and `/proc/PID/environ`. `source` runs code: read an env file first. dash (`sh`) knows only `.`.
 
@@ -284,6 +303,9 @@ Instead of: sudo cmd with a glob or redirect into a root-only path
 Safety: changes state: whatever the script or string does · under sudo, all of it runs as root
 
 **In one line:** `bash FILE` runs a script in a new bash, no execute bit needed; `sh -c 'STRING'` runs a command line in a new shell, so after `sudo` its globs and redirects run as root.
+
+**Start with:** `bash script.sh`
+Runs script.sh in a new bash, no execute bit needed: its output and errors print here, and `echo $?` then shows its exit status. `bash -n script.sh` checks the syntax only.
 
 **Read the command:** `sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log' | sort -h | tail -5`
 
@@ -307,7 +329,7 @@ The directory is the container ID; gigabytes mean no `max-size` log option.
 
 **Compared with `sudo du -h /var/lib/docker/containers/*/*-json.log`:** your shell cannot read the directory, so the pattern stays literal and du says `No such file or directory`.
 
-**Trap:** Ubuntu's `sh` is dash: `[[ ]]`, arrays, `source` and `echo -e` fail or differ, so run bash scripts with `bash`. `bash -n` misses misspelt commands; `-x` prints secrets. In `sh -c "…"` your shell expands first.
+**Trap:** Ubuntu's `sh` is dash: `[[ ]]`, arrays, `source` and `echo -e` fail or differ, so run bash scripts with `bash`. `bash -n` misses misspelt commands; `-x` prints secrets. In `sh -c "…"` your shell expands first. Alpine has no bash until `doas apk add bash`; its `sh` is BusyBox ash.
 
 **Next step:** failing script → `bash -x`, then `shellcheck`. Root only for a file → `sudo tee`. Containers → `docker exec CTR sh -c '…'` (many images lack bash).
 
@@ -317,6 +339,9 @@ Instead of: eyeballing a JSON or YAML file before a restart
 Safety: read-only for `-m json.tool` and the `-c` checks · `-m http.server` publishes the current directory until Ctrl-C
 
 **In one line:** Ubuntu servers ship `python3`: `-m json.tool` proves JSON parses, `-c '…'` runs a short program (YAML check, subnet maths), `-m http.server` serves a directory as a test backend.
+
+**Start with:** `sudo python3 -m json.tool /etc/docker/daemon.json`
+The file pretty-printed if it parses; otherwise one error naming line and column, as below. A missing file is an error too: without daemon.json Docker runs on its defaults.
 
 **Read the command:** `sudo python3 -m json.tool /etc/docker/daemon.json >/dev/null && echo "JSON syntax OK"`
 
@@ -339,7 +364,7 @@ Usually a comma after an object's last entry (end of line 5): JSON forbids it, a
 
 **Compared with eyeballing the file:** a trailing comma or a tab in YAML indentation is easy to miss, and the service complains only after the restart.
 
-**Trap:** valid syntax is not valid configuration: a misspelt key parses fine. `import yaml` needs `python3-yaml`, absent from slim images. `http.server` serves every file in the directory, `.env` and keys included, to anyone reaching the port.
+**Trap:** valid syntax is not valid configuration: a misspelt key parses fine. `import yaml` needs `python3-yaml`, absent from slim images. Alpine has no python3 until `doas apk add python3`. `http.server` serves every file in the directory, `.env` and keys included, to anyone reaching the port.
 
 **Next step:** JSON valid → `sudo dockerd --validate --config-file /etc/docker/daemon.json`, then restart. Test server answers, the app does not → look at the app.
 
@@ -349,6 +374,9 @@ Instead of: copying terminal output by hand
 Safety: changes state: `script` writes its log file (`-a` appends) · `nano` rewrites the file when you save
 
 **In one line:** `script` starts a new shell and records everything shown in the terminal, commands and output, into a file until you type `exit`; `nano` is the simple editor the handbook uses for small edits.
+
+**Start with:** `script`
+A new shell starts, and everything shown is recorded into the file `typescript` in this directory until you type `exit`; read it with `less typescript`.
 
 **Read the command:** `script -q -a inventory-$(date +%F).log`
 
@@ -374,4 +402,4 @@ Prompt, command and output as they appeared: the change window's timeline. Colou
 
 **Trap:** everything on screen is recorded: a printed secret (`printenv`, `cat .env`) is now in a file, so keep logs private and redact before sharing. A forgotten `exit` leaves you recording in a nested shell. `sudo nano` runs the editor as root; `sudoedit` edits a copy as you.
 
-**Next step:** session over → link the log in the ticket. File edited → validate (`python3 -m json.tool`, `netplan try`, `nginx -t`), then reload.
+**Next step:** session over → link the log in the ticket. File edited → validate (`python3 -m json.tool`, `sudo netplan try`, `sudo nginx -t`), then reload.

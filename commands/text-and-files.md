@@ -1,12 +1,12 @@
 # Reading output: text, files & JSON
 
-Many commands in this handbook end in a pipe into one of these tools: they turn a million log lines or a page of JSON into the five lines that answer your question. Work in this order: pick the right files and lines (`find`, `ls`, `zgrep`, `tail`, `grep`), cut out the field you need (`awk`, `cut`, `jq`), then count and rank (`sort | uniq -c | sort -rn`, `wc`). Before you change anything, keep evidence with `tee`, `tar`, `diff` and `sha256sum`.
+Many commands in this handbook end in a pipe into one of these tools: they turn a million log lines or a page of JSON into the five lines that answer your question. Work in this order: pick the right files and lines (`find`, `ls`, `zgrep`, `tail`, `grep`), cut out the field you need (`awk`, `cut`, `jq`), then count and rank (`sort | uniq -c | sort -rn`, `wc`). Before you change anything, keep evidence with `tee`, `tar`, `diff` and `sha256sum`. Paths in the examples are Ubuntu's: Rocky and Fedora keep Apache in `/etc/httpd` and `/var/log/httpd`; SSH logins go to `/var/log/secure` on Rocky, and only to the journal on a fresh Debian 12 or Fedora (`sudo journalctl -u ssh -u sshd`).
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
 | `cat` on a big log, or opening it in an editor | `tail -n 200`, `less +G`, `grep -n` | they read only the part you need; cat floods the screen and an editor loads gigabytes |
 | `tail -f /var/log/app.log` | `tail -F /var/log/app.log` | after logrotate, `-f` keeps watching the renamed old file; `-F` reopens the new one |
-| `grep PATTERN access.log` | `zgrep -h PATTERN access.log*`, `zcat -f access.log*` | most of the history sits in the rotated `.1` and `.gz` files |
+| `grep PATTERN access.log` | `zgrep PATTERN access.log*` | grep reads only today's file; most history sits in the rotated `.1` and `.gz` files, which zgrep reads too |
 | `uniq -c` on unsorted lines | `sort`, then `uniq -c`, then `sort -rn` | uniq merges only neighbouring duplicates |
 | `cut -d' ' -f2` on `ps`, `df` or `ss` output | `awk '{print $2}'` | cut treats every single space as a separator; awk splits on runs of blanks |
 | `sudo echo line > /etc/file` | `echo line`, piped into `sudo tee -a /etc/file` | the `>` is opened by your own shell, without root |
@@ -19,6 +19,9 @@ Instead of: egrep, fgrep
 Safety: read-only · configs and logs under /etc and /var/log often need sudo or the adm group
 
 **In one line:** `grep` prints the lines matching a pattern, in files or a whole tree, with file name and line number: "where is this configured or logged?" in one command.
+
+**Start with:** `grep root /etc/passwd`
+Every line of /etc/passwd that contains `root`, printed whole. No output and exit status 1: nothing matched. Then add `-i` (any case), `-n` (line numbers) or `-r DIR` (a whole tree).
 
 **Read the command:** `sudo grep -RniE 'ServerName|ServerAlias|ProxyPass|SetHandler|DocumentRoot|CustomLog' /etc/apache2/sites-enabled/`
 
@@ -56,15 +59,19 @@ Safety: read-only · /var/log/apache2 and auth.log need sudo or the adm group
 
 **In one line:** logrotate compresses old logs (`.2.gz` … `.14.gz`), so most history is gzip data that plain grep cannot read; `zgrep` searches it and `zcat -f` streams plain and compressed files alike into a pipeline.
 
-**Read the command:** `zcat -f /var/log/apache2/other_vhosts_access.log* | awk '{print $1}' | sort | uniq -c | sort -rn`
+**Start with:** `sudo zgrep error /var/log/syslog*`
+Lines containing `error` from today's log and every rotation (`.1`, `.2.gz` …), each after its file name; no output means no match in any of them. Ubuntu's file: Rocky writes `/var/log/messages*`; Alpine needs `doas apk add gzip`.
+
+**Read the command:** `sudo sh -c 'zcat -f /var/log/apache2/other_vhosts_access.log*' | awk '{print $1}' | sort | uniq -c | sort -rn`
 
 | Part | Meaning |
 |---|---|
+| `sudo sh -c '…'` | a root shell expands the `*`: outside the adm group your own shell cannot read `/var/log/apache2`, so `sudo zcat …*` would get the pattern unexpanded (see `bash / sh`) |
 | `zcat` | decompress to stdout (same as `gunzip -c`); the `.gz` files stay untouched |
 | `-f` | pass uncompressed files (the live log, `.log.1`) through instead of rejecting them |
 | `other_vhosts_access.log*` | every rotation: the live file, `.1`, `.2.gz` … `.14.gz` |
 | `awk`, `sort`, `uniq -c`, `sort -rn` | field 1 (`vhost:port` in this format), counted and ranked |
-| `zgrep -h 'Failed password' /var/log/auth.log*` | grep through every rotation; `-h` drops file names, and any grep flag works |
+| `sudo zgrep -h 'Failed password' /var/log/auth.log*` | grep through every rotation; `-h` drops file names, and any grep flag works |
 
 **What the output tells you:**
 
@@ -80,7 +87,7 @@ Requests per vhost over all retained days (14 for Ubuntu's Apache logs): 14 hits
 
 **Compared with `grep`:** fine for the live file; on a `.gz` it searches compressed bytes and finds nothing. `gunzip` writes each file out at full size and removes the `.gz`.
 
-**Trap:** the glob sorts by name (`.10.gz` before `.2.gz`): when time order matters, feed files oldest first with `for f in $(ls -tr FILE*); do zcat -f "$f"; done`. Without `-f`, zcat skips the plain files (`not in gzip format`), losing the newest lines.
+**Trap:** the glob sorts by name (`.10.gz` before `.2.gz`): when time order matters, name the files oldest first: `zcat -f app.log.3.gz app.log.2.gz app.log.1 app.log`. Without `-f`, zcat skips the plain files (`not in gzip format`), losing the newest lines. Alpine: BusyBox `zcat -f` rejects plain files and `zgrep` is missing: `doas apk add gzip`.
 
 **Next step:** spike or top talker → narrow by time with `awk` on the timestamp. History too short → raise `rotate` in `/etc/logrotate.d/`, or ship logs to Loki or Elasticsearch. Related: `zless FILE.gz` pages through one compressed file as `less` would.
 
@@ -117,7 +124,7 @@ tail: '/var/log/app.log' has been replaced;  following new file
 
 **Trap:** last written is not most relevant: on a busy log, health checks push your error out of the last 10 lines. `tail -f … | grep X | awk …` looks dead because grep buffers (`--line-buffered`). A journal-only service has no file to tail.
 
-**Next step:** error seen → `grep -n` it and read around it (`less +G`). Journal-only → `journalctl -u UNIT -f`. Container → `docker logs -f --tail 50 NAME`. Nothing new at all → where does it write? `ls -l /proc/PID/fd`. Related: `multitail /var/log/nginx/*.log` (if installed) follows several files in split windows.
+**Next step:** error seen → `grep -n` it and read around it (`less +G`). Journal-only → `sudo journalctl -u UNIT -f`. Container → `docker logs -f --tail 50 NAME`. Nothing new at all → where does it write? `sudo ls -l /proc/PID/fd`. Related: `sudo multitail /var/log/nginx/*.log` (if installed) follows several files in split windows.
 
 ### head — the first lines of files, or the top N of a ranking
 Match: head
@@ -125,6 +132,9 @@ Instead of: cat
 Safety: read-only
 
 **In one line:** `head` prints the start of each file or stream, then stops; after `sort` it turns a ranking into "the top 5".
+
+**Start with:** `head /etc/passwd`
+The first 10 lines of the file, then head stops; a shorter file prints whole. `-n 5` gives five lines; with several files each gets a `==> FILE <==` line first.
 
 **Read the command:** `sudo head -n 5 /etc/apache2/sites-available/*.conf | grep -E '^==>|#'`
 
@@ -160,6 +170,9 @@ Safety: read-only (pressing `v` opens the file in an editor)
 
 **In one line:** `less` shows a file one screen at a time and reads only what it displays: a multi-gigabyte log opens instantly, and you can search, jump to the end or follow new lines.
 
+**Start with:** `less /etc/passwd`
+One screen at a time: Space for the next page, `b` back, `/text` searches, `G` jumps to the end, `q` quits back to the prompt.
+
 **Read the command:** `less +F file.log`
 
 | Part | Meaning |
@@ -176,9 +189,9 @@ Safety: read-only (pressing `v` opens the file in an editor)
 
 **Compared with `cat`:** fine for 30 lines; beyond that the start scrolls away and there is no search. **Compared with `vim`:** vim can edit, the very risk on a live log or config.
 
-**Trap:** without `+F` you see the file as it was when opened (press `G` again for new lines). `.gz` rotations need `zless`: plain less unpacks them only through a `LESSOPEN` helper, which `sudo` drops.
+**Trap:** without `+F` you see the file as it was when opened (press `G` again for new lines). `.gz` rotations need `zless`: plain less unpacks them only through a `LESSOPEN` helper, which `sudo` drops. Alpine: BusyBox less has no `+F` or `+G` (it takes them for file names): `doas apk add less`, or `tail -f`.
 
-**Next step:** error found → note its time, then `journalctl --since … --until …` or `grep -B3 -A10` around it. Only new lines needed → `tail -F`.
+**Next step:** error found → note its time, then `sudo journalctl --since … --until …` or `grep -B3 -A10` around it. Only new lines needed → `tail -F`.
 
 ### cat — print a small file whole: /proc and /sys values, configs, scripts
 Match: cat
@@ -220,7 +233,10 @@ Safety: read-only (a program can still write with `print > FILE` or run commands
 
 **In one line:** `awk` splits each line into fields `$1 … $NF` and runs `condition { action }` on the matching lines; arrays and an `END` block give per-key counts and sums in one pass.
 
-**Read the command:** `awk '$9 >= 500 {print $4, $7, $9}' /var/log/apache2/access.log | tail -5`
+**Start with:** `df -h | awk '{print $1, $5}'`
+Two columns of df's table, Filesystem and Use%, header included: awk splits each line on runs of blanks into `$1`, `$2` … and prints the fields you name, a space between them.
+
+**Read the command:** `sudo awk '$9 >= 500 {print $4, $7, $9}' /var/log/apache2/access.log | tail -5`
 
 | Part | Meaning |
 |---|---|
@@ -255,7 +271,10 @@ Safety: read-only · `sort -o FILE` writes FILE
 
 **In one line:** `sort` orders lines (text, numbers, human sizes, month names) and `uniq` collapses identical **neighbouring** lines; `sort | uniq -c | sort -rn` is the "top N" behind most log answers.
 
-**Read the command:** `awk '{print $9}' /var/log/apache2/access.log | sort | uniq -c | sort -rn`
+**Start with:** `cut -d: -f7 /etc/passwd | sort | uniq -c`
+Each login shell in /etc/passwd with the number of accounts using it, count first: sort puts equal lines side by side, which `uniq -c` needs to count them. `| sort -rn` puts the biggest first.
+
+**Read the command:** `sudo awk '{print $9}' /var/log/apache2/access.log | sort | uniq -c | sort -rn`
 
 | Part | Meaning |
 |---|---|
@@ -294,6 +313,9 @@ Safety: read-only
 
 **In one line:** `wc` counts lines, words and bytes; `wc -l` at the end of a filter turns any listing into one number you can compare.
 
+**Start with:** `wc -l /etc/passwd`
+The number of lines, then the file name: one line per account. `wc -l < FILE` prints the number alone; after a pipe, `… | wc -l` counts whatever the filter kept.
+
 **Read the command:** `ss -Htn state established '( sport = :443 )' | wc -l`
 
 | Part | Meaning |
@@ -318,6 +340,9 @@ Instead of: —
 Safety: read-only
 
 **In one line:** `cut` keeps chosen fields of each line, split on one delimiter character (or chosen character positions); `tr` replaces, squeezes or deletes single characters in a stream.
+
+**Start with:** `cut -d: -f1 /etc/passwd`
+Field 1 of each line, split on `:`: one user name per line. `-d` sets the delimiter, a single character; `-f` picks the fields (`-f1,7` for two).
 
 **Read the command:** `tr '\0' ' ' < /proc/2210/cmdline; echo`
 
@@ -354,6 +379,9 @@ Safety: read-only without `-i` · changes state: `-i` rewrites the file in place
 
 **In one line:** `sed` edits a stream line by line: print only a range (`-n '…p'`) or substitute text (`s/old/new/`); with `-i` it writes back into the file, a config change you can review and repeat.
 
+**Start with:** `sudo sed 's/^PORT=3000$/PORT=3001/' /opt/api/.env`
+A preview: the whole file as it would read after the edit, on screen; the file is untouched. Only the PORT line should differ; then the Read line writes it back.
+
 **Read the command:** `sudo sed -i.bak 's/^PORT=3000$/PORT=3001/' /opt/api/.env`
 
 | Part | Meaning |
@@ -380,7 +408,7 @@ One changed line is what you meant; dozens mean the pattern matched more than yo
 
 **Trap:** `-i` writes a **new file** and renames it over the old: a symlink becomes a regular file (GNU sed: `--follow-symlinks`), and a file bind-mounted into a container keeps its old content until the container restarts. Without a suffix there is no backup: preview without `-i` first.
 
-**Next step:** preview right → `-i.bak`, `diff -u`, config test (`apache2ctl configtest`, `nginx -t`), then reload. Range runs to the end → the end pattern never matched. YAML or JSON → `yq` or `jq`, not a regex.
+**Next step:** preview right → `-i.bak`, `diff -u`, config test (`sudo apache2ctl configtest`, `sudo nginx -t`), then reload. Range runs to the end → the end pattern never matched. YAML or JSON → `yq` or `jq`, not a regex.
 
 ### jq / yq — pick values out of JSON (and YAML) by their path
 Match: jq, yq
@@ -388,6 +416,9 @@ Instead of: grep on JSON
 Safety: read-only · acme.json is root-only (mode 600) and holds private keys: never paste it
 
 **In one line:** `jq` parses JSON and prints exactly the values you name by path (`.key.sub[]`), keeps the items you `select()`, and reshapes them into lines or tables; `yq` does the same for YAML.
+
+**Start with:** `jq . config.json`
+The file pretty-printed, one key per line: if it prints, it is valid JSON; a `parse error` names line and column. Debian 12 and Alpine lack jq: `sudo apt install jq`, `doas apk add jq`.
 
 **Read the command:** `sudo jq -r '.letsencrypt.Certificates[].domain.main' /etc/dokploy/traefik/dynamic/acme.json`
 
@@ -425,6 +456,9 @@ Safety: read-only · the decoded output is the secret itself: keep it out of tic
 
 **In one line:** base64 writes any bytes as letters, digits, `+`, `/` and `=`, so certificates and secrets survive JSON and YAML; `base64 -d` turns them back and shows what a pod really receives.
 
+**Start with:** `echo 'aGVsbG8=' | base64 -d`
+Prints `hello` with the prompt stuck to it: the encoded value held no newline. The reverse, `printf '%s' hello | base64`, encodes without the newline `echo` would add.
+
 **Read the command:** `kubectl get secret mysecret -n app -o jsonpath='{.data.password}' | base64 -d`
 
 | Part | Meaning |
@@ -458,6 +492,9 @@ Safety: read-only
 
 **In one line:** three formatters for the end of a pipe: `numfmt` turns byte counts into `4.0G`, `column -t` aligns fields into a table, and `paste -sd,` joins many lines into one.
 
+**Start with:** `numfmt --to=iec 4294967296`
+The byte count in powers of 1024: 4 GiB prints as `4.0G`. The others: `mount | column -t` aligns a table, `seq 1 5 | paste -sd, -` joins lines with commas.
+
 **Read the command:** `sudo find /var -xdev -type f -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -5 | numfmt --field=1 --to=iec`
 
 | Part | Meaning |
@@ -480,9 +517,9 @@ The biggest files under `/var`, readable at a glance: the L0 exit-test question 
 
 **Why it is effective:** the data was already there; these make it readable and paste-able into a ticket, and `paste -sd,` builds the comma lists that options and SQL `IN (…)` expect.
 
-**Trap:** `column` reads all input before printing, so it cannot follow a live stream, and a separator inside a value (a comma in a quoted CSV field) breaks the alignment. `paste -d ', '` uses comma and space in turn, not as one two-character separator. numfmt stops at a non-number such as a header unless you add `--header`.
+**Trap:** `column` reads all input before printing, so it cannot follow a live stream, and a separator inside a value (a comma in a quoted CSV field) breaks the alignment. `paste -d ', '` uses comma and space in turn, not as one two-character separator. numfmt stops at a non-number such as a header unless you add `--header`. Alpine: BusyBox find has no `-printf`, and numfmt and column are packages: `doas apk add findutils coreutils util-linux-misc`.
 
-**Next step:** directories instead of files → `du -xh --max-depth=1 /var | sort -rh`. Filter rows first → `awk`, then `column -t`. Related: `fold -s -w 100` wraps long lines at 100 characters, breaking at spaces.
+**Next step:** directories instead of files → `sudo du -xh -d 1 /var | sort -rh`. Filter rows first → `awk`, then `column -t`. Related: `fold -s -w 100` wraps long lines at 100 characters, breaking at spaces.
 
 ### find — which files are big, old, new, or owned by the wrong user?
 Match: find
@@ -490,6 +527,9 @@ Instead of: ls -R
 Safety: read-only · changes state: `-delete` and `-exec rm` remove every match at once, and `-delete` must come last
 
 **In one line:** `find` walks a tree and selects files by type, size, age, name, owner or permissions: "what filled the disk?" and "what changed in the last hour?".
+
+**Start with:** `find /etc -name '*.conf'`
+Every file under /etc whose name ends in `.conf`, one path per line; quote the pattern so your shell leaves the `*` alone. `Permission denied` lines are directories you may not read.
 
 **Read the command:** `sudo find / -xdev -type f -size +1G`
 
@@ -512,13 +552,13 @@ Safety: read-only · changes state: `-delete` and `-exec rm` remove every match 
 
 Every file over 1 GiB on the root filesystem: a dump in `overlay2/…/diff` was written inside a container, not a volume; journal files mean the journal's size limit; a forgotten backup is the classic.
 
-**Why it is effective:** `df` says the disk is full and `du` which directory; find names the files and filters by age in one pass, and `find /etc -xdev -type f -mmin -60` answers "what changed in the last hour?" after an incident.
+**Why it is effective:** `df` says the disk is full and `du` which directory; find names the files and filters by age in one pass, and `sudo find /etc -xdev -type f -mmin -60` answers "what changed in the last hour?" after an incident.
 
 **Compared with `ls -R`:** it lists everything with no size or age filter, and walks into `/proc` and network mounts.
 
-**Trap:** ages count whole days with the fraction dropped: `-mtime +30` means at least 31 days. Sizes round up, so `-size -1G` matches only empty files. `-delete` before the tests deletes everything. A deleted file still held open frees nothing (`lsof +L1`).
+**Trap:** ages count whole days with the fraction dropped: `-mtime +30` means at least 31 days. Sizes round up, so `-size -1G` matches only empty files. `-delete` before the tests deletes everything. A deleted file still held open frees nothing (`sudo lsof +L1`). Alpine: BusyBox find takes `-size` only in `c` and `k` (`+1048576k` is 1 GiB) and has no `-printf` or `-newermt`: `doas apk add findutils`.
 
-**Next step:** big file → who writes it (`lsof FILE`), then rotate or remove it in a change. Nothing big but `/` full → `du -xh --max-depth=1 /`, `df -i`, `lsof +L1`. New setuid file → a security finding: `diff` against your baseline.
+**Next step:** big file → who writes it (`sudo lsof FILE`), then rotate or remove it in a change. Nothing big but `/` full → `sudo du -xh -d 1 /`, `df -i`, `sudo lsof +L1`. New setuid file → a security finding: `diff` against your baseline.
 
 ### ls — what is in this directory, newest first, with owner and mode
 Match: ls
@@ -527,7 +567,10 @@ Safety: read-only · root-only directories and other users' `/proc/PID/fd` need 
 
 **In one line:** `ls -l` shows each entry's type, permissions, owner, group, size and modification time; `-t` sorts newest first, which shows the log being written right now.
 
-**Read the command:** `ls -lt --time-style=long-iso /var/log/apache2/ | head -20`
+**Start with:** `ls -l /var/log`
+One line per entry: type and mode, links, owner, group, size, modification time, name; a leading `d` is a directory. Add `-t` for newest first, `-h` for sizes in K, M, G.
+
+**Read the command:** `sudo ls -lt --time-style=long-iso /var/log/apache2/ | head -20`
 
 | Part | Meaning |
 |---|---|
@@ -535,7 +578,7 @@ Safety: read-only · root-only directories and other users' `/proc/PID/fd` need 
 | `-t` · `-tr` | newest modification first · oldest first, for time-ordered loops |
 | `--time-style=long-iso` | `2026-10-03 09:41` for every file, old or new |
 | `-d` · `-h` · `-a` | the directory itself (`ls -ld /var/www`) · sizes like `1.7G` · dot files too |
-| `ls -l /proc/1201/fd` | a process's open files: each fd links to its file, socket or pipe |
+| `sudo ls -l /proc/1201/fd` | a process's open files: each fd links to its file, socket or pipe |
 
 **What the output tells you:**
 
@@ -550,9 +593,9 @@ total 25496
 
 **Why it is effective:** time order answers "which log is live?" and "what changed last?" at a glance, and mode and owner explain most `Permission denied` errors before you touch anything.
 
-**Trap:** the time is the **modification** time: reading does not change it, and a directory's time moves only when entries are added, removed or renamed. Sizes are apparent: a sparse VM image shows 100G while using 3G (`du -h`). Never loop over `ls` output (ShellCheck SC2045): use a glob.
+**Trap:** the time is the **modification** time: reading does not change it, and a directory's time moves only when entries are added, removed or renamed. Sizes are apparent: a sparse VM image shows 100G while using 3G (`du -h`). Never loop over `ls` output (ShellCheck SC2045): use a glob. Alpine: BusyBox ls has no `--time-style`; `ls -lt --full-time` prints full dates.
 
-**Next step:** permissions → `stat -c '%A %U:%G %n' FILE`, `namei -l PATH`. Who writes a file → `lsof FILE`. Space → `du -sh`, `find -size`.
+**Next step:** permissions → `stat -c '%A %U:%G %n' FILE`, `namei -l PATH`. Who writes a file → `sudo lsof FILE`. Space → `du -sh`, `find -size`.
 
 ### stat / readlink — exact owner, mode and times; where a link or a process really points
 Match: stat, readlink
@@ -560,6 +603,9 @@ Instead of: ls -l
 Safety: read-only · the `/proc/PID` links of other users' processes need sudo
 
 **In one line:** `stat` prints a file's facts (owner, octal mode, size, timestamps) in the format you choose; `readlink` resolves a symlink, including a process's binary (`/proc/PID/exe`) and working directory (`/proc/PID/cwd`).
+
+**Start with:** `stat /etc/hosts`
+Everything about one file: Size, the mode in octal and as letters (Access), owner (Uid, Gid), then the Access, Modify and Change times; Modify is the content's last change.
 
 **Read the command:** `stat -c '%U:%G %y %n' /var/www/* /opt/api`
 
@@ -569,7 +615,7 @@ Safety: read-only · the `/proc/PID` links of other users' processes need sudo
 | `%U:%G` | owner and group names (`%u:%g`: numeric IDs, what a container or NFS sees) |
 | `%y` · `%a` · `%A` | last modification, to the nanosecond · mode in octal (`640`) · as `ls` shows it |
 | `stat -fc %T /sys/fs/cgroup` | `-f` = the filesystem: `cgroup2fs` means cgroup v2, `tmpfs` v1 |
-| `readlink /proc/2210/exe` · `readlink -f /etc/resolv.conf` | a process's binary · follow every link to the final file |
+| `sudo readlink /proc/2210/exe` · `readlink -f /etc/resolv.conf` | a process's binary · follow every link to the final file |
 
 **What the output tells you:**
 
@@ -633,23 +679,26 @@ Safety: changes state: creates or overwrites every file it is given (`-a` append
 
 **In one line:** `tee` copies its input to stdout **and** into files; as `sudo tee FILE` the writing runs as root, which a shell redirect after `sudo` does not.
 
+**Start with:** `df -h | tee disk.txt`
+df's table on screen, and the same lines in disk.txt in this directory, overwritten if it exists (`-a` appends). `cat disk.txt` shows the copy.
+
 **Read the command:** `sudo ss -tulpn | sudo tee /root/listeners-before-$(date +%F).txt >/dev/null`
 
 | Part | Meaning |
 |---|---|
-| `sudo ss -tulpn` | the evidence: every listener with its process |
+| `sudo ss -tulpn` | the evidence: every TCP and UDP (`-tu`) listener (`-l`), numeric (`-n`), with its process (`-p`) |
 | `sudo tee FILE` | tee, fed by the pipe, runs as root, so it may write into `/root` |
 | `$(date +%F)` | today's date in the name: `listeners-before-2026-10-03.txt` |
 | `>/dev/null` · `-a` | do not echo it to the terminal · append instead of overwrite |
 | `2>&1` before the pipe | capture errors too: `bash install.sh 2>&1` into `tee install.log` keeps the whole run |
 
-**What the output tells you:** nothing on screen; `sudo ls -l /root/listeners-before-*` shows the file. After the change, capture again into an `-after` file and compare with `diff -u`.
+**What the output tells you:** nothing on screen; `sudo ls -l /root` shows the file (not `/root/listeners-*`: your own shell cannot read /root to expand the `*`). After the change, capture again into an `-after` file and compare with `diff -u`.
 
 **Why it is effective:** you see the output and keep a dated, root-owned copy in one step: how the handbook records the "before" state of every change.
 
 **Compared with `sudo cmd > FILE`:** it works only where your own user may write: your shell opens the `>` before sudo starts, so in `/root` or `/etc` it fails with `Permission denied` (`sudo echo x > /etc/file` too). `sudo sh -c 'cmd > FILE'` works, but its extra quoting is easy to break.
 
-**Trap:** without `-a`, tee empties the file first: one line piped into `sudo tee /etc/hosts` leaves a one-line hosts file. A pipeline returns tee's status, so `bash install.sh 2>&1 | tee log && next-step` continues after a failed install unless `set -o pipefail` (or check `${PIPESTATUS[0]}`).
+**Trap:** without `-a`, tee empties the file first: one line piped into `sudo tee /etc/hosts` leaves a one-line hosts file. A pipeline returns tee's status, so `bash install.sh 2>&1 | tee log && next-step` continues after a failed install unless `set -o pipefail` (or, in bash, check `${PIPESTATUS[0]}`).
 
 **Next step:** installer failed under tee → read its log from the first error. Before and after differ → explain every line. Saved `environ` or `docker inspect` output → keep it root-only: it can hold secrets.
 
@@ -684,7 +733,7 @@ Safety: read-only
 
 `@@ -1,4 +1,5 @@`: from line 1, four old lines became five. One added line is the change you meant; anything else needs explaining before a reload. Exit status: 0 = same, 1 = different, 2 = trouble.
 
-**Why it is effective:** a five-line edit in a 300-line config is reviewed in seconds, and a saved baseline (`find / -xdev -perm -4000 -type f | sort > suid-baseline.txt`) turns "anything new?" into output cron can mail.
+**Why it is effective:** a five-line edit in a 300-line config is reviewed in seconds, and a saved baseline (`sudo find / -xdev -perm -4000 -type f | sort > suid-baseline.txt`) turns "anything new?" into output cron can mail.
 
 **Compared with comparing by eye:** two terminals side by side work for a few lines; a changed character, a trailing space or a tab never shows.
 
@@ -699,12 +748,15 @@ Safety: read-only · the `> SHA256SUMS` redirect writes the list file
 
 **In one line:** `sha256sum` prints a SHA-256 fingerprint per file; the same fingerprint later proves that not one bit changed, and `-c` re-checks a whole list.
 
-**Read the command:** `sudo sh -c "cd $B && sha256sum * > SHA256SUMS"`
+**Start with:** `sha256sum /etc/passwd`
+64 hex characters, two spaces, the file name. The same 64 characters later, or on another copy, mean the same bytes; any change gives a completely different hash.
+
+**Read the command:** `sudo sh -c 'cd /var/backups/case-web01 && sha256sum * > SHA256SUMS'`
 
 | Part | Meaning |
 |---|---|
-| `sudo sh -c "…"` | the whole line, redirect included, runs in a root shell (the backup directory is root-only) |
-| `cd $B && sha256sum *` | enter the backup directory so the list holds bare names; per file: 64 hex characters, two spaces, the name |
+| `sudo sh -c '…'` | the whole line, redirect included, runs in a root shell (the backup directory is root-only) |
+| `cd … && sha256sum *` | enter the backup directory so the list holds bare names; per file: 64 hex characters, two spaces, the name |
 | `> SHA256SUMS` | keep the list beside the files, and copy both off the host |
 | `sha256sum -c SHA256SUMS` | later, or on the backup server: recompute and compare every file |
 | `sha256sum dokploy-install.sh` | record exactly which installer you reviewed and ran |
@@ -736,20 +788,23 @@ Safety: read-only for the source when creating or listing · changes state: `-x`
 
 **In one line:** `tar` packs a tree, owners, modes, timestamps and symlinks included, into one archive (usually gzip-compressed) that you can list, checksum, copy off the host and unpack exactly where it came from.
 
-**Read the command:** `sudo tar -czpf "$B/etc-apache2.tgz" -C / etc/apache2`
+**Start with:** `tar -czf profile-d.tgz /etc/profile.d`
+Writes profile-d.tgz in this directory; it prints nothing, or a notice that it dropped the leading `/` so the paths unpack relative. `tar -tzf profile-d.tgz` lists what went in.
+
+**Read the command:** `sudo tar -czpf /var/backups/case-web01/etc-apache2.tgz -C / etc/apache2`
 
 | Part | Meaning |
 |---|---|
 | `-c` · `-z` · `-p` | create · gzip it (`-J` xz, `--zstd`) · on extract, apply the stored permissions exactly |
-| `-f "$B/etc-apache2.tgz"` | the archive file (without `-f`, Ubuntu's tar uses stdin/stdout: `docker save IMAGE` into `tar tv`) |
+| `-f …/etc-apache2.tgz` | the archive file (without `-f`, Ubuntu's tar uses stdin/stdout: `docker save IMAGE` into `tar tv`) |
 | `-C / etc/apache2` | change to `/` first, then store the **relative** path `etc/apache2/…` |
 | `tar -tzf FILE` | list without unpacking: proof the archive is readable |
-| `tar -xzpf FILE -C /` | **extract**: put the tree back under `/`, overwriting what is there |
+| `sudo tar -xzpf FILE -C /` | **extract**: put the tree back under `/`, overwriting what is there |
 
 **What the output tells you:**
 
 ```
-$ sudo tar -tzf "$B/etc-apache2.tgz" | head -n 3
+$ sudo tar -tzf /var/backups/case-web01/etc-apache2.tgz | head -n 3
 etc/apache2/
 etc/apache2/sites-available/
 etc/apache2/sites-available/api.example.com-le-ssl.conf
@@ -761,9 +816,9 @@ No leading `/`: the archive unpacks relative to whatever `-C` names, so you can 
 
 **Compared with `cp -r`:** `cp -a` next to the original suits a quick rollback on the same host; plain `cp -r` gives the copies your ownership and new timestamps, and a directory of copies is harder to move and verify than one archive.
 
-**Trap:** `-x` overwrites without asking and leaves files added since the backup. With absolute paths GNU tar strips the leading `/` (with a warning) and a restore lands relative to your current directory: use `-C /`. A live database directory archives inconsistently: dump it instead. A listing proves readable, not complete.
+**Trap:** `-x` overwrites without asking and leaves files added since the backup. With absolute paths GNU tar strips the leading `/` (with a warning) and a restore lands relative to your current directory: use `-C /`. A live database directory archives inconsistently: dump it instead. A listing proves readable, not complete. Alpine: BusyBox tar has no `--zstd`.
 
-**Next step:** archive made → `sha256sum`, then copy it off the host (`rsync`). Restore → extract into a scratch directory, `diff -r` against the live tree, then extract for real.
+**Next step:** archive made → `sha256sum`, then copy it off the host (`rsync`). Restore → first into a scratch directory (`mkdir /tmp/restore && sudo tar -xzpf FILE -C /tmp/restore`), `sudo diff -r /tmp/restore/etc/apache2 /etc/apache2`, then for real.
 
 ### gzip / gunzip — compress a stream as it is written, restore without unpacking to disk
 Match: gzip, gunzip
@@ -772,13 +827,16 @@ Safety: changes state: `gzip FILE` replaces FILE with FILE.gz and `gunzip FILE.g
 
 **In one line:** `gzip` compresses a file or a stream (SQL dumps and logs often shrink 5–10×); in a pipe it compresses a backup as it is written, and `gunzip -c` feeds it back without storing the uncompressed copy.
 
-**Read the command:** `sudo mysqldump --single-transaction --routines --events --all-databases | gzip | sudo tee "$B/mysql-all.sql.gz" >/dev/null`
+**Start with:** `gzip -k big.log`
+Writes big.log.gz beside big.log and keeps the original (`-k`); without `-k` gzip replaces the file. `ls -l big.log*` compares the two sizes.
+
+**Read the command:** `sudo mysqldump --single-transaction --routines --events --all-databases | gzip | sudo tee /var/backups/case-web01/mysql-all.sql.gz >/dev/null`
 
 | Part | Meaning |
 |---|---|
 | `mysqldump --single-transaction --routines --events --all-databases` | every database as SQL from one consistent InnoDB snapshot, with procedures and events |
 | `gzip` in the middle | compress the stream as it passes: no uncompressed dump on disk |
-| `sudo tee "$B/…" >/dev/null` | write into the root-only backup directory (see `tee`) |
+| `sudo tee FILE >/dev/null` | write into the root-only backup directory (see `tee`) |
 | `gunzip -c FILE.sql.gz` | decompress to stdout and keep the `.gz`: pipe into `mysql` or `psql` to restore |
 | `gzip -t` · `gzip -k` | test integrity (silent, exit 0 when intact) · compress but keep the original |
 
@@ -797,7 +855,7 @@ mysqldump writes `Dump completed` last: if it is missing, the dump stopped part-
 
 **Compared with `gunzip FILE.gz`:** it writes the full uncompressed file (possibly tens of GB) and deletes the `.gz`, so your only backup copy changes form.
 
-**Trap:** `mysqldump … | gzip > FILE` succeeds even when mysqldump fails: a pipeline returns the last command's status, leaving a small, valid `.gz` of half a dump. Use `set -o pipefail` and check the last line. `gzip -l` misreports sizes from 4 GiB up.
+**Trap:** `sudo mysqldump … | gzip > FILE` succeeds even when mysqldump fails: a pipeline returns the last command's status, leaving a small, valid `.gz` of half a dump. Use `set -o pipefail` and check the last line. `gzip -l` misreports sizes from 4 GiB up.
 
 **Next step:** every backup → `gzip -t`, the last line, `sha256sum`, and regular test restores into a scratch database. Slow on big dumps → `pigz` or `zstd -T0`.
 
@@ -807,6 +865,9 @@ Instead of: scp, cp -r
 Safety: changes state: writes the destination, and `--delete` removes destination files missing from the source · `-n` changes nothing
 
 **In one line:** `rsync` copies locally or over SSH, sends only what differs, keeps permissions, times and links, resumes interrupted transfers, and shows what it would do before doing it.
+
+**Start with:** `rsync -avn dir/ user@host:/path/`
+A dry run (`-n`): the files it would copy, then a summary ending in `(DRY RUN)`; nothing is written. `-a` keeps modes and times, `-v` lists files. Drop `-n` to copy.
 
 **Read the command:** `rsync -avzn dir/ user@host:/path/`
 
@@ -837,7 +898,7 @@ Two files differ from the target, and `(DRY RUN)` confirms nothing was written.
 
 **Compared with `scp`:** fine for one small file; it re-sends everything every time, cannot resume and has no dry run.
 
-**Trap:** the trailing slash decides where files land: `dir/` and `dir` differ by one level. `--delete` with a wrong path empties the destination: run it with `-n` first. Over SSH one CPU core does all the encryption, which is why the handbook tries `-e 'ssh -c aes128-gcm@openssh.com -o Compression=no'` on fast links.
+**Trap:** the trailing slash decides where files land: `dir/` and `dir` differ by one level. `--delete` with a wrong path empties the destination: run it with `-n` first. Over SSH one CPU core does all the encryption, which is why the handbook tries `-e 'ssh -c aes128-gcm@openssh.com -o Compression=no'` on fast links. rsync must be installed on both ends: `sudo apt install rsync` on Debian 12, `doas apk add rsync` on Alpine.
 
 **Next step:** slow → measure the network alone (`iperf3`) and the disks (`iostat -xz 1`). Done → compare `sha256sum` on both sides for critical files. Regular backups → restic or borg.
 
@@ -847,6 +908,9 @@ Instead of: —
 Safety: read-only for printing · changes state: `date -s` sets the system clock at once (root)
 
 **In one line:** `date` prints the time in any format and converts between dates and Unix epoch seconds: it stamps backups and evidence files, builds time windows for APIs, and shows the box's time zone.
+
+**Start with:** `date`
+The time now in the server's zone, with the zone's name; `date -u` prints the same instant in UTC. A clock minutes off breaks TLS, tokens and log order.
 
 **Read the command:** `date -d '1 hour ago' +%s`
 
@@ -868,13 +932,13 @@ $ date -d '1 hour ago' +%s
 1791018852
 ```
 
-One instant in the server's zone (+05:30) and in UTC. Logs, `journalctl --since`, cron and cloud consoles may each use another zone; compare timestamps without the offset and events land hours apart. Epoch seconds have no zone, which is why APIs want them.
+One instant in the server's zone (+05:30) and in UTC. Logs, the journal, cron and cloud consoles may each use another zone; compare timestamps without the offset and events land hours apart. Epoch seconds have no zone, which is why APIs want them.
 
 **Why it is effective:** sortable stamps (`%F`) make `ls` order time order, so the right backup is picked under stress, and relative times build API windows without arithmetic.
 
-**Trap:** `%M` is minutes and `%m` the month: `+%Y%M%d` is a classic bug. `-d` is GNU only (macOS uses `-v`/`-j`). date shows the clock's value, not whether it is synchronised. `date -s` on a box with NTP gets pulled back, and the jump confuses TLS, TOTP, cron and log order.
+**Trap:** `%M` is minutes and `%m` the month: `+%Y%M%d` is a classic bug. Relative `-d` strings are GNU only (macOS uses `-v`/`-j`). Alpine: BusyBox date takes absolute times only: `date -d @$(( $(date +%s) - 3600 )) +%s` is an hour ago. date shows the clock's value, not whether it is synchronised. `date -s` on a box with NTP gets pulled back, and the jump confuses TLS, TOTP, cron and log order.
 
-**Next step:** clock wrong → `timedatectl`, `chronyc tracking`. Zones differ between logs → work in UTC (`date -u`, `journalctl --utc`). Epoch in a log → `date -d @1791018852`.
+**Next step:** clock wrong → `timedatectl`, `chronyc tracking`. Zones differ between logs → work in UTC (`date -u`, `sudo journalctl --utc`). Epoch in a log → `date -d @1791018852`.
 
 ### mktemp / basename — safe temporary files and clean file names in scripts
 Match: mktemp, basename
@@ -883,20 +947,23 @@ Safety: `mktemp` creates a file (mode 600) or a directory (mode 700): remove it 
 
 **In one line:** `mktemp` creates a file or directory with an unpredictable name and prints its path, so runs never collide; `basename` strips the directory (and optionally a suffix) from a path.
 
-**Read the command:** `mktemp /var/lib/node_exporter/textfile/backup.prom.XXXX`
+**Start with:** `mktemp`
+Prints the path of a new empty file under /tmp that only you can read (mode 600); `mktemp -d` makes a directory. In a script keep the path: `tmp=$(mktemp)`.
+
+**Read the command:** `sudo mktemp /var/lib/node_exporter/textfile/backup.prom.XXXXXX`
 
 | Part | Meaning |
 |---|---|
 | `/var/lib/node_exporter/textfile/` | create it in the target directory, so the final `mv` is an atomic rename |
-| `backup.prom.XXXX` | the `X`s become random characters; not ending in `.prom`, the file is ignored by node_exporter meanwhile |
+| `backup.prom.XXXXXX` | the `X`s become random characters; not ending in `.prom`, the file is ignored by node_exporter meanwhile |
 | `tmp=$(mktemp …)` · `mktemp -d` | capture the printed path · a private directory instead |
 | `basename /etc/apache2/conf-available/php*-fpm.conf .conf` | drop the directory and the `.conf` suffix: `php8.3-fpm` |
 
 **What the output tells you:**
 
 ```
-$ mktemp /var/lib/node_exporter/textfile/backup.prom.XXXX
-/var/lib/node_exporter/textfile/backup.prom.k3Qz
+$ sudo mktemp /var/lib/node_exporter/textfile/backup.prom.XXXXXX
+/var/lib/node_exporter/textfile/backup.prom.k3Qz8w
 $ basename /etc/apache2/conf-available/php*-fpm.conf .conf
 php8.3-fpm
 ```
@@ -907,7 +974,7 @@ An empty file the script owns: write the metrics, then `mv "$tmp" …/backup.pro
 
 **Compared with a fixed name:** `/tmp/backup.tmp` works until two runs overlap or someone else creates that name first.
 
-**Trap:** mktemp files are mode 600: `chmod 644` before the `mv` when another account (node_exporter runs as its own user) must read the result. Temp files outlive a crashed script unless `trap 'rm -f "$tmp"' EXIT` removes them. If the glob matches two PHP versions, basename fails with `extra operand`.
+**Trap:** mktemp files are mode 600: `chmod 644` before the `mv` when another account (node_exporter runs as its own user) must read the result. Temp files outlive a crashed script unless `trap 'rm -f "$tmp"' EXIT` removes them. If the glob matches two PHP versions, basename fails with `extra operand`. Alpine: BusyBox mktemp needs six `X`; fewer fail.
 
 **Next step:** scheduled script → `flock` against overlapping runs, and `shellcheck` before deploying it. Metric missing → check the file's name and mode, and `node_textfile_scrape_error`.
 

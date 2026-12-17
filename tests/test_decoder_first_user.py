@@ -33,7 +33,8 @@ cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
 GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
                              "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
-                             "disk-and-storage.md", "services-logs-boot.md"]
+                             "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
+                             "shell-basics.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -179,9 +180,33 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                                                "Alpine (the card's Start line)",
     ("services-logs-boot.md", "systemd-detect-virt / dmidecode / lspci / sensors / ipmitool"):
         "availability.tsv: no systemd-detect-virt on Alpine (the card's Start line)",
+    ("text-and-files.md", "zgrep / zcat"): "facts.md (C F3): BusyBox zcat -f rejects plain files; zgrep is the package "
+                                           "gzip",
+    ("text-and-files.md", "less"): "C F8 and facts.md: BusyBox less has no +F or +G (it opens them as file names)",
+    ("text-and-files.md", "jq / yq"): "C F10 and availability.tsv: jq is a package on Debian 12 and Alpine (the Start "
+                                      "line)",
+    ("text-and-files.md", "column / paste / numfmt"): "C F12 and facts.md: BusyBox find has no -printf; numfmt and "
+                                                      "column are packages on Alpine",
+    ("text-and-files.md", "find"): "C F13 and facts.md: BusyBox find -size knows only c and k, no -printf or -newermt",
+    ("text-and-files.md", "ls"): "C F14 and facts.md: BusyBox ls has no --time-style; --full-time works",
+    ("text-and-files.md", "tar"): "C F18 and facts.md: BusyBox tar has no --zstd",
+    ("text-and-files.md", "rsync"): "C F20 and availability.tsv: rsync is a package on Debian 12 and Alpine",
+    ("text-and-files.md", "date"): "C F21 and facts.md: BusyBox date -d takes absolute times only (@EPOCH works)",
+    ("text-and-files.md", "mktemp / basename"): "C F22 and facts.md: BusyBox mktemp needs six X",
+    ("shell-basics.md", "cd / pwd / type / which / history"): "Task 9 dispatch (Ruling 9): Alpine's shell is BusyBox "
+                                                              "ash; its type may lack -a (not VM-checked)",
+    ("shell-basics.md", "set -euo pipefail / trap / exit"): "C F29 and Ruling 9: -E and the ERR trap are bash; dash "
+                                                            "and BusyBox ash may lack pipefail (not VM-checked)",
+    ("shell-basics.md", "python3"): "availability.tsv: python3 is a package on Alpine (the card's Start and Read lines)",
+    ("shell-basics.md", "bash / sh"): "availability.tsv (C F30): bash is the package bash on Alpine; sh is BusyBox ash",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
-VARIABLE_STANDS: dict[tuple[str, str], str] = {}
+VARIABLE_STANDS: dict[tuple[str, str], str] = {
+    ("shell-basics.md", '"$PW"'): "the Prefer row teaches this variable: `read -rs PW` stores the typed password in "
+                                  "PW, the row shows how to use it and `unset PW`; a literal would leak the secret",
+    ("shell-basics.md", 'rm -rf -- "${DIR:?}"/*'): "the Prefer row teaches the ${VAR:?} guard on a variable path; a "
+                                                   "literal path would drop the lesson and make it a concrete rm -rf",
+}
 
 CARDS_DIR = ROOT / "commands"          # a test may point this at a scratch copy
 HEADINGS_FIXTURE = ROOT / "tests" / "fixtures" / "decoder_card_headings.json"
@@ -247,6 +272,9 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("adduser", "groupadd", "runuser", "sss_cache"), "accounts"),
     **dict.fromkeys(("auditctl", "augenrules", "aureport", "setenforce", "semanage", "aa-complain", "aa-enforce",
                      "apparmor_parser"), "audit and MAC"),
+    # text and shell tools (batch 9): no head is root-only; root depends on the path or owner, so by hand: grep, zcat,
+    # zgrep, awk, ls, find, multitail on /var/log; tee, sed -i, install, mv, cp, ln, mktemp, tar -x into /etc or /root;
+    # chown to another user; readlink and ls on another user's /proc/PID.
 }
 ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.", "mkfs")  # iptables-save, ip6tables -S, fsck.ext4, mkfs.xfs
 SWAPON_READ = {"--show", "-s", "--summary", "--noheadings", "--bytes", "--raw"}    # list the active areas only
