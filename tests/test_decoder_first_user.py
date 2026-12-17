@@ -40,6 +40,8 @@ ROW_STANDS: dict[tuple[str, str], str] = {}
 ALLOWED_SUDO: dict[tuple[str, str], str] = {}
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {}
+# (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
+VARIABLE_STANDS: dict[tuple[str, str], str] = {}
 
 CARDS_DIR = ROOT / "commands"          # a test may point this at a scratch copy
 HEADINGS_FIXTURE = ROOT / "tests" / "fixtures" / "decoder_card_headings.json"
@@ -56,7 +58,8 @@ PG_TOOLS = {"psql", "pg_dump", "pg_restore", "pg_basebackup", "pg_ctlcluster", "
 PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager"}
 PROXMOX_NOTE = "root on the Proxmox node"
 DOCKER_NOTE = "docker group"
-SHELL_VARS_OK = {"HOME", "USER", "PATH", "PWD"}
+# well-known environment variables, never playbook placeholders (a set, not VARIABLE_STANDS: one entry per use would be noise)
+SHELL_VARS_OK = {"HOME", "USER", "PATH", "PWD", "SHELL", "EDITOR", "KUBECONFIG", "LASTEXITCODE"}
 AWK_VARS = {"NF", "NR", "FNR"}        # `awk '{print $NF}'`: awk fields, not shell variables
 VAR_RE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
 SEPARATOR_RE = re.compile(r"\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?")
@@ -508,6 +511,34 @@ def row_findings(name: str, text: str = None) -> list[tuple[int, str, str, str]]
     return [r for r in prefer_rows(name, text) if weight(r[2], name) == 0 and weight(r[3], name) >= 2]
 
 
+def variable_findings(name: str, text: str = None, stands=None) -> list[tuple[int, str, str, str, list]]:
+    """(line, kind, card, command, [placeholder names]) for Start/Read/Prefer-to commands with a playbook variable,
+    minus the places in VARIABLE_STANDS (or `stands`)."""
+    stands = VARIABLE_STANDS if stands is None else stands
+    out = []
+    for n, kind, card, cmd in places(name, text):
+        if kind not in ("start", "read", "prefer-to") or (name, cmd) in stands:
+            continue
+        bad = [v for v in VAR_RE.findall(cmd) if re.search(r"[A-Z]", v) and not re.search(r"[a-z]", v)
+               and v not in SHELL_VARS_OK | AWK_VARS]
+        if bad:
+            out.append((n, kind, card, cmd, bad))
+    return out
+
+
+def stand_problems(stands, guarded_cards, text: str = None) -> list[str]:
+    """What is wrong with a VARIABLE_STANDS-style dict: empty reason, unguarded file, stale entry."""
+    errs = []
+    for (name, cmd), reason in stands.items():
+        if not reason.strip():
+            errs.append(f"{name}: {cmd}: a VARIABLE_STANDS entry needs its reason")
+        if name not in guarded_cards:
+            errs.append(f"{name}: {cmd}: VARIABLE_STANDS names a file the rules do not check")
+        elif cmd not in {f[3] for f in variable_findings(name, text, stands={})}:
+            errs.append(f"{name}: {cmd}: stale: the variable rule no longer reports this command (remove the entry)")
+    return errs
+
+
 def missing_starts(name: str, text: str = None) -> list[tuple[int, str, str]]:
     """(line, card, Read command) for cards whose Read command weighs 2 or more and that have no Start-with pair."""
     ps = places(name, text)
@@ -620,15 +651,10 @@ class Rules(unittest.TestCase):
 
     def test_no_playbook_variables(self):
         for name in guarded():
-            for n, kind, card, cmd in places(name):
-                if kind not in ("start", "read", "prefer-to"):
-                    continue
-                bad = [v for v in VAR_RE.findall(cmd) if re.search(r"[A-Z]", v) and not re.search(r"[a-z]", v)
-                       and v not in SHELL_VARS_OK | AWK_VARS]
-                if bad:
-                    with self.subTest(file=name, line=n):
-                        self.fail(f"{name}:{n} ({kind}, {card or 'intro'}): write a literal example instead of "
-                                  f"{', '.join('$' + v for v in bad)}: {cmd}")
+            for n, kind, card, cmd, bad in variable_findings(name):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n} ({kind}, {card or 'intro'}): write a literal example instead of "
+                              f"{', '.join('$' + v for v in bad)}: {cmd}")
 
     def test_windows_service_tool(self):
         if WINDOWS_FILE not in guarded():
@@ -690,6 +716,9 @@ class Lists(unittest.TestCase):
                 self.assertIn(name, GUARDED_CARDS, "ALLOWED_SUDO names a file the rules do not check")
                 self.assertIn(cmd, {f[3] for f in sudo_findings(name)},
                               "stale: the sudo rule no longer flags this command (remove the entry)")
+        for err in stand_problems(VARIABLE_STANDS, GUARDED_CARDS):
+            with self.subTest(variable_stands=err):
+                self.fail(err)
         for (name, card), finding in ALPINE_CARDS.items():
             with self.subTest(alpine_cards=(name, card)):
                 self.assertTrue(finding.strip(), "an ALPINE_CARDS entry names its audit finding")
@@ -795,6 +824,30 @@ class Reader(unittest.TestCase):
         # root prompt on line 27 covers dmesg; the "$ dmesg" sample prompt on line 31 does not; ufw in the Part table
         self.assertEqual([(n, kind) for n, kind, *_ in root_findings("x.md", PAIR_CARD)],
                          [(18, "part"), (31, "fence")])
+
+    def test_variable_rule(self):
+        def card(read):
+            return f"# T\n\n### t — x\nMatch: t\nSafety: read-only\n\n**In one line:** `t`.\n\n**Read the command:** `{read}`\n"
+        # RED: a playbook placeholder in a Read line
+        found = variable_findings("x.md", card("ssh $B uptime"))
+        self.assertEqual([(f[1], f[3], f[4]) for f in found], [("read", "ssh $B uptime", ["B"])])
+        self.assertEqual(variable_findings("x.md", card("ssh ${HOST:?} uptime"))[0][4], ["HOST"])
+        # GREEN: environment variables that are never placeholders
+        for ok in ("$SHELL", "$KUBECONFIG", "echo $LASTEXITCODE", "echo ${HOME}/x", "$EDITOR f"):
+            self.assertEqual(variable_findings("x.md", card(ok)), [], ok)
+        self.assertEqual(variable_findings("x.md", card("awk '{print $NF}' f")), [])
+        # VARIABLE_STANDS silences exactly its place
+        self.assertEqual(variable_findings("x.md", card("ssh $B uptime"), stands={("x.md", "ssh $B uptime"): "why"}), [])
+        self.assertEqual(len(variable_findings("x.md", card("ssh $B uptime"), stands={("x.md", "other"): "why"})), 1)
+        self.assertEqual(len(variable_findings("y.md", card("ssh $B uptime"), stands={("x.md", "ssh $B uptime"): "why"})), 1)
+
+    def test_variable_stands_list_checks(self):
+        errs = stand_problems({("x.md", "ssh $B uptime"): " "}, ["x.md"], "# T\n")
+        self.assertTrue(any("reason" in e for e in errs))
+        stale = stand_problems({("x.md", "ssh $B uptime"): "why"}, ["x.md"], "# T\n")
+        self.assertTrue(any("stale" in e for e in stale))
+        unguarded = stand_problems({("x.md", "c"): "why"}, [], "# T\n")
+        self.assertTrue(any("do not check" in e for e in unguarded))
 
     def test_weight(self):
         for cmd, want in (("sudo ss -tlnp 'sport = :443'", 2), ("df -h", 1), ("kubectl get pods -A -o wide", 2),
