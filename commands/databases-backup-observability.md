@@ -75,7 +75,7 @@ Your database (here `appdb`) as SQL in `appdb.sql` in the current directory, wri
 | `$(date +%F_%H%M)` | the shell adds a timestamp: `appdb-2026-10-03_1205.dump` |
 | `appdb` | the database |
 | `-h HOST -U labadmin -d postgres -t orders --data-only` | TCP as `labadmin`, database `postgres`, only the rows of `orders` |
-| `sudo -u postgres pg_dumpall --globals-only > globals.sql` | roles and tablespaces as SQL, replayed with psql |
+| `sudo -u postgres pg_dumpall --globals-only > globals.sql` | roles and tablespaces as SQL, replayed with psql; it holds password hashes and you write it with your umask: `chmod 600 globals.sql` |
 
 **What the output tells you:** nothing when it works: exit status 0. A failure:
 
@@ -145,7 +145,7 @@ Safety: read-only on the source (a checkpoint, a replication connection, read lo
 **In one line:** `pg_basebackup` copies the **whole cluster** (every database) over a replication connection, with the WAL written meanwhile, so the copy starts consistently: the base for PITR or a new standby.
 
 **Start with:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P`
-A progress line counting up to `100%`; it may sit at 0 for minutes while the server finishes a spread checkpoint (`-c fast` below skips that wait).
+Make the target's parent first (`sudo install -d -o postgres /srv/basebackup`). Copies the whole cluster: a progress line counting up to `100%`, after a wait of up to minutes for a checkpoint (`-c fast` below skips it).
 
 **Read the command:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P -c fast -v`
 
@@ -195,8 +195,8 @@ Safety: read-only for `pg_lsclusters` · changes state: `pg_ctlcluster` starts, 
 | `promote` | **changes state:** end recovery: this standby becomes a primary, on a new timeline; fence the old primary first |
 | `start`, `stop`, `restart` | better through systemd: `sudo systemctl restart postgresql@16-main` |
 | `sudo pg_createcluster 16 pitr --port 5433` | a new, empty side cluster |
-| `sudo pg_dropcluster 17 main --stop` | stop it, then delete its data and config |
-| `sudo pg_upgradecluster -v 17 -m upgrade --link 16 main` | upgrade to 17 with pg_upgrade, hard-linking the files |
+| `sudo pg_dropcluster 17 main --stop` | **deletes data, no undo:** stop the cluster, then delete its data and config (here the empty `main` a new major installs; check `pg_lsclusters` first) |
+| `sudo pg_upgradecluster -v 17 -m upgrade --link 16 main` | **changes state:** upgrade to 17 with pg_upgrade, hard-linking the files |
 
 **What the output tells you:**
 
@@ -224,7 +224,7 @@ Safety: read-only · neither logs in · other `mysqladmin` commands (`shutdown`,
 **In one line:** both connect and read the server's reply in its own protocol, telling "the database answers and takes connections" apart from "something listens on the port".
 
 **Start with:** `pg_isready`
-On the database host: probes the local socket and prints it with `accepting connections`, `rejecting connections` or `no response`. Package `postgresql-client` (Rocky, Fedora: `postgresql`).
+On the database host: probes the local socket and prints it with `accepting connections`, `rejecting connections` or `no response`. Package `postgresql-client` (Rocky, Fedora: `postgresql`; Alpine: `postgresql16-client`).
 
 **Read the command:** `pg_isready -h db01.example.com -p 5432`
 
@@ -341,7 +341,7 @@ Safety: read-only for SELECT and SHOW · changes state: `SET GLOBAL`, `SET PERSI
 **In one line:** the `mysql` client runs SQL against MySQL or MariaDB; `-e` runs one statement and exits, so the processlist, status counters and variables become one-line checks.
 
 **Start with:** `sudo mysql`
-A `mysql>` or `MariaDB [(none)]>` prompt as the server's root: `SHOW PROCESSLIST;` lists the connections, `SHOW DATABASES;` the databases, `exit` quits. Package `mariadb-client`; Rocky, Fedora: `mysql`.
+A `mysql>` or `MariaDB [(none)]>` prompt as root: `SHOW PROCESSLIST;` lists connections, `SHOW DATABASES;` databases, `exit` quits. Socket error: no server installed or running. Package `mariadb-client` (Rocky, Fedora: `mysql`).
 
 **Read the command:** `sudo mysql -e "SELECT id, user, time, state, left(info,70) AS query FROM information_schema.processlist WHERE command <> 'Sleep' ORDER BY time DESC LIMIT 8;"`
 
@@ -391,7 +391,7 @@ Your database (here `appdb`) as SQL in `appdb.sql` in the current directory, wri
 |---|---|
 | `--single-transaction` | one consistent-snapshot transaction for InnoDB, no table locks (MyISAM gets no such guarantee) |
 | `--routines --events` | add procedures, functions and scheduled events (triggers are in by default) |
-| `--source-data=2` | write the binlog file and position as a comment: where PITR replay starts. MySQL 8.0.26+ only; older MySQL and MariaDB's mysqldump (the default on Ubuntu, Debian, Alpine): `--master-data=2` |
+| `--source-data=2` | write the binlog file and position as a comment: where PITR replay starts. MySQL 8.0.26+ only; older MySQL, and MariaDB's mysqldump (what Debian and Alpine install): `--master-data=2` |
 | `appdb` | one database; `--all-databases` for all |
 | `> appdb.sql` | the SQL goes to stdout: without a file it fills the terminal |
 | `--defaults-extra-file=/etc/mysql/backup.cnf` | credentials from a mode-600 option file; must be the first option |
@@ -477,7 +477,7 @@ Its version, which must match the server's series (8.0 for 8.0, 8.4 for 8.4). Co
 | `--prepare --target-dir=…` | phase 2: apply the redo log so the files are consistent |
 | `--copy-back --datadir=/var/lib/mysql` | phase 3: copy the prepared files into the empty data directory |
 
-**What the output tells you:**
+**What the output tells you:** the last line of each phase, then `xtrabackup_binlog_info`:
 
 ```
 2026-10-03T13:02:10.112933-00:00 0 [Note] [MY-011825] [Xtrabackup] completed OK!
@@ -503,7 +503,7 @@ Safety: read-only · parsing a multi-gigabyte log costs minutes of CPU: run it o
 **In one line:** both read MySQL's slow query log, replace literal values so identical queries collapse into one fingerprint, and rank the fingerprints, by total time unless asked otherwise.
 
 **Start with:** `sudo pt-query-digest /var/log/mysql/mysql-slow.log`
-An overall summary, then the `# Profile` table ranking query shapes by total time, then one section per shape; long, so add `| less`. Package `percona-toolkit` (Ubuntu and Debian only).
+An overall summary, then the `# Profile` table ranking query shapes by total time, then one section per shape; long, so add `| less`. No such file: the slow log is off. Package `percona-toolkit` (Ubuntu, Debian only).
 
 **Read the command:** `sudo pt-query-digest --since '2026-10-03 14:00:00' --limit 3 /var/log/mysql/mysql-slow.log`
 
@@ -581,7 +581,7 @@ Safety: read-only for `PING` and `SLOWLOG GET` · changes state: `SET` writes, `
 **In one line:** `redis-cli` sends a command to Redis or Valkey with the host, port and ACL user the app uses, so one `PING` tests reachability, protected mode, authentication and permissions.
 
 **Start with:** `redis-cli ping`
-On the Redis host itself: `PONG` means it answers and lets you in; an `(error)` line names the gate that stopped you (below). Package `redis-tools`; Rocky, Alpine: `redis`; Fedora: `valkey-compat-redis`.
+On the Redis host itself: `PONG` means it answers and lets you in; an `(error)` or could-not-connect line names the gate that stopped you (below). Package `redis-tools`; Rocky, Alpine: `redis`; Fedora: `valkey-compat-redis`.
 
 **Read the command:** `redis-cli -h redis01.example.com -p 6379 ping`
 
@@ -859,7 +859,7 @@ Safety: read-only · a wide selector over a long range makes Loki read gigabytes
 **In one line:** `logcli` is Loki's command-line client: it runs LogQL queries, lists streams and labels, and with `--stats` reports how much data a query really scanned.
 
 **Start with:** `logcli query '{service="shop-web"}'`
-The stream's lines from the last hour, newest first, at most 30 (the defaults), from Loki on this host (`localhost:3100`) unless `LOKI_ADDR` names another. A vendor binary (Alpine: `loki-logcli`).
+The stream's lines from the last hour, newest first, at most 30 (the defaults), from Loki on this host (`localhost:3100`) unless `LOKI_ADDR` names another (`logcli labels` lists yours). A vendor binary (Alpine: `loki-logcli`).
 
 **Read the command:** `logcli --addr=http://10.10.0.10:3100 query --stats --since=24h --limit=10 '{service="shop-web"} |= "error"'`
 
