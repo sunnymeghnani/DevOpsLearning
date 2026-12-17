@@ -46,7 +46,18 @@ ROW_STANDS: dict[tuple[str, str], str] = {
         "stops a two-minute hang on a filtered port (audit A: fine; READ_STANDS has the card)",
 }
 # (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
-ALLOWED_SUDO: dict[tuple[str, str], str] = {}
+ALLOWED_SUDO: dict[tuple[str, str], str] = {
+    ("network.md", "traceroute -T"): "the traceroute Safety line names the option that needs root, and says so; the "
+                                     "runnable form in the table is `sudo traceroute -T -p 443 host`",
+    ("network.md", "wg show"): "names the subcommand: the wg Safety line ('`wg show` is read-only (needs root)') and "
+                               "the tailscale card's Compared-with text; the wg card's runnable lines say `sudo wg show`",
+    ("network.md", "wg set"): "names the subcommand in the wg Safety line and Trap ('`wg set` changes are lost'); "
+                              "no line to run (it needs a peer key), the table rows give the full form",
+    ("network.md", "wg-quick up/down"): "the wg Safety line names the two subcommands to mark them as changing state; "
+                                        "not runnable as written ('up/down'); the table row has `sudo wg-quick up wg0`",
+    ("network.md", "wg-quick down"): "the wg Trap names the event that drops `wg set` changes ('lost at `wg-quick "
+                                     "down` or reboot'), not a line to run; the table row has the sudo form",
+}
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("network.md", "ping"): "A F13: BusyBox ping has no -M",
@@ -497,11 +508,44 @@ def _names_host(args: list[str]) -> bool:
 
 
 # --------------------------------------------------------------------------- findings (before the lists)
-def root_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
-    """(line, kind, card, command, what) for every place but prefer-from with a root-only command that neither
-    its own sudo/doas nor a root prompt covers, before ALLOWED_SUDO."""
+LABEL_RE = re.compile(r"^\*\*[^*]+\*\*")         # "**Compared with `ping`:**", "**Next step:**": a label, not a line
+
+
+def _runnable(span: str) -> bool:
+    """A span is a line to run when its first command is a command word with at least one argument: `dmesg -T`,
+    `sudo ss -ltnp`; not a bare name (`dmesg`, `ss`) or a flag (`-p`)."""
+    first = next(FU.runs(span), None)
+    return bool(first) and len(first[0]) >= 2
+
+
+def prose_places(name: str, text: str = None) -> list[tuple[int, str, str]]:
+    """(line number, card name or "", command) for every runnable code span in prose: outside fences, headings,
+    Match/Instead of lines, the Start/Read label lines and a line's leading bold label; in tables, the cells the
+    other places do not read (Prefer: from the Because column on; Part: the Meaning column; other tables: all)."""
+    text = card_text(name) if text is None else text
+    walk = list(C._walk(text))
+    heads = _cards(walk)
     out = []
-    for n, kind, card, cmd, root in _places(name, text):
+    for n, line, outside, _ in walk:
+        st = line.lstrip()
+        if (not outside or st.startswith(("|", "#", "```", "~~~")) or line.startswith(("Match:", "Instead of:"))
+                or line.startswith((cd.START_PART, cd.READ_PART))):
+            continue
+        card = next((c for s, c in reversed(heads) if s <= n), "")
+        out += [(n, card, s) for s in spans(LABEL_RE.sub("", st))]
+    for n, card, head, row in tables(name, text):
+        skip = 2 if head == PREFER_HEAD else 1 if head == PART_HEAD else 0
+        out += [(n, card, s) for cell in row[skip:] for s in spans(cell)]
+    return sorted((p for p in out if _runnable(p[2])), key=lambda p: p[0])
+
+
+def root_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
+    """(line, kind, card, command, what) for every place but prefer-from, and every runnable span in prose
+    (kind "prose"), with a root-only command that neither its own sudo/doas nor a root prompt covers, before
+    ALLOWED_SUDO."""
+    out = []
+    prose = [(n, "prose", card, cmd, False) for n, card, cmd in prose_places(name, text)]
+    for n, kind, card, cmd, root in sorted(_places(name, text) + prose, key=lambda p: p[0]):
         if kind == "prefer-from":
             continue
         for words, as_root in FU.runs(cmd, root):
@@ -829,6 +873,26 @@ $ dmesg | tail -3
 ```
 """
 
+PROSE_CARD = """# T
+
+### t — x
+Match: t
+Instead of: ss -ltnp
+Safety: read-only · `dnf install x` needs root
+
+**In one line:** `t`.
+
+**Compared with `ss -ltnp`:** it shows less; `sudo ss -ltnp` shows the owners.
+
+**Read the command:** `ss -ltnp`
+
+| Part | Meaning |
+|---|---|
+| `-p` | the process; like `dmesg -T`, it needs root |
+
+**Next step:** `dnf install x`, then `sudo dnf install y`; a bare `dmesg` mention; `-p` alone.
+"""
+
 
 class Reader(unittest.TestCase):
     def test_places_of_the_mtr_card_as_it_is_today(self):
@@ -949,6 +1013,18 @@ class Reader(unittest.TestCase):
         self.assertTrue(has_pipe("ss -tln | grep 443"))
         self.assertFalse(has_pipe("grep -E 'a|b' f"))
         self.assertFalse(has_pipe("a || b"))
+
+    def test_prose_spans(self):
+        # RED: a copyable span in Safety, a Meaning cell and Next step; GREEN: its sudo form, the "Compared with"
+        # label, the Read line (read once, as "read"), a bare `dmesg` mention, a bare flag
+        self.assertEqual([(n, kind, cmd) for n, kind, _, cmd, _ in root_findings("x.md", PROSE_CARD)],
+                         [(6, "prose", "dnf install x"), (12, "read", "ss -ltnp"), (16, "prose", "dmesg -T"),
+                          (18, "prose", "dnf install x")])
+        self.assertEqual([(n, cmd) for n, _, cmd in prose_places("x.md", PROSE_CARD)],
+                         [(6, "dnf install x"), (10, "sudo ss -ltnp"), (16, "dmesg -T"), (18, "dnf install x"),
+                          (18, "sudo dnf install y")])
+        # the places() list the other rules read is unchanged: prose is read by the sudo rule only
+        self.assertNotIn("prose", {kind for _, kind, _, _ in places("x.md", PROSE_CARD)})
 
     def test_cells_keep_pipes_in_code(self):
         self.assertEqual(cells("| `| grep -v 127.0.0.1` | a pipe |"), ["`| grep -v 127.0.0.1`", "a pipe"])

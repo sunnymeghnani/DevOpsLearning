@@ -50,7 +50,7 @@ rtt min/avg/max/mdev = 0.31/0.52/4.10/0.38 ms
 
 **Trap:** ping does report loss, but only end-to-end: it cannot tell you *where* on the path packets disappear. Many clouds and firewalls also drop ICMP, so **no reply does not mean the host is down**: confirm with a TCP check (`nc -zv host 443`). A reply does not mean the service works either.
 
-**Next step:** loss or jitter → run `mtr` to find the hop where it starts. Clean ping but the app fails → `nc -zv host PORT`, then `curl -v`. "Frag needed" with `-M do` → an MTU problem (VPNs and tunnels are typical). Alpine: BusyBox ping has no `-M`; `apk add iputils` for the MTU test.
+**Next step:** loss or jitter → run `mtr` to find the hop where it starts. Clean ping but the app fails → `nc -zv host PORT`, then `curl -v`. "Frag needed" with `-M do` → an MTU problem (VPNs and tunnels are typical). Alpine: BusyBox ping has no `-M`; `doas apk add iputils` for the MTU test.
 
 ### mtr — where along the path packets are lost
 Match: mtr
@@ -255,7 +255,7 @@ Column 2 is the operational state (`UNKNOWN` is normal for `lo` and tunnels). `1
 
 **Compared with `ifconfig`:** Linux ifconfig shows only the first IPv4 address of each interface (plus labelled aliases such as `eth0:1`), so a VIP added with `ip addr add` is invisible there. On macOS and BSD, ifconfig is the native tool and lists them all.
 
-**Trap:** a wrong prefix looks perfectly normal here: 10.10.1.10/16 instead of /24 makes the host treat a remote subnet as local and ARP for it instead of using the gateway. `ip addr add` and `del` change the live host and are lost at reboot; make addresses permanent in netplan. Alpine: BusyBox `ip` has no `-br` or `-s`; use `ip addr`, or `apk add iproute2`.
+**Trap:** a wrong prefix looks perfectly normal here: 10.10.1.10/16 instead of /24 makes the host treat a remote subnet as local and ARP for it instead of using the gateway. `ip addr add` and `del` change the live host and are lost at reboot; make addresses permanent in netplan. Alpine: BusyBox `ip` has no `-br` or `-s`; use `ip addr`, or `doas apk add iproute2`.
 
 **Next step:** address missing or wrong → the netplan file, `networkctl status IFACE`, DHCP logs. Address fine but a host is unreachable → `ip route get IP` (look for `via`). Suspected duplicate → `sudo arping -D -I IFACE IP`. Gateway questions → `ip neigh`.
 
@@ -421,14 +421,14 @@ The container's veth is plugged into the bridge and `forwarding`, and the bridge
 
 **Trap:** on a VLAN-aware bridge a port without the VLAN, or with the wrong PVID, drops frames silently while every link shows `UP`; the physical switch port must carry that VLAN too. `vlan add/del` act at once and vanish at reboot unless the Proxmox or netplan config holds them.
 
-**Next step:** port not forwarding → `ip link` for the veth, `docker network inspect`. VLAN right on the host but no answer → `tcpdump -eni UPLINK vlan 20`, then the switch trunk config. MAC never learned → capture on that port.
+**Next step:** port not forwarding → `ip link` for the veth, `docker network inspect`. VLAN right on the host but no answer → `sudo tcpdump -eni UPLINK vlan 20`, then the switch trunk config. MAC never learned → capture on that port.
 
 ### ip netns — run a command inside another network namespace
 Match: ip netns
 Instead of: —
 Safety: needs root · changes state: `add`/`del` and whatever you run inside change that namespace; named namespaces vanish at reboot
 
-**In one line:** a network namespace is a separate network stack (its own interfaces, routes, firewall and sockets) inside the same kernel; `ip netns exec NS COMMAND` runs any program inside one, which is how the handbook's client/router/server labs work and how containers get their network.
+**In one line:** a network namespace is a separate network stack (its own interfaces, routes, firewall and sockets) inside the same kernel; `sudo ip netns exec NS COMMAND` runs any program inside one, which is how the handbook's client/router/server labs work and how containers get their network.
 
 **Read the command:** `sudo ip netns exec client ping -c2 10.10.2.20`
 
@@ -439,7 +439,7 @@ Safety: needs root · changes state: `add`/`del` and whatever you run inside cha
 | `ping -c2 10.10.2.20` | the program to run there (`curl`, `ss`, `tcpdump`, `nft` work too) |
 | `ip netns` | list the named namespaces |
 | `add red`, `del red` | **changes state**: create or delete a namespace |
-| `sudo ip -n client route` | shortcut for `ip` itself, the same as `ip netns exec client ip route` |
+| `sudo ip -n client route` | shortcut for `ip` itself, the same as `sudo ip netns exec client ip route` |
 | `sudo ip link add c-eth0 netns client type veth peer name r-eth0 netns router` | **changes state**: a virtual cable with one end in each namespace |
 | `sudo ip link set veth-red netns red` | **changes state**: move an interface into a namespace |
 
@@ -458,7 +458,7 @@ Inside the namespace only its own interfaces and routes exist: the host's ens18 
 
 **Why it is effective:** one VM becomes a client, a router and a server, so you can break and repair routing, NAT, MTU and firewalls safely; and the host's tools (tcpdump, ss, curl) run in a namespace that has none installed.
 
-**Trap:** Docker does not register container namespaces in `/run/netns`, so `ip netns` does not list them: use `nsenter -t PID -n` with the PID from `docker inspect -f '{{.State.Pid}}' NAME`. Names do not resolve in the lab namespaces: their `/etc/resolv.conf` points at 127.0.0.53, the host's loopback, not theirs (an `/etc/netns/NS/resolv.conf` file fixes that). Commands run with `exec` really change that namespace: `sysctl -w net.ipv4.ip_forward=0` there stops the lab router.
+**Trap:** Docker does not register container namespaces in `/run/netns`, so `ip netns` does not list them: use `sudo nsenter -t PID -n` with the PID from `docker inspect -f '{{.State.Pid}}' NAME`. Names do not resolve in the lab namespaces: their `/etc/resolv.conf` points at 127.0.0.53, the host's loopback, not theirs (an `/etc/netns/NS/resolv.conf` file fixes that). Commands run with `exec` really change that namespace: `sudo ip netns exec router sysctl -w net.ipv4.ip_forward=0` stops the lab router.
 
 **Next step:** a lab step fails → diagnose from inside with `sudo ip -n NS route get IP`, `sudo ip -n NS neigh` and `sudo ip netns exec NS tcpdump -ni IFACE`. Container networking → `sudo nsenter -t PID -n ss -ltnp`. Clean up with `sudo ip netns del NS`.
 
@@ -575,9 +575,9 @@ Local address `*` = every IPv4 and IPv6 address, `0.0.0.0` = every IPv4 address,
 
 **Why it is effective:** one command goes from port to PID, the start of the chain port → process → unit → config. The filter cannot confuse `:80` with `:8081` the way `grep :80` does, state filters count `TIME_WAIT` or `CLOSE_WAIT` piles, and `-i` shows why one connection is slow.
 
-**Compared with `netstat`:** netstat -tulpn lists the same listeners, but net-tools is not installed by default on current Ubuntu and has no filters or TCP internals; fine on an old box. `lsof -nP -iTCP -sTCP:LISTEN` answers from the process side, more slowly.
+**Compared with `netstat`:** netstat -tulpn lists the same listeners, but net-tools is not installed by default on current Ubuntu and has no filters or TCP internals; fine on an old box. `sudo lsof -nP -iTCP -sTCP:LISTEN` answers from the process side, more slowly.
 
-**Trap:** an empty result means no socket in *this* network namespace, not a free port: containers have their own, and Docker without its userland proxy or kube-proxy NodePorts answer through NAT rules with no socket at all. Without sudo the Process column is blank for other users' sockets. Listening does not mean reachable: test from another host. Alpine: `apk add iproute2-ss` first.
+**Trap:** an empty result means no socket in *this* network namespace, not a free port: containers have their own, and Docker without its userland proxy or kube-proxy NodePorts answer through NAT rules with no socket at all. Without sudo the Process column is blank for other users' sockets. Listening does not mean reachable: test from another host. Alpine: `doas apk add iproute2-ss` first.
 
 **Next step:** wrong process on the port → `systemctl status PID`, fix that unit's config. Bound to 127.0.0.1 → change the bind address. Port answers, no listener → `sudo ipvsadm -Ln`, `sudo conntrack -L -p tcp --dport PORT`. Listening but unreachable → `nc -zv -w 3 HOST PORT` from outside, then the firewall. `CLOSE_WAIT` growing → the app does not close connections. One slow connection → `ss -tin dst IP`.
 
@@ -597,7 +597,7 @@ Safety: read-only · Linux `-p` needs root to name other users' processes; Windo
 | `-o` | **Windows**: the owning PID. On **Linux** `-o` shows timers instead |
 | `-b` | Windows: the program (and service) behind each socket; elevated prompt, slow |
 | `-p tcp` | Windows and macOS: one protocol only. On **Linux** `-p` is the PID/program column |
-| `-t -u -l` | Linux: TCP, UDP, listening only, so `netstat -tulpn` matches `ss -tulpn` |
+| `-t -u -l` | Linux: TCP, UDP, listening only, so `sudo netstat -tulpn` matches `sudo ss -tulpn` |
 | `-s` | per-protocol counters since boot: retransmits, resets, listen overflows |
 | `-r` / `-i` | the routing table / per-interface counters (macOS `-ib -I en0` adds bytes) |
 
@@ -615,9 +615,9 @@ Safety: read-only · Linux `-p` needs root to name other users' processes; Windo
 
 **Why it is effective:** on Windows and macOS it is always installed and works the same over RDP, a jump host or a support call; `-ano` answers "which PID owns port 443?" on one screen.
 
-**Trap:** the same letters mean different things per OS: Linux `-o` shows timers, not PIDs, and Linux `-p` shows programs while Windows `-p` filters a protocol. On Windows, `findstr :443` also matches `:4430`; use `findstr /C:":443 "` with the trailing space. Plain `netstat -an` on macOS shows no PIDs (use `lsof -nP -iTCP -sTCP:LISTEN`). On Linux, net-tools is not installed by default on current Ubuntu.
+**Trap:** the same letters mean different things per OS: Linux `-o` shows timers, not PIDs, and Linux `-p` shows programs while Windows `-p` filters a protocol. On Windows, `findstr :443` also matches `:4430`; use `findstr /C:":443 "` with the trailing space. Plain `netstat -an` on macOS shows no PIDs (use `sudo lsof -nP -iTCP -sTCP:LISTEN`). On Linux, net-tools is not installed by default on current Ubuntu.
 
-**Next step:** Windows PID 4 → `netsh http show servicestate`; any other PID → `tasklist /svc /fi "PID eq N"` or `Get-NetTCPConnection`. Linux → `sudo ss -ltnp 'sport = :PORT'` and `nstat` instead. macOS → `lsof -nP -iTCP:PORT -sTCP:LISTEN`.
+**Next step:** Windows PID 4 → `netsh http show servicestate`; any other PID → `tasklist /svc /fi "PID eq N"` or `Get-NetTCPConnection`. Linux → `sudo ss -ltnp 'sport = :PORT'` and `nstat` instead. macOS → `sudo lsof -nP -iTCP:PORT -sTCP:LISTEN`.
 
 ### nc — does this TCP or UDP port answer from here?
 Match: nc, ncat, telnet
@@ -651,7 +651,7 @@ nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress
 
 **succeeded**: the handshake completed; path and listener are fine. **refused**: the packet arrived and the host (or a rejecting firewall rule) answered with a reset: the path works, but nothing listens on that address (service down, or bound to 127.0.0.1). **timed out**: no answer at all; something dropped the packets (firewall, security group, routing, wrong IP), and the host may be perfectly healthy.
 
-These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora. Rocky's `nc` (`dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, and nothing at all for a closed or filtered port (exit status 1). Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`.
+These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora. Rocky's `nc` (`sudo dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, and nothing at all for a closed or filtered port (exit status 1). Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`.
 
 **Why it is effective:** it tests what users actually use, the TCP port, so it works where ICMP is blocked, and its three outcomes split "service problem" from "network or firewall problem" in a second.
 
@@ -800,7 +800,7 @@ One summary line per packet, like Wireshark's list: number, time, source, destin
 
 | Part | Meaning |
 |---|---|
-| `-r incident.pcap` | read a saved capture (made with `tcpdump -w`) |
+| `-r incident.pcap` | read a saved capture (made with `sudo tcpdump -w`) |
 | `-Y 'tcp.flags.reset == 1'` | display filter, in Wireshark syntax: only packets with the RST flag |
 | `-T fields` | print chosen fields instead of the usual one-line packet summary |
 | `-e frame.time -e ip.src -e ip.dst` | the fields to print: time, source, destination |
@@ -814,7 +814,7 @@ One summary line per packet, like Wireshark's list: number, time, source, destin
 
 **Compared with `tcpdump -r`:** reading a pcap with tcpdump prints every packet and can filter by addresses, ports and flags, which is enough for a short capture or one handshake. It cannot select by decoded fields or by TCP analysis.
 
-**Trap:** `-Y` (display filter) and `-f` (capture filter) are different languages: `tcp.port == 443` versus `tcp port 443`. A capture taken with a small snap length (`tcpdump -s 128`) has no payload, so application fields such as the TLS server name come out empty. TCP analysis is most reliable when the file holds both directions from the start of the connection.
+**Trap:** `-Y` (display filter) and `-f` (capture filter) are different languages: `tcp.port == 443` versus `tcp port 443`. A capture taken with a small snap length (`sudo tcpdump -s 128`) has no payload, so application fields such as the TLS server name come out empty. TCP analysis is most reliable when the file holds both directions from the start of the connection.
 
 **Next step:** retransmissions concentrated on one peer → `mtr` to that peer, `ss -ti dst IP`. Resets sent by the server → nothing listening (`sudo ss -ltnp`) or a firewall reject. DNS errors → `dig @SERVER NAME`. A huge capture → `tshark -r big.pcap -Y FILTER -w small.pcap`, then Wireshark.
 
@@ -1060,7 +1060,7 @@ Match: ipvsadm
 Instead of: ss -ltnp
 Safety: read-only with `-L` (needs root) · changes state: `-A`, `-a`, `-D` and `-C` edit or clear the table; on Kubernetes, kube-proxy owns it
 
-**In one line:** `ipvsadm -Ln` lists IPVS, the kernel's layer-4 load balancer used by kube-proxy in IPVS mode and by keepalived/LVS: each virtual address and port, its scheduler, and the real servers behind it with their connection counts.
+**In one line:** `sudo ipvsadm -Ln` lists IPVS, the kernel's layer-4 load balancer used by kube-proxy in IPVS mode and by keepalived/LVS: each virtual address and port, its scheduler, and the real servers behind it with their connection counts.
 
 **Read the command:** `sudo ipvsadm -Ln`
 
@@ -1248,13 +1248,13 @@ Match: wg, wg-quick, swanctl
 Instead of: ping
 Safety: `wg show` is read-only (needs root) · changes state: `wg set` and `wg-quick up/down`; never paste private keys into tickets or chats
 
-**In one line:** `wg show` prints each WireGuard interface and peer: endpoint, allowed IPs, the time of the latest handshake and the bytes transferred. `wg-quick` brings an interface up or down from `/etc/wireguard/wg0.conf`, with its addresses, routes, DNS and PostUp rules.
+**In one line:** `sudo wg show` prints each WireGuard interface and peer: endpoint, allowed IPs, the time of the latest handshake and the bytes transferred. `wg-quick` brings an interface up or down from `/etc/wireguard/wg0.conf`, with its addresses, routes, DNS and PostUp rules.
 
 **Read the command:** `sudo wg show wg0`
 
 | Part | Meaning |
 |---|---|
-| `show wg0` | one interface (`wg show`: all) |
+| `show wg0` | one interface (`sudo wg show`: all) |
 | `show wg0 latest-handshakes` | per peer: Unix time of the last handshake (0 = never) |
 | `show wg0 transfer` | per peer: bytes received and sent |
 | `set wg0 peer KEY allowed-ips 10.8.0.2/32` | **changes state**: add or update a peer, runtime only |
