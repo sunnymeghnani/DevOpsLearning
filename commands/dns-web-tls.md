@@ -123,7 +123,7 @@ app.example.com: 192.0.2.10                    -- link: ens18
 
 **Trap:** the answer may come from resolved's cache, so right after a DNS change you can still see the old address until the TTL runs out. Not every program takes this path: containers have their own resolv.conf and some runtimes (the JVM) cache names themselves. `getent ahosts name` follows /etc/nsswitch.conf exactly as libc programs do.
 
-**Next step:** wrong link or no answer → `resolvectl status`. Old answer → `sudo resolvectl flush-caches` and query again. Fails here but `dig @192.0.2.53 name` works → resolved's settings (`resolvectl status`, `resolvectl log-level debug`).
+**Next step:** wrong link or no answer → `resolvectl status`. Old answer → `sudo resolvectl flush-caches` and query again. Fails here but `dig @192.0.2.53 name` works → resolved's settings (`resolvectl status`, `sudo resolvectl log-level debug`).
 
 ### resolvectl status — which DNS servers and domains does each interface use?
 Match: resolvectl status
@@ -373,7 +373,7 @@ Verify return code: 0 (ok)
 
 **Trap:** connect to an IP without `-servername` and you get the default certificate, then "fix" a certificate that was never wrong. Code `0` does not cover the name unless you add `-verify_hostname`. The verdict uses *this* machine's trust store, not your users' or a container's.
 
-**Next step:** wrong certificate for the name → find who serves it (`apache2ctl -S`, the Traefik routers API, `curl --resolve`). Missing intermediate → serve the full chain (`fullchain.pem`, not `cert.pem`). Private CA untrusted → `update-ca-certificates` on that client. Close to expiry → `sudo certbot certificates`, `sudo certbot renew --dry-run`.
+**Next step:** wrong certificate for the name → find who serves it (`sudo apache2ctl -S`, the Traefik routers API, `curl --resolve`). Missing intermediate → serve the full chain (`fullchain.pem`, not `cert.pem`). Private CA untrusted → `sudo update-ca-certificates` on that client. Close to expiry → `sudo certbot certificates`, `sudo certbot renew --dry-run`.
 
 ### openssl x509 — what is in this certificate: names, issuer, dates, key?
 Match: openssl x509
@@ -669,7 +669,7 @@ The Apache error log may have more information.
 
 **Compared with `systemctl restart apache2`:** a restart drops open connections, and when the start fails the reason sits in `systemctl status apache2` and the journal. Restart only when a reload is not enough, for example after switching the MPM.
 
-**Trap:** `Syntax OK` does not test ports. `Listen 443` while Traefik holds 443 passes, then the (re)start fails with `(98)Address already in use: AH00072: make_sock: could not bind to address [::]:443`: the Apache-versus-Dokploy clash. A valid config can still send a name to the wrong vhost (`apache2ctl -S`). `graceful-stop` really stops Apache: every site on it is down until it starts again.
+**Trap:** `Syntax OK` does not test ports. `Listen 443` while Traefik holds 443 passes, then the (re)start fails with `(98)Address already in use: AH00072: make_sock: could not bind to address [::]:443`: the Apache-versus-Dokploy clash. A valid config can still send a name to the wrong vhost (`sudo apache2ctl -S`). `graceful-stop` really stops Apache: every site on it is down until it starts again.
 
 **Next step:** syntax error → fix the file and line shown. `Invalid command` → `a2enmod` the module. Pass → reload, then `systemctl status apache2` and a `curl` per site. Address in use → `sudo ss -tlnp 'sport = :443'` names the program holding the port.
 

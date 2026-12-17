@@ -84,6 +84,7 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("network.md", "ip addr"): "A F30: BusyBox ip has no -br or -s",
     ("network.md", "ss"): "A F17: ss is the package iproute2-ss",
     ("network.md", "nc"): "A F18: BusyBox nc prints 'open', and nothing for a closed port",
+    ("dns-web-tls.md", "curl"): "A F5: no curl on Alpine (doas apk add curl)",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}

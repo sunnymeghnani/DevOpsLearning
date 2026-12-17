@@ -61,7 +61,7 @@ Safety: changes state: each command edits the live firewall at once and is saved
 **In one line:** these commands add a rule scoped by source, port, protocol and interface, place it at a chosen position, or remove exactly one; ufw checks rules from the top and the first match decides.
 
 **Start with:** `sudo ufw allow 443/tcp`
-It prints `Rule added` and appends the rule at the end of the list; `sudo ufw status numbered` shows where it landed.
+It appends the rule at the end of the list and confirms in one line; once ufw is on, `sudo ufw status numbered` shows where it landed (`sudo ufw show added` while it is off).
 
 **Read the command:** `sudo ufw insert 1 deny from 198.51.100.23 to any port 443 proto tcp`
 
@@ -105,6 +105,9 @@ Safety: changes state: `enable`, `disable`, `default`, `logging`, `route` and `r
 
 **In one line:** the ufw commands for the firewall as a whole: switch it on or off (now and at boot), set the default policies, log what it drops, allow forwarded traffic with `route` rules, and re-read edited rule files.
 
+**Start with:** `sudo ufw show added`
+The rules you have added, listed even while ufw is off: make sure one allows your SSH port (`OpenSSH` or `22/tcp`) before you enable.
+
 **Read the command:** `sudo ufw enable`
 
 | Part | Meaning |
@@ -119,15 +122,15 @@ Safety: changes state: `enable`, `disable`, `default`, `logging`, `route` and `r
 **What the output tells you:**
 
 ```
+$ sudo ufw enable
+Command may disrupt existing ssh connections. Proceed with operation (y|n)? y
+Firewall is active and enabled on system startup
 $ sudo ufw route allow in on wg0 out on ens18
 Rule added
 Rule added (v6)
 $ sudo ufw status | grep FWD
 Anywhere on ens18          ALLOW FWD   Anywhere on wg0
 Anywhere (v6) on ens18     ALLOW FWD   Anywhere (v6) on wg0
-$ sudo ufw enable
-Command may disrupt existing ssh connections. Proceed with operation (y|n)? y
-Firewall is active and enabled on system startup
 ```
 
 `ALLOW FWD` marks a route rule, `(v6)` its IPv6 twin. Answer `n` at the prompt if no rule allows your SSH port yet.
@@ -305,7 +308,7 @@ $ sudo ip6tables -S | head -3
 
 **Compared with `iptables -L`:** it lists one backend and IPv4 only. iptables-nft does warn `iptables-legacy tables present`, but nothing warns about IPv6.
 
-**Trap:** without sudo both counts print 0: `2>/dev/null` hides the refusal, so 0 and 0 means "not allowed to look", not "no rules". An allow in one backend does not help if the other drops. Switching backends (`update-alternatives --set iptables /usr/sbin/iptables-nft`, likewise `ip6tables`) leaves Docker's and kube-proxy's rules in the old set until they restart: plan a maintenance window and reboot. ufw writes IPv6 rules only with `IPV6=yes` in `/etc/default/ufw`.
+**Trap:** without sudo both counts print 0: `2>/dev/null` hides the refusal, so 0 and 0 means "not allowed to look", not "no rules". An allow in one backend does not help if the other drops. Switching backends (`sudo update-alternatives --set iptables /usr/sbin/iptables-nft`, likewise `ip6tables`) leaves Docker's and kube-proxy's rules in the old set until they restart: plan a maintenance window and reboot. ufw writes IPv6 rules only with `IPV6=yes` in `/etc/default/ufw`.
 
 **Next step:** legacy rules → read them with `sudo iptables-legacy -S`; chain names (`KUBE-`, `DOCKER`, `f2b-`) reveal the writer, which you then move to one backend. IPv6 open → `IPV6=yes` for ufw or a `table inet` in nftables, then test from outside with `nc -6 -zv -w 3 HOST PORT`.
 
