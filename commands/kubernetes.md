@@ -10,7 +10,7 @@ A fresh system has none of these tools: kubectl and kubeadm come from the Kubern
 | `kubectl logs POD` on a crash loop | `kubectl logs POD --previous` | the running container has just restarted; the crash was logged by the one before it |
 | `kubectl delete pod` as a restart | `kubectl rollout restart deploy/NAME` | pods are replaced gradually within `maxUnavailable`, never all at once |
 | `kubectl edit` on a live object | `kubectl diff -f FILE`, then `kubectl apply -f FILE` (or a Git commit) | the change is reviewed, repeatable, and not undone by the next apply or sync |
-| `curl` from the node to test the app | `kubectl -n shop run t --rm -it --restart=Never --image=busybox:1.36 -- wget -qO- http://web/` | a pod uses cluster DNS and is judged by NetworkPolicies, like the app's real clients (each flag: the `kubectl run` card) |
+| `curl` from the node to test the app | `kubectl -n shop run t --rm -it --restart=Never --image=busybox:1.36 -- wget -qO- -T 3 http://web/` | a pod uses cluster DNS and is judged by NetworkPolicies, like the app's real clients (each flag: the `kubectl run` card) |
 | `kubectl exec` into a distroless image | `kubectl debug -it POD --image=nicolaka/netshoot --target=CONTAINER` | brings its own tools into the pod without rebuilding the image |
 | reading Roles and RoleBindings | `kubectl auth can-i VERB RESOURCE -n NS --as SUBJECT` | the API server's own yes or no, groups and ClusterRoles included |
 | `openssl x509` on each control-plane file | `sudo kubeadm certs check-expiration` | every kubeadm certificate and kubeconfig with its expiry in one table |
@@ -617,7 +617,7 @@ Safety: status and history are read-only · changes state: undo and restart repl
 **In one line:** `kubectl rollout` handles the rolling update of a Deployment, DaemonSet or StatefulSet: wait for it to finish, list its revisions, go back to an earlier one, or restart every pod with the same spec.
 
 **Start with:** `kubectl rollout status deploy/web`
-Waits and prints progress until the rollout ends: `successfully rolled out` is good; with no update running it says so at once. Ctrl-C stops the waiting, not the rollout. web: your Deployment.
+Waits and prints progress until the rollout ends: `successfully rolled out` is good; with no update running it prints that line at once. Ctrl-C stops the waiting, not the rollout. web: your Deployment.
 
 **Read the command:** `kubectl -n shop rollout status deploy/web --timeout=60s`
 
@@ -843,7 +843,7 @@ Changes nothing: the `Taints:` line near the top lists the node's taints now (`<
 | `dedicated=db` | key=value of the taint (the value is optional) |
 | `:NoSchedule` | no new pods without a toleration; running pods stay |
 | `:PreferNoSchedule` | a soft version: avoid the node when possible |
-| `:NoExecute` | also evict running pods that do not tolerate it |
+| `:NoExecute` | also **evicts running pods** that do not tolerate it |
 | `dedicated=db:NoSchedule-` | the same taint with `-`: remove it |
 | `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute` | you confirm the node is really down: its pods are deleted and their volumes detached, so StatefulSets can move |
 
@@ -1084,7 +1084,7 @@ Safety: needs root (etcd's client key) · read-only for `endpoint`, `alarm list`
 **In one line:** `etcdctl` talks to etcd, the database of the whole cluster state, over mutual TLS: member health, size and alarms, snapshots for backup, and the maintenance that frees space.
 
 **Start with:** `kubectl -n kube-system get pods`
-On kubeadm, etcd runs as a pod named `etcd-` plus the node's name: READY `1/1` and Running is a first sign. No such pod: etcd runs outside the cluster. No answer: the API server is down too; use the line below.
+On kubeadm, etcd runs as a pod named `etcd-` plus the node's name: READY `1/1`, Running: a good sign. No such pod: etcd runs outside the cluster, or is hidden (k3s, managed clusters). No answer: the API server is down; use the line below.
 
 **Read the command:** `sudo etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key endpoint health -w table`
 
@@ -1129,7 +1129,7 @@ Safety: needs root · `snapshot status` is read-only · `snapshot restore` write
 **In one line:** `etcdutl` works on etcd's files offline, without a running member: `snapshot status` checks a backup file, `snapshot restore` turns it into a fresh data directory for etcd to start from.
 
 **Start with:** `sudo etcdutl snapshot status /var/backups/etcd-2026-10-04-0600.db`
-Changes nothing: the file's hash, revision, key count and size (`-w table` adds headings); an error means a damaged file or no snapshot. No Linux distribution ships etcdutl: take it from the etcd release archive.
+Changes nothing: the file's hash, revision, key count and size (`-w table` adds headings); an error: a damaged file. None of the five systems here packages etcdutl: take it from the etcd release archive.
 
 **Read the command:** `sudo etcdutl snapshot restore /var/backups/etcd-2026-10-04-0600.db --data-dir /var/lib/etcd-restore`
 
@@ -1177,7 +1177,7 @@ Changes nothing: each snapshot's name, location, size and creation time. An erro
 |---|---|
 | `sudo` | k3s's data under /var/lib/rancher/k3s belongs to root |
 | `server` | run the k3s server by hand, after `sudo systemctl stop k3s` on every server (Alpine: `doas rc-service k3s stop`) |
-| `--cluster-reset` | make this server a new one-member etcd cluster that keeps its data: the way out of lost quorum |
+| `--cluster-reset` | make this server a new one-member etcd cluster that keeps its data: the way out of lost quorum; **drops the other etcd members: they must be wiped and rejoin** |
 | `--cluster-reset-restore-path=…` | restore this snapshot first, then reset: **the whole cluster returns to it** |
 | `etcd-snapshot ls` | the snapshots: every 12 hours by default, 5 kept |
 | `certificate rotate` | renew the k3s certificates, with the service stopped |
