@@ -1,6 +1,6 @@
 # systemd, logs, time, kernel & boot
 
-systemd starts and supervises every service, journald keeps what they print, and the kernel, the clock and the boot chain sit underneath. Work in that order: what state is the unit in (`systemctl status`, `systemctl --failed`), why (`journalctl`), how is it configured (`systemctl cat`, `show`), then change it safely (`edit`, `daemon-reload`, `restart`). When the service itself is fine, go down a layer: kernel messages, tunables, time and boot. Alpine has no systemd or journal: services run under OpenRC (`rc-status`, `doas rc-service nginx restart`), and logs normally go to `/var/log/messages`.
+systemd starts and supervises every service, journald keeps what they print, and the kernel, the clock and the boot chain sit underneath. Work in that order: what state is the unit in (`systemctl status`, `systemctl --failed`), why (`journalctl`), how is it configured (`systemctl cat`, `show`), then change it safely (`edit`, `daemon-reload`, `restart`). When the service itself is fine, go down a layer: kernel messages, tunables, time and boot. Alpine has no systemd or journal: services run under OpenRC (`rc-status`, `doas rc-service nginx status`), and logs normally go to `/var/log/messages`.
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
@@ -63,7 +63,7 @@ Safety: read-only · --vacuum-* deletes archived journal files · other users' a
 **In one line:** journald stores every line with fields (unit, PID, boot, priority, time), so `journalctl` filters on facts instead of text, merges services into one timeline, and holds the output of services that write no log file.
 
 **Start with:** `sudo journalctl -u docker -e`
-The unit's whole log in a pager, opened at the newest lines: read up from the last error; `q` quits. `-- No entries --` means a wrong unit name, or Docker is not installed here.
+The unit's latest log lines (up to 1000) in a pager, opened at the newest: read up from the last error; `q` quits. `-- No entries --` means a wrong unit name, or Docker is not installed here.
 
 **Read the command:** `sudo journalctl -u docker --since '30 min ago' -p warning --no-pager`
 
@@ -470,7 +470,7 @@ Failed to reload app.service: Job type reload is not applicable for unit app.ser
 
 **Compared with `systemctl restart`:** restart also applies the config but kills the process: in-flight requests fail, keep-alive and WebSocket connections drop, caches empty. Restart is still needed after a unit-file change (after `daemon-reload`) or when the daemon has no reload.
 
-**Trap:** `reload` is not `daemon-reload`, which is for unit files. A reload with a broken config may fail or be ignored while the old config keeps serving, so "no error" does not prove the new config is live: test first (`sudo nginx -t`, `sudo apache2ctl configtest`, `haproxy -c -f FILE`) and read the error log after.
+**Trap:** `reload` is not `daemon-reload`, which is for unit files. A reload with a broken config may fail or be ignored while the old config keeps serving, so "no error" does not prove the new config is live: test first (`sudo nginx -t`, `sudo apache2ctl configtest`, `sudo haproxy -c -f FILE`) and read the error log after.
 
 **Next step:** config test fails → fix and test again before touching the service. Reloaded but nothing changed → `sudo journalctl -u UNIT -n 20` and the daemon's error log. "not applicable" → `restart` in a quiet moment.
 
@@ -592,7 +592,7 @@ Safety: changes state: systemd re-reads all unit files and reruns its generators
 **In one line:** systemd works from its in-memory copy of every unit; `daemon-reload` re-reads all unit files and drop-ins and reruns the generators (`/etc/fstab` becomes mount units), so edits take effect at the **next** start or restart.
 
 **Start with:** `systemctl status app`
-A `Warning: ... changed on disk` line means systemd still runs the old unit and daemon-reload is due; no warning, no need. `app` stands for your unit; `q` quits.
+A `Warning: ... changed on disk` line means systemd still runs the old unit and daemon-reload is due. A unit file you just created shows as not found until the reload. `app` stands for your unit; `q` quits.
 
 **Read the command:** `sudo systemctl daemon-reload`
 
@@ -879,7 +879,7 @@ Safety: changes state: restart, stop and start change running apps; save rewrite
 **In one line:** pm2 keeps Node.js apps running, restarts them when they die and keeps their logs in `~/.pm2/logs`; each user has their own pm2 daemon and app list, usually started at boot by a `pm2-USER.service` unit.
 
 **Start with:** `sudo -u deploy pm2 list`
-One row per app of user deploy: read status (`online`, `stopped`, `errored`), the restart count and memory; a restart count that keeps climbing is a crash loop.
+One row per app of user deploy (put the app's user in its place): read status (`online`, `stopped`, `errored`), the restart count and memory; a climbing restart count is a crash loop.
 
 **Read the command:** `pm2 restart ecosystem.config.js --only crm --update-env && pm2 save`
 
@@ -1019,7 +1019,7 @@ Safety: read-only · core dumps contain process memory, possibly secrets: treat 
 **In one line:** when systemd-coredump is the crash handler, every crash is stored with metadata; `coredumpctl` lists them, shows the details with a short stack trace, and opens a dump in gdb.
 
 **Start with:** `sudo coredumpctl list`
-One row per stored crash: TIME, PID, UID, SIG, COREFILE and EXE. Without sudo you see only your own crashes; no rows means none was stored (Trap).
+One row per stored crash: TIME, PID, UID, SIG, COREFILE, EXE; without sudo only your own. A "no coredumps" message: none stored. "command not found": package systemd-coredump (Ubuntu, Debian).
 
 **Read the command:** `sudo coredumpctl info 1234`
 
@@ -1043,7 +1043,7 @@ Sat 2026-10-03 09:41:12 UTC 1234  33  33 SIGSEGV present  /usr/sbin/php-fpm8.3
 
 **Compared with `dmesg | grep segfault`:** dmesg proves the crash and names the library and address, but not the call stack.
 
-**Trap:** Ubuntu's default crash handler is apport (`/var/crash`), not systemd-coredump, so `coredumpctl list` can be empty although programs crash: check `cat /proc/sys/kernel/core_pattern`. `COREFILE` `missing` means the dump was removed (size limits, cleanup). Without debug symbols a stack shows only addresses.
+**Trap:** Ubuntu's default crash handler is apport (`/var/crash`), and Ubuntu and Debian have no coredumpctl until you install systemd-coredump; even then `coredumpctl list` can be empty if another handler takes the crashes: check `cat /proc/sys/kernel/core_pattern`. `COREFILE` `missing` means the dump was removed (size limits, cleanup). Without debug symbols a stack shows only addresses.
 
 **Next step:** one binary keeps crashing → recent updates in `/var/log/apt/history.log`, roll back or report. No dumps at all → `core_pattern`, `ulimit -c`, the unit's `LimitCORE=`.
 
@@ -1345,7 +1345,7 @@ One line per image rebuilt: `-u` alone does the newest kernel, `-k all` every ke
 
 **Compared with rebooting to see:** an image without the right driver drops you at an `(initramfs)` BusyBox prompt, far from your SSH session.
 
-**Trap:** `/boot` is often a small partition: check `df -h /boot` first. Keep a known-good older kernel and image to boot from the GRUB menu. RHEL uses `sudo dracut -f` and `lsinitrd` instead.
+**Trap:** `/boot` is often a small partition: check `df -h /boot` first. Keep a known-good older kernel and image to boot from the GRUB menu. RHEL uses `sudo dracut -f` and `sudo lsinitrd` instead.
 
 **Next step:** `/boot` full → `sudo apt autoremove --purge` (never remove the running kernel, `uname -r`). Driver missing from the image → add it to `/etc/initramfs-tools/modules`, rebuild, check with `lsinitramfs`.
 
@@ -1354,7 +1354,7 @@ Match: needrestart, needs-restarting, checkrestart
 Instead of: ls /var/run/reboot-required
 Safety: read-only with -r l · in interactive or automatic mode it can restart services, including containerd and so every container · needs root
 
-**In one line:** after `sudo apt upgrade`, running daemons keep the old libraries in memory until they restart; `needrestart` finds them, and compares the running kernel with the newest installed one.
+**In one line:** after an apt upgrade, running daemons keep the old libraries in memory until they restart; `needrestart` finds them, and compares the running kernel with the newest installed one.
 
 **Start with:** `sudo needrestart -r l`
 List mode, in plain words: whether the running kernel is the newest installed one, and which services still run old libraries; it restarts nothing. `-b` (below) is for scripts.
@@ -1414,6 +1414,6 @@ Who else is logged in, one line per session (your own included): warn them, or w
 
 **Compared with a hard power cycle:** a reset from the hypervisor or BMC works when the host hangs, but nothing stops cleanly; use it only when a clean reboot is impossible.
 
-**Trap:** after kernel, GRUB, fstab or network changes the host may not come back: secure console or BMC access first. Check `who`, announce it, and make sure you are in the right terminal (the `molly-guard` package asks for the hostname before a reboot over SSH). `/t 0` gives Windows users no warning. Alpine: no `shutdown`; `reboot` and `poweroff` work.
+**Trap:** after kernel, GRUB, fstab or network changes the host may not come back: secure console or BMC access first. Check `who`, announce it, and make sure you are in the right terminal (the `molly-guard` package asks for the hostname before a reboot over SSH). `/t 0` gives Windows users no warning. Alpine: no `shutdown`, and BusyBox `last` takes no options (plain `last`); `reboot` and `poweroff` work.
 
 **Next step:** after the reboot → `systemctl --failed`, `uname -r` (new kernel?), your service checks. Unexpected reboots → `last -x`, `sudo journalctl -b -1 -p err`, the BMC event log. Related: `poweroff` switches the machine off at once (`sudo systemctl poweroff`): the last step when sealing a VM template, never on a host nobody can power on again.
