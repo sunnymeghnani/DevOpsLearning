@@ -226,7 +226,7 @@ $ sudo findmnt --verify
 
 **Trap:** if `-T` on a directory that should be its own disk answers `/`, the mount is missing and the data went to the root filesystem. `--verify` checks sources that exist **now**; it cannot know whether a network share will answer at boot. Options are shown as the kernel applies them, defaults included.
 
-**Next step:** `ro` → `sudo dmesg -T | grep -iE 'ext4|xfs|i/o error'` before any remount (Alpine's BusyBox dmesg has no `-T`). noexec in the way → run the script from elsewhere. `[E]` lines → fix the line (UUID from `sudo blkid`), add `nofail` to data disks, then `sudo mount -a`. NFS options → `nfsstat -m`.
+**Next step:** `ro` → `sudo dmesg -T | grep -iE 'ext4|xfs|i/o error'` before any remount (Alpine: BusyBox dmesg has no `-T`, drop it). noexec in the way → run the script from elsewhere. `[E]` lines → fix the line (UUID from `sudo blkid`), add `nofail` to data disks, then `sudo mount -a`. NFS options → `nfsstat -m`.
 
 ### mount — attach a filesystem, change its options, or test fstab
 Match: mount
@@ -372,7 +372,7 @@ sdb   381.00 48768.00   71.24   128.00 162.00 3112.00  148.92    19.21 21.00  21
 
 **Trap:** `%util` is honest only for one spinning disk: NVMe, SSD, RAID and SAN or cloud volumes serve requests in parallel, so 100% can mean "never idle, still fast"; judge them by await and aqu-sz against their normal. Without `-y` the first block is the since-boot average and looks calm. Ignore guides that use `svctm`: current sysstat removed it. Alpine: `iostat` is a reduced BusyBox version; for `-x` and `-y`, `doas apk add sysstat`.
 
-**Next step:** a slow device → `sudo iotop -oPa` or `pidstat -d 1`. High `f_await` → `fio --fdatasync=1` on that filesystem. IOPS flat at a round number → the volume's limits. One RAID member slower than the rest → `sudo smartctl -A` on it.
+**Next step:** a slow device → `sudo iotop -oPa` or `sudo pidstat -d 1`. High `f_await` → `fio --fdatasync=1` on that filesystem. IOPS flat at a round number → the volume's limits. One RAID member slower than the rest → `sudo smartctl -A` on it.
 
 ### iotop — which process is doing the disk I/O right now?
 Match: iotop, iotop-c
@@ -407,7 +407,7 @@ Live view, refreshed every second, of only the processes doing I/O now: read DIS
 
 **Why it is effective:** iostat says a device is saturated; iotop says **who** saturates it, which decides the fix: throttle a batch job, tune an application, or follow a kernel thread elsewhere.
 
-**Compared with `top`:** a process blocked on disk just looks idle in top. `pidstat -d 1` also gives per-process kB/s, with an `iodelay` column.
+**Compared with `top`:** a process blocked on disk just looks idle in top. `sudo pidstat -d 1` also gives per-process kB/s, with an `iodelay` column.
 
 **Trap:** buffered writes are counted when a process dirties the page cache, while the device writes happen later in kernel threads, so per-process and device numbers do not match second by second. Without delay accounting `IO>` shows `?unavailable?`. `iotop-c`, a C rewrite, takes the same main flags.
 
@@ -537,9 +537,9 @@ Read **RAW_VALUE**: VALUE, WORST and THRESH are normalised scores, and FAILED ap
 ### nvme — NVMe drive inventory, wear and errors
 Match: nvme
 Instead of: —
-Safety: read-only as used here (`list`, `smart-log`, `id-ctrl`); needs root · other subcommands such as `format` and `sanitize` erase the drive
+Safety: read-only as used here (`list`, `smart-log`, `id-ctrl`); written with sudo · other subcommands such as `format` and `sanitize` erase the drive
 
-**In one line:** `nvme` (package nvme-cli) talks to NVMe drives directly: `nvme list` maps each `/dev/nvmeXnY` to its model, serial and firmware, and `nvme smart-log` prints the drive's standard health log.
+**In one line:** `nvme` (package nvme-cli) talks to NVMe drives directly: `sudo nvme list` maps each `/dev/nvmeXnY` to its model, serial and firmware, and `nvme smart-log` prints the drive's standard health log.
 
 **Start with:** `sudo nvme list`
 One line per NVMe namespace: its node (`/dev/nvme0n1`), serial, model, usage and firmware. Drop the `n1` for the controller (`/dev/nvme0`) that the Read line asks.
@@ -566,7 +566,7 @@ num_err_log_entries                 : 12
 
 `critical_warning` not 0: the drive itself flags trouble (spare low, temperature, read-only mode). `percentage_used`: the vendor's estimate of rated endurance used; 100 means rated wear reached, not that the drive stops. `available_spare` near its threshold: replacement blocks are running out. `media_errors` above 0: data the drive could not read or write correctly. `data_units_written` × 512,000 bytes = total written (about 31.6 TB here).
 
-**Why it is effective:** the health log is short and standard, so these fields mean the same on every vendor's drive, and `nvme list` ties device names to serial numbers before you pull a disk.
+**Why it is effective:** the health log is short and standard, so these fields mean the same on every vendor's drive, and `sudo nvme list` ties device names to serial numbers before you pull a disk.
 
 **Compared with `smartctl`:** `sudo smartctl -a /dev/nvme0` reads the same log and is enough if smartmontools is what you have; nvme-cli adds NVMe-specific commands and JSON output (`-o json`).
 
@@ -705,7 +705,7 @@ Safety: read-only · run as root, or the tools print warnings instead of data
 **In one line:** LVM pools disks or partitions (physical volumes, **PV**) into a volume group (**VG**) and carves logical volumes (**LV**) out of it, each holding a filesystem; `pvs`, `vgs` and `lvs` print one line per PV, VG and LV.
 
 **Start with:** `sudo vgs`
-One line per volume group: VSize is its size, VFree the part no LV uses yet; VFree above 0 means an LV can grow now, without touching a disk.
+One line per volume group: VSize is its size, VFree the part no LV uses yet; VFree above 0 means an LV can grow now, without touching a disk; no volume group listed means no LVM here.
 
 **Read the command:** `sudo pvs -o +pv_used`
 
@@ -785,7 +785,7 @@ Safety: changes state: a repair rewrites metadata and may move files to lost+fou
 **In one line:** `fsck` (for ext4 the program `e2fsck`, also installed as `fsck.ext4`) and `xfs_repair` check a filesystem's metadata (inodes, block maps, directories, free-space counts) and repair what is inconsistent, on an **unmounted** device.
 
 **Start with:** `sudo fsck -n /dev/vg_data/lv_data`
-A dry run: read-only, it answers no to every fix and only reports. `clean, N/M files` alone means marked clean and not checked (the `-f` below forces it); unmount first.
+Read-only dry run: it answers no to every fix. After two version lines (fsck from util-linux, e2fsck 1.4x), `DEV: clean, N/M files` alone means marked clean, not checked (`-f` below forces it); unmount first.
 
 **Read the command:** `sudo fsck.ext4 -f /dev/vg_data/lv_data`
 
@@ -934,7 +934,7 @@ Some USED with no ongoing swapping (`si` and `so` near 0 in `vmstat 1`) is harml
 
 **Compared with `free -h`:** free shows total and used swap, enough for a glance, not which file holds it or its priority.
 
-**Trap:** all of it lasts only until reboot: add `/swapfile none swap sw 0 0` to fstab to keep it, and comment out the swap line to keep it off, or kubelet fails again after the next boot. swapon only warns about wrong permissions (`insecure permissions 0644, 0600 suggested`) and activates the file anyway. `swapoff` must bring every swapped page back into RAM: slow, and OOM-prone when RAM is short. Alpine: BusyBox swapon may have no `--show`; `cat /proc/swaps` lists the same.
+**Trap:** all of it lasts only until reboot: add `/swapfile none swap sw 0 0` to fstab to keep it, and comment out the swap line to keep it off, or kubelet fails again after the next boot. swapon only warns about wrong permissions (`insecure permissions 0644, 0600 suggested`) and activates the file anyway. `swapoff` must bring every swapped page back into RAM: slow, and OOM-prone when RAM is short. Alpine: BusyBox swapon has no `--show`; `cat /proc/swaps` lists the same.
 
 **Next step:** constant swapping → `vmstat 1` (si, so), find the memory user (`ps aux --sort=-rss | head`), fix the leak or add RAM. Kubernetes node → `sudo swapoff -a`, fstab, `sudo journalctl -u kubelet`. swapon rejects the file → `sudo dmesg`, then recreate it with dd.
 
@@ -1011,9 +1011,9 @@ Each position is one flag: `i` is set, and `e` (extents) is normal on ext4. Root
 ### exportfs / nfsstat — what the NFS server exports, and how the client really mounted it
 Match: exportfs, nfsstat, showmount
 Instead of: cat /etc/exports, showmount -e
-Safety: read-only for `exportfs -v` and `nfsstat` · changes state: `exportfs -ra` applies the exports files at once, and clients of a removed export start getting errors
+Safety: read-only for `sudo exportfs -v` and `nfsstat` · changes state: `exportfs -ra` applies the exports files at once, and clients of a removed export start getting errors
 
-**In one line:** on the server, `exportfs -v` lists what the kernel exports right now, with every option filled in, and `exportfs -ra` applies the exports files; on the client, `nfsstat -m` shows each NFS mount's negotiated options and `nfsstat -c` the RPC counters.
+**In one line:** on the server, `sudo exportfs -v` lists what the kernel exports right now, with every option filled in, and `exportfs -ra` applies the exports files; on the client, `nfsstat -m` shows each NFS mount's negotiated options and `nfsstat -c` the RPC counters.
 
 **Read the command:** `nfsstat -m`
 
@@ -1047,7 +1047,7 @@ $ sudo exportfs -v
 ### zfs — where ZFS space went: datasets, snapshots, quotas and reservations
 Match: zfs, zpool
 Instead of: df -h, du on a ZFS dataset
-Safety: read-only for `zfs list` and `zpool status` · changes state: `zfs destroy` deletes a snapshot or dataset with no undo; `zfs set` and `zfs create` change limits at once
+Safety: read-only for `zfs list` and `zpool status` · changes state: `zfs destroy` deletes a snapshot or dataset with no undo; `zfs set` and `zfs create` change limits at once (sudo, or root on a Proxmox node)
 
 **In one line:** `zfs list` shows each dataset's space the ZFS way (used, available, the part held only by snapshots, quota, reservation), and `zfs destroy`, `set` and `create` free space or set the limits that keep a pool from filling up.
 
@@ -1093,7 +1093,7 @@ Match: ceph
 Instead of: the Proxmox GUI health badge
 Safety: read-only for `-s`, `-w`, `osd df`, `osd pool ls detail` and `balancer status`; needs the admin keyring (sudo, or root on a Proxmox node) · changes state: `osd set/unset noout` changes how the cluster reacts to failures; `reweight-by-utilization` moves data between OSDs
 
-**In one line:** `ceph -s` prints the cluster's health, its daemons and the state of its placement groups (PGs); `ceph osd df` shows how full each OSD (one per disk) is, which is where the real capacity limit lies.
+**In one line:** `sudo ceph -s` prints the cluster's health, its daemons and the state of its placement groups (PGs); `sudo ceph osd df` shows how full each OSD (one per disk) is, which is where the real capacity limit lies.
 
 **Start with:** `sudo ceph status`
 Read the `health:` line first: HEALTH_OK, HEALTH_WARN or HEALTH_ERR, with the reasons below it; then daemons, usage and PG states (`active+clean` is healthy).
@@ -1103,7 +1103,7 @@ Read the `health:` line first: HEALTH_OK, HEALTH_WARN or HEALTH_ERR, with the re
 | Part | Meaning |
 |---|---|
 | `osd df` | per OSD: size, raw use, `%USE`, `VAR` (use relative to the average), PG count, status |
-| `-s`, `-w` | health, monitors, OSDs up and in, usage, PG states / the same, then follow the cluster log |
+| `-s`, `-w` | `-s` is `status`: health, monitors, OSDs up and in, usage, PG states / the same, then follow the cluster log |
 | `osd pool ls detail` | each pool's replica `size` and `min_size`, PG count and rule |
 | `osd set noout`, `osd unset noout` | **changes state**: down OSDs are not marked out, so nothing re-replicates during planned maintenance |
 | `balancer status` | whether the automatic balancer is on, and its mode |
@@ -1117,7 +1117,7 @@ ID  CLASS  SIZE     RAW USE  AVAIL    %USE   VAR   PGS  STATUS
  1    ssd  476 GiB  331 GiB  145 GiB  69.54  0.93   61      up
 ```
 
-osd.0 is at 86% while the average is about 75% (`VAR 1.15`): it passes `nearfull` (85% by default) first, recovery stops writing to it at `backfillfull` (90%), and at `full` (95%) the cluster stops accepting writes, long before the pool looks full. In `ceph -s`, `undersized+degraded` PGs have fewer copies than `size` but still serve; below `min_size` they block I/O, and VMs freeze.
+osd.0 is at 86% while the average is about 75% (`VAR 1.15`): it passes `nearfull` (85% by default) first, recovery stops writing to it at `backfillfull` (90%), and at `full` (95%) the cluster stops accepting writes, long before the pool looks full. In `sudo ceph -s`, `undersized+degraded` PGs have fewer copies than `size` but still serve; below `min_size` they block I/O, and VMs freeze.
 
 **Why it is effective:** HEALTH_WARN covers anything from "one OSD is rebooting" to "writes are about to stop"; these commands say which, and name the OSD that limits your capacity.
 

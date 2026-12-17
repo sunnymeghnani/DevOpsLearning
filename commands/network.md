@@ -6,7 +6,7 @@ Work up the layers: is the link up, does the host answer, which path do packets 
 |---|---|---|
 | `ping 8.8.8.8` | `mtr 8.8.8.8` | ping gives one end-to-end loss figure; mtr shows the hop where loss starts (it runs live: `q` quits; the card has the report form for a ticket) |
 | `ping host` to ask "is the service up?" | `nc -zv -w 3 host 443` | the service lives on a TCP port, and "refused" and "timed out" point to different culprits |
-| `netstat -tulpn` | `sudo ss -tulpn` | the same letters and socket table, installed by default; add `'sport = :443'` for one port, a filter that cannot mistake `:80` for `:8081` |
+| `netstat -tulpn` | `sudo ss -tulpn` | the same letters and socket table, installed by default (Alpine: `doas apk add iproute2-ss`); add `'sport = :443'` for one port, a filter that cannot mistake `:80` for `:8081` |
 | `ifconfig` | `ip -br addr`, `ip route get IP` | every address (ifconfig hides secondary ones) and the route and source IP the kernel really picks |
 | `arp -a` | `ip neigh`, then `sudo arping -c 3 -I IFACE IP` | neighbour states (`REACHABLE`, `FAILED`) and a direct layer-2 question, even when ICMP is blocked |
 | `scp` or a download as a speed test | `iperf3 -c host` (with `iperf3 -s` on the other end), then `-R` | measures the network alone, in each direction, without disks, TLS or the application |
@@ -110,7 +110,7 @@ Safety: read-only · sends probes with a rising TTL; `traceroute -T` needs root
 | `-n` | addresses only, no reverse-DNS lookups (faster, and no DNS noise) |
 | `203.0.113.10` | the destination |
 | `traceroute -n host` | the classic tool: 3 UDP probes per hop, a time for each |
-| `traceroute -I host` | ICMP echo probes instead, like Windows `tracert` |
+| `sudo traceroute -I host` | ICMP echo probes instead, like Windows `tracert` (root on Debian: raw socket) |
 | `sudo traceroute -T -p 443 host` | TCP SYN probes to port 443, which most firewalls let through (root: raw packets) |
 
 **What the output tells you:**
@@ -216,7 +216,7 @@ A gigabit NIC at `Speed: 100Mb/s` tops out near 94 Mbit/s; a cable with one brok
 
 **Compared with `ip link`:** ip link shows the carrier (`LOWER_UP`) and the kernel's counters, enough to know the cable is plugged in, but not speed, duplex or driver counters. Ping stays perfect through a duplex mismatch, because small packets rarely collide.
 
-**Trap:** in VMs (virtio_net, vmxnet3, AWS ena) the speed is nominal or `Unknown!`; cable and CRC problems show on the hypervisor and the switch. Counters are cumulative: compare over time. `-s`, `-G` and `-L` drop the link for a second or more, so use a console and a maintenance window; every change is lost at reboot unless persisted.
+**Trap:** in VMs (virtio_net, vmxnet3, AWS ena) the speed is nominal or `Unknown!`; cable and CRC problems show on the hypervisor and the switch. Counters are cumulative: compare over time. `-s`, `-G` and `-L` drop the link for a second or more, so use a console and a maintenance window; every change is lost at reboot unless persisted. On Debian a normal user types `/usr/sbin/ethtool eno1`.
 
 **Next step:** wrong speed or duplex → autonegotiation on both ends, swap the cable, repeat `iperf3`. CRC errors rising → cable, patch port, switch port, SFP, in that order. Missed or no-buffer counters rising → bigger rings (`-G`), more queues (`-L`), `irqbalance`. All clean → `ss -ti` for TCP-level problems.
 
@@ -544,7 +544,7 @@ Safety: read-only · run it with sudo, or `-p` shows no process for sockets that
 
 **In one line:** `ss` reads the kernel's socket table: which process listens on which address and port, every connection with its state and queues, even TCP internals, and its filters select exactly the sockets you ask for.
 
-**Start with:** `sudo ss -tlnp`
+**Start with:** `sudo ss -ltnp`
 Every listening TCP port: find yours under `Local Address:Port` and the program that holds it under `Process` (sudo fills that column for every user's sockets).
 
 **Read the command:** `sudo ss -ltnp 'sport = :443'`
@@ -753,7 +753,7 @@ Safety: needs root · read-only for traffic, but captures can hold passwords, co
 **In one line:** `tcpdump` copies the packets the kernel sees on an interface and prints or saves them. It is the ground truth: whether a packet left, whether it arrived, and what the answer was.
 
 **Start with:** `sudo tcpdump -n -i any -c 20 port 443`
-20 packets on port 443 from every interface, without name lookups, then it stops; look for `Flags [S]`, a new connection, and whether `[S.]` answers it.
+20 packets on port 443 from every interface, without name lookups, then it stops (Ctrl-C if fewer arrive); look for `Flags [S]`, a new connection, and whether `[S.]` answers it.
 
 **Read the command:** `sudo tcpdump -t -n -i any -c 6 host 198.51.100.20 and tcp port 443`
 
@@ -951,7 +951,7 @@ Safety: read-only · vnstat reads the database that its daemon (`vnstatd`) must 
 **In one line:** `nload` draws the live incoming and outgoing rate of one interface; `vnstat` keeps history in 5-minute, hourly and daily buckets, so you can see when a link was full even after the fact.
 
 **Start with:** `vnstat`
-Totals per interface for recent days and months: received, sent and the average rate; a day far above the others is where to look.
+Short totals per interface (received, sent, total) for the current and previous periods; a period far above the others is where to look, and `-5` below finds the hour.
 
 **Read the command:** `vnstat -i eno1 -5`
 
@@ -981,7 +981,7 @@ Totals per interface for recent days and months: received, sent and the average 
 
 **Trap:** vnstat knows only what the daemon recorded: if the `vnstat` service was not enabled before the incident, there is no history to read. Five-minute averages hide short bursts: a 10-second spike to line rate barely shows. Totals never say *who*.
 
-**Next step:** saturation at a fixed time → find the job (cron, backups, CI) and confirm it live with `iftop` or `nethogs`. Never near line rate → the bottleneck is elsewhere: `iperf3`, `tc -s qdisc`, `ss -ti`.
+**Next step:** saturation at a fixed time → find the job (cron, backups, CI) and confirm it live with `sudo iftop` or `sudo nethogs`. Never near line rate → the bottleneck is elsewhere: `iperf3`, `tc -s qdisc`, `ss -ti`.
 
 ### tc — is a shaper, policer or delay emulator slowing this interface?
 Match: tc
@@ -1084,7 +1084,7 @@ A `TCP` or `UDP` line is a virtual service (here a NodePort on the node's addres
 
 **Why it is effective:** in IPVS mode NodePorts and ClusterIPs have no listening socket, so `ss` shows nothing on 30080 although the port answers. This table shows where that port really goes, from the node alone, without kubectl.
 
-**Compared with `sudo ss -ltnp`:** ss shows ports held by local processes; IPVS virtual services are kernel forwarding rules and never appear there.
+**Compared with `ss -ltnp`:** ss shows ports held by local processes; IPVS virtual services are kernel forwarding rules and never appear there.
 
 **Trap:** on Kubernetes, kube-proxy rewrites this table continuously, so edits made with ipvsadm are overwritten; its state-changing options are for LVS and keepalived hosts. Empty output means IPVS is not in use (kube-proxy in iptables or nftables mode, or Cilium's replacement), not that the service is missing. In IPVS mode the ClusterIPs also appear as addresses on the `kube-ipvs0` dummy interface.
 

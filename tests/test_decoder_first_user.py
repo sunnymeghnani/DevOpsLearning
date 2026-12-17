@@ -44,11 +44,6 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "a private CA has an intermediate: without -untrusted int.crt verify fails with error 20 even for a good "
         "certificate, and without -CAfile it checks against the system store, not the private root; no plainer "
         "form gives the right answer (audit A: fine)",
-    ("dns-web-tls.md", "certbot certonly / delete / --apache"):
-        "a changing card: the Read line is the issuing command itself, and --cert-name and the -d list are what keep "
-        "it to one certificate with exact names. Its rehearsal is heavier still: --dry-run works only with certonly "
-        "and renew (`sudo certbot certonly --apache --dry-run …`, the Trap's 'rehearse with --dry-run'); the "
-        "read-only view is the certbot certificates card (audit A: fine)",
     ("dns-web-tls.md", "a2enmod / a2ensite / a2dissite"):
         "the weight is the two &&s of the safe procedure (enable, test, reload), not flags; each part is a plain "
         "command, and enabling alone would teach skipping the test (audit A: fine)",
@@ -145,6 +140,11 @@ CHECK_FIRST: dict[tuple[str, str, str], str] = {
      "ssh-copy-id -n -i ~/.ssh/id_ed25519.pub deploy@10.0.1.10"):
         "ssh-copy-id appends to the server's authorized_keys (the Read line); -n is its dry run and -i names the one "
         "key the Read line installs, so the reader sees exactly that key before it is added (Ruling 13 revisited)",
+    ("dns-web-tls.md", "certbot certonly / delete / --apache",
+     "sudo certbot certonly --apache --dry-run --cert-name app.example.com -d app.example.com -d shop.example.com"):
+        "the Read line issues a real certificate and edits the vhosts (rate-limited); --dry-run is its rehearsal against "
+        "the staging CA with the same plugin, lineage and names, saving no certificate; certonly is needed because "
+        "--dry-run works only with certonly and renew (the Trap's 'rehearse with --dry-run'; 17a review)",
     ("packages-and-supply-chain.md", "apt install / remove / purge", "apt-get -s install nginx"):
         "install changes packages and starts services (the Read line); -s prints the same plan (NEW, REMOVED, the "
         "summary) and changes nothing, needing no root; the version alone is the apt-cache policy card above",
@@ -203,48 +203,23 @@ ALLOWED_SUDO: dict[tuple[str, str, str], str] = {
         "only a permission error); every runnable line of the card says sudo",
     ("firewall-and-intrusion.md", "iptables-nft / iptables-legacy / ip6tables", "iptables-legacy tables present"):
         "the warning text iptables-nft prints, quoted in the Compared-with line; not a command",
-    ("firewall-and-intrusion.md", "firewall-cmd", "semanage port"):
-        "the firewall-cmd Next step points at SELinux's port labels as the cause of a failed bind; not runnable as "
-        "written (no -l or -a); the runnable lines, with sudo, are on the semanage card in users-permissions-ssh.md "
-        "(semanage became a root head in batch 5)",
-    ("processes-cpu-memory.md", "perf top / perf stat", "perf top"):
-        "names the subcommand the perf top card is about, in its In one line ('`perf top` is `top` for functions'); "
-        "the runnable lines say `sudo perf top`",
     ("processes-cpu-memory.md", "perf top / perf stat", "perf stat"):
         "names the subcommand in the perf top card's In one line and output text ('In `perf stat`, ...'); the "
         "runnable table rows say `sudo perf stat`",
-    ("processes-cpu-memory.md", "perf record / report / script", "perf record"):
-        "names the subcommand in the perf record card's In one line; the Start and Read lines say `sudo perf record`",
-    ("processes-cpu-memory.md", "perf record / report / script", "perf report"):
-        "names the subcommand in the perf record card's In one line; the Start reading line and the table row say "
-        "`sudo perf report`",
-    ("processes-cpu-memory.md", "perf record / report / script", "perf script"):
-        "names the subcommand in the perf record card's In one line; the table row says `sudo perf script`",
-    ("disk-and-storage.md", "nvme", "nvme list"):
-        "names the subcommand in the nvme card's In one line and Why ('`nvme list` maps each …', '… ties device names"
-        " to serial numbers'); the card's Start line says `sudo nvme list`",
     ("disk-and-storage.md", "nvme", "nvme smart-log"):
         "names the subcommand in the nvme card's In one line; not runnable as written (no device); the Read line and "
         "the smartctl Next step say `sudo nvme smart-log /dev/nvme0`",
     ("disk-and-storage.md", "fdisk / parted / sgdisk", "parted -s"):
         "names the scripted mode in the fdisk/parted card's In one line ('`parted -s` and `sgdisk` change it from "
         "scripts'); not runnable as written (no disk); the table row has the sudo form",
-    ("disk-and-storage.md", "ceph", "ceph -s"):
-        "names the subcommand in the ceph card's In one line and output text ('In `ceph -s`, …'); the runnable Start "
-        "line is `sudo ceph status`, the same view",
     ("disk-and-storage.md", "mdadm", "mdadm --create"):
         "named in a warning in the mdadm Trap (it can destroy an array's metadata), not a line to run",
     ("disk-and-storage.md", "du / ncdu", "journalctl --vacuum-size"):
         "names the cleanup that fits a full /var/log/journal in the du card's Next step; not runnable as written (no "
         "size) and it deletes journal files, so no copyable line",
-    ("disk-and-storage.md", "exportfs / nfsstat", "exportfs -v"):
-        "names the read-only view in the exportfs card's Safety and In one line; the runnable lines (table row, "
-        "output block, mount and umount Next steps) say `sudo exportfs -v`",
     ("disk-and-storage.md", "exportfs / nfsstat", "exportfs -ra"):
         "names the changing form in the exportfs card's Safety, In one line, Compared-with and Trap (what an edit "
         "needs, what it does to clients); the table row says `sudo exportfs -ra`",
-    ("disk-and-storage.md", "ceph", "ceph osd df"):
-        "names the subcommand in the ceph card's In one line; the Read line says `sudo ceph osd df`",
     ("services-logs-boot.md", "systemctl edit / revert", "systemctl edit"):
         "names the subcommand the edit card is about, in its In one line; the runnable lines (Prefer row, Read line, "
         "Next steps with a unit) say `sudo systemctl edit`",
@@ -339,7 +314,7 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("users-permissions-ssh.md", "last / lastb / lastlog"): "A F51 and facts.md: BusyBox last takes no options at "
                                                              "all; use plain last",
     ("users-permissions-ssh.md", "ssh"): "A F41: Alpine has no journal; sshd normally logs to /var/log/messages "
-                                                  "(through syslog; VERIFY in facts-verify.md)",
+                                                  "(through syslog; facts-verify row 26, VM)",
     ("users-permissions-ssh.md", "getfacl / setfacl"): "A F45: acl is a package on Alpine too (doas apk add acl)",
     ("users-permissions-ssh.md", "getenforce / setenforce / setsebool"): "A F46 and availability.tsv: the SELinux "
                                                                           "tools are not installed on Alpine (package "
@@ -350,7 +325,7 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                "%Cpu(s)",
     ("processes-cpu-memory.md", "ps"): "B F7 and facts.md: BusyBox ps aux is plain ps (PID USER TIME COMMAND), no "
                                        "--sort, no -p",
-    ("processes-cpu-memory.md", "pstree"): "B G1 (BusyBox source, not VM-checked): BusyBox pstree may take only -p",
+    ("processes-cpu-memory.md", "pstree"): "B G1, facts-verify row 36 (VM): BusyBox pstree takes only -p",
     ("processes-cpu-memory.md", "lsof"): "B F13 and facts.md: BusyBox lsof ignores -i and lists open files "
                                          "anyway: no port filter",
     ("processes-cpu-memory.md", "kill / killall"): "facts.md (B F7): its Start line `ps -p PID` fails on Alpine, "
@@ -363,9 +338,9 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("disk-and-storage.md", "lsblk / blkid"): "B F26 and availability.tsv: lsblk is the package lsblk on Alpine",
     ("disk-and-storage.md", "findmnt"): "B G1 and facts.md: BusyBox dmesg has no -T (the card's Next step)",
     ("disk-and-storage.md", "fuser"): "B F23 and facts.md: BusyBox fuser has no -v; fuser -m prints PIDs only",
-    ("disk-and-storage.md", "iostat"): "B G1 (BusyBox source, not VM-checked): BusyBox iostat lacks -x and -y",
-    ("disk-and-storage.md", "swapon / swapoff / mkswap"): "B F37 (BusyBox usage, not VM-checked): BusyBox swapon may "
-                                                          "have no --show; cat /proc/swaps works everywhere",
+    ("disk-and-storage.md", "iostat"): "B G1, facts-verify row 46 (VM): BusyBox iostat has no -x",
+    ("disk-and-storage.md", "swapon / swapoff / mkswap"): "B F37, facts-verify row 47 (VM): BusyBox swapon has no "
+                                                          "--show; /proc/swaps is readable on all five",
     ("services-logs-boot.md", "journalctl"): "facts.md (Task 1 table, journal_persistent): Alpine has no journald; "
                                              "logs normally go to /var/log/messages",
     ("services-logs-boot.md", "dmesg"): "B F44, G1 and facts.md: BusyBox dmesg has no -T and no --level",

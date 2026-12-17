@@ -298,7 +298,7 @@ The last step that appears is the last layer that worked: a hang at `Trying` the
 
 **Trap:** `-H 'Host: x'` with an `https://` URL changes only the HTTP header: TLS still takes SNI from the URL (and sends none for an IP), so you get the wrong certificate; use `--resolve`, whose port must match the URL's. `-k` hides exactly the error your users will see. curl exits 0 even on a 404 or 500 unless you add `-f`, and `-s` alone also hides error messages (use `-sS` in scripts). Without `-L`, a 301 or 302 is the answer, not a failure. `-X POST`, `-d` and `-F` really submit data. Alpine has no curl: `doas apk add curl`, or use wget (next card).
 
-**Next step:** refused or timeout → `sudo ss -tlnp` on the server, then firewalls. TLS error → `openssl s_client -connect IP:443 -servername name`. 502 or 504 → curl the backend directly from the proxy host and read the proxy log. High `ttfb` → the application or database; high `tcp` → the network (`mtr`). Related: `websocat wss://host/socket` (a separate tool, if installed) opens a WebSocket: each line you type is sent as a message and replies are printed. If the upgrade fails, usually a proxy that does not pass the `Upgrade` and `Connection` headers, it reports the HTTP status it got instead of `101 Switching Protocols`.
+**Next step:** refused or timeout → `sudo ss -ltnp` on the server, then firewalls. TLS error → `openssl s_client -connect IP:443 -servername name`. 502 or 504 → curl the backend directly from the proxy host and read the proxy log. High `ttfb` → the application or database; high `tcp` → the network (`mtr`). Related: `websocat wss://host/socket` (a separate tool, if installed) opens a WebSocket: each line you type is sent as a message and replies are printed. If the upgrade fails, usually a proxy that does not pass the `Upgrade` and `Connection` headers, it reports the HTTP status it got instead of `101 Switching Protocols`.
 
 ### wget — can this container reach that URL?
 Match: wget
@@ -328,7 +328,7 @@ From this shell: it connects, fetches and throws the page away; `200 OK` or a fi
 
 **Trap:** without `-O`, wget saves `index.html`, `index.html.1`… wherever you stand. busybox wget is a minimal re-implementation with fewer options, and it exits 1 for every failure; GNU wget uses distinct codes (4 network failure, 5 TLS verification, 8 an HTTP error status).
 
-**Next step:** `bad address` → container DNS (Docker network, CoreDNS). Refused → `sudo ss -tlnp` on the host: is Apache bound to 127.0.0.1 only? Timeout → the host firewall between the Docker bridge and the port. Need timings or TLS detail → curl from a netshoot-style debug container.
+**Next step:** `bad address` → container DNS (Docker network, CoreDNS). Refused → `sudo ss -ltnp` on the host: is Apache bound to 127.0.0.1 only? Timeout → the host firewall between the Docker bridge and the port. Need timings or TLS detail → curl from a netshoot-style debug container.
 
 ### openssl s_client — which certificate does this server send for this name, and does it verify?
 Match: openssl s_client
@@ -563,7 +563,7 @@ Success ends with `Congratulations, all simulated renewals succeeded`. `authenti
 
 **Trap:** the authenticator is saved per certificate. After Apache moves to 81/444, a certificate with `authenticator = apache` still has the challenge served by Apache while Let's Encrypt connects to port 80, where Traefik answers 404: the failure above. A dry run executes pre- and post-hooks (a pre-hook that stops a service really stops it) but not deploy hooks, so a broken deploy hook stays untested.
 
-**Next step:** 404 or timeout → `curl -sv http://name/.well-known/acme-challenge/test` to see who answers on port 80, then route that path, switch the method (`sudo certbot reconfigure --webroot`) or let Traefik issue the name. Success → check the timer with `systemctl list-timers`.
+**Next step:** 404 or timeout → `curl -sv http://name/.well-known/acme-challenge/test` to see who answers on port 80, then route that path, switch the method (`sudo certbot reconfigure --cert-name NAME --webroot --webroot-path DIR`) or let Traefik issue the name. Success → check the timer with `systemctl list-timers`.
 
 ### certbot certonly / delete / --apache — issue, install or remove Let's Encrypt certificates
 Match: certbot
@@ -571,6 +571,9 @@ Instead of: hand-editing /etc/letsencrypt
 Safety: changes state: issues certificates (rate-limited), edits Apache vhosts (`--apache`), deletes certificate files (`delete`), rewrites renewal settings (`reconfigure`) · needs root
 
 **In one line:** the certbot subcommands that change things: obtain a certificate (and optionally install it into Apache), change how it renews, or delete it when another system takes the name over.
+
+**Start with:** `sudo certbot certonly --apache --dry-run --cert-name app.example.com -d app.example.com -d shop.example.com`
+A rehearsal against the staging CA: it saves no certificate and leaves the vhosts as they were (Apache reloads briefly for the challenge); a dry-run success line means the run below should pass, `Type`/`Detail` lines name the failure.
 
 **Read the command:** `sudo certbot --apache --cert-name app.example.com -d app.example.com -d shop.example.com`
 
@@ -631,7 +634,7 @@ Each block is an address:port. `default server` is the first vhost there: it ans
 
 **Why it is effective:** it is Apache's own view after includes and `<IfModule>` blocks, not a guess from grep. One screen answers "which file serves shop.example.com on 444?", "what is the catch-all?" and "is a vhost still on `*:443`?".
 
-**Compared with `grep -r ServerName /etc/apache2`:** grep also finds disabled sites and commented lines, and cannot tell the default vhost or the port a name belongs to. `sudo ss -tlnp` shows apache2 listening on 81 and 444, not the names behind them.
+**Compared with `grep -r ServerName /etc/apache2`:** grep also finds disabled sites and commented lines, and cannot tell the default vhost or the port a name belongs to. `sudo ss -ltnp` shows apache2 listening on 81 and 444, not the names behind them.
 
 **Trap:** it shows the configuration on disk, not what the running server loaded before your last edit. A name defined twice on one port is served by the first definition only. On Debian/Ubuntu use `apache2ctl`, not bare `apache2 -S`: without /etc/apache2/envvars it fails with `Config variable ${APACHE_RUN_DIR} is not defined`. The AH00558 "fully qualified domain name" warning is harmless.
 
@@ -671,7 +674,7 @@ The Apache error log may have more information.
 
 **Trap:** `Syntax OK` does not test ports. `Listen 443` while Traefik holds 443 passes, then the (re)start fails with `(98)Address already in use: AH00072: make_sock: could not bind to address [::]:443`: the Apache-versus-Dokploy clash. A valid config can still send a name to the wrong vhost (`sudo apache2ctl -S`). `graceful-stop` really stops Apache: every site on it is down until it starts again.
 
-**Next step:** syntax error → fix the file and line shown. `Invalid command` → `a2enmod` the module. Pass → reload, then `systemctl status apache2` and a `curl` per site. Address in use → `sudo ss -tlnp 'sport = :443'` names the program holding the port.
+**Next step:** syntax error → fix the file and line shown. `Invalid command` → `a2enmod` the module. Pass → reload, then `systemctl status apache2` and a `curl` per site. Address in use → `sudo ss -ltnp 'sport = :443'` names the program holding the port.
 
 ### a2enmod / a2ensite / a2dissite — switch Apache modules, sites and snippets on or off
 Match: a2enmod, a2dismod, a2ensite, a2dissite, a2enconf, a2disconf, a2query
@@ -804,7 +807,7 @@ Safety: generates load: can slow or break the target and trip rate limits and al
 **In one line:** `ab` (ApacheBench) and `hey` fire many requests at one URL at a fixed concurrency and summarise throughput, errors and latency percentiles: the quickest way to see a server or proxy start failing under parallel load.
 
 **Start with:** `ab -n 100 -c 10 http://127.0.0.1/`
-100 requests, 10 at a time; read `Failed requests`, `Non-2xx responses` and `Requests per second`. Only against servers you own.
+100 requests, 10 at a time; read `Failed requests`, `Non-2xx responses` (only printed when there are some) and `Requests per second`. Only against servers you own.
 
 **Read the command:** `ab -n 300 -c 30 -H 'Host: who.lab.example.com' http://127.0.0.1/`
 

@@ -227,7 +227,7 @@ www-data 41522  0.9  0.8  412880   61204 ?    D    09:27    0:41 /usr/sbin/apach
 
 **Why it is effective:** it is on every box and its custom columns answer exact questions: `ps -eo state,pid,wchan:32,cmd` lists every D-state task with the kernel function it waits in, which explains "load 20, CPUs idle" in one screen.
 
-**Trap:** `%CPU` is CPU time divided by the process's whole lifetime, not current usage: a process that started spinning a minute ago after days idle shows 1% (use `pidstat 1` or `top`). RSS counts shared pages in every process that maps them, so summing RSS overstates usage (use `smem`). A `D` task usually ignores even `kill -9` until its I/O returns. Alpine: BusyBox `ps aux` is plain `ps` (only PID, USER, TIME and COMMAND) and has no `--sort` or `-p`: `doas apk add procps-ng` for the forms on this card.
+**Trap:** `%CPU` is CPU time divided by the process's whole lifetime, not current usage: a process that started spinning a minute ago after days idle shows 1% (use `pidstat 1` or `top`). RSS counts shared pages in every process that maps them, so summing RSS overstates usage (use `sudo smem`). A `D` task usually ignores even `kill -9` until its I/O returns. Alpine: BusyBox `ps aux` is plain `ps` (only PID, USER, TIME and COMMAND) and has no `--sort` or `-p`: `doas apk add procps-ng` for the forms on this card.
 
 **Next step:** large RSS → `pidstat -r -p PID 60` to see whether it grows. Many `D` tasks → group them by WCHAN: disk → `iostat -xyz 1 5`, NFS → the server. Zombie → its parent (`ps -o ppid= -p PID`). Unknown process → `pstree -aps PID`, `ps -o unit= -p PID`.
 
@@ -266,7 +266,7 @@ PID 1343 is an Apache worker under the master 1123, which systemd started: it be
 
 **Compared with `ps -ef`:** ps shows the PPID column, so you can walk up the chain one PID at a time; pstree does the walk and draws it.
 
-**Trap:** when a parent dies, its children are re-parented to PID 1 (or a subreaper such as `systemd --user`), so a branch hanging from `systemd` does not prove systemd started it; ask `ps -o unit= -p PID` or `systemctl status PID`. Killing a parent does not kill its children either. Alpine: BusyBox `pstree` may know only `-p`; `doas apk add psmisc` for `-a` and `-s`.
+**Trap:** when a parent dies, its children are re-parented to PID 1 (or a subreaper such as `systemd --user`), so a branch hanging from `systemd` does not prove systemd started it; ask `ps -o unit= -p PID` or `systemctl status PID`. Killing a parent does not kill its children either. Alpine: BusyBox `pstree` knows only `-p`; `doas apk add psmisc` for `-a` and `-s`.
 
 **Next step:** container shim → `docker ps` or `sudo crictl ps` to name the container. `cron` → the crontab or timer. Login session → `who`, `loginctl`. Then `sudo lsof -p PID` for what it holds open.
 
@@ -507,7 +507,7 @@ Safety: read-only (numactl --hardware only reads; its binding options change how
 | `lscpu` | topology summary from /proc and /sys, no options needed |
 | `numactl --hardware` | each NUMA node's CPUs, memory size, free memory, and the distances between nodes |
 | `numastat -m` | /proc/meminfo-style figures per node |
-| `numastat -p PID` | how one process's memory is spread over the nodes |
+| `numastat -p PID` | how one process's memory is spread over the nodes (sudo for another user's process) |
 
 **What the output tells you:**
 
@@ -529,7 +529,7 @@ These 8 CPUs are 4 cores with 2 hyper-threads each: the two threads of a core sh
 
 **Trap:** on a two-socket server `numactl --hardware` can show node 0 with 1 GB free and node 1 with 40 GB free: a process bound to node 0 reclaims and swaps while half the RAM sits idle, and `free` shows only the total. A small VM has one node; there NUMA is not your problem.
 
-**Next step:** VM → `mpstat -P ALL 1 5` for `%steal`. Several nodes, one nearly full → `numastat -p PID` for the database or JVM, then check `zone_reclaim_mode` and any `numactl` binding. Bare metal with a low clock → `sudo turbostat`.
+**Next step:** VM → `mpstat -P ALL 1 5` for `%steal`. Several nodes, one nearly full → `sudo numastat -p PID` for the database or JVM, then check `zone_reclaim_mode` and any `numactl` binding. Bare metal with a low clock → `sudo turbostat`.
 
 ### turbostat / cpupower — is the CPU running at its rated speed?
 Match: turbostat, cpupower
@@ -626,7 +626,7 @@ Look before you change: the process's nice value (`NI`: 0 is the default, 19 yie
 | `nice -n 15 CMD` | start a program at nice 15, a low priority |
 | `taskset -c 0 nice -n 15 yes > /dev/null &` | lab: a CPU burner pinned to CPU 0 at nice 15, in the background; `kill %1` stops it |
 
-**What the output tells you:** `renice` prints the old and the new priority; check that the new one is what you meant. In `top`, the `NI` column shows the nice value: with two burners pinned to CPU 0, one at nice 0 and one at nice 15, the niced one gets only a small share of that core.
+**What the output tells you:** `renice` prints the old and the new priority (util-linux; BusyBox renice on Alpine prints nothing, and its `-n` adds to the current value); check that the new one is what you meant. In `top`, the `NI` column shows the nice value: with two burners pinned to CPU 0, one at nice 0 and one at nice 15, the niced one gets only a small share of that core.
 
 **Why it is effective:** on a contended box, nice decides who waits. Lowering a backup's priority (and its disk priority with `ionice -c3`) often removes the slowness without stopping the job, and pinning reproduces single-core saturation in a lab.
 
@@ -710,7 +710,7 @@ java    2671  app    5w   REG  252,0 7516192768     0 131202 /var/log/app/app.lo
 
 **Why it is effective:** it closes the two most confusing disk incidents (space `du` cannot find, `umount: target is busy`) and finds any process's logs and connections without knowing anything about the app.
 
-**Compared with `du -sh`:** du adds up directory entries, so a deleted-but-open file is invisible to it. **Compared with `netstat -tulpn`:** for ports alone, `sudo ss -tlnp` is faster and names the same owner; lsof is the tool when files matter too, and on macOS, which has no `ss`.
+**Compared with `du -sh`:** du adds up directory entries, so a deleted-but-open file is invisible to it. **Compared with `netstat -tulpn`:** for ports alone, `sudo ss -ltnp` is faster and names the same owner; lsof is the tool when files matter too, and on macOS, which has no `ss`.
 
 **Trap:** without root it silently lists only your own processes, so "nothing listens" may be wrong. The COMMAND column is cut to 9 characters (`docker-pr` is `docker-proxy`). Freeing deleted space means reloading or restarting the holder; truncating through `/proc/PID/fd/N` works but destroys the content. Alpine: BusyBox `lsof` lists open files, whatever the option, so it is no port filter: use `doas netstat -tlnp`, or `doas apk add lsof`.
 
@@ -793,7 +793,7 @@ Match: perf, perf top, perf stat
 Instead of: top
 Safety: needs root on Ubuntu (kernel.perf_event_paranoid) · read-only, low overhead
 
-**In one line:** `perf top` is `top` for functions: a live ranking of the code using the CPU, system-wide or for one process, kernel included; `perf stat` counts events (CPU time, context switches, page faults and, on bare metal, cycles and instructions) for a process or a command.
+**In one line:** `sudo perf top` is `top` for functions: a live ranking of the code using the CPU, system-wide or for one process, kernel included; `perf stat` counts events (CPU time, context switches, page faults and, on bare metal, cycles and instructions) for a process or a command.
 
 **Read the command:** `sudo perf top -p 1234`
 
@@ -803,7 +803,7 @@ Safety: needs root on Ubuntu (kernel.perf_event_paranoid) · read-only, low over
 | `-p 1234` | only this process; without it, the whole system |
 | `--sort comm,symbol` | group by command and function, to see who causes kernel (`sy`) time |
 | `sudo perf stat -p 1234 -- sleep 10` | count events for process 1234 for 10 seconds |
-| `sudo perf stat -e task-clock CMD` | count only the CPU time of a command you start |
+| `sudo perf stat -e task-clock CMD` | count only the CPU time of a command you start; **CMD then runs as root** |
 
 **What the output tells you:**
 
@@ -830,7 +830,7 @@ Match: perf record, perf report, perf script
 Instead of: top
 Safety: needs root · read-only for the target, but writes perf.data, which grows quickly on big hosts
 
-**In one line:** `perf record` samples the call stacks running on the CPU for a process or the whole box, `perf report` ranks the functions by their share of samples, and `perf script` exports the stacks for a flame graph.
+**In one line:** `sudo perf record` samples the call stacks running on the CPU for a process or the whole box, `sudo perf report` ranks the functions by their share of samples, and `sudo perf script` exports the stacks for a flame graph.
 
 **Start with:** `sudo perf record -g -p PID`
 Samples PID's call stacks (`-g`) until you press Ctrl-C, then says how many samples it wrote to `perf.data`; `sudo perf report` ranks the functions: the top line is where the CPU went.
@@ -1051,6 +1051,7 @@ $ jobs -l
 [1]-  4211 Running                 sleep 900 &
 [2]+  4230 Running                 taskset -c 0 yes > /dev/null &
 $ kill %1; wait %1; echo "exit=$?"
+[1]-  Terminated              sleep 900
 exit=143
 ```
 

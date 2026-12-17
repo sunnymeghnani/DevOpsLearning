@@ -220,7 +220,7 @@ The second command forgot `-a`: `-G` alone **replaces** the list, so deploy sile
 ### passwd -S / chage -l / faillock — is this account locked, expired or locked out?
 Match: passwd, chage, faillock, pam_tally2
 Instead of: grep USER /etc/shadow, resetting the password to see if it helps
-Safety: read-only for `passwd -S`, `chage -l` and `faillock --user` · changes state: `passwd USER` sets a password, `faillock --reset` clears the lockout · needs root for other users
+Safety: read-only for `passwd -S`, `chage -l` and `faillock --user` · changes state: `passwd USER` sets a password, `faillock --reset` clears the lockout · needs root for other users (Rocky 9: `passwd -S` even for your own; Fedora: `faillock` too)
 
 **In one line:** three views of "why can't this account log in when the key or password is right": `passwd -S` gives the password status in one line, `chage -l` the expiry dates, `faillock` the failure counter PAM uses for temporary lockouts.
 
@@ -537,7 +537,7 @@ Safety: getfacl is read-only · setfacl changes state: `-m` adds or changes entr
 **In one line:** an ACL adds entries such as "user auditor may read" or "group deployers may write" on top of owner, group and others; `getfacl` shows them with the rights that really apply, `setfacl` changes them, and a default ACL on a directory is inherited by new files.
 
 **Start with:** `getfacl /srv/app`
-Look first: `user::`, `group::` and `other::` are the plain mode; each `user:NAME:` or `group:NAME:` line is an extra grant, and `#effective:` shows what the mask leaves of it.
+Look first: `user::`, `group::` and `other::` are the plain mode; each `user:NAME:` or `group:NAME:` line is an extra grant, and `#effective:` shows what the mask leaves of it. Not found: package `acl` (Next step).
 
 **Read the command:** `sudo setfacl -R -m g:deployers:rwX,m::rwX /srv/app`
 
@@ -550,7 +550,7 @@ Look first: `user::`, `group::` and `other::` are the plain mode; each `user:NAM
 | `-d -m u:auditor:r DIR` | a default ACL: the template for files created in DIR later |
 | `-x u:auditor` / `-b` | remove one entry / all ACL entries |
 | `-m u:auditor:r app.log` | the simplest grant: one user, one file, read only |
-| `getfacl -p FILE` | show the ACL; `-p` keeps the leading `/` in names |
+| `getfacl -p FILE` | show the ACL; `-p` keeps the leading `/` in names (without it, a notice on stderr says it was removed) |
 
 **What the output tells you:**
 
@@ -596,7 +596,7 @@ Look first: no output means the file has no capabilities yet; after the setcap b
 | `sudo setcap -r FILE` | remove the file's capabilities |
 | `getcap /usr/bin/node` | show one file's capabilities; no output = none |
 | `sudo getcap -r / 2>/dev/null` | every file with capabilities on the system: a hardening baseline (without sudo, unreadable directories are skipped silently) |
-| `capsh --decode=00000000a80425fb` | names for a hex mask from `/proc/PID/status` (`CapEff`, `CapBnd`…) |
+| `capsh --decode=00000000a80425fb` | names for a hex mask from `/proc/PID/status` (`CapEff`, `CapBnd`…); Debian: `/usr/sbin/capsh` |
 
 **What the output tells you:**
 
@@ -703,7 +703,7 @@ The file was moved with `mv` from a home directory and kept its `user_home_t` la
 
 **Trap:** the `fcontext -a` rule alone changes no file: run `restorecon`. `mv` keeps a file's label, `cp` gives it the destination's. Container bind mounts on SELinux hosts are relabelled with `:Z` or `:z` on the volume instead.
 
-**Next step:** relabelled but still denied → `sudo ausearch -m AVC -ts recent` again: maybe a boolean (`setsebool`). Labels keep reverting → the rule is missing (`sudo semanage fcontext -l | grep /srv/www`). Unsure which type → copy it from a working path: `ls -Z /var/www/html`. Related: `chcon -t TYPE FILE` (compared above) is for tests only.
+**Next step:** relabelled but still denied → `sudo ausearch -m AVC -ts recent` again: maybe a boolean (`setsebool`). Labels keep reverting → the rule is missing (`sudo semanage fcontext -l | grep /srv/www`). Unsure which type → copy it from a working path: `ls -Z /var/www/html`. Related: `chcon -t TYPE FILE` (compared above) is for tests only. No semanage on Fedora → `sudo dnf install policycoreutils-python-utils` (it brings audit2why too).
 
 ### aa-status — is AppArmor confining this program, and in which mode?
 Match: aa-status, aa-complain
@@ -839,7 +839,7 @@ Safety: read-only for `-l`, `-L` and `-F` · changes state: generating writes ke
 
 | Part | Meaning |
 |---|---|
-| `-t ed25519` | key type Ed25519: short, fast, accepted by every current server; it then asks where to save (Enter takes `~/.ssh/id_ed25519`) and for a passphrase. Name the type: before OpenSSH 9.5 (Debian 12, Rocky 9) plain `ssh-keygen` makes RSA |
+| `-t ed25519` | key type Ed25519: short, fast, accepted by every current server; it then asks where to save (Enter takes `~/.ssh/id_ed25519`) and for a passphrase. Name the type: before OpenSSH 9.5 (Debian 12) plain `ssh-keygen` makes RSA |
 | `-C "ops@laptop"` | the comment in the public key (default `user@host`): whose key, which machine |
 | `-f ~/.ssh/id_ed25519` | the file, without the question (this is the default); the public half goes to `id_ed25519.pub` |
 | `-a 100` / `-N ''` | 100 KDF rounds protect the passphrase (slower brute force of a stolen file) / empty passphrase, for an unattended job's key |
@@ -863,7 +863,7 @@ Bits, `SHA256:` fingerprint, comment, type. The same `SHA256:` string appears in
 
 **Compared with comparing keys by eye:** long base64 lines differ only near the end; the fingerprint is short and is what logs print.
 
-**Trap:** only the `.pub` file goes to servers. `Load key "…": error in libcrypto` means a damaged private key file, typically a CI variable that lost its final newline or gained CRLF (`ssh-keygen -lf FILE` fails the same way). Old RSA keys can fail against current OpenSSH, which disabled `ssh-rsa` (SHA-1) signatures in 8.8: make an Ed25519 key. `-R` needs the name exactly as you connected (`[host]:2222` for another port).
+**Trap:** only the `.pub` file goes to servers. `Load key "…": error in libcrypto` means a damaged private key file, typically a CI variable that lost its final newline or gained CRLF (`ssh-keygen -lf FILE` fails the same way). Old RSA keys can fail against current OpenSSH, which disabled `ssh-rsa` (SHA-1) signatures in 8.8: make an Ed25519 key. `-R` needs the name exactly as you connected (`[host]:2222` for another port). If it says the key file exists and asks to overwrite, **answer n**: yes replaces your key, and servers that trust only the old one refuse you.
 
 **Next step:** key refused → compare with `ssh-keygen -lf` of the server's authorized_keys, then `namei -l` on it. Host rebuilt → `-R HOST`, then `ssh-keyscan` and a fingerprint check on the console. Certificate refused → `-L -f CERT` (validity, principals), the server log.
 
@@ -1073,7 +1073,7 @@ Safety: changes state: `-w` adds and `-W` removes a rule in the running kernel; 
 **In one line:** `auditctl` controls the kernel's audit system: a watch rule makes it record every access of a chosen kind to a file or directory, with the login user behind it; `sudo augenrules --load` loads the permanent rule files.
 
 **Start with:** `sudo auditctl -l`
-The rules loaded now, one per line, written as you would type them (output below); if it lists none, no watch rule is loaded yet.
+The rules loaded now, one per line, written as you would type them (output below); no `-w` line: no watch rule is loaded yet (Rocky prints `No rules`; Fedora lists `-a never,task`, which is not a watch).
 
 **Read the command:** `sudo auditctl -w /etc/passwd -p wa -k passwd_watch`
 
@@ -1151,7 +1151,7 @@ The three records share the serial `:812`, so they are one event. `auid=ops` is 
 
 **Trap:** ausearch finds only what a rule recorded: `<no matches>` can mean "no rule", not "nothing happened". `auid=unset` (4294967295) is a daemon started at boot, not a person. `-ts recent` covers only 10 minutes: older denials need `-ts today`. The log rotates by size (`/etc/audit/auditd.conf`).
 
-**Next step:** an AVC denial → the SELinux cards (label, port or boolean). A person changed a file → `last` and `sudo journalctl -u ssh -u sshd` for their session. A key never fires → `sudo auditctl -l` (is the rule loaded?), `sudo aureport -k --summary`. Related: `sudo audit2why -a` reads the audit log and says why each denial happened (wrong label, boolean off), and `sudo sealert -a /var/log/audit/audit.log` (setroubleshoot-server) prints advice per denial; check a suggested fix before applying it.
+**Next step:** an AVC denial → the SELinux cards (label, port or boolean). A person changed a file → `last` and `sudo journalctl -u ssh -u sshd` for their session. A key never fires → `sudo auditctl -l` (is the rule loaded?), `sudo aureport -k --summary`. Related: `sudo audit2why -a` (Fedora: package policycoreutils-python-utils) reads the audit log and says why each denial happened (wrong label, boolean off), and `sudo sealert -a /var/log/audit/audit.log` (setroubleshoot-server) prints advice per denial; check a suggested fix before applying it.
 
 ### lynis — how hardened is this host, and what should I fix first?
 Match: lynis
