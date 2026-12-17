@@ -4,14 +4,14 @@ Work up the layers: is the link up, does the host answer, which path do packets 
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `ping 8.8.8.8` | `mtr -rwbzc 100 8.8.8.8` | ping gives one end-to-end loss figure; mtr shows the hop where loss starts |
+| `ping 8.8.8.8` | `mtr 8.8.8.8` | ping gives one end-to-end loss figure; mtr shows the hop where loss starts (it runs live: `q` quits; the card has the report form for a ticket) |
 | `ping host` to ask "is the service up?" | `nc -zv -w 3 host 443` | the service lives on a TCP port, and "refused" and "timed out" point to different culprits |
-| `netstat -tulpn` | `ss -ltnp 'sport = :443'` | same socket table, installed by default, and the filter cannot mistake `:80` for `:8081` |
+| `netstat -tulpn` | `sudo ss -tulpn` | the same letters and socket table, installed by default; add `'sport = :443'` for one port, a filter that cannot mistake `:80` for `:8081` |
 | `ifconfig` | `ip -br addr`, `ip route get IP` | every address (ifconfig hides secondary ones) and the route and source IP the kernel really picks |
-| `arp -a` | `ip neigh`, `arping -I IFACE IP` | neighbour states (`REACHABLE`, `FAILED`) and a direct layer-2 question, even when ICMP is blocked |
-| `scp` or a download as a speed test | `iperf3 -c host -t 10`, then `-R` | measures the network alone, in each direction, without disks, TLS or the application |
+| `arp -a` | `ip neigh`, then `sudo arping -c 3 -I IFACE IP` | neighbour states (`REACHABLE`, `FAILED`) and a direct layer-2 question, even when ICMP is blocked |
+| `scp` or a download as a speed test | `iperf3 -c host` (with `iperf3 -s` on the other end), then `-R` | measures the network alone, in each direction, without disks, TLS or the application |
 | `netstat -s` | `nstat -n`, wait, then `nstat` | the change in each TCP counter while the problem happens, not totals since boot |
-| `netplan apply` over SSH | `netplan try` | rolls the change back by itself if you lose the connection |
+| `netplan apply` over SSH | `sudo netplan try` | rolls the change back by itself if you lose the connection |
 
 ### ping — is the host answering, and how steady is the round trip?
 Match: ping, ping6
@@ -20,12 +20,15 @@ Safety: read-only · sends ICMP echo requests; -f (flood) needs root and can hur
 
 **In one line:** `ping` sends ICMP echo requests and times each reply, so it proves basic layer-3 reachability and gives you round-trip time plus an **end-to-end** packet-loss percentage.
 
+**Start with:** `ping -c 4 10.0.1.20`
+`-c 4` sends four probes and stops; read the summary at the end: `0% packet loss` and steady round-trip times mean the host answers.
+
 **Read the command:** `ping -c 100 -i 0.2 10.0.1.20`
 
 | Part | Meaning |
 |---|---|
 | `-c 100` | send 100 probes, then stop and print the summary (without it Linux ping runs until Ctrl-C) |
-| `-i 0.2` | 0.2 s between probes (very short intervals need root) |
+| `-i 0.2` | 0.2 s between probes, five per second (shorter intervals need root on some systems) |
 | `-s 1472 -M do` | 1472-byte payload with "don't fragment": 1472 + 28 bytes of headers = 1500, a quick MTU test |
 | `-I eth1` | leave through this interface or source address |
 | `-W 1` | wait at most 1 s for each reply |
@@ -47,7 +50,7 @@ rtt min/avg/max/mdev = 0.31/0.52/4.10/0.38 ms
 
 **Trap:** ping does report loss, but only end-to-end: it cannot tell you *where* on the path packets disappear. Many clouds and firewalls also drop ICMP, so **no reply does not mean the host is down**: confirm with a TCP check (`nc -zv host 443`). A reply does not mean the service works either.
 
-**Next step:** loss or jitter → run `mtr` to find the hop where it starts. Clean ping but the app fails → `nc -zv host PORT`, then `curl -v`. "Frag needed" with `-M do` → an MTU problem (VPNs and tunnels are typical).
+**Next step:** loss or jitter → run `mtr` to find the hop where it starts. Clean ping but the app fails → `nc -zv host PORT`, then `curl -v`. "Frag needed" with `-M do` → an MTU problem (VPNs and tunnels are typical). Alpine: BusyBox ping has no `-M`; `apk add iputils` for the MTU test.
 
 ### mtr — where along the path packets are lost
 Match: mtr
@@ -56,15 +59,19 @@ Safety: read-only · sends probe packets to every hop on the path
 
 **In one line:** `mtr` is traceroute and ping combined: it probes **every hop** on the path repeatedly and shows loss and latency per hop, so you see **where** a problem starts, not just that one exists.
 
-**Read the command:** `mtr -rwbzc 100 8.8.8.8`
+**Start with:** `mtr 8.8.8.8`
+Watch it for 30 to 60 s; read `Loss%` on the last row first: that is the loss to the destination; `q` quits.
+
+**Read the command:** `mtr -rwbc 100 8.8.8.8` (the same test as a report for the ticket: about 100 s, then one table)
 
 | Part | Meaning |
 |---|---|
 | `-r` | report mode: run the cycles, then print one table (paste-able into a ticket) |
 | `-w` | wide report: do not cut long hostnames |
 | `-b` | show both the hostname and the IP of each hop |
-| `-z` | show the AS number of each hop, i.e. which network owns it (your LAN, your ISP, a transit provider) |
-| `-c 100` | 100 cycles: enough samples for a loss percentage you can trust |
+| `-c 100` | 100 cycles: enough samples for a loss percentage you can trust (a report runs only 10 by default) |
+| `-z` | an optional extra: which network owns a hop (its AS number); it needs DNS to the internet and shows `AS???` without it |
+| `-n` | numbers only, no DNS lookups: instead of `-b` when names are slow or DNS is the problem |
 | `-T -P 443` | probe with TCP SYN to port 443 instead of ICMP, when ICMP is filtered |
 | `-u` | probe with UDP |
 
@@ -78,7 +85,7 @@ HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev
   4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2
 ```
 
-`Loss%` is per hop; `Snt` the probes sent; `Last/Avg/Best/Wrst` the latency in ms; `StDev` the jitter. Read it **top to bottom**: hop 1 is your gateway, the last line is the destination.
+`Loss%` is per hop; `Snt` the probes sent; `Last/Avg/Best/Wrst` the latency in ms; `StDev` the jitter. Read it **top to bottom**: hop 1 is your gateway, the last line is the destination. The live view has the same columns. Only Ubuntu installs mtr by default; elsewhere install the package `mtr`.
 
 **Why it is effective:** a single ping to 8.8.8.8 says "3% loss" and stops there. mtr tells you whether the loss starts on your Wi-Fi or LAN (hop 1), at your ISP's edge (hop 2–3) or far away. That decides who has to fix it, and the report is evidence you can attach to an ISP or cloud ticket.
 
@@ -86,7 +93,7 @@ HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev
 
 **Trap:** in the example, hop 3 shows 60% loss but the destination shows 0%: that router simply rate-limits its own ICMP replies, and traffic **through** it is fine. **Real loss starts at one hop and continues on every hop after it, down to the destination.** Also run mtr in both directions if you can; the return path is often different.
 
-**Next step:** loss from hop 1 → check the local link (`ip -s link`, `ethtool`, Wi-Fi). Loss from an ISP hop onward → send the `-rwbzc 100` report to the ISP. ICMP blocked everywhere → repeat with `mtr -T -P 443`. Path clean but transfers slow → measure throughput with `iperf3`.
+**Next step:** loss from hop 1 → check the local link (`ip -s link`, `ethtool`, Wi-Fi). Loss from an ISP hop onward → send the `-rwbc 100` report to the ISP. ICMP blocked everywhere → repeat with `mtr -T -P 443`. Path clean but transfers slow → measure throughput with `iperf3`.
 
 ### traceroute / tracepath — which routers does the path cross, and where does the MTU shrink?
 Match: traceroute, tracepath
@@ -104,7 +111,7 @@ Safety: read-only · sends probes with a rising TTL; `traceroute -T` needs root
 | `203.0.113.10` | the destination |
 | `traceroute -n host` | the classic tool: 3 UDP probes per hop, a time for each |
 | `traceroute -I host` | ICMP echo probes instead, like Windows `tracert` |
-| `traceroute -T -p 443 host` | TCP SYN probes to port 443, which most firewalls let through |
+| `sudo traceroute -T -p 443 host` | TCP SYN probes to port 443, which most firewalls let through (root: raw packets) |
 
 **What the output tells you:**
 
@@ -125,7 +132,7 @@ One line per hop with its round-trip time. `pmtu 1420` on `[LOCALHOST]`: the rou
 
 **Trap:** `no reply` or `* * *` in the middle is usually a router that ignores probes: if later hops answer, the path works. tracepath learns the MTU from the same ICMP "fragmentation needed" messages that a PMTUD black hole drops, so `pmtu 1500` all the way does not prove that 1500-byte packets arrive.
 
-**Next step:** path goes somewhere unexpected → `ip route get DEST`. Delay jumps at one hop and stays high → `mtr -rwbzc 100 DEST`. Small pmtu or a suspected black hole → bisect with `ping -M do -s 1472`. Stars from one hop to the end → `traceroute -T -p 443 DEST` or `nc -zv DEST 443`.
+**Next step:** path goes somewhere unexpected → `ip route get DEST`. Delay jumps at one hop and stays high → `mtr DEST`. Small pmtu or a suspected black hole → bisect with `ping -M do -s 1472`. Stars from one hop to the end → `sudo traceroute -T -p 443 DEST` or `nc -zv DEST 443`. Not installed by default: traceroute on Ubuntu, Rocky and Fedora (package `traceroute`), tracepath on Debian and Alpine (`iputils-tracepath`). Alpine: BusyBox traceroute has `-n` and `-I` but no `-T`.
 
 ### ip link — is the interface up, with a carrier, the right MTU and the right bridge?
 Match: ip link, ip l
@@ -248,9 +255,9 @@ Column 2 is the operational state (`UNKNOWN` is normal for `lo` and tunnels). `1
 
 **Compared with `ifconfig`:** Linux ifconfig shows only the first IPv4 address of each interface (plus labelled aliases such as `eth0:1`), so a VIP added with `ip addr add` is invisible there. On macOS and BSD, ifconfig is the native tool and lists them all.
 
-**Trap:** a wrong prefix looks perfectly normal here: 10.10.1.10/16 instead of /24 makes the host treat a remote subnet as local and ARP for it instead of using the gateway. `ip addr add` and `del` change the live host and are lost at reboot; make addresses permanent in netplan.
+**Trap:** a wrong prefix looks perfectly normal here: 10.10.1.10/16 instead of /24 makes the host treat a remote subnet as local and ARP for it instead of using the gateway. `ip addr add` and `del` change the live host and are lost at reboot; make addresses permanent in netplan. Alpine: BusyBox `ip` has no `-br` or `-s`; use `ip addr`, or `apk add iproute2`.
 
-**Next step:** address missing or wrong → the netplan file, `networkctl status IFACE`, DHCP logs. Address fine but a host is unreachable → `ip route get IP` (look for `via`). Suspected duplicate → `arping -D -I IFACE IP`. Gateway questions → `ip neigh`.
+**Next step:** address missing or wrong → the netplan file, `networkctl status IFACE`, DHCP logs. Address fine but a host is unreachable → `ip route get IP` (look for `via`). Suspected duplicate → `sudo arping -D -I IFACE IP`. Gateway questions → `ip neigh`.
 
 ### ip route — which way will a packet go, and with which source address?
 Match: ip route, ip r
@@ -329,7 +336,7 @@ Safety: read-only for `show` · changes state: `flush`, `del` and `replace` edit
 
 **Trap:** remote hosts never appear here, only the gateway; a remote IP in this table means the host thinks it is local (wrong prefix). `STALE` is not an error. A `FAILED` entry can be old: check right after a fresh attempt. A `nud permanent` entry stays until deleted and silently breaks traffic when the real MAC changes.
 
-**Next step:** gateway `FAILED` or `INCOMPLETE` → `arping -I IFACE GW`, `ip link` for the carrier, then the switch port's VLAN. A MAC that keeps changing → `ip monitor neigh`, and `arping -D` for a duplicate IP. Gateway `REACHABLE` → `ip route get`, then `mtr`.
+**Next step:** gateway `FAILED` or `INCOMPLETE` → `sudo arping -I IFACE GW`, `ip link` for the carrier, then the switch port's VLAN. A MAC that keeps changing → `ip monitor neigh`, and `sudo arping -D` for a duplicate IP. Gateway `REACHABLE` → `ip route get`, then `mtr`.
 
 ### arping — does anyone on this segment answer for this IP, and with which MAC?
 Match: arping
@@ -338,7 +345,10 @@ Safety: read-only · sends ARP requests on one segment and needs root; `-U` upda
 
 **In one line:** `arping` asks the local segment at layer 2 "who has this IP?" and prints each answer with its MAC address, so it works where ping is blocked and it exposes duplicate addresses.
 
-**Read the command:** `arping -D -c 2 -I ens18 192.0.2.10`
+**Start with:** `sudo arping -c 2 -I ens18 192.0.2.1`
+Two ARP requests for the gateway on ens18, then it stops; a `reply from` line with a MAC means the gateway answers on this segment (first block below).
+
+**Read the command:** `sudo arping -D -c 2 -I ens18 192.0.2.10`
 
 | Part | Meaning |
 |---|---|
@@ -420,7 +430,7 @@ Safety: needs root · changes state: `add`/`del` and whatever you run inside cha
 
 **In one line:** a network namespace is a separate network stack (its own interfaces, routes, firewall and sockets) inside the same kernel; `ip netns exec NS COMMAND` runs any program inside one, which is how the handbook's client/router/server labs work and how containers get their network.
 
-**Read the command:** `ip netns exec client ping -c2 10.10.2.20`
+**Read the command:** `sudo ip netns exec client ping -c2 10.10.2.20`
 
 | Part | Meaning |
 |---|---|
@@ -429,17 +439,17 @@ Safety: needs root · changes state: `add`/`del` and whatever you run inside cha
 | `ping -c2 10.10.2.20` | the program to run there (`curl`, `ss`, `tcpdump`, `nft` work too) |
 | `ip netns` | list the named namespaces |
 | `add red`, `del red` | **changes state**: create or delete a namespace |
-| `ip -n client route` | shortcut for `ip` itself, the same as `ip netns exec client ip route` |
-| `ip link add c-eth0 netns client type veth peer name r-eth0 netns router` | **changes state**: a virtual cable with one end in each namespace |
-| `ip link set veth-red netns red` | **changes state**: move an interface into a namespace |
+| `sudo ip -n client route` | shortcut for `ip` itself, the same as `ip netns exec client ip route` |
+| `sudo ip link add c-eth0 netns client type veth peer name r-eth0 netns router` | **changes state**: a virtual cable with one end in each namespace |
+| `sudo ip link set veth-red netns red` | **changes state**: move an interface into a namespace |
 
 **What the output tells you:**
 
 ```
-$ ip netns exec client ip -br addr
+$ sudo ip netns exec client ip -br addr
 lo               UNKNOWN        127.0.0.1/8 ::1/128
 c-eth0           UP             10.10.1.10/24 fe80::d4b2:4fff:fe1a:2b3c/64
-$ ip netns exec client ip route
+$ sudo ip netns exec client ip route
 default via 10.10.1.1 dev c-eth0
 10.10.1.0/24 dev c-eth0 proto kernel scope link src 10.10.1.10
 ```
@@ -450,7 +460,7 @@ Inside the namespace only its own interfaces and routes exist: the host's ens18 
 
 **Trap:** Docker does not register container namespaces in `/run/netns`, so `ip netns` does not list them: use `nsenter -t PID -n` with the PID from `docker inspect -f '{{.State.Pid}}' NAME`. Names do not resolve in the lab namespaces: their `/etc/resolv.conf` points at 127.0.0.53, the host's loopback, not theirs (an `/etc/netns/NS/resolv.conf` file fixes that). Commands run with `exec` really change that namespace: `sysctl -w net.ipv4.ip_forward=0` there stops the lab router.
 
-**Next step:** a lab step fails → diagnose from inside with `ip -n NS route get IP`, `ip -n NS neigh` and `ip netns exec NS tcpdump -ni IFACE`. Container networking → `nsenter -t PID -n ss -ltnp`. Clean up with `ip netns del NS`.
+**Next step:** a lab step fails → diagnose from inside with `sudo ip -n NS route get IP`, `sudo ip -n NS neigh` and `sudo ip netns exec NS tcpdump -ni IFACE`. Container networking → `sudo nsenter -t PID -n ss -ltnp`. Clean up with `sudo ip netns del NS`.
 
 ### ip — interface counters, policy rules and live events
 Match: ip
@@ -489,7 +499,7 @@ RX `errors`: frames that arrived damaged (CRC: cable, SFP, duplex mismatch). RX 
 
 **Trap:** counters add up since boot: 4512 drops in three months mean nothing; watch whether they rise while you reproduce the problem (`watch -d -n 2 'ip -s link show eth0'`). In a VM, cable errors are counted on the hypervisor host. `ip rule add` changes routing at once and is lost at reboot (netplan `routing-policy` persists it).
 
-**Next step:** errors or collisions rising → `ethtool eth0`, `ethtool -S eth0`. `missed` rising → `ethtool -g` and `-l`, softirq CPU. Traffic in an unexpected table → `ip route show table N`, `ip route get DEST from SRC`. Gateway MAC changing → duplicate IP or failover: `arping -D`.
+**Next step:** errors or collisions rising → `ethtool eth0`, `ethtool -S eth0`. `missed` rising → `ethtool -g` and `-l`, softirq CPU. Traffic in an unexpected table → `ip route show table N`, `ip route get DEST from SRC`. Gateway MAC changing → duplicate IP or failover: `sudo arping -D`.
 
 ### ipcalc — what network, broadcast and host range does this address and prefix give?
 Match: ipcalc
@@ -525,7 +535,7 @@ Hosts/Net: 4094                  Class A, Private Internet
 
 **Trap:** Ubuntu's `ipcalc` (this output) and RHEL's `ipcalc` are different programs with different options and output. The "Class A" label is historical; only the prefix matters. It checks arithmetic, not the host: `ip route get` shows what the kernel really does, and clouds reserve extra addresses (AWS keeps 5 per subnet).
 
-**Next step:** compare with `ip -br addr` and `ip route` on the host. Overlap with a Docker pool → `default-address-pools` in daemon.json. Wrong prefix in production → fix the netplan file and apply it with `netplan try`.
+**Next step:** compare with `ip -br addr` and `ip route` on the host. Overlap with a Docker pool → `default-address-pools` in daemon.json. Wrong prefix in production → fix the netplan file and apply it with `sudo netplan try`.
 
 ### ss — who owns this port, and what state are its connections in?
 Match: ss
@@ -534,7 +544,10 @@ Safety: read-only · run it with sudo, or `-p` shows no process for sockets that
 
 **In one line:** `ss` reads the kernel's socket table: which process listens on which address and port, every connection with its state and queues, even TCP internals, and its filters select exactly the sockets you ask for.
 
-**Read the command:** `ss -ltnp 'sport = :443'`
+**Start with:** `sudo ss -tlnp`
+Every listening TCP port: find yours under `Local Address:Port` and the program that holds it under `Process` (sudo fills that column for every user's sockets).
+
+**Read the command:** `sudo ss -ltnp 'sport = :443'`
 
 | Part | Meaning |
 |---|---|
@@ -564,9 +577,9 @@ Local address `*` = every IPv4 and IPv6 address, `0.0.0.0` = every IPv4 address,
 
 **Compared with `netstat`:** netstat -tulpn lists the same listeners, but net-tools is not installed by default on current Ubuntu and has no filters or TCP internals; fine on an old box. `lsof -nP -iTCP -sTCP:LISTEN` answers from the process side, more slowly.
 
-**Trap:** an empty result means no socket in *this* network namespace, not a free port: containers have their own, and Docker without its userland proxy or kube-proxy NodePorts answer through NAT rules with no socket at all. Without sudo the Process column is blank for other users' sockets. Listening does not mean reachable: test from another host.
+**Trap:** an empty result means no socket in *this* network namespace, not a free port: containers have their own, and Docker without its userland proxy or kube-proxy NodePorts answer through NAT rules with no socket at all. Without sudo the Process column is blank for other users' sockets. Listening does not mean reachable: test from another host. Alpine: `apk add iproute2-ss` first.
 
-**Next step:** wrong process on the port → `systemctl status PID`, fix that unit's config. Bound to 127.0.0.1 → change the bind address. Port answers, no listener → `ipvsadm -Ln`, `conntrack -L -p tcp --dport PORT`. Listening but unreachable → `nc -zv -w 3 HOST PORT` from outside, then the firewall. `CLOSE_WAIT` growing → the app does not close connections. One slow connection → `ss -tin dst IP`.
+**Next step:** wrong process on the port → `systemctl status PID`, fix that unit's config. Bound to 127.0.0.1 → change the bind address. Port answers, no listener → `sudo ipvsadm -Ln`, `sudo conntrack -L -p tcp --dport PORT`. Listening but unreachable → `nc -zv -w 3 HOST PORT` from outside, then the firewall. `CLOSE_WAIT` growing → the app does not close connections. One slow connection → `ss -tin dst IP`.
 
 ### netstat — sockets, routes and counters on old Linux, Windows and macOS
 Match: netstat
@@ -604,7 +617,7 @@ Safety: read-only · Linux `-p` needs root to name other users' processes; Windo
 
 **Trap:** the same letters mean different things per OS: Linux `-o` shows timers, not PIDs, and Linux `-p` shows programs while Windows `-p` filters a protocol. On Windows, `findstr :443` also matches `:4430`; use `findstr /C:":443 "` with the trailing space. Plain `netstat -an` on macOS shows no PIDs (use `lsof -nP -iTCP -sTCP:LISTEN`). On Linux, net-tools is not installed by default on current Ubuntu.
 
-**Next step:** Windows PID 4 → `netsh http show servicestate`; any other PID → `tasklist /svc /fi "PID eq N"` or `Get-NetTCPConnection`. Linux → `ss -ltnp 'sport = :PORT'` and `nstat` instead. macOS → `lsof -nP -iTCP:PORT -sTCP:LISTEN`.
+**Next step:** Windows PID 4 → `netsh http show servicestate`; any other PID → `tasklist /svc /fi "PID eq N"` or `Get-NetTCPConnection`. Linux → `sudo ss -ltnp 'sport = :PORT'` and `nstat` instead. macOS → `lsof -nP -iTCP:PORT -sTCP:LISTEN`.
 
 ### nc — does this TCP or UDP port answer from here?
 Match: nc, ncat, telnet
@@ -638,13 +651,15 @@ nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress
 
 **succeeded**: the handshake completed; path and listener are fine. **refused**: the packet arrived and the host (or a rejecting firewall rule) answered with a reset: the path works, but nothing listens on that address (service down, or bound to 127.0.0.1). **timed out**: no answer at all; something dropped the packets (firewall, security group, routing, wrong IP), and the host may be perfectly healthy.
 
+These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora. Rocky's `nc` (`dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, and nothing at all for a closed or filtered port (exit status 1). Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`.
+
 **Why it is effective:** it tests what users actually use, the TCP port, so it works where ICMP is blocked, and its three outcomes split "service problem" from "network or firewall problem" in a second.
 
 **Compared with `ping`:** ping tests ICMP only: it can succeed while the port is firewalled, or fail while the service works. **Compared with `telnet`:** the same connect test, without a timeout or UDP, and often not installed; on Windows use `Test-NetConnection host -Port 443`.
 
 **Trap:** "succeeded" proves only the handshake: a reverse proxy, docker-proxy or load balancer accepts connections even when the app behind it is down (follow up with `curl -v`). With `-u`, "succeeded" only means no ICMP error came back; test UDP services with their own protocol (`dig @HOST`). Testing a server from itself skips the outside firewall. netcat-traditional needs `-l -p PORT`, and RHEL's `nc` is Nmap's ncat, with different options.
 
-**Next step:** refused → on the target, `ss -ltnp 'sport = :PORT'` (down? bound to 127.0.0.1?). Timed out → firewalls on the path (ufw or nftables on the target, security groups), `tcpdump` on the target to see whether SYNs arrive, `traceroute -T -p PORT`. Succeeded but the app fails → `curl -v`, the application logs. Related: `telnet host 3306` is the same connect test: `Connected to …` (leave with Ctrl+] then `quit`), `Connection refused`, or a hang at `Trying …`; it sends everything in clear text, so never log in with it.
+**Next step:** refused → on the target, `sudo ss -ltnp 'sport = :PORT'` (down? bound to 127.0.0.1?). Timed out → firewalls on the path (ufw or nftables on the target, security groups), `sudo tcpdump` on the target to see whether SYNs arrive, `sudo traceroute -T -p PORT`. Succeeded but the app fails → `curl -v`, the application logs. Related: `telnet host 3306` is the same connect test: `Connected to …` (leave with Ctrl+] then `quit`), `Connection refused`, or a hang at `Trying …`; it sends everything in clear text, so never log in with it.
 
 ### nmap — which ports are open, closed or filtered from where I stand?
 Match: nmap
@@ -652,6 +667,9 @@ Instead of: nc -zv
 Safety: read-only for the target, but active probing: scan only hosts you are authorised to test; as root nmap sends raw SYN probes, and `-sU` needs root
 
 **In one line:** `nmap` probes many ports and hosts at once and classifies each port as **open**, **closed** or **filtered**: what a client in your position can really reach through firewalls and NAT.
+
+**Start with:** `nmap 192.0.2.10`
+It scans the 1000 most common TCP ports; read the `STATE` column: `open` answers, `closed` refuses, `filtered` is dropped by a firewall. "Host seems down": add `-Pn` (below).
 
 **Read the command:** `nmap -Pn -p 22,80,443,3000,3306,8081 192.0.2.10`
 
@@ -686,7 +704,7 @@ PORT     STATE  SERVICE
 
 **Trap:** scanning a host from itself, or from its own subnet, skips the firewalls outside clients go through: scan from where the clients are. Without `-p`, a service on port 18000 can be missed. UDP results like `open|filtered` mean "no answer", not "open". Scans trigger IDS, fail2ban or CrowdSec blocks, and on hosts you do not own they may break policy or law.
 
-**Next step:** unexpected open port → `ss -ltnp 'sport = :PORT'` on the target, then bind it to 127.0.0.1 or stop publishing it. filtered where you expect open → the firewall chain (ufw, nftables, security groups). closed where you expect open → the service or its bind address.
+**Next step:** unexpected open port → `sudo ss -ltnp 'sport = :PORT'` on the target, then bind it to 127.0.0.1 or stop publishing it. filtered where you expect open → the firewall chain (ufw, nftables, security groups). closed where you expect open → the service or its bind address.
 
 ### socat — talk to a unix socket, such as HAProxy's runtime API
 Match: socat
@@ -695,14 +713,15 @@ Safety: read-only for `show` commands · the same socket accepts state-changing 
 
 **In one line:** `socat` connects any two data channels (stdin/stdout, files, TCP, UDP, unix sockets, TLS) and copies data between them; the handbook uses it to send a command to HAProxy's admin socket and read the answer.
 
-**Read the command:** `socat stdio /run/haproxy/admin.sock`
+**Read the command:** `echo 'show stat' | sudo socat stdio /run/haproxy/admin.sock`
 
 | Part | Meaning |
 |---|---|
+| `sudo` | the socket is haproxy's (the `stats socket` line sets its mode); a normal user gets "Permission denied" |
 | `socat` | relay data between two addresses, in both directions |
 | `stdio` | first address: this shell's stdin and stdout |
 | `/run/haproxy/admin.sock` | second address: a path; socat opens it, which for a unix socket means connecting to it |
-| `echo 'show stat'` piped in | the command HAProxy should run; the answer comes back on stdout |
+| `echo 'show stat'` piped in | the command HAProxy should run; the answer comes back on stdout (without it socat waits for you to type) |
 | `show servers state be_git` | another command: the runtime state of each server in backend `be_git` |
 | `TCP-LISTEN:8080,fork TCP:10.0.1.20:80` | a typical other use: relay local port 8080 to 10.0.1.20:80 (**opens a port**) |
 
@@ -724,7 +743,7 @@ Field 1 is the proxy (frontend or backend), field 2 the server or the `FRONTEND`
 
 **Trap:** "Permission denied" or "No such file or directory" means missing sudo or a wrong path: both come from the `stats socket` line in haproxy.cfg. Commands such as `disable server` or `set server … state maint` take effect at once and are lost at the next reload unless a server-state file keeps them.
 
-**Next step:** a server DOWN → `curl -v` its health-check URL from the HAProxy host, then that backend's logs. Everything UP but clients fail → the frontend's listener (`ss -ltnp`), certificates, the HAProxy log.
+**Next step:** a server DOWN → `curl -v` its health-check URL from the HAProxy host, then that backend's logs. Everything UP but clients fail → the frontend's listener (`sudo ss -ltnp`), certificates, the HAProxy log.
 
 ### tcpdump — did the packet leave, did it arrive, and what came back?
 Match: tcpdump
@@ -733,7 +752,10 @@ Safety: needs root · read-only for traffic, but captures can hold passwords, co
 
 **In one line:** `tcpdump` copies the packets the kernel sees on an interface and prints or saves them. It is the ground truth: whether a packet left, whether it arrived, and what the answer was.
 
-**Read the command:** `tcpdump -tni any host 198.51.100.20 and tcp port 443 -c 6`
+**Start with:** `sudo tcpdump -n -i any -c 20 port 443`
+20 packets on port 443 from every interface, without name lookups, then it stops; look for `Flags [S]`, a new connection, and whether `[S.]` answers it.
+
+**Read the command:** `sudo tcpdump -t -n -i any -c 6 host 198.51.100.20 and tcp port 443`
 
 | Part | Meaning |
 |---|---|
@@ -762,7 +784,7 @@ Flags: `[S]` SYN (new connection), `[S.]` SYN-ACK (accepted), `[.]` ACK, `[P.]` 
 
 **Trap:** you see only what crosses the interface you capture on: no packets can mean the wrong interface (start with `-i any`) or an application that never sent (DNS failed). Incoming packets are captured before the local firewall, so a packet in the capture may still be dropped by it: "arrived" is not "accepted". Without `-c` or `-C`/`-W`, a long capture on a busy host can fill the disk.
 
-**Next step:** SYN out, nothing back → capture on the server: does it arrive? Then its firewall and `ss -ltnp`. SYN answered by RST → nothing listens: `ss -ltnp`. Reply leaves by the wrong NIC → `ip route get CLIENT from SERVER_IP`, `ip rule`. Same segment repeated → loss: `mtr`. Deeper analysis → `-w`, then Wireshark or `tshark`.
+**Next step:** SYN out, nothing back → capture on the server: does it arrive? Then its firewall and `sudo ss -ltnp`. SYN answered by RST → nothing listens: `sudo ss -ltnp`. Reply leaves by the wrong NIC → `ip route get CLIENT from SERVER_IP`, `ip rule`. Same segment repeated → loss: `mtr`. Deeper analysis → `-w`, then Wireshark or `tshark`.
 
 ### tshark — what went wrong inside this capture?
 Match: tshark
@@ -770,6 +792,9 @@ Instead of: tcpdump -r
 Safety: read-only on a saved file · a live capture (`-i`) needs root or the wireshark group; pcap files can hold secrets
 
 **In one line:** `tshark` is Wireshark on the command line: it decodes every protocol in a pcap and filters on decoded fields (retransmissions, resets, DNS error codes, TLS server names) that a tcpdump filter cannot express.
+
+**Start with:** `tshark -r incident.pcap`
+One summary line per packet, like Wireshark's list: number, time, source, destination, protocol and what happened; pipe a big file to `less`.
 
 **Read the command:** `tshark -r incident.pcap -Y 'tcp.flags.reset == 1' -T fields -e frame.time -e ip.src -e ip.dst`
 
@@ -791,7 +816,7 @@ Safety: read-only on a saved file · a live capture (`-i`) needs root or the wir
 
 **Trap:** `-Y` (display filter) and `-f` (capture filter) are different languages: `tcp.port == 443` versus `tcp port 443`. A capture taken with a small snap length (`tcpdump -s 128`) has no payload, so application fields such as the TLS server name come out empty. TCP analysis is most reliable when the file holds both directions from the start of the connection.
 
-**Next step:** retransmissions concentrated on one peer → `mtr` to that peer, `ss -ti dst IP`. Resets sent by the server → nothing listening (`ss -ltnp`) or a firewall reject. DNS errors → `dig @SERVER NAME`. A huge capture → `tshark -r big.pcap -Y FILTER -w small.pcap`, then Wireshark.
+**Next step:** retransmissions concentrated on one peer → `mtr` to that peer, `ss -ti dst IP`. Resets sent by the server → nothing listening (`sudo ss -ltnp`) or a firewall reject. DNS errors → `dig @SERVER NAME`. A huge capture → `tshark -r big.pcap -Y FILTER -w small.pcap`, then Wireshark.
 
 ### iperf3 — how fast can the network itself move data, in each direction?
 Match: iperf3
@@ -800,12 +825,15 @@ Safety: generates load: a full-speed test, and any UDP `-b` rate, competes with 
 
 **In one line:** `iperf3` sends data memory to memory between two hosts you control and reports throughput and TCP retransmits, or UDP loss and jitter: the network path alone, without disks, TLS or the application.
 
-**Read the command:** `iperf3 -c 10.0.20.15 -t 10 -R`
+**Start with:** `iperf3 -c 10.0.20.15`
+With `iperf3 -s` running on 10.0.20.15, it sends for 10 s and prints a line per second; read the `receiver` line at the end: what really arrived.
+
+**Read the command:** `iperf3 -c 10.0.20.15 -R`
 
 | Part | Meaning |
 |---|---|
 | `-c 10.0.20.15` | client, against a server running `iperf3 -s` (`-s -1`: one test, then exit) |
-| `-t 10` | run 10 seconds |
+| `-t 30` | run 30 seconds (the default is 10) |
 | `-R` | reverse: the server sends (`--bidir`: both directions at once) |
 | `-P 8` | 8 parallel streams; compare `[SUM]` with one stream |
 | `-u -b 500M` | UDP at 500 Mbit/s: loss and jitter (UDP's default is only 1 Mbit/s) |
@@ -839,14 +867,18 @@ Safety: read-only · `-n` only updates nstat's own history
 
 **In one line:** `nstat` prints the kernel's network counters (TCP, IP, UDP: the same ones `netstat -s` shows) by name, and by default only how much each changed since its last run, so you can measure retransmits or listen-queue drops over the minute the problem happens.
 
-**Read the command:** `nstat -az TcpRetransSegs TcpOutSegs TcpExtTCPTimeouts`
+**Start with:** `nstat`
+Run it twice, a minute apart: the second run prints only the counters that changed in that minute; the first covers everything since nstat last ran, maybe days.
+
+**Read the command:** `nstat -n; sleep 60; nstat TcpOutSegs TcpRetransSegs`
 
 | Part | Meaning |
 |---|---|
+| `-n` | print nothing, just remember the current values: the start of a measurement |
+| `sleep 60` | wait one minute while the problem happens |
+| `TcpOutSegs TcpRetransSegs` | only these counters (add `TcpExtTCPTimeouts`, `TcpExtListenOverflows`) |
 | `-a` | absolute values since boot, instead of the change since the last run |
 | `-z` | also print counters that are zero (hidden otherwise) |
-| `TcpRetransSegs TcpOutSegs TcpExtTCPTimeouts` | only these counters |
-| `-n` | print nothing, just remember the current values: the start of a measurement |
 
 **What the output tells you:**
 
@@ -876,7 +908,10 @@ Safety: read-only · both need root to capture
 
 **In one line:** `iftop` shows live bandwidth per **connection** (which local port talks to which peer, how fast), and `nethogs` per **process** (which program, which user), so a full link turns into a name you can act on.
 
-**Read the command:** `iftop -i eno1 -nNP -t -s 10`
+**Start with:** `sudo iftop -i eno1`
+A live full-screen view: the top lines are the busiest connections, with their rates on the right; `q` quits. `sudo nethogs eno1` shows the same per program.
+
+**Read the command:** `sudo iftop -i eno1 -nNP -t -s 10`
 
 | Part | Meaning |
 |---|---|
@@ -886,7 +921,7 @@ Safety: read-only · both need root to capture
 | `-P` | show ports at all, so you see `:443`, not only the host |
 | `-t` | text mode instead of the full-screen display |
 | `-s 10` | with `-t`: collect for 10 s, print once and exit (paste-able into a ticket) |
-| `nethogs eno1` | the per-process view of the same interface, live (sent and received KB/s per PID) |
+| `sudo nethogs eno1` | the per-process view of the same interface, live (sent and received KB/s per PID) |
 
 **What the output tells you:**
 
@@ -904,9 +939,9 @@ Total send rate:                                       813Mb      791Mb      791
 
 **Compared with `nload` and `ip -s link`:** they show the interface total (how much), enough to prove the link is full, but not which connection or program fills it.
 
-**Trap:** Docker and Kubernetes traffic is NATed, so nethogs often shows it as `unknown TCP`; watch the bridge instead (`iftop -i docker0` or `-i br-…`) to see container IPs. Both show only the present: a 2 a.m. saturation is gone by the time you log in, so keep history with `vnstat` or `sar`. iftop counts in bits (Mb), nethogs in bytes (KB/sec).
+**Trap:** Docker and Kubernetes traffic is NATed, so nethogs often shows it as `unknown TCP`; watch the bridge instead (`sudo iftop -i docker0` or `-i br-…`) to see container IPs. Both show only the present: a 2 a.m. saturation is gone by the time you log in, so keep history with `vnstat` or `sar`. iftop counts in bits (Mb), nethogs in bytes (KB/sec).
 
-**Next step:** one client or job fills the link → schedule it off-peak, rate-limit it (`rsync --bwlimit`), or add QoS. Link not full but still slow → `tc -s qdisc` for shaping, then `conntrack -S`. No history → set up `vnstat`.
+**Next step:** one client or job fills the link → schedule it off-peak, rate-limit it (`rsync --bwlimit`), or add QoS. Link not full but still slow → `tc -s qdisc` for shaping, then `sudo conntrack -S`. No history → set up `vnstat`.
 
 ### nload / vnstat — how much traffic, right now and over the last days?
 Match: nload, vnstat
@@ -914,6 +949,9 @@ Instead of: ip -s link
 Safety: read-only · vnstat reads the database that its daemon (`vnstatd`) must already have been collecting
 
 **In one line:** `nload` draws the live incoming and outgoing rate of one interface; `vnstat` keeps history in 5-minute, hourly and daily buckets, so you can see when a link was full even after the fact.
+
+**Start with:** `vnstat`
+Totals per interface for recent days and months: received, sent and the average rate; a day far above the others is where to look.
 
 **Read the command:** `vnstat -i eno1 -5`
 
@@ -986,7 +1024,10 @@ Safety: read-only for `-L`, `-S` and `-C` (needs root) · changes state: `-D` de
 
 **In one line:** `conntrack` reads netfilter's connection-tracking table: every flow the kernel tracks for NAT and stateful firewalling, with its state and both address tuples, plus the counters that show when the table overflows.
 
-**Read the command:** `conntrack -L -p tcp --dport 443`
+**Start with:** `sudo conntrack -L`
+One line per tracked flow, with its state and two address tuples; on a busy host the list is long, so filter it as below.
+
+**Read the command:** `sudo conntrack -L -p tcp --dport 443`
 
 | Part | Meaning |
 |---|---|
@@ -1012,7 +1053,7 @@ tcp      6 431999 ESTABLISHED src=198.51.100.23 dst=192.0.2.10 sport=51544 dport
 
 **Trap:** `-F` "fixes" a full table by deleting the NAT state of every live connection: published ports, Services and VPN sessions break for everyone at once. Raise `nf_conntrack_max` instead (on Kubernetes nodes through kube-proxy's settings, which overwrite the sysctl) and fix the source of churn. A rising `insert_failed` is a race (parallel DNS A and AAAA queries) behind the classic 5-second DNS delays, not a full table.
 
-**Next step:** count near the maximum with drops → raise the limit, find the top destinations, add keep-alive or pooling. `insert_failed` with 5 s DNS delays → `single-request-reopen` or NodeLocal DNSCache. A port forwarded to the wrong backend → the NAT rules (`iptables -t nat -S`, `nft list ruleset`, `ipvsadm -Ln`).
+**Next step:** count near the maximum with drops → raise the limit, find the top destinations, add keep-alive or pooling. `insert_failed` with 5 s DNS delays → `single-request-reopen` or NodeLocal DNSCache. A port forwarded to the wrong backend → the NAT rules (`sudo iptables -t nat -S`, `sudo nft list ruleset`, `sudo ipvsadm -Ln`).
 
 ### ipvsadm — where does the kernel load balancer send this virtual service?
 Match: ipvsadm
@@ -1021,7 +1062,7 @@ Safety: read-only with `-L` (needs root) · changes state: `-A`, `-a`, `-D` and 
 
 **In one line:** `ipvsadm -Ln` lists IPVS, the kernel's layer-4 load balancer used by kube-proxy in IPVS mode and by keepalived/LVS: each virtual address and port, its scheduler, and the real servers behind it with their connection counts.
 
-**Read the command:** `ipvsadm -Ln`
+**Read the command:** `sudo ipvsadm -Ln`
 
 | Part | Meaning |
 |---|---|
@@ -1043,11 +1084,11 @@ A `TCP` or `UDP` line is a virtual service (here a NodePort on the node's addres
 
 **Why it is effective:** in IPVS mode NodePorts and ClusterIPs have no listening socket, so `ss` shows nothing on 30080 although the port answers. This table shows where that port really goes, from the node alone, without kubectl.
 
-**Compared with `ss -ltnp`:** ss shows ports held by local processes; IPVS virtual services are kernel forwarding rules and never appear there.
+**Compared with `sudo ss -ltnp`:** ss shows ports held by local processes; IPVS virtual services are kernel forwarding rules and never appear there.
 
 **Trap:** on Kubernetes, kube-proxy rewrites this table continuously, so edits made with ipvsadm are overwritten; its state-changing options are for LVS and keepalived hosts. Empty output means IPVS is not in use (kube-proxy in iptables or nftables mode, or Cilium's replacement), not that the service is missing. In IPVS mode the ClusterIPs also appear as addresses on the `kube-ipvs0` dummy interface.
 
-**Next step:** no backends → `kubectl get endpointslices`, readiness probes. Backends listed but failing → test a pod IP with `nc -zv`. Not IPVS → `iptables-save -t nat` or `nft list ruleset`, searching for the port.
+**Next step:** no backends → `kubectl get endpointslices`, readiness probes. Backends listed but failing → test a pod IP with `nc -zv`. Not IPVS → `sudo iptables-save -t nat` or `sudo nft list ruleset`, searching for the port.
 
 ### netplan — validate and apply Ubuntu's network configuration without locking yourself out
 Match: netplan, ifreload
@@ -1056,7 +1097,10 @@ Safety: `get` and `generate` are read-only (sudo to read root-only files) · cha
 
 **In one line:** netplan turns the YAML files in `/etc/netplan/` into configuration for systemd-networkd (servers) or NetworkManager (desktops). `generate` checks them, `try` applies them with an automatic rollback, `apply` makes them final.
 
-**Read the command:** `netplan try --timeout 120`
+**Start with:** `sudo netplan generate`
+It checks every YAML file in `/etc/netplan/` and applies nothing: silence means they parse; an error names the file, line and column (below).
+
+**Read the command:** `sudo netplan try`
 
 | Part | Meaning |
 |---|---|
@@ -1083,7 +1127,7 @@ $ sudo netplan generate
 
 **Trap:** `try` protects you only if you test before confirming: open a second SSH session to the new address first. Files are merged in name order, and on cloud images cloud-init rewrites `50-cloud-init.yaml` at boot, so put changes in a later file or disable cloud-init's network config. Changes made with `ip` commands are not in netplan and vanish at reboot.
 
-**Next step:** generate errors → fix the indentation (spaces only) and run it again. Applied but no connectivity → `ip -br addr`, `ip route`, `networkctl status IFACE`. Locked out → the out-of-band console, restore the backup, `netplan apply`. Related, Proxmox VE and Debian with ifupdown2: `ifreload -a` applies `/etc/network/interfaces` without a reboot, changing only what differs (**changes state**), and `ifquery -a -c` compares the running state with the file. There is no `try`-style rollback: keep a console open when you change the bridge that carries the management address.
+**Next step:** generate errors → fix the indentation (spaces only) and run it again. Applied but no connectivity → `ip -br addr`, `ip route`, `networkctl status IFACE`. Locked out → the out-of-band console, restore the backup, `sudo netplan apply`. Related, Proxmox VE and Debian with ifupdown2: `sudo ifreload -a` applies `/etc/network/interfaces` without a reboot, changing only what differs (**changes state**), and `ifquery -a -c` compares the running state with the file. There is no `try`-style rollback: keep a console open when you change the bridge that carries the management address.
 
 ### networkctl — what does systemd-networkd think each interface is doing?
 Match: networkctl
@@ -1119,7 +1163,7 @@ OPERATIONAL: `routable` (an address and a route out), `degraded` (only link-loca
 
 **Trap:** a link stuck in `configuring` (no cable, a bridge without ports) makes `systemd-networkd-wait-online` hold the boot for two minutes; mark it `optional: true` in netplan. `unmanaged` is normal for Docker's bridges, and on desktops where NetworkManager owns everything (then use `nmcli`). `reconfigure` touches a live link.
 
-**Next step:** `configuring` → cable or DHCP server, or `optional: true`. Wrong DNS → `resolvectl status IFACE`. Wrong address or gateway → fix the netplan YAML and `netplan try`.
+**Next step:** `configuring` → cable or DHCP server, or `optional: true`. Wrong DNS → `resolvectl status IFACE`. Wrong address or gateway → fix the netplan YAML and `sudo netplan try`.
 
 ### nmcli — what does NetworkManager manage, and what did it apply?
 Match: nmcli
@@ -1128,7 +1172,10 @@ Safety: read-only for `show`, `status` and `wifi list` · changes state: `connec
 
 **In one line:** on desktops, RHEL/Rocky and some cloud images, NetworkManager owns the network; `nmcli` shows its devices and connection profiles, the addresses, routes and DNS it applied, and the Wi-Fi networks in range.
 
-**Read the command:** `nmcli -t -f DEVICE,TYPE,STATE device`
+**Start with:** `nmcli device`
+One aligned row per device: read `STATE` (`connected`, `disconnected`, `unavailable`, `unmanaged`) and the `CONNECTION` profile in use.
+
+**Read the command:** `nmcli -t -f DEVICE,TYPE,STATE device` (the script form)
 
 | Part | Meaning |
 |---|---|
@@ -1203,7 +1250,7 @@ Safety: `wg show` is read-only (needs root) · changes state: `wg set` and `wg-q
 
 **In one line:** `wg show` prints each WireGuard interface and peer: endpoint, allowed IPs, the time of the latest handshake and the bytes transferred. `wg-quick` brings an interface up or down from `/etc/wireguard/wg0.conf`, with its addresses, routes, DNS and PostUp rules.
 
-**Read the command:** `wg show wg0`
+**Read the command:** `sudo wg show wg0`
 
 | Part | Meaning |
 |---|---|
@@ -1213,7 +1260,7 @@ Safety: `wg show` is read-only (needs root) · changes state: `wg set` and `wg-q
 | `set wg0 peer KEY allowed-ips 10.8.0.2/32` | **changes state**: add or update a peer, runtime only |
 | `set wg0 peer KEY remove` | **changes state**: delete a peer |
 | `genkey`, `pubkey` | a new private key / its public key (private key on stdin) |
-| `wg-quick up wg0`, `wg-quick down wg0` | **changes state**: build or remove the interface from wg0.conf (addresses, routes, PostUp/PostDown) |
+| `sudo wg-quick up wg0`, `sudo wg-quick down wg0` | **changes state**: build or remove the interface from wg0.conf (addresses, routes, PostUp/PostDown) |
 
 **What the output tells you:**
 
@@ -1238,7 +1285,7 @@ A `latest handshake` at most a few minutes old while traffic flows: the keys mat
 
 **Trap:** handshakes happen only with traffic: an idle tunnel without `PersistentKeepalive` shows an old handshake and is still fine. `wg set` changes are lost at `wg-quick down` or reboot unless written to wg0.conf. A fresh handshake does not mean routing works: IP forwarding, the FORWARD policy (Docker sets it to DROP) and NAT on the server decide that. Compare public keys only, never private ones.
 
-**Next step:** no handshake → `tcpdump -ni any udp port 51820` on the server: packets arriving means a key mismatch, none means firewall, port forward or endpoint. Handshake but no traffic → `sysctl net.ipv4.ip_forward`, `iptables -S FORWARD`, the masquerade rule. Big transfers stall → MTU: `ping -M do -s 1392 10.8.0.1`. Related, IPsec with strongSwan: `sudo swanctl --list-sas` lists each IKE SA (`ESTABLISHED`: the peers authenticated) and its child SAs (`INSTALLED`: the kernel encrypts that traffic); an IKE SA without its child SA points at mismatched subnets or proposals. `swanctl --terminate --ike NAME` and `--initiate --child NAME` take a tunnel down and up (**changes state**).
+**Next step:** no handshake → `sudo tcpdump -ni any udp port 51820` on the server: packets arriving means a key mismatch, none means firewall, port forward or endpoint. Handshake but no traffic → `sysctl net.ipv4.ip_forward`, `sudo iptables -S FORWARD`, the masquerade rule. Big transfers stall → MTU: `ping -M do -s 1392 10.8.0.1`. Related, IPsec with strongSwan: `sudo swanctl --list-sas` lists each IKE SA (`ESTABLISHED`: the peers authenticated) and its child SAs (`INSTALLED`: the kernel encrypts that traffic); an IKE SA without its child SA points at mismatched subnets or proposals. `sudo swanctl --terminate --ike NAME` and `--initiate --child NAME` take a tunnel down and up (**changes state**).
 
 ### tailscale / netbird — is the mesh VPN path direct or relayed, and are routes accepted?
 Match: tailscale, netbird
@@ -1254,8 +1301,8 @@ Safety: `status`, `ping`, `netcheck` and `debug prefs` are read-only · changes 
 | `tailscale ping web1` | ping a peer through the tailnet; the reply names the path: a direct address or `DERP(region)` |
 | `tailscale status` | every peer: tailnet IP, name, OS, and `active; direct …` or `active; relay "fra"` |
 | `tailscale netcheck` | this node's NAT: UDP allowed, public address, `MappingVariesByDestIP`, nearest relay |
-| `tailscale set --accept-routes` | **changes state**: use subnet routes that others advertise (off by default on Linux) |
-| `tailscale set --advertise-routes=10.0.1.0/24 --advertise-exit-node` | **changes state**: offer a LAN and an exit node (needs IP forwarding and approval) |
+| `sudo tailscale set --accept-routes` | **changes state**: use subnet routes that others advertise (off by default on Linux) |
+| `sudo tailscale set --advertise-routes=10.0.1.0/24 --advertise-exit-node` | **changes state**: offer a LAN and an exit node (needs IP forwarding and approval) |
 | `netbird status -d` | per peer: `Connection type: P2P` or `Relayed`, ICE candidates, last handshake |
 | `netbird debug trace in 100.92.14.7 self -p tcp --dport 443` | would NetBird's own firewall let this packet in? |
 

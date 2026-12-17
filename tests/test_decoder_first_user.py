@@ -31,15 +31,30 @@ import test_first_user as FU  # noqa: E402
 cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
-GUARDED_CARDS: list[str] = []
+GUARDED_CARDS: list[str] = ["INTRO.md", "network.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
-READ_STANDS: dict[tuple[str, str], str] = {}
+READ_STANDS: dict[tuple[str, str], str] = {
+    ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
+                          "prints nothing, without -w 3 a filtered port hangs for about two minutes (audit A: fine)",
+    ("network.md", "socat"): "the echo pipe is how a command reaches HAProxy's socket; run bare, socat sits waiting for "
+                             "input, so there is no plainer form that prints an answer (audit A F20)",
+}
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
-ROW_STANDS: dict[tuple[str, str], str] = {}
+ROW_STANDS: dict[tuple[str, str], str] = {
+    ("network.md", '`ping host` to ask "is the service up?"'):
+        "nc -zv -w 3 is the nc card's own Read line and its plainest form: -z and -v are needed for any answer, -w 3 "
+        "stops a two-minute hang on a filtered port (audit A: fine; READ_STANDS has the card)",
+}
 # (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
 ALLOWED_SUDO: dict[tuple[str, str], str] = {}
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
-ALPINE_CARDS: dict[tuple[str, str], str] = {}
+ALPINE_CARDS: dict[tuple[str, str], str] = {
+    ("network.md", "ping"): "A F13: BusyBox ping has no -M",
+    ("network.md", "traceroute / tracepath"): "A F14: BusyBox traceroute has no -T",
+    ("network.md", "ip addr"): "A F30: BusyBox ip has no -br or -s",
+    ("network.md", "ss"): "A F17: ss is the package iproute2-ss",
+    ("network.md", "nc"): "A F18: BusyBox nc prints 'open', and nothing for a closed port",
+}
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}
 
@@ -81,6 +96,7 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "kubeadm"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
     **dict.fromkeys(("fs_usage", "sysdiagnose"), "macOS"),
+    **dict.fromkeys(("arping", "iftop", "nethogs", "conntrack", "ipvsadm", "wg-quick"), "network"),
 }
 ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.")    # iptables-save, iptables-legacy, ip6tables -S, fsck.ext4
 APT_CHANGING = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "autoremove", "autopurge",
@@ -102,6 +118,9 @@ SYSTEMCTL_CHANGING = {"start", "stop", "restart", "reload", "try-restart", "relo
                       "unset-environment", "import-environment", "reboot", "poweroff", "halt", "kexec", "rescue",
                       "emergency", "default", "add-wants", "add-requires"}
 MOUNT_VALUE_FLAGS = {"-t", "--types", "-o", "--options", "-O", "--test-opts", "-L", "--label", "-U", "--uuid"}
+IP_NETNS_CHANGING = {"exec", "add", "del", "delete", "attach", "set"}     # `ip netns` alone (the list) needs no root
+NETPLAN_CHANGING = {"try", "apply"}
+WG_NO_ROOT = {"genkey", "genpsk", "pubkey"}                              # key helpers; `wg`, `wg show` need root
 
 
 def _subcommand(args: list[str], value_flags=frozenset()) -> list[str]:
@@ -168,6 +187,22 @@ def decoder_root(words: list[str]):
         return "softwareupdate -i (installs)" if install else None
     if head == "log":
         return "log collect" if first == "collect" else None
+    if head == "ip":
+        ip_flags = cd.TOOL_VALUE_FLAGS_BY_TOOL["ip"]
+        for w in args:                                 # ip's own options come before the object
+            if not w.startswith("-"):
+                break
+            if w in ("-n", "-netns") or w.startswith("-netns="):
+                return "ip -n NS (enters a named namespace)"
+        subs = _subcommand(args, ip_flags)
+        return f"ip netns {subs[1]}" if subs[:1] == ["netns"] and subs[1:2] and subs[1] in IP_NETNS_CHANGING else None
+    if head == "netplan":
+        return f"netplan {first}" if first in NETPLAN_CHANGING else None
+    if head == "wg":
+        return None if first in WG_NO_ROOT else "wg (reads the interface's keys and peers)"
+    if head == "traceroute":
+        tcp = any(w == "--tcp" or (re.fullmatch(r"-[A-Za-z]+", w) and "T" in w) for w in args)
+        return "traceroute -T (TCP SYN probes)" if tcp else None
     return None
 
 
@@ -874,14 +909,19 @@ class Reader(unittest.TestCase):
                    "mount -a", "mount /dev/sdb1 /mnt/data", "umount /data", "truncate -s 0 /var/log/app.log",
                    "restic backup /var/lib/docker/volumes", "softwareupdate -i -a", "log collect --output x",
                    "modprobe br_netfilter", "dmesg -T", "ss -tlnp", "nsenter -t 1 -n ss -ltn",
-                   "kubeadm certs check-expiration")
+                   "kubeadm certs check-expiration", "arping -c 2 -I ens18 192.0.2.1", "netplan try",
+                   "netplan apply", "ip netns exec client ping -c 2 10.10.2.20", "ip netns add red",
+                   "ip -n client route", "iftop -i eno1", "nethogs eno1", "conntrack -L", "ipvsadm -Ln",
+                   "wg show wg0", "wg", "wg-quick up wg0", "traceroute -T -p 443 192.0.2.10")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
                  "sysctl net.ipv4.ip_forward", "crontab -l", "mount", "mount | grep /data", "mount -t nfs4",
                  "truncate -s 0 /tmp/x", "softwareupdate -l", "log show --last 1h", "ss -tln", "df -h",
                  "kubectl get pods", "docker ps", "ping 8.8.8.8", "sudo journalctl -u app -b", "iptables -V",
-                 "ufw --version")
+                 "ufw --version", "ip netns", "ip -br addr", "ip -s link show eth0", "ip route get 203.0.113.10",
+                 "sudo ip netns exec client ping -c 2 10.10.2.20", "netplan --help", "wg genkey",
+                 "sudo wg show wg0", "traceroute -n 203.0.113.10")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
