@@ -37,7 +37,7 @@ A shell inside tmux, a status bar at the bottom: start the job there, press Ctrl
 
 **Trap:** a `disown -h` job still writes to the closed terminal, which kills some programs: redirect output first. With logind's `KillUserProcesses=yes`, logout kills tmux too. None survives a reboot.
 
-**Next step:** must survive reboots → a systemd unit or `systemd-run --unit=NAME CMD`. Forgotten sessions → `tmux ls`.
+**Next step:** must survive reboots → a systemd unit or `sudo systemd-run --unit=NAME CMD`. Forgotten sessions → `tmux ls`.
 
 ### flock / lslocks — run a scheduled job one copy at a time, and see which file locks are held
 Match: flock, lslocks

@@ -325,7 +325,7 @@ The process you are about to signal: check that its CMD is the program you mean;
 | `-TERM` (15, the default: plain `kill PID` sends it) | "please exit": the process can flush data, release locks and remove its PID file |
 | `-9` / `-KILL` | the kernel ends it at once, with no cleanup; exit code 137 |
 | `-HUP` (1) | many daemons reload their configuration |
-| `-0` | sends nothing: succeeds if the PID exists and you may signal it |
+| `-0` | sends nothing: succeeds if the PID exists and you may signal it; another user's process (a service running as root or www-data) answers "Operation not permitted": `sudo kill PID` |
 | `-STOP` / `-CONT` | freeze / resume a runaway without killing it |
 | `-3` (QUIT) | a JVM prints a thread dump to its stdout and keeps running |
 | `killall -v java` | every process named exactly `java`; `-v` reports each one signalled |
@@ -370,7 +370,7 @@ Swap:          2.0Gi       1.6Gi       417Mi
 
 **Trap:** swap *used* is not swapping: idle pages can sit in swap for weeks. Only `vmstat 1 5` `si`/`so` (or `sar -W`) show swapping now. How `used` is computed differs between procps versions, so compare `available` across hosts, not `used`. Inside a container, `free` usually shows the **host's** memory, while the container's own limit (`memory.max`) is what triggers its OOM kill. A large `shared` usually means files in `/dev/shm` or another tmpfs.
 
-**Next step:** `available` low and `si`/`so` busy → who holds memory (`ps -eo pid,rss,comm --sort=-rss`, `smem`, `systemd-cgtop -m`). `available` low but no process big enough → kernel memory (`slabtop`), tmpfs (`df -h -t tmpfs`), huge pages (`grep Huge /proc/meminfo`). A process vanished → `sudo journalctl -k | grep -i oom`.
+**Next step:** `available` low and `si`/`so` busy → who holds memory (`ps -eo pid,rss,comm --sort=-rss`, `sudo smem -k`, `systemd-cgtop -m`). `available` low but no process big enough → kernel memory (`sudo slabtop`), tmpfs (`df -h -t tmpfs`), huge pages (`grep Huge /proc/meminfo`). A process vanished → `sudo journalctl -k | grep -i oom`.
 
 ### smem / slabtop — whose memory is it really: shared pages and kernel caches
 Match: smem, slabtop, pmap
@@ -563,7 +563,7 @@ Busy%   Bzy_MHz PkgTmp  PkgWatt
 
 **Trap:** with the `intel_pstate` driver, the `powersave` governor is normal and still boosts under load; with `acpi-cpufreq`, `powersave` pins the lowest frequency, a real problem. A BIOS power profile can cap the clock whatever the governor says. `frequency-set` does not survive a reboot; make it permanent only once you know the cause.
 
-**Next step:** hot package and throttle messages in `dmesg` → hardware ticket (fans, airflow) and the BMC sensors. Low clock with `powersave` on `acpi-cpufreq` → `performance`, then verify latency. Normal clock → the CPU really is busy: `pidstat 1`, `sudo perf top`.
+**Next step:** hot package and throttle messages in `sudo dmesg` → hardware ticket (fans, airflow) and the BMC sensors. Low clock with `powersave` on `acpi-cpufreq` → `performance`, then verify latency. Normal clock → the CPU really is busy: `pidstat 1`, `sudo perf top`.
 
 ### systemd-cgtop / lsns — resources per service or container, and the namespaces behind them
 Match: systemd-cgtop, lsns, systemd-cgls
@@ -613,7 +613,7 @@ Safety: changes state: CPU affinity or scheduling priority of a process · raisi
 **In one line:** `taskset` pins a process to a set of CPUs; `renice` changes the nice value (-20 highest priority to 19 lowest) of a running process, so a backup or batch job yields CPU to the web tier instead of being killed.
 
 **Start with:** `ps -o pid,ni,comm -p 1234`
-Look before you change: one line with the process's nice value (`NI`: 0 is the default, 19 yields the most) and its name; check that 1234 is the batch job, not the web server.
+Look before you change: the process's nice value (`NI`: 0 is the default, 19 yields the most) and name; check that 1234 is the batch job. Alpine: BusyBox ps has no `-p`; find 1234 in `ps -o pid,nice,comm`.
 
 **Read the command:** `sudo renice -n 10 -p 1234`
 
@@ -634,7 +634,7 @@ Look before you change: one line with the process's nice value (`NI`: 0 is the d
 
 **Trap:** nice only matters when CPUs are contended: on an idle box a nice-19 job still gets a whole core. On Linux the nice value is per **thread**: `renice -p PID` changes only the thread whose ID is PID (the main thread), so the existing worker threads of a Java server keep their old value; check with `ps -eLo pid,tid,ni,comm`. For a systemd service, set `Nice=` or `CPUWeight=` in the unit instead. With default limits, a normal user can raise a nice value but cannot lower it again, not even back to 0.
 
-**Next step:** still too slow → cap the job in a cgroup (`systemd-run -p CPUQuota=50% CMD`) or move it to a quieter hour. One busy core → `mpstat -P ALL 1`.
+**Next step:** still too slow → cap the job in a cgroup (`sudo systemd-run -p CPUQuota=50% CMD`) or move it to a quieter hour. One busy core → `mpstat -P ALL 1`.
 
 ### ulimit — which resource limits this shell, and everything it starts, runs with
 Match: ulimit
@@ -712,7 +712,7 @@ java    2671  app    5w   REG  252,0 7516192768     0 131202 /var/log/app/app.lo
 
 **Compared with `du -sh`:** du adds up directory entries, so a deleted-but-open file is invisible to it. **Compared with `netstat -tulpn`:** for ports alone, `sudo ss -tlnp` is faster and names the same owner; lsof is the tool when files matter too, and on macOS, which has no `ss`.
 
-**Trap:** without root it silently lists only your own processes, so "nothing listens" may be wrong. The COMMAND column is cut to 9 characters (`docker-pr` is `docker-proxy`). Freeing deleted space means reloading or restarting the holder; truncating through `/proc/PID/fd/N` works but destroys the content. Alpine: BusyBox `lsof` ignores every option and lists your own open files, so it is no port filter: use `doas netstat -tlnp`, or `doas apk add lsof`.
+**Trap:** without root it silently lists only your own processes, so "nothing listens" may be wrong. The COMMAND column is cut to 9 characters (`docker-pr` is `docker-proxy`). Freeing deleted space means reloading or restarting the holder; truncating through `/proc/PID/fd/N` works but destroys the content. Alpine: BusyBox `lsof` lists open files, whatever the option, so it is no port filter: use `doas netstat -tlnp`, or `doas apk add lsof`.
 
 **Next step:** deleted log held open → reload or restart the service, then fix logrotate (`copytruncate`, or a reload in `postrotate`). Busy mount → stop or move the listed processes. Unknown listener → `pstree -aps PID`, `ps -o unit= -p PID`.
 
@@ -1062,4 +1062,4 @@ exit=143
 
 **Trap:** jobs belong to one shell: another terminal, `sudo -i` or a new SSH session cannot see them, and `wait` works only on this shell's own children. When the SSH session closes, the shell sends HUP to its jobs and they usually die: use `nohup`, tmux or, better, a systemd unit (`systemd-run`) for anything that must keep running. `sudo kill %1` fails, because only the shell's built-in `kill` understands `%1`.
 
-**Next step:** a job that must outlive the session → `systemd-run --unit=NAME CMD` (logs go to the journal). Lost track of a background process → `pgrep -af PATTERN`.
+**Next step:** a job that must outlive the session → `sudo systemd-run --unit=NAME CMD` (logs go to the journal). Lost track of a background process → `pgrep -af PATTERN`.

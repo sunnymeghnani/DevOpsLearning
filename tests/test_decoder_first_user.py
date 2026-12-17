@@ -125,8 +125,12 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("processes-cpu-memory.md", "ps"): "B F7 and facts.md: BusyBox ps aux is plain ps (PID USER TIME COMMAND), no "
                                        "--sort, no -p",
     ("processes-cpu-memory.md", "pstree"): "B G1 (BusyBox source, not VM-checked): BusyBox pstree may take only -p",
-    ("processes-cpu-memory.md", "lsof"): "B F13 and facts.md: BusyBox lsof ignores -i and lists your own files: no "
-                                         "port filter",
+    ("processes-cpu-memory.md", "lsof"): "B F13 and facts.md: BusyBox lsof ignores -i and lists open files "
+                                         "anyway: no port filter",
+    ("processes-cpu-memory.md", "kill / killall"): "facts.md (B F7): its Start line `ps -p PID` fails on Alpine, "
+                                                   "BusyBox ps has no -p",
+    ("processes-cpu-memory.md", "taskset / renice"): "facts.md (B F7): its Start line `ps -o … -p 1234` fails on "
+                                                     "Alpine, BusyBox ps has no -p",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}
@@ -289,6 +293,8 @@ def decoder_root(words: list[str]):
         return f"netplan {first}" if first in NETPLAN_CHANGING else None
     if head == "wg":
         return None if first in WG_NO_ROOT else "wg (reads the interface's keys and peers)"
+    if head == "systemd-run":                      # Ruling 14: a system unit needs root; --user runs your own
+        return None if "--user" in args else "systemd-run (starts a system unit)"
     if head == "traceroute":
         tcp = any(w == "--tcp" or (re.fullmatch(r"-[A-Za-z]+", w) and "T" in w) for w in args)
         return "traceroute -T (TCP SYN probes)" if tcp else None
@@ -1071,7 +1077,8 @@ class Reader(unittest.TestCase):
                    "sshd -t", "smem -k", "slabtop -o -s c", "turbostat --quiet", "perf top -p 1234",
                    "py-spy dump --pid 1234", "execsnoop-bpfcc -T", "offcputime-bpfcc -p 1234 10", "bpftrace -l",
                    "lsof -i :443", "strace -p 1234", "timeout 10 strace -c -f -p 1234", "update-grub",
-                   "grubby --default-kernel", "grub-install /dev/sdb", "grub2-mkconfig -o /boot/grub2/grub.cfg")
+                   "grubby --default-kernel", "grub-install /dev/sdb", "grub2-mkconfig -o /boot/grub2/grub.cfg",
+                   "systemd-run --unit=backup /usr/local/bin/backup.sh", "systemd-run -p CPUQuota=50% yes")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1094,7 +1101,8 @@ class Reader(unittest.TestCase):
                  # user-dependent (Ruling 7), by hand: your own processes need no root; another user's do
                  "kill -TERM 1234", "renice -n 10 -p 1234", "taskset -cp 1234", "ps aux", "top -b -n 2 -d 1",
                  "free -h", "vmstat 1 5", "pidstat 1 5", "gdb -p 1234 -batch", "lsns -t net", "pmap -x 1234",
-                 "cpupower frequency-info", "ldconfig -p")
+                 "cpupower frequency-info", "ldconfig -p",
+                 "systemd-run --user --unit=work ./long.sh", "sudo systemd-run --unit=backup /usr/local/bin/backup.sh")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
