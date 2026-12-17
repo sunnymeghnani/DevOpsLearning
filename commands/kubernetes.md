@@ -2,16 +2,18 @@
 
 Kubernetes questions are answered in a fixed order: confirm which cluster and namespace you are talking to (`kubectl config`), see the state (`get`), read why the controllers did what they did (`describe`, events), then hear the app itself (`logs`, `exec`, `debug`). Changes go through the object that owns the pods (`apply`, `rollout`, `set`, `scale`), node work through `drain` and `taint`, and cluster plumbing through `kubeadm`, `etcdctl` and `k3s`. Where Helm, Argo CD or Flux own an object, change it there: they undo manual fixes.
 
+A fresh system has none of these tools: kubectl and kubeadm come from the Kubernetes package repository (pkgs.k8s.io; Alpine: `doas apk add kubectl`), helm from its project (a package on Fedora and Alpine, EPEL on Rocky), and argocd, flux, velero and the cilium CLI from their projects' releases. kubectl, helm and those CLIs read your kubeconfig (`~/.kube/config` or `$KUBECONFIG`) and run without sudo; with none, kubectl falls back to localhost:8080 and reports the connection refused. Before a changing command, `kubectl config current-context` names the cluster it will hit. Node tools (`kubeadm`, `crictl`, `etcdctl`, `k3s`, the kubelet's journal) run as root on the node.
+
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `kubectl get pods` | `kubectl get pods -A -o wide`, then `kubectl describe pod POD` | other namespaces stay hidden otherwise; wide adds node and IP, describe adds the events that say why |
+| stopping at `kubectl get pods` | `kubectl describe pod POD` on each pod not Ready; `kubectl get pods -A` when unsure of the namespace | describe adds the events that say why; `-A` shows every namespace, `-o wide` adds node and IP |
 | `kubectl logs POD` on a crash loop | `kubectl logs POD --previous` | the running container has just restarted; the crash was logged by the one before it |
 | `kubectl delete pod` as a restart | `kubectl rollout restart deploy/NAME` | pods are replaced gradually within `maxUnavailable`, never all at once |
 | `kubectl edit` on a live object | `kubectl diff -f FILE`, then `kubectl apply -f FILE` (or a Git commit) | the change is reviewed, repeatable, and not undone by the next apply or sync |
-| `curl` from the node to test the app | `kubectl run t --rm -it --restart=Never --image=nicolaka/netshoot -n shop -- curl -sv http://web/` | a pod uses cluster DNS and is judged by NetworkPolicies, like the app's real clients |
+| `curl` from the node to test the app | `kubectl -n shop run t --rm -it --restart=Never --image=busybox:1.36 -- wget -qO- http://web/` | a pod uses cluster DNS and is judged by NetworkPolicies, like the app's real clients (each flag: the `kubectl run` card) |
 | `kubectl exec` into a distroless image | `kubectl debug -it POD --image=nicolaka/netshoot --target=CONTAINER` | brings its own tools into the pod without rebuilding the image |
 | reading Roles and RoleBindings | `kubectl auth can-i VERB RESOURCE -n NS --as SUBJECT` | the API server's own yes or no, groups and ClusterRoles included |
-| `openssl x509` on each control-plane file | `kubeadm certs check-expiration` | every kubeadm certificate and kubeconfig with its expiry in one table |
+| `openssl x509` on each control-plane file | `sudo kubeadm certs check-expiration` | every kubeadm certificate and kubeconfig with its expiry in one table |
 
 ### kubectl config — which cluster, user and namespace will my next command hit?
 Match: kubectl config
@@ -19,6 +21,9 @@ Instead of: reading the kubeconfig file by hand
 Safety: read-only for `current-context`, `get-contexts` and `view` · changes state: `use-context`, `set-context` and `set-credentials` rewrite the kubeconfig file · `view --raw` prints credentials
 
 **In one line:** kubectl is an HTTPS client: the kubeconfig says where (API server URL and CA), as whom (certificate, token or exec plugin) and in which default namespace, and a **context** names one such combination. `kubectl config` shows and switches them without calling the cluster.
+
+**Start with:** `kubectl config current-context`
+The name of the context your next command uses, e.g. `kubernetes-admin@kubernetes`; `kubectl config get-contexts` lists all, `*` on this one. An error instead of a name: no kubeconfig yet, or no context chosen.
 
 **Read the command:** `kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'`
 
@@ -51,7 +56,7 @@ Every kubectl command goes to that URL: an old IP, or a name missing from the AP
 
 **Trap:** `use-context` and `set-context` edit the shared file, so every terminal using it switches too: scripts should pass `--context NAME` instead. Plain `view` shows key and certificate data as `DATA+OMITTED`, so its output is not a working kubeconfig; `--raw` output is a live credential.
 
-**Next step:** wrong context → `kubectl config use-context NAME`, then `kubectl auth whoami`. Right URL but x509 errors or timeouts → `openssl s_client -connect HOST:6443`, and `kubeadm certs check-expiration` on the control plane.
+**Next step:** wrong context → `kubectl config use-context NAME`, then `kubectl auth whoami`. Right URL but x509 errors or timeouts → `openssl s_client -connect HOST:6443`, and `sudo kubeadm certs check-expiration` on the control plane.
 
 ### kubectl get — what exists, where it runs, and what state it is in
 Match: kubectl get
@@ -59,6 +64,9 @@ Instead of: docker ps, kubectl get pods in the current namespace only
 Safety: read-only · `-o yaml` or jsonpath on a Secret prints its values (base64 is not encryption)
 
 **In one line:** `kubectl get` lists objects of any kind, one status line each; selectors choose the objects and `-o` chooses how much of each you see.
+
+**Start with:** `kubectl get pods`
+The pods of your current namespace: READY `1/1` with STATUS `Running` and few RESTARTS is healthy. `No resources found`: often the wrong namespace (`-n NAME`, or `-A` for all).
 
 **Read the command:** `kubectl -n shop get pods -l app=web -o wide`
 
@@ -100,6 +108,9 @@ Safety: read-only
 
 **In one line:** `kubectl describe` summarises one object (spec, status, conditions) and then lists the **events** that mention it: where the scheduler, the controllers and the kubelet explain what they did and what failed.
 
+**Start with:** `kubectl describe pod POD`
+POD: a name from `kubectl get pods`. Scroll to the end: `Events:` says why. Above it, per container: State, Last State (`OOMKilled`, exit code) and Restart Count.
+
 **Read the command:** `kubectl -n NS describe pod POD | sed -n '/^Events:/,$p'`
 
 | Part | Meaning |
@@ -112,7 +123,7 @@ Safety: read-only
 | `describe rs RS` | `FailedCreate` when a quota or admission blocks new pods |
 | `describe svc web`, `describe pvc data` | Selector and Endpoints / the volume provisioner's events |
 
-**What the output tells you:**
+**What the output tells you:** (the end of the Start line's output)
 
 ```
     Last State:     Terminated
@@ -141,6 +152,9 @@ Instead of: unsorted kubectl get events, kubectl describe on each object
 Safety: read-only
 
 **In one line:** events are short records from controllers, the scheduler and kubelets (`Scheduled`, `FailedMount`, `BackOff`, `Killing`); sorted by time, they tell an incident's story across every object.
+
+**Start with:** `kubectl events`
+This namespace's events in time order, newest at the bottom: read TYPE `Warning`, REASON and OBJECT. Needs kubectl 1.26 or newer; with an older one use the form below.
 
 **Read the command:** `kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20`
 
@@ -179,6 +193,9 @@ Safety: read-only · logs can contain tokens and personal data
 
 **In one line:** `kubectl logs` returns a container's stdout and stderr as the kubelet stored them, for the running instance or, with `--previous`, for the instance that died before it.
 
+**Start with:** `kubectl logs POD`
+What the running container printed, then the prompt returns; the cause is usually in the last lines. RESTARTS above 0 in `kubectl get pods`: the crash is in `--previous` (below).
+
 **Read the command:** `kubectl -n NS logs POD -c CONTAINER --previous --tail=50`
 
 | Part | Meaning |
@@ -206,7 +223,7 @@ The dying instance's last lines name the cause, here a database it cannot reach.
 
 **Why it is effective:** after a crash the kubelet restarts the container at once, so plain `logs` shows a clean start; `--previous` shows the dying instance's last words. `-l` with `--prefix` reads every replica, so you see whether all fail or only one.
 
-**Compared with `docker logs` or the files on the node:** `docker logs` does not exist on containerd nodes; `/var/log/pods/` and `crictl logs` hold the same lines but need SSH to the right node.
+**Compared with `docker logs` or the files on the node:** `docker logs` does not exist on containerd nodes; `/var/log/pods/` and `sudo crictl logs` hold the same lines but need SSH to the right node.
 
 **Trap:** logs go with the pod: after deletion or eviction they are gone, so logs that matter must be shipped. `deploy/NAME` reads one pod only (`Found 3 pods, using pod/…`). With `-l` you get 10 lines per pod unless you set `--tail`. Empty output often means the app logs to a file instead of stdout.
 
@@ -322,6 +339,9 @@ Safety: read-only for the cluster · opens a listening port on your machine (127
 
 **In one line:** `kubectl port-forward` tunnels a local port through the API server and the kubelet into one pod, so you test the app itself with no Service, Ingress, load balancer or NetworkPolicy on the path.
 
+**Start with:** `kubectl port-forward pod/POD 8081:3000`
+`Forwarding from 127.0.0.1:8081` means the tunnel is up: leave it running, `curl 127.0.0.1:8081` from a second terminal, Ctrl-C to stop. The `&` form below does it in one terminal.
+
 **Read the command:** `kubectl -n NS port-forward pod/POD 8081:3000 &`
 
 | Part | Meaning |
@@ -356,6 +376,9 @@ Instead of: top on each node, kubectl describe node (requests)
 Safety: read-only · needs metrics-server
 
 **In one line:** `kubectl top` reads the Metrics API, which metrics-server fills from every kubelet, and shows the current CPU and memory **usage** of nodes, pods or single containers.
+
+**Start with:** `kubectl top nodes`
+CPU and memory each node uses now, and the % of what it can allocate; `kubectl top pods` does the same per pod. `error: Metrics API not available`: metrics-server is missing (Trap).
 
 **Read the command:** `kubectl top pod POD -n NAMESPACE --containers`
 
@@ -396,6 +419,9 @@ Instead of: reading Roles and RoleBindings by hand
 Safety: read-only · `--as` uses impersonation, which needs that permission itself
 
 **In one line:** `kubectl auth can-i` asks the API server's authorizer whether a subject may perform a verb on a resource in a namespace; `kubectl auth whoami` shows which user and groups the server sees for your credentials.
+
+**Start with:** `kubectl auth can-i list secrets`
+`yes` or `no`: may you do this in your current namespace? `kubectl auth whoami` names the user and groups the API server sees for you.
 
 **Read the command:** `kubectl auth can-i list secrets --as=system:serviceaccount:app:mysa -n app`
 
@@ -438,6 +464,9 @@ Safety: read-only
 
 **In one line:** `kubectl explain` prints the documentation of any field of any resource as **this** cluster's API serves it; `kubectl api-resources` lists every resource type with its short name, API group and scope.
 
+**Start with:** `kubectl explain pod.spec.containers.livenessProbe`
+The field's type and description, then each sub-field with its own description; the `--recursive` form below shows the whole tree without descriptions. It asks the API server.
+
 **Read the command:** `kubectl explain pod.spec.containers.livenessProbe --recursive | head -30`
 
 | Part | Meaning |
@@ -475,6 +504,9 @@ Instead of: kubectl edit, kubectl create on objects that may already exist
 Safety: diff is read-only (a server-side dry run) · changes state: apply creates or updates every object in the files at once
 
 **In one line:** `kubectl apply` creates or updates each object to match its manifest, so the same command is safe to repeat; `kubectl diff` shows what apply would change, as computed by the server.
+
+**Start with:** `kubectl diff -f shop/service.yaml`
+Changes nothing: `-` lines are the live object, `+` what apply would make it; no output means no change. Then `kubectl apply -f` the same file (output below).
 
 **Read the command:** `kubectl apply --server-side -f chart/crds/`
 
@@ -526,7 +558,7 @@ Safety: changes state: creates objects, and fails if they exist · `--dry-run=cl
 | `--port=80` | the containerPort, which `kubectl expose` reads later |
 | `--dry-run=client` | build the object locally, send nothing |
 | `-o yaml` | print it; `> web.yaml` saves it as a starting manifest |
-| `create secret generic db --from-literal=password=…` | a Secret from a literal (`--from-file` for files) |
+| `create secret generic db --from-literal=password=…` | a Secret from a literal, which **lands in shell history**: prefer `--from-file` |
 | `create token deployer --duration=1h` | a short-lived token for ServiceAccount `deployer`, printed once |
 
 **What the output tells you:** a complete Deployment whose labels, selector and template match, plus empty `resources: {}`, `strategy: {}` and `status: {}` entries to fill in or delete. Without `--dry-run` the reply is `deployment.apps/web created`, or `Error from server (AlreadyExists)`.
@@ -545,6 +577,9 @@ Instead of: kubectl create service, hand-written Service YAML
 Safety: changes state: creates a Service; `--type=NodePort` opens a port on every node
 
 **In one line:** `kubectl expose` creates a Service for an existing Deployment, pod or ReplicaSet and copies that workload's selector, so the Service matches exactly the pods the workload runs.
+
+**Start with:** `kubectl -n shop get svc`
+Changes nothing: the Services already in `shop`, with TYPE, CLUSTER-IP and PORT(S). If `echo` is listed, expose below fails with AlreadyExists.
 
 **Read the command:** `kubectl -n shop expose deploy echo --port=80 --target-port=8080 --type=NodePort`
 
@@ -580,6 +615,9 @@ Instead of: kubectl get pods -w, kubectl delete pod as a restart
 Safety: status and history are read-only · changes state: undo and restart replace pods (gradually)
 
 **In one line:** `kubectl rollout` handles the rolling update of a Deployment, DaemonSet or StatefulSet: wait for it to finish, list its revisions, go back to an earlier one, or restart every pod with the same spec.
+
+**Start with:** `kubectl rollout status deploy/web`
+Waits and prints progress until the rollout ends: `successfully rolled out` is good; with no update running it says so at once. Ctrl-C stops the waiting, not the rollout. web: your Deployment.
 
 **Read the command:** `kubectl -n shop rollout status deploy/web --timeout=60s`
 
@@ -622,6 +660,9 @@ Safety: changes state: edits the pod template, which starts a rolling update tha
 
 **In one line:** `kubectl set` changes one thing in a Deployment, DaemonSet or StatefulSet (a container's image, its requests and limits, or environment variables) and lets the normal rollout replace the pods.
 
+**Start with:** `kubectl -n shop describe deploy web`
+Changes nothing: under Containers, each container's name and Image. The name left of `=` in the line below must be one of these names.
+
 **Read the command:** `kubectl -n shop set image deploy/web nginx=nginx:1.28`
 
 | Part | Meaning |
@@ -649,13 +690,16 @@ Safety: changes state: scale changes the number of running pods at once (0 stops
 
 **In one line:** `kubectl scale` sets the replica count of a Deployment or StatefulSet now; `kubectl autoscale` creates a HorizontalPodAutoscaler that adjusts it to the load.
 
+**Start with:** `kubectl -n NS get deploy`
+Changes nothing: each Deployment's READY (ready/wanted) and AVAILABLE. Note the count before scaling to 0, to scale back to it.
+
 **Read the command:** `kubectl -n NS scale deploy/NAME --replicas=0`
 
 | Part | Meaning |
 |---|---|
 | `-n NS` | the namespace |
 | `scale deploy/NAME` | the workload; `sts/db` for a StatefulSet |
-| `--replicas=0` | stop every pod but keep the Deployment, its config and history: a reversible off switch |
+| `--replicas=0` | **stops every pod at once**, but keeps the Deployment, its config and history: a reversible off switch |
 | `--replicas=3` | the count to bring it back to |
 | `autoscale deploy php-apache --min=1 --max=5 --cpu-percent=50` | an HPA: 1 to 5 pods, aiming at 50 % of the pods' CPU **requests** |
 
@@ -676,19 +720,22 @@ Safety: changes state: the live object changes at once; a pod-template change st
 
 **In one line:** `kubectl patch` sends a small JSON or YAML change for one object, scriptable and repeatable; `kubectl edit` opens the whole live object in your editor and applies it when you save.
 
-**Read the command:** `kubectl -n monitoring patch prometheus kps --type=merge -p '{"metadata":{"finalizers":null}}'`
+**Start with:** `kubectl -n shop get deploy web`
+Changes nothing: READY shows the replicas now (e.g. `3/3`); after the patch below it moves to `2/2`. The next apply, Helm upgrade or sync undoes it (Trap).
+
+**Read the command:** `kubectl -n shop patch deploy web --type=merge -p '{"spec":{"replicas":2}}'`
 
 | Part | Meaning |
 |---|---|
-| `-n monitoring` | the namespace |
-| `patch prometheus kps` | the object: a custom resource of kind Prometheus named `kps` |
+| `-n shop` `patch deploy web` | the object: Deployment `web` in namespace `shop` |
 | `--type=merge` | JSON merge patch: maps merge, lists are replaced whole, `null` deletes a key; required for custom resources |
-| `-p '{"metadata":{"finalizers":null}}'` | drop every finalizer, so a deletion waiting for a removed operator can finish |
+| `-p '{"spec":{"replicas":2}}'` | the change: `spec.replicas` becomes 2, every other field stays |
+| `-n monitoring patch prometheus kps --type=merge -p '{"metadata":{"finalizers":null}}'` | **last resort, skips the cleanup**: drop every finalizer of custom resource `kps`, so a deletion waiting for a removed operator can finish |
 | no `--type` | strategic merge, built-in kinds only: lists such as `containers` merge by name |
 | `--type=json -p='[{"op":"remove","path":"/spec/template/spec/containers/0/resources"}]'` | JSON patch: exact operations on paths (`add`, `remove`, `replace`; `/-` appends) |
 | `edit cm coredns` | open the live ConfigMap in `$EDITOR`; saving applies it |
 
-**What the output tells you:** `prometheus.monitoring.coreos.com/kps patched`, or `patched (no change)`. A rejected edit is reported with the reason, and kubectl keeps your version in a temporary file so the work is not lost.
+**What the output tells you:** `deployment.apps/web patched`, or `patched (no change)`. A rejected edit is reported with the reason, and kubectl keeps your version in a temporary file so the work is not lost.
 
 **Why it is effective:** a patch states exactly what changes and nothing else, fits into a runbook, and works the same every time; for custom resources and stuck finalizers it is often the only practical tool.
 
@@ -704,6 +751,9 @@ Instead of: kubectl edit to change metadata
 Safety: changes state: labels change what Services, ReplicaSets, NetworkPolicies and Pod Security select · `--dry-run=server` changes nothing
 
 **In one line:** labels are the key=value tags that selectors match (Services, ReplicaSets, nodeSelectors, NetworkPolicies, a namespace's Pod Security level); annotations are notes and settings that tools read (change-cause, cert-manager, Velero, Helm ownership).
+
+**Start with:** `kubectl get ns shop --show-labels`
+Changes nothing: namespace `shop` and its LABELS; a `pod-security.kubernetes.io/enforce=` label is the level enforced now. `kubectl get pods --show-labels` lists pods' labels the same way.
 
 **Read the command:** `kubectl label --dry-run=server --overwrite ns shop pod-security.kubernetes.io/enforce=restricted`
 
@@ -742,21 +792,25 @@ Safety: changes state: immediate, no undo; a namespace takes everything in it; `
 
 **In one line:** `kubectl delete` removes objects by name, label, field selector or file; a pod gets SIGTERM, its grace period, then SIGKILL, and its controller, if any, creates a replacement.
 
-**Read the command:** `kubectl -n shop delete pod web-7c9d5b7f9-4kq8d --grace-period=0 --force`
+**Start with:** `kubectl -n shop get pods`
+Changes nothing: copy the exact name and check STATUS. A pod named after a Deployment (`web-7c9d5b7f9-…`) gets a replacement; a bare pod is gone for good (Trap).
+
+**Read the command:** `kubectl -n shop delete pod POD`
 
 | Part | Meaning |
 |---|---|
 | `-n shop` | the namespace |
-| `delete pod web-7c9d5b7f9-4kq8d` | one pod; normally it gets its grace period (30 s unless the pod sets another) |
-| `--grace-period=0 --force` | remove the API object at once, without waiting for the kubelet to confirm the container stopped |
+| `delete pod POD` | one pod; it gets its grace period (30 s unless the pod sets another), then its controller, if any, replaces it |
+| `--grace-period=0 --force` | **only for a pod stuck Terminating on a node confirmed off**: remove the API object at once, without waiting for the kubelet to confirm the container stopped |
 | `pods -A --field-selector=status.phase=Failed` | every failed (e.g. evicted) pod in the cluster |
-| `namespace drills --wait=true` | the namespace and everything in it; wait until it is gone |
+| `namespace drills --wait=true` | **deletes the namespace and everything in it, no undo**; wait until it is gone |
 | `deploy web --cascade=orphan` | delete the Deployment but keep its ReplicaSet and pods running |
 | `--ignore-not-found` | no error if it is already gone |
 
 **What the output tells you:**
 
 ```
+$ kubectl -n shop delete pod web-7c9d5b7f9-4kq8d --grace-period=0 --force
 Warning: Immediate deletion does not wait for confirmation that the running resource has been terminated. The resource may continue to run on the cluster indefinitely.
 pod "web-7c9d5b7f9-4kq8d" force deleted
 ```
@@ -777,6 +831,9 @@ Instead of: kubectl cordon
 Safety: changes state: NoSchedule blocks new pods; NoExecute also evicts running pods without a matching toleration
 
 **In one line:** a taint marks a node so that only pods with a matching **toleration** may be scheduled there (NoSchedule) or stay there (NoExecute); the same command with a trailing `-` removes it.
+
+**Start with:** `kubectl describe node w2`
+Changes nothing: the `Taints:` line near the top lists the node's taints now (`<none>` if none). w2: a name from `kubectl get nodes`.
 
 **Read the command:** `kubectl taint nodes w2 dedicated=db:NoSchedule`
 
@@ -806,6 +863,9 @@ Instead of: rebooting the node and letting Kubernetes notice, kubectl delete pod
 Safety: changes state: cordon blocks new pods; drain evicts every pod except DaemonSet pods (emptyDir data is lost)
 
 **In one line:** `cordon` marks a node unschedulable; `drain` cordons it, then evicts its pods through the Eviction API, which honours PodDisruptionBudgets; `uncordon` lets pods be scheduled there again.
+
+**Start with:** `kubectl get nodes`
+Changes nothing: each node's STATUS, `Ready`, or `Ready,SchedulingDisabled` once cordoned. The dry run below then lists what drain would evict, still changing nothing.
 
 **Read the command:** `kubectl drain w1 --ignore-daemonsets --delete-emptydir-data --dry-run=client`
 
@@ -843,6 +903,9 @@ Instead of: sleep loops in scripts
 Safety: read-only for `wait`, `version`, `cluster-info` and `kustomize` · changes state: `certificate approve` issues a credential; `replace` rewrites whole objects
 
 **In one line:** the kubectl subcommands without a card of their own: `wait` blocks until a condition holds, `version` and `cluster-info` say what you are talking to, `certificate approve` signs a CSR, `kustomize` renders an overlay, `replace` rewrites whole objects.
+
+**Start with:** `kubectl version`
+Client Version, then Server Version: kubectl reaches the cluster. An error after the client lines: it does not (no kubeconfig, wrong context). The two minor versions should differ by one at most.
 
 **Read the command:** `kubectl -n metallb-system wait --for=condition=Available deploy --all --timeout=120s`
 
@@ -882,6 +945,9 @@ Safety: needs root (reads /etc/kubernetes/pki) · check-expiration is read-only 
 
 **In one line:** `kubeadm certs check-expiration` lists every certificate and kubeconfig that kubeadm manages, with expiry and signing CA; `kubeadm certs renew` re-signs them with the existing CA.
 
+**Start with:** `sudo kubeadm certs check-expiration`
+The whole table: RESIDUAL TIME `<invalid>` means expired; the CAs are listed below the leaf certificates. The form below keeps the first rows.
+
 **Read the command:** `sudo kubeadm certs check-expiration | head -6`
 
 | Part | Meaning |
@@ -910,7 +976,7 @@ apiserver-kubelet-client   Sep 30, 2026 10:02 UTC   <invalid>       ca          
 
 **Trap:** renew writes new files, but the API server, controller manager, scheduler and etcd keep the old certificates in memory until their static pods restart (move their manifests out of /etc/kubernetes/manifests and back). Your kubeconfig is a copy of the old admin.conf: copy it again. The kubelet rotates its own client certificate, so it is not listed. Renew on every control-plane node; `kubeadm upgrade apply` renews everything, so a cluster upgraded yearly never expires.
 
-**Next step:** expired → `sudo kubeadm certs renew all`, restart the static pods, refresh your kubeconfig. Kubelet errors → `openssl x509 -noout -enddate -in /var/lib/kubelet/pki/kubelet-client-current.pem`. Prevention → check-expiration from cron, or an expiry alert.
+**Next step:** expired → `sudo kubeadm certs renew all`, restart the static pods, refresh your kubeconfig. Kubelet errors → `sudo openssl x509 -noout -enddate -in /var/lib/kubelet/pki/kubelet-client-current.pem`. Prevention → check-expiration from cron, or an expiry alert.
 
 ### kubeadm upgrade — move the control plane to the next Kubernetes version
 Match: kubeadm upgrade
@@ -918,6 +984,9 @@ Instead of: upgrading the packages and restarting by hand
 Safety: needs root · plan is read-only · changes state: apply upgrades the control plane (static pods restart, certificates are renewed); node upgrades the local node's configuration
 
 **In one line:** `kubeadm upgrade plan` checks the cluster and shows the version it can move to and what will change; `upgrade apply` upgrades the first control-plane node and `upgrade node` every other node, one minor version at a time.
+
+**Start with:** `sudo kubeadm upgrade plan`
+Changes nothing: preflight checks, then CURRENT and TARGET per component, ending with the apply command to run. A failed check stops it here, before anything changes.
 
 **Read the command:** `sudo kubeadm upgrade apply v1.34.1`
 
@@ -929,7 +998,7 @@ Safety: needs root · plan is read-only · changes state: apply upgrades the con
 | `upgrade plan` | preflight checks, current and target versions per component, and the exact apply command |
 | `upgrade node` | on the other control-plane nodes and the workers: update that node's kubelet configuration (and its control-plane pods) |
 
-**What the output tells you:** `plan` prints COMPONENT, NODE, CURRENT and TARGET tables, lists the kubelets separately because it does not upgrade them, and ends with the command to run, e.g. `kubeadm upgrade apply v1.34.1`. `apply` ends with `[upgrade/successful] SUCCESS! Your cluster was upgraded to "v1.34.1". Enjoy!`
+**What the output tells you:** `plan` prints COMPONENT, NODE, CURRENT and TARGET tables, lists the kubelets separately because it does not upgrade them, and ends with the apply command to run, as in the line above. `apply` ends with `[upgrade/successful] SUCCESS! Your cluster was upgraded to "v1.34.1". Enjoy!`
 
 **Why it is effective:** it checks version skew and control-plane health before touching anything, then upgrades the components in a safe order, which is hard to get right by hand.
 
@@ -937,7 +1006,7 @@ Safety: needs root · plan is read-only · changes state: apply upgrades the con
 
 **Trap:** upgrade the kubeadm package first; on pkgs.k8s.io each minor version has its own repository line, so `Version '1.36.2-1.1' for 'kubeadm' was not found` means apt still points at the old minor. Skipping a minor fails with `kubeadm can upgrade only 1 minor version at a time`. kubelet and kubectl are upgraded separately on every node, between a drain and an uncordon. Take an etcd snapshot first.
 
-**Next step:** a preflight check fails → fix it first. apply done → drain the node, upgrade kubelet and kubectl, `systemctl restart kubelet`, uncordon; then `kubeadm upgrade node` on each other node in turn.
+**Next step:** a preflight check fails → fix it first. apply done → drain the node, upgrade kubelet and kubectl, `sudo systemctl restart kubelet`, uncordon; then `sudo kubeadm upgrade node` on each other node in turn.
 
 ### kubeadm token / join — let a new node into the cluster
 Match: kubeadm token, kubeadm join
@@ -945,6 +1014,9 @@ Instead of: copying the join line from the original kubeadm init output
 Safety: needs root · changes state: token create makes a credential that lets any machine join until it expires; join turns this machine into a cluster node
 
 **In one line:** a bootstrap token is a short-lived credential (24 hours by default) a new machine uses to join; `kubeadm token create --print-join-command` makes a fresh one and prints the complete `kubeadm join` line for that machine.
+
+**Start with:** `sudo kubeadm token list`
+Changes nothing: each valid bootstrap token with TTL, EXPIRES and USAGES; no token rows means none is left (the one from init lasts 24 h). The line below makes a new one.
 
 **Read the command:** `sudo kubeadm token create --ttl 2m --print-join-command`
 
@@ -969,7 +1041,7 @@ Run it as root on the new machine; it ends with `This node has joined the cluste
 
 **Compared with the line from `kubeadm init`:** the same form, valid only for its first 24 hours.
 
-**Trap:** the join line is a credential: anyone holding it can add a machine to your cluster until it expires, so keep TTLs short and keep it out of tickets. An expired token fails with `could not find a JWS signature in the cluster-info ConfigMap for token ID`. A machine joined before fails preflight (`/etc/kubernetes/kubelet.conf already exists`, port 10250 in use): `kubeadm reset` it first. A control-plane join also needs `--control-plane` and a certificate key.
+**Trap:** the join line is a credential: anyone holding it can add a machine to your cluster until it expires, so keep TTLs short and keep it out of tickets. An expired token fails with `could not find a JWS signature in the cluster-info ConfigMap for token ID`. A machine joined before fails preflight (`/etc/kubernetes/kubelet.conf already exists`, port 10250 in use): `sudo kubeadm reset` it first (**wipes that machine's Kubernetes state**). A control-plane join also needs `--control-plane` and a certificate key.
 
 **Next step:** join hangs → can the machine reach port 6443 (`nc -zv ENDPOINT 6443`), its clock, its container runtime. Joined but NotReady → the CNI (`kubectl describe node`).
 
@@ -980,6 +1052,9 @@ Safety: needs root · `version` and `config images list` are read-only · change
 
 **In one line:** `kubeadm init` turns a machine into the first control-plane node (certificates, kubeconfigs, static pods, a bootstrap token); its phases re-run single steps; `kubeadm reset` undoes init or join on a node; `config images` and `version` are read-only helpers.
 
+**Start with:** `kubeadm version`
+The kubeadm binary's version (GitVersion, e.g. `v1.34.1`): init builds a control plane of that version. Changes nothing and needs no root.
+
 **Read the command:** `sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=10.20.0.10`
 
 | Part | Meaning |
@@ -989,7 +1064,7 @@ Safety: needs root · `version` and `config images list` are read-only · change
 | `--apiserver-advertise-address=10.20.0.10` | the address the API server announces: the NIC the other nodes reach |
 | `--node-name=cp1` | the node's name, instead of the hostname |
 | `init phase certs apiserver --config kubeadm.yaml` | re-create only the API server certificate (old one moved away first), e.g. with new SANs |
-| `reset -f` | undo init or join on this node, without a prompt |
+| `reset -f` | undo init or join on this node: **wipes its Kubernetes state (on a control plane, its etcd data), no prompt** |
 | `config images list` / `pull` | the images this version needs / pull them ahead (air gap, slow links) |
 | `version -o short` | the kubeadm binary's version, e.g. `v1.34.1` |
 
@@ -1008,11 +1083,15 @@ Safety: needs root (etcd's client key) · read-only for `endpoint`, `alarm list`
 
 **In one line:** `etcdctl` talks to etcd, the database of the whole cluster state, over mutual TLS: member health, size and alarms, snapshots for backup, and the maintenance that frees space.
 
-**Read the command:** `sudo ETCDCTL_API=3 etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key endpoint health -w table`
+**Start with:** `kubectl -n kube-system get pods`
+On kubeadm, etcd runs as a pod named `etcd-` plus the node's name: READY `1/1` and Running is a first sign. No such pod: etcd runs outside the cluster. No answer: the API server is down too; use the line below.
+
+**Read the command:** `sudo etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key endpoint health -w table`
 
 | Part | Meaning |
 |---|---|
-| `sudo ETCDCTL_API=3` | as root (the key is root-only), with the v3 API (the default since etcd 3.4) |
+| `sudo` | as root: the client key is root-only |
+| `ETCDCTL_API=3` (before `etcdctl`) | the v3 API; needed only with an etcdctl older than 3.4 |
 | `--endpoints=https://127.0.0.1:2379` | the member's client URL, from the etcd manifest |
 | `--cacert`, `--cert`, `--key` | CA, client certificate and key: the paths in /etc/kubernetes/manifests/etcd.yaml |
 | `endpoint health -w table` | can this member serve requests, and how fast? As a table (`-w json` for jq) |
@@ -1028,7 +1107,7 @@ Safety: needs root (etcd's client key) · read-only for `endpoint`, `alarm list`
 +------------------------+--------+-------------+-------+
 | https://127.0.0.1:2379 |   true | 11.204571ms |       |
 +------------------------+--------+-------------+-------+
-$ sudo etcdctl $ETCD_FLAGS alarm list
+$ sudo etcdctl --endpoints=… --cacert=… --cert=… --key=… alarm list
 memberID:10276657743932975437 alarm:NOSPACE
 ```
 
@@ -1038,9 +1117,9 @@ memberID:10276657743932975437 alarm:NOSPACE
 
 **Compared with `kubectl get --raw='/readyz?verbose'`:** shows `[+]etcd ok` or a failure as the API server sees it, but no size, leader or alarms, and it needs a working API server.
 
-**Trap:** without the TLS flags etcdctl waits and fails with `context deadline exceeded`, not with an auth error. Use an etcdctl matching the server (the etcd image has one: `kubectl -n kube-system exec etcd-cp1 -- etcdctl …`). Defragment one member at a time: it blocks that member while it runs. A snapshot holds every Secret in clear text unless encryption at rest is on.
+**Trap:** without the TLS flags etcdctl waits and fails with `context deadline exceeded`, not with an auth error. kubeadm installs no etcdctl on the node: Ubuntu and Debian have the package `etcd-client`, Alpine `etcd-ctl`, Rocky and Fedora none. The etcd image has one matching the server: `kubectl -n kube-system exec etcd-NODE -- etcdctl …` (NODE: the node's name). Defragment one member at a time: it blocks that member while it runs. A snapshot holds every Secret in clear text unless encryption at rest is on.
 
-**Next step:** slow or unhealthy → the etcd logs (`slow fdatasync`) and the disk under /var/lib/etcd. NOSPACE → compact, defrag, disarm, then a larger `--quota-backend-bytes`. Snapshot saved → `etcdutl snapshot status FILE`, then copy it off the node.
+**Next step:** slow or unhealthy → the etcd logs (`slow fdatasync`) and the disk under /var/lib/etcd. NOSPACE → compact, defrag, disarm, then a larger `--quota-backend-bytes`. Snapshot saved → `sudo etcdutl snapshot status FILE`, then copy it off the node.
 
 ### etcdutl — is this snapshot usable, and restore it into a new data directory
 Match: etcdutl
@@ -1048,6 +1127,9 @@ Instead of: etcdctl snapshot restore
 Safety: needs root · `snapshot status` is read-only · `snapshot restore` writes a new data directory; the cluster changes only when etcd is pointed at it, and then its whole state returns to the snapshot
 
 **In one line:** `etcdutl` works on etcd's files offline, without a running member: `snapshot status` checks a backup file, `snapshot restore` turns it into a fresh data directory for etcd to start from.
+
+**Start with:** `sudo etcdutl snapshot status /var/backups/etcd-2026-10-04-0600.db`
+Changes nothing: the file's hash, revision, key count and size (`-w table` adds headings); an error means a damaged file or no snapshot. No Linux distribution ships etcdutl: take it from the etcd release archive.
 
 **Read the command:** `sudo etcdutl snapshot restore /var/backups/etcd-2026-10-04-0600.db --data-dir /var/lib/etcd-restore`
 
@@ -1061,7 +1143,7 @@ Safety: needs root · `snapshot status` is read-only · `snapshot restore` write
 **What the output tells you:**
 
 ```
-$ sudo etcdutl snapshot status /var/backups/etcd/snap-2026-10-04-0600.db -w table
+$ sudo etcdutl snapshot status /var/backups/etcd-2026-10-04-0600.db -w table
 +----------+----------+------------+------------+
 |   HASH   | REVISION | TOTAL KEYS | TOTAL SIZE |
 +----------+----------+------------+------------+
@@ -1086,17 +1168,20 @@ Safety: needs root · `etcd-snapshot ls` is read-only · changes state: `certifi
 
 **In one line:** k3s is one binary that is server, agent and bundled tools (`kubectl`, `crictl`, `ctr`); its subcommands manage the embedded etcd's snapshots and the certificates, and `--cluster-reset` recovers from lost quorum or restores a snapshot.
 
+**Start with:** `sudo k3s etcd-snapshot ls`
+Changes nothing: each snapshot's name, location, size and creation time. An error or no list on a single server: it uses SQLite, not etcd (Trap). The reset below rolls the cluster back to one.
+
 **Read the command:** `sudo k3s server --cluster-reset --cluster-reset-restore-path=/var/lib/rancher/k3s/server/db/snapshots/etcd-snapshot-k3s-1-1791093600`
 
 | Part | Meaning |
 |---|---|
 | `sudo` | k3s's data under /var/lib/rancher/k3s belongs to root |
-| `server` | run the k3s server by hand (after `systemctl stop k3s`) |
+| `server` | run the k3s server by hand, after `sudo systemctl stop k3s` on every server (Alpine: `doas rc-service k3s stop`) |
 | `--cluster-reset` | make this server a new one-member etcd cluster that keeps its data: the way out of lost quorum |
-| `--cluster-reset-restore-path=…` | restore this snapshot first, then reset |
+| `--cluster-reset-restore-path=…` | restore this snapshot first, then reset: **the whole cluster returns to it** |
 | `etcd-snapshot ls` | the snapshots: every 12 hours by default, 5 kept |
 | `certificate rotate` | renew the k3s certificates, with the service stopped |
-| `crictl pull docker.io/library/alpine:3.20` | the bundled crictl, already pointed at k3s's containerd: tests the registry mirror and CA setup |
+| `sudo k3s crictl pull docker.io/library/alpine:3.20` | the bundled crictl, already pointed at k3s's containerd: tests the registry mirror and CA setup |
 
 **What the output tells you:** `etcd-snapshot ls` lists Name, Location (a `file://` path or S3), Size and Created per snapshot. `--cluster-reset` exits with a message to restart without the flag: start the service, and on the other servers delete /var/lib/rancher/k3s/server/db before they rejoin.
 
@@ -1106,7 +1191,7 @@ Safety: needs root · `etcd-snapshot ls` is read-only · changes state: `certifi
 
 **Trap:** a single k3s server uses SQLite by default, not etcd: no etcd snapshots, and the backup is /var/lib/rancher/k3s/server/db plus the server token. Every restore needs the original server token, because k3s encrypts its bootstrap data with it. Certificates renew only when k3s starts near their expiry, so a never-restarted server can still expire. Two servers have no quorum to spare: run one or three.
 
-**Next step:** reset done → `kubectl get nodes`, then rejoin the other servers. No snapshots → the `etcd-snapshot-schedule-cron` and `etcd-s3` settings in the k3s config. Image pulls fail → /etc/rancher/k3s/registries.yaml, then `k3s crictl pull` again.
+**Next step:** reset done → `sudo k3s kubectl get nodes` (k3s.yaml is root's), then rejoin the other servers. No snapshots → the `etcd-snapshot-schedule-cron` and `etcd-s3` settings in the k3s config. Image pulls fail → /etc/rancher/k3s/registries.yaml, then `sudo k3s crictl pull` again.
 
 ### helm upgrade / install — deploy or update a release, and roll back on failure
 Match: helm upgrade, helm install
@@ -1114,6 +1199,9 @@ Instead of: kubectl apply on rendered templates
 Safety: changes state: creates or updates every object of the release and records a new revision
 
 **In one line:** `helm upgrade` renders a chart with your values, applies the result as a new revision of a named release and keeps that revision (as a Secret) for rollback; `--install`, or `helm install`, creates the release first.
+
+**Start with:** `helm -n shop list`
+Changes nothing: the release's REVISION, STATUS and CHART now; `deployed` is the state to upgrade from, `failed` needs `helm history` first. No `web` row: not installed yet, or stuck pending (`--all`).
 
 **Read the command:** `helm -n shop upgrade web ./chart -f values-prod.yaml --atomic --timeout 10m`
 
@@ -1155,6 +1243,9 @@ Safety: history is read-only · changes state: rollback re-applies an old revisi
 
 **In one line:** `helm history` lists a release's revisions with status, chart version, app version and description; `helm rollback` re-applies an earlier revision's manifests and values as a new revision.
 
+**Start with:** `helm -n shop history web`
+Changes nothing: one row per revision. Find the last one that worked (`deployed`, or `superseded` before a bad upgrade): its number is what the rollback below takes.
+
 **Read the command:** `helm -n shop rollback web 12 --wait`
 
 | Part | Meaning |
@@ -1169,6 +1260,7 @@ Safety: history is read-only · changes state: rollback re-applies an old revisi
 **What the output tells you:** (the handbook's stuck release)
 
 ```
+$ helm -n shop history web
 REVISION   UPDATED                    STATUS            CHART       APP VERSION   DESCRIPTION
 12         Sat Oct  4 09:12:44 2026   deployed          web-1.8.1   1.4.3         Upgrade complete
 13         Sat Oct  4 13:40:02 2026   pending-upgrade   web-1.8.2   1.4.4         Preparing upgrade
@@ -1191,6 +1283,9 @@ Safety: `list` and `version` are read-only · `repo add` and `repo update` chang
 
 **In one line:** the rest of Helm: `list` shows the releases on the cluster, `repo` manages where charts come from, `pull` downloads a chart to read it, `create` scaffolds one, `uninstall` removes a release.
 
+**Start with:** `helm list -A`
+Every release in every namespace with REVISION, STATUS, CHART and APP VERSION (output below); `deployed` is good. Stuck `pending-…` releases appear only with `--all`.
+
 **Read the command:** `helm pull prometheus-community/kube-prometheus-stack --version X.Y.Z --untar`
 
 | Part | Meaning |
@@ -1201,7 +1296,7 @@ Safety: `list` and `version` are read-only · `repo add` and `repo update` chang
 | `--untar` | unpack into a directory, to read values.yaml, the templates and crds/ |
 | `list -A` | releases in every namespace with revision, status, chart and app version |
 | `repo add traefik https://traefik.github.io/charts`, `repo update` | register a chart repository / refresh every local index |
-| `uninstall web` | delete the release's objects and its history |
+| `uninstall web` | **deletes the release's objects and its history: no rollback** |
 | `create demo` | scaffold a working example chart in `demo/` |
 
 **What the output tells you:**
@@ -1268,6 +1363,9 @@ Safety: changes state: `login` stores a session token in your CLI configuration;
 
 **In one line:** the Argo CD CLI's setup commands: `login`, `repo add` to give Argo CD access to a Git or Helm repository, `cert add-tls` and `add-ssh` to trust a private CA or SSH host keys, `admin initial-password` for the first login.
 
+**Start with:** `argocd repo list`
+Changes nothing: every repository Argo CD knows, with STATUS `Successful` or `Failed` and the MESSAGE that says why (output below). Needs `argocd login` first.
+
 **Read the command:** `argocd repo add harbor.example.com/charts --type helm --name harbor-charts --enable-oci --username "$HARBOR_ROBOT" --password "$HARBOR_SECRET"`
 
 | Part | Meaning |
@@ -1276,7 +1374,7 @@ Safety: changes state: `login` stores a session token in your CLI configuration;
 | `--type helm` | a Helm chart repository, not Git |
 | `--name harbor-charts` | the name shown for it in Argo CD |
 | `--enable-oci` | the charts sit in an OCI registry (Harbor) |
-| `--username "$HARBOR_ROBOT" --password "$HARBOR_SECRET"` | a robot account read from variables, so the secret is not typed into shell history |
+| `--username "$HARBOR_ROBOT" --password "$HARBOR_SECRET"` | a robot account read from shell variables (`read -rs HARBOR_SECRET` sets one unseen), so the secret is not typed into the command or shell history |
 | `repo list` | every repository with its connection STATUS and MESSAGE |
 | `cert add-tls gitlab.example.com --from corp-chain.pem` | trust this CA chain for that host (stored in `argocd-tls-certs-cm`) |
 | `login argocd.example.com --grpc-web` | log the CLI in; `--grpc-web` passes through proxies that break gRPC |
@@ -1305,6 +1403,9 @@ Instead of: kubectl get on each Flux custom resource
 Safety: `get` and `logs` are read-only · changes state: `reconcile` applies now; `suspend` stops reconciliation until `resume`
 
 **In one line:** the `flux` CLI lists Flux's sources, Kustomizations and HelmReleases with their Ready condition and revision, reads the Flux controllers' logs, and triggers, pauses or resumes reconciliation.
+
+**Start with:** `flux get all -A`
+Changes nothing: one table per kind, every Flux object; READY `True` is fine, a `False` row's MESSAGE says why. The form below keeps only the broken ones.
 
 **Read the command:** `flux get all -A --status-selector ready=false`
 
@@ -1344,6 +1445,9 @@ Safety: `backup describe` is read-only · changes state: `install` deploys Veler
 
 **In one line:** Velero backs up Kubernetes objects to object storage and, when configured, the data of persistent volumes (CSI snapshots, or file-system copies by its node agent); the `velero` CLI creates, inspects and restores those backups.
 
+**Start with:** `velero backup get`
+Changes nothing: each backup's STATUS (`Completed`, `PartiallyFailed`, `Failed`), ERRORS and EXPIRES; its NAME is what the restore below takes. `backup describe NAME --details` shows what is inside.
+
 **Read the command:** `velero restore create shop-drill --from-backup nightly-20261003 --namespace-mappings shop:shop-restore`
 
 | Part | Meaning |
@@ -1382,6 +1486,9 @@ Safety: read-only for `status` and `service list` · `cilium connectivity test` 
 
 **In one line:** with Cilium as the CNI, and often as kube-proxy's replacement, Services, policies and routing live in eBPF maps rather than iptables, so Cilium's own tools show them: `cilium` on your workstation, `cilium-dbg` inside each agent pod.
 
+**Start with:** `cilium status`
+The Cilium CLI, on your workstation: `OK` beside Cilium and Operator is healthy, and each DaemonSet's Ready count should equal Desired. It reads your kubeconfig, like kubectl.
+
 **Read the command:** `kubectl -n kube-system exec ds/cilium -- cilium-dbg service list 2>/dev/null | grep 8081`
 
 | Part | Meaning |
@@ -1389,7 +1496,7 @@ Safety: read-only for `status` and `service list` · `cilium connectivity test` 
 | `-n kube-system exec ds/cilium` | run in one pod of the `cilium` agent DaemonSet (kubectl picks one) |
 | `--` | the rest is the command inside the agent |
 | `cilium-dbg service list` | the agent's load-balancing table: each Service frontend and its backends (older releases call the tool `cilium`) |
-| `2>/dev/null` | hide the error on clusters without Cilium |
+| `2>/dev/null` | hide the error on clusters without Cilium; it hides real errors too, so drop it when nothing prints |
 | `| grep 8081` | only entries for the port in question |
 | `cilium status --wait` | from your workstation: wait until agents and operator report OK, then summarise |
 | `cilium connectivity test` | deploy test pods and check pod, Service, DNS and policy paths (**creates workloads**) |

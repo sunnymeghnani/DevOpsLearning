@@ -35,7 +35,8 @@ GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewal
                              "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
                              "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
                              "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md",
-                             "databases-backup-observability.md", "docker-and-containers.md"]
+                             "databases-backup-observability.md", "docker-and-containers.md",
+                             "kubernetes.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -78,6 +79,18 @@ READ_STANDS: dict[tuple[str, str], str] = {
     ("more-apps-and-services.md", "pwgen"):
         "every plainer form prints the secret on the screen (scrollback, screen sharing, terminal logs); $( ) is "
         "what keeps it off, -s and the length are what make it a secret, -N 1 makes it one value (audit C: fine)",
+    ("kubernetes.md", "kubectl run"):
+        "each flag is part of a disposable in-cluster client: --rm deletes the pod on exit, -it shows its answer, "
+        "--restart=Never makes it one-shot, --image picks the tool, -n the namespace whose policies apply, -T 3 stops a "
+        "silent hang; dropping any leaves a pod behind, prints nothing, or tests from the wrong place (audit D: fine)",
+    ("kubernetes.md", "kubectl debug"):
+        "an ephemeral container needs --image (debug has no default toolbox), -it gives the shell to work in, and "
+        "--target is what lets ps see the app's processes, the card's point; -n NS is the pod's namespace "
+        "(audit D: fine, every flag needed and explained)",
+    ("kubernetes.md", "kubectl create"):
+        "every plainer form creates a real object: --dry-run=client -o yaml is what makes it print a skeleton and "
+        "change nothing (the safe form); --replicas and --port are the fields the card teaches, and kubectl expose "
+        "reads the port later (audit D: fine)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -87,6 +100,13 @@ ROW_STANDS: dict[tuple[str, str], str] = {
     ("more-apps-and-services.md", "`telnet AGENT 10050`"):
         "zabbix_get needs -s (the agent) and -k (the item) for any answer; there is no plainer zabbix_get, and the "
         "plainer port test (nc -zv) is what the row argues against (audit C: fine; READ_STANDS has the card)",
+    ("kubernetes.md", "`curl` from the node to test the app"):
+        "a test from inside the cluster needs a disposable pod, and each flag of kubectl run is needed for it; the row "
+        "now uses the kubectl run card's own form and points at it, where every flag has a row (audit D F24: keep, "
+        "align with the card; READ_STANDS has the card)",
+    ("kubernetes.md", "`kubectl exec` into a distroless image"):
+        "the kubectl debug card's own form: a debug container needs --image, -it is the shell, --target shows the app's "
+        "processes; there is no plainer kubectl debug that adds tools (audit D: fine; READ_STANDS has the card)",
 }
 # (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
 ALLOWED_SUDO: dict[tuple[str, str], str] = {
@@ -155,6 +175,27 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "card') in the restic backup Next step, not a line to run (the '/' is the card name's separator, not a path)",
     ("docker-and-containers.md", "apt-get update"): "names the Dockerfile RUN step whose cached layer goes stale, in "
         "the docker build card's Why; it runs inside the build as the image's user, not on the host",
+    ("kubernetes.md", "kubeadm certs check-expiration"): "names the subcommand in the kubeadm certs card's In one line; "
+        "the runnable lines (Prefer row, Start, Read, kubectl config Next step) say `sudo kubeadm certs check-expiration`",
+    ("kubernetes.md", "kubeadm certs renew"): "names the subcommand in the kubeadm certs card's In one line; the runnable "
+        "Next step says `sudo kubeadm certs renew all`",
+    ("kubernetes.md", "kubeadm upgrade apply"): "names the subcommand in the kubeadm certs Trap ('renews everything'); "
+        "not runnable as written (no version); the kubeadm upgrade card's Read line says `sudo kubeadm upgrade apply`",
+    ("kubernetes.md", "kubeadm upgrade plan"): "names the subcommand in the kubeadm upgrade card's In one line; the "
+        "Start line says `sudo kubeadm upgrade plan`",
+    ("kubernetes.md", "kubeadm can upgrade only 1 minor version at a time"): "the error message kubeadm prints, "
+        "quoted in the kubeadm upgrade Trap; not a command",
+    ("kubernetes.md", "kubeadm token create --print-join-command"): "names the command in the kubeadm token card's In "
+        "one line; the Read line says `sudo kubeadm token create --ttl 2m --print-join-command`",
+    ("kubernetes.md", "kubeadm join"): "names the line token create prints, in the kubeadm token card's In one line; "
+        "the output text says to run it as root on the new machine",
+    ("kubernetes.md", "kubeadm init"): "names the subcommand in the kubeadm card's In one line; the Read line says "
+        "`sudo kubeadm init`",
+    ("kubernetes.md", "kubeadm reset"): "names the subcommand in the kubeadm card's In one line (it wipes a node); the "
+        "runnable line, with sudo and its warning, is in the kubeadm token Trap",
+    ("kubernetes.md", "kubeadm join …"): "names the line init prints for the workers, in the kubeadm card's output "
+        "text; not runnable as written ('…')",
+    ("kubernetes.md", "kubeadm certs"): "names the kubeadm certs card in the kubeadm card's Why, not a line to run",
     ("databases-backup-observability.md", "restic / borg"): "names a card ('the `restic / borg` card') in two Next "
         "steps, not a line to run (the '/' is the card name's separator, not a path)",
 }
@@ -238,6 +279,8 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                     "card's Start line names it)",
     ("more-apps-and-services.md", "postconf / postmap"): "C F44 (from memory, VERIFY): Alpine's Postfix may have no "
                                                          "hash: tables; postconf default_database_type names lmdb",
+    ("kubernetes.md", "k3s"): "availability.tsv: k3s is a package on Alpine, which has OpenRC, not systemd: the card's "
+                              "`sudo systemctl stop k3s` is `doas rc-service k3s stop` there",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {
@@ -245,6 +288,10 @@ VARIABLE_STANDS: dict[tuple[str, str], str] = {
                                   "PW, the row shows how to use it and `unset PW`; a literal would leak the secret",
     ("shell-basics.md", 'rm -rf -- "${DIR:?}"/*'): "the Prefer row teaches the ${VAR:?} guard on a variable path; a "
                                                    "literal path would drop the lesson and make it a concrete rm -rf",
+    ("kubernetes.md", 'argocd repo add harbor.example.com/charts --type helm --name harbor-charts --enable-oci '
+                      '--username "$HARBOR_ROBOT" --password "$HARBOR_SECRET"'):
+        "the row teaches reading the robot account's secret from shell variables (`read -rs HARBOR_SECRET`); a literal "
+        "would put a password on a copyable line and in shell history",
 }
 
 CARDS_DIR = ROOT / "commands"          # a test may point this at a scratch copy
@@ -300,7 +347,10 @@ ROOT_HEADS: dict[str, str] = {
     # or the RTC (/dev/rtc0). User-dependent (by hand): coredumpctl (your own crashes), loginctl, chronyc makestep,
     # rc-service (status may run unprivileged), needrestart (user mode lists your own processes), lsinitrd.
     **dict.fromkeys(("update-initramfs", "dracut", "dmidecode", "ipmitool", "hwclock"), "boot and hardware"),
-    **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "kubeadm"), "node tools"),
+    # k3s (batch 13): its data, kubeconfig (/etc/rancher/k3s/k3s.yaml) and bundled crictl socket are root's by
+    # default; kubeadm: rules below (version and the config printers read nothing of the node); etcdctl and etcdutl:
+    # rules below (root when they read the node's certificates or data files)
+    **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "k3s"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
     **dict.fromkeys(("fs_usage", "sysdiagnose"), "macOS"),
     **dict.fromkeys(("arping", "iftop", "nethogs", "conntrack", "ipvsadm", "wg-quick"), "network"),
@@ -360,6 +410,9 @@ MOUNT_VALUE_FLAGS = {"-t", "--types", "-o", "--options", "-O", "--test-opts", "-
 IP_NETNS_CHANGING = {"exec", "add", "del", "delete", "attach", "set"}     # `ip netns` alone (the list) needs no root
 NETPLAN_CHANGING = {"try", "apply"}
 WG_NO_ROOT = {"genkey", "genpsk", "pubkey"}                              # key helpers; `wg`, `wg show` need root
+# kubeadm (batch 13): init, join, reset, upgrade, certs, token, phase, kubeconfig write or read /etc/kubernetes; these
+# print the binary's version or built-in defaults only
+KUBEADM_NO_ROOT = {("version",), ("completion",), ("config", "images", "list"), ("config", "print")}
 
 
 def _subcommand(args: list[str], value_flags=frozenset()) -> list[str]:
@@ -463,6 +516,14 @@ def decoder_root(words: list[str]):
         return None if "--user" in args else "systemd-run (starts a system unit)"
     if head == "swapon":                           # bare `swapon` and --show list; anything else enables swap
         return None if all(w in SWAPON_READ or w.startswith("--show=") for w in args) else "swapon (enables swap)"
+    if head == "kubeadm":
+        subs = _subcommand(args, {"-o", "--output", "--config", "--kubeconfig"})
+        if any(tuple(subs[:len(k)]) == k for k in KUBEADM_NO_ROOT):
+            return None
+        return f"kubeadm {' '.join(subs[:2])} (node tools: /etc/kubernetes)"
+    if head in ("etcdctl", "etcdutl"):        # the node's etcd certificates and data directory are root's
+        values = [w.split("=", 1)[1] if w.startswith("--") and "=" in w else w for w in args]
+        return f"{head} on the node's certificates or data" if _system_path(values) else None
     if head == "traceroute":
         tcp = any(w == "--tcp" or (re.fullmatch(r"-[A-Za-z]+", w) and "T" in w) for w in args)
         return "traceroute -T (TCP SYN probes)" if tcp else None
@@ -1280,7 +1341,16 @@ class Reader(unittest.TestCase):
                    # docker and containers (batch 12): node tools on the runtime's root-only socket; dockerd
                    "crictl ps -a", "crictl logs --tail 20 ID", "ctr namespaces ls", "ctr -n k8s.io containers ls",
                    "dockerd --validate", "dockerd --debug", "nsenter -t 1234 -n ss -tlnp",
-                   "docker inspect -f '{{.State.Pid}}' c1 | xargs -I{} nsenter -t {} -n ss -tln")
+                   "docker inspect -f '{{.State.Pid}}' c1 | xargs -I{} nsenter -t {} -n ss -tln",
+                   # kubernetes (batch 13): node tools; etcd's certificates and data files are root's
+                   "kubeadm upgrade plan", "kubeadm upgrade apply v1.34.1", "kubeadm token list", "kubeadm reset -f",
+                   "kubeadm init --pod-network-cidr=10.244.0.0/16", "kubeadm init phase certs apiserver",
+                   "k3s etcd-snapshot ls", "k3s kubectl get nodes", "k3s crictl pull docker.io/library/alpine:3.20",
+                   "k3s server --cluster-reset", "etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt endpoint health",
+                   "etcdctl --key /etc/kubernetes/pki/etcd/server.key endpoint status",
+                   "etcdutl snapshot status /var/backups/etcd-2026-10-04-0600.db",
+                   "etcdutl snapshot restore /tmp/s.db --data-dir /var/lib/etcd-restore",
+                   "journalctl -u kubelet -n 20", "systemctl restart kubelet")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1338,7 +1408,16 @@ class Reader(unittest.TestCase):
                  "docker ps -a", "docker system df", "docker exec c1 ss -tlnp", "docker compose ps", "podman ps -a",
                  "dockerd --version", "containerd config dump", "sudo crictl ps -a", "sudo ctr namespaces ls",
                  "sudo dockerd --validate", "sudo nsenter -t 1234 -n ss -tlnp",
-                 "sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log'")
+                 "sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log'",
+                 # kubernetes (batch 13): kubectl, helm and the GitOps CLIs use your kubeconfig, no root; a command
+                 # inside a pod runs as the container's user; kubeadm's version and default printers read no node file
+                 "kubectl get pods -A -o wide", "kubectl -n shop delete pod POD", "kubectl drain w1 --dry-run=client",
+                 "kubectl -n kube-system exec etcd-NODE -- etcdctl endpoint health", "helm list -A",
+                 "helm -n shop rollback web 12 --wait", "flux get all -A", "velero backup get", "argocd repo list",
+                 "cilium status", "kubeadm version", "kubeadm version -o short", "kubeadm config images list",
+                 "kubeadm config print init-defaults", "kubeadm --help", "k3s --version", "sudo k3s etcd-snapshot ls",
+                 "sudo kubeadm upgrade plan", "etcdctl --endpoints=https://etcd.example.com:2379 endpoint health",
+                 "etcdutl snapshot status /tmp/snap.db", "sudo etcdutl snapshot status /var/backups/etcd.db")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
