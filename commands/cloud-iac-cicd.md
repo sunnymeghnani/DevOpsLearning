@@ -2,6 +2,8 @@
 
 These commands change infrastructure at a distance, so the order matters: first prove who and where you are (`aws sts get-caller-identity`, `terraform workspace show`, `ansible-inventory --graph`), then read the current state (`describe-*` calls, `terraform plan`, `--check --diff`, `qm config`, `pvecm status`), then change one thing through a reviewed plan, with Git as the record and `git revert` as the way back. Most of them can touch many machines in one run, so each card marks the forms that change state.
 
+A fresh system lacks most of these tools: `ansible-core` (ansible-lint is its own package), git, glab, gh and jq are packages (glab and gh from EPEL on Rocky; git is already there on Ubuntu, jq on Ubuntu, Rocky and Fedora), aws is a package everywhere but Ubuntu (vendor installer), terraform, packer and gitlab-runner come from their vendors (OpenTofu: a package on Fedora and Alpine), Multipass from Canonical. They run as your own user with your own credentials, without sudo (ansible's `-b` asks for root on the targets); `gitlab-runner` runs a system service, so its lines say sudo. The Proxmox tools (`qm`, `pct`, `pvecm`, `pveum`; `proxmox-backup-manager` on a Backup Server) come with Proxmox: run these as root on the Proxmox node (you log in as root there; sudo is not installed by default).
+
 | If you would reach for | Prefer | Because |
 |---|---|---|
 | `aws configure list` for "which account am I in?" | `aws sts get-caller-identity` | AWS's own answer: the account and role your credentials really belong to |
@@ -9,7 +11,7 @@ These commands change infrastructure at a distance, so the order matters: first 
 | `terraform apply` straight away | `terraform plan -out=tfplan`, review, `terraform apply tfplan` | what was reviewed is exactly what runs; replacements show before they happen |
 | `terraform force-unlock` at the first lock error | the lock's `Who` and `Created`, then the pipeline | unlocking a live apply lets two writers corrupt the state |
 | `ansible-playbook site.yml` | `ansible-playbook site.yml --check --diff --limit target1` | every file change on one host before the fleet sees it |
-| `aws s3 ls` for "the backup is gone" | `aws s3api list-object-versions --prefix KEY` | shows the delete marker and the older versions still stored |
+| `aws s3 ls` for "the backup is gone" | `aws s3api list-object-versions --bucket BUCKET --prefix KEY` | shows the delete marker and the older versions still stored |
 | `git reset --hard` and `git push --force` on a pushed commit | `git revert --no-edit SHA` | an inverse commit keeps shared history intact and deploys like any change |
 | `git rm` of a leaked secret | rotate it, then `git filter-repo --invert-paths --path FILE` | the old commits still hold it; only rotation makes it useless |
 
@@ -19,6 +21,9 @@ Instead of: aws configure list, the console's account menu
 Safety: read-only · `assume-role` prints temporary credentials; `--debug` output contains the signed request headers, session token included
 
 **In one line:** `aws sts get-caller-identity` asks AWS which account, user or role the CLI's current credentials belong to, wherever they came from.
+
+**Start with:** `aws sts get-caller-identity`
+JSON with `UserId`, `Account` (the 12-digit account) and `Arn` (the user or role). An error instead: no credentials found, or they expired (`aws configure list`, next card). The Read line keeps only the ARN, for scripts.
 
 **Read the command:** `aws sts get-caller-identity --query Arn --output text`
 
@@ -93,6 +98,9 @@ Safety: read-only for `describe-*` and `get-console-output` · changes state: `r
 
 **In one line:** the `describe-*` calls show an instance as AWS sees it, and `get-console-output` returns its boot log, so you can diagnose a server that SSH can't reach.
 
+**Start with:** `aws ec2 describe-instance-status --instance-ids i-0a1b2c3d4e5f60011`
+JSON for the instance if it runs: `InstanceState.Name`, then `SystemStatus.Status` (AWS's side) and `InstanceStatus.Status` (your OS), `ok` when healthy. An empty list: stopped, or another region (Trap).
+
 **Read the command:** `aws ec2 describe-instance-status --instance-ids i-0a1b2c3d4e5f60011 --include-all-instances --query 'InstanceStatuses[].[InstanceId,InstanceState.Name,SystemStatus.Status,InstanceStatus.Status,Events[0].Code]' --output table`
 
 | Part | Meaning |
@@ -129,6 +137,9 @@ Instead of: aws s3 ls alone, the S3 console
 Safety: read-only for `ls`, `presign` and `s3api get-*`/`list-*` · changes state: `cp`, `sync`, `rm`, `s3api put-*`; `s3api delete-object --version-id` on a real version deletes it **permanently**
 
 **In one line:** `aws s3` is the file-style layer (ls, cp, sync, rm, presign); `aws s3api` is one command per API call and shows what the file view hides: versions, delete markers, policies, encryption.
+
+**Start with:** `aws s3 ls s3://lab-backups-123456789012/pg/`
+One line per current object under `pg/`: date, time, size in bytes, name. A backup missing here can still be stored as an older version behind a delete marker: the Read line shows both.
 
 **Read the command:** `aws s3api list-object-versions --bucket lab-backups-123456789012 --prefix pg/daily.sql.gz --query '{versions:Versions[].[VersionId,IsLatest,LastModified,Size],markers:DeleteMarkers[].[VersionId,IsLatest]}'`
 
@@ -168,6 +179,9 @@ Safety: read-only for `describe-*`, `list-*` and `get-parameter` · changes stat
 
 **In one line:** Systems Manager reaches a server through its agent's outbound HTTPS connection: a shell, a port forward or a fleet-wide command, with no inbound port, key pair or public IP.
 
+**Start with:** `aws ssm start-session --target i-0a1b2c3d4e5f60011`
+A shell on the instance as `ssm-user`; `exit` ends it. An error instead: no Session Manager plugin here, or `TargetNotConnected` (Trap). The `describe-instance-information` row lists the nodes that are `Online`.
+
 **Read the command:** `aws ssm start-session --target i-0a1b2c3d4e5f60011 --document-name AWS-StartPortForwardingSession --parameters 'portNumber=81,localPortNumber=8081'`
 
 | Part | Meaning |
@@ -196,7 +210,7 @@ Waiting for connections...
 
 **Trap:** `start-session` needs the Session Manager plugin on **your** machine. `TargetNotConnected` means the agent, the instance profile (`AmazonSSMManagedInstanceCore`) or the path to the endpoints. Sessions run as `ssm-user`; Run Command runs as root, and its output through the API is truncated.
 
-**Next step:** node missing → the agent via the serial console, the role, a route to the ssm and ssmmessages endpoints. Tunnel up, app silent → a shell session and `ss -ltnp`.
+**Next step:** node missing → the agent via the serial console, the role, a route to the ssm and ssmmessages endpoints. Tunnel up, app silent → a shell session and `sudo ss -ltnp`.
 
 ### aws cloudwatch — what did this metric do over time, and which alarms are firing?
 Match: aws cloudwatch
@@ -204,6 +218,9 @@ Instead of: top inside the instance, a console graph
 Safety: read-only for `get-*`, `list-*`, `describe-*` · changes state: `put-metric-alarm`; `set-alarm-state` fires the alarm's notifications and actions
 
 **In one line:** `get-metric-statistics` returns one AWS metric as numbers over a time window: proof of what happened and when.
+
+**Start with:** `aws cloudwatch describe-alarms --state-value ALARM`
+JSON for each alarm firing now (`--state-value ALARM` drops the rest): read `AlarmName`, `MetricName` and `StateReason`. An empty `MetricAlarms` list: nothing is firing. The Read line shows a metric's history.
 
 **Read the command:** `aws cloudwatch get-metric-statistics --namespace AWS/EC2 --metric-name CPUCreditBalance --dimensions Name=InstanceId,Value=i-0123456789abcdef0 --start-time 2026-10-03T00:00:00Z --end-time 2026-10-03T12:00:00Z --period 3600 --statistics Average --output text`
 
@@ -244,6 +261,9 @@ Safety: read-only for `tail`, `filter-log-events` and `describe-*` · Logs Insig
 
 **In one line:** CloudWatch Logs keeps events in log groups (one per app or source), split into streams (one per instance or container); `aws logs tail` follows or searches a whole group.
 
+**Start with:** `aws logs tail /aws/lambda/myfn`
+The group's events of the last 10 minutes, then the prompt returns: timestamp, stream, message. Nothing printed: nothing logged in that window, or the wrong group or region. Needs AWS CLI v2.
+
 **Read the command:** `aws logs tail /aws/lambda/myfn --since 1h --filter-pattern ERROR`
 
 | Part | Meaning |
@@ -278,6 +298,9 @@ Instead of: curl through the load balancer
 Safety: read-only for `describe-*` · changes state: `modify-target-group`, `register-targets`/`deregister-targets` and listener changes act on live traffic at once
 
 **In one line:** `describe-target-health` lists every target of an ALB or NLB target group with its state and a **reason code** naming the failing layer.
+
+**Start with:** `aws elbv2 describe-target-health --target-group-arn TG_ARN`
+JSON per target: `TargetHealth.State` is `healthy`, `unhealthy`, `initial`…; a failing target adds `Reason` and `Description`. TG_ARN: from `aws elbv2 describe-target-groups`.
 
 **Read the command:** `aws elbv2 describe-target-health --target-group-arn TG_ARN --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State,TargetHealth.Reason,TargetHealth.Description]' --output table`
 
@@ -457,6 +480,9 @@ Safety: changes state: `update-kubeconfig` edits `~/.kube/config` and switches t
 
 **In one line:** `update-kubeconfig` writes a kubeconfig entry that runs `aws eks get-token` on every kubectl call, so kubectl authenticates as the AWS identity the CLI resolves at that moment (or the role given with `--role-arn`).
 
+**Start with:** `aws eks list-clusters`
+The EKS cluster names in your current region and account (`lab` here); changes nothing. An empty list: another region or account (`--region`, `aws sts get-caller-identity`). The Read line then edits your kubeconfig.
+
 **Read the command:** `aws eks update-kubeconfig --name lab --region ap-south-1`
 
 | Part | Meaning |
@@ -606,6 +632,9 @@ Safety: changes local files: `.terraform/` and `.terraform.lock.hcl` · `-migrat
 
 **In one line:** `terraform init` connects the working directory to its state backend, downloads the providers and modules the code needs, and records provider versions and checksums in the lock file.
 
+**Start with:** `terraform init`
+Run it in the directory with the `.tf` files: it downloads providers and modules, connects the backend and reports success; safe to repeat. The Read line switches to another backend file; its error is below.
+
 **Read the command:** `terraform init -reconfigure -backend-config=backend/prod.hcl`
 
 | Part | Meaning |
@@ -641,6 +670,9 @@ Instead of: opening terraform.tfstate in an editor
 Safety: read-only for `list` and `show` · `pull` prints the whole state, **secrets included** · changes state: `mv`, `rm` and `push` rewrite shared state with no plan to review
 
 **In one line:** the state maps every resource address in your code to a real object ID and its last-known attributes; `terraform state` lists, shows and (carefully) edits that mapping.
+
+**Start with:** `terraform state list`
+Every address Terraform manages, one per line: copy one into `state show`. Empty, or an error: not initialised here, or the wrong backend or workspace (`terraform workspace show`).
 
 **Read the command:** `terraform state show 'proxmox_virtual_environment_vm.target["target3"]'`
 
@@ -680,6 +712,9 @@ Safety: changes state: `force-unlock` deletes the lock record only, never the st
 
 **In one line:** two repairs outside the plan and apply cycle: `force-unlock` removes a lock left by a killed run, and `import` binds an existing real object to a resource address.
 
+**Start with:** `terraform plan`
+With the lock held, plan stops at once and prints the Lock Info below: find the `Who` process before you unlock anything. A normal plan instead: there is no lock to clear.
+
 **Read the command:** `terraform force-unlock 6f1c2a9e-4b7d-4e1b-9a30-2d8c5f7e1a42`
 
 | Part | Meaning |
@@ -717,6 +752,9 @@ Safety: read-only, except `fmt` without `-check` (rewrites files) and `providers
 
 **In one line:** the subcommands around plan and apply: check style and syntax, list providers, read a saved plan as JSON, query outputs and expressions, confirm version and workspace.
 
+**Start with:** `terraform show tfplan`
+The saved plan in the readable form `terraform plan` printed: `+` create, `~` change, `-` destroy, then the summary. `terraform validate` checks the code itself first; the Read line gives one line per change.
+
 **Read the command:** `terraform show -json tfplan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.change.actions | join(",")) \(.address)"'`
 
 | Part | Meaning |
@@ -752,6 +790,9 @@ Instead of: running the playbook against every host at once
 Safety: changes state: configures every matched host (packages, files, services, restarts through handlers) · `--check` predicts without changing; `--list-hosts` and `--list-tasks` only list
 
 **In one line:** `ansible-playbook` runs plays (hosts plus ordered tasks) over SSH; with `--check --diff --limit --tags` it shows, for one host and one part of the playbook, each change it would make.
+
+**Start with:** `ansible-playbook site.yml --list-hosts`
+Runs nothing: lists, per play, the hosts a real run would touch. Check the count and the names; then the Read line predicts the changes on one of them. `--list-tasks` lists the tasks the same way.
 
 **Read the command:** `ansible-playbook site.yml --check --diff --limit target1 --tags config`
 
@@ -794,6 +835,9 @@ Safety: read-only for `ping`, `setup`, `debug` and read-only commands · changes
 
 **In one line:** an ad-hoc command runs one module against a host pattern from the inventory, in parallel, and prints each host's result.
 
+**Start with:** `ansible all -m ansible.builtin.ping`
+One line per inventory host: `SUCCESS` with `"ping": "pong"` means Ansible logged in over SSH and ran Python there (not ICMP); `UNREACHABLE!` is the SSH step (below). Unprivileged, changes nothing.
+
 **Read the command:** `ansible all -b -m ansible.builtin.shell -a 'ss -ltnp | grep -E ":(80|443|81|444) " || true'`
 
 | Part | Meaning |
@@ -829,6 +873,9 @@ Instead of: reading group_vars files by eye
 Safety: read-only
 
 **In one line:** `ansible-inventory` prints the inventory as Ansible parsed it (groups, hosts, merged variables); `ansible-config dump --only-changed` prints each setting that differs from the defaults, with where it was set.
+
+**Start with:** `ansible-inventory --graph`
+The group tree of the inventory `ansible.cfg` names: `@group:` lines with their hosts below; a host in two environments is the bug in the sample. Only `@all:` and an empty `@ungrouped:`: no inventory found (`-i FILE`).
 
 **Read the command:** `ansible-inventory -i inventories/all.yml --host app2`
 
@@ -871,6 +918,9 @@ Safety: changes state: `create`, `edit`, `encrypt` and `rekey` rewrite files · 
 
 **In one line:** `ansible-vault` encrypts whole variable files or single values with AES-256 under a vault ID label; Ansible decrypts them in memory at run time when it gets the matching password.
 
+**Start with:** `ansible-vault view inventories/prod/group_vars/all/vault.yml`
+Asks for the vault password, then shows the decrypted file (in `less` if installed: `q` quits), secrets in clear on your screen. `Decryption failed`: a wrong password for this file. Changes nothing, unlike the Read line.
+
 **Read the command:** `ansible-vault rekey --vault-id old@prompt --new-vault-id prod@prompt inventories/prod/group_vars/all/vault.yml`
 
 | Part | Meaning |
@@ -907,6 +957,9 @@ Safety: changes state: `build` creates real VMs or cloud instances (billed while
 
 **In one line:** Packer boots a temporary machine from an ISO or base image, provisions it and saves it as a Proxmox template or an AMI; `packer init` first installs the plugins the template declares.
 
+**Start with:** `packer validate .`
+Checks this directory's templates and creates nothing: it says they are valid, or prints each error and where it is. `Missing plugins`: run `packer init .` first (Trap). The Read line builds for real.
+
 **Read the command:** `PACKER_LOG=1 packer build -on-error=ask . 2>&1 | tee packer.log`
 
 | Part | Meaning |
@@ -938,9 +991,12 @@ Packer serves the autoinstall files on 8802 and waits for SSH. Ending in `Timeou
 ### qm — what is this Proxmox VM's configuration, and how do I change, clone or rescue it?
 Match: qm
 Instead of: clicking through the web UI for each VM
-Safety: read-only for `config`, `list`, `guest cmd … fsfreeze-status` and `agent … ping` · changes state: `set`, `clone`, `template`, `start`, `shutdown`, `cloudinit update`, `unlock`; a `--cpu` change takes effect only after a full stop and start
+Safety: read-only for `config`, `list`, `guest cmd … fsfreeze-status` and `agent … ping` · changes state: `set`, `clone`, `template`, `start`, `shutdown`, `cloudinit update`, `unlock`; a `--cpu` change takes effect only after a full stop and start · run as root on the node
 
 **In one line:** `qm` is the Proxmox VE command line for QEMU VMs: it prints and edits each VM's config under `/etc/pve/qemu-server/`, clones templates, controls power and talks to the guest agent.
+
+**Start with:** `qm config 9000`
+VM 9000's settings, one `key: value` per line (disks, `net0`, `boot`, a `lock:` if one is held); changes nothing, unlike the Read line. `qm list` shows every VM's ID, name and status.
 
 **Read the command:** `qm set 9000 --ide2 local-lvm:cloudinit --serial0 socket --vga serial0 --boot order=scsi0`
 
@@ -971,14 +1027,17 @@ net0: virtio=BC:24:11:5A:6B:7C,bridge=vmbr0,tag=20
 
 **Trap:** `qm unlock` while the backup or migration still runs lets two operations write one disk: stop the task first. A CPU type change (`--cpu x86-64-v3`) needs `qm shutdown` then `qm start`; a reboot inside the guest is not enough. A template can't be started.
 
-**Next step:** guest frozen in a backup → `qm guest cmd 101 fsfreeze-status`, thaw, stop the task, unlock. Clones share an IP → `cloud-init clean --machine-id` inside the template. VLAN VM offline → `bridge vlan show`, then the switch trunk.
+**Next step:** guest frozen in a backup → `qm guest cmd 101 fsfreeze-status`, thaw, stop the task, unlock. Clones share an IP → `sudo cloud-init clean --machine-id` inside the template. VLAN VM offline → `bridge vlan show`, then the switch trunk.
 
 ### pct — what may this LXC container do, and run a command inside it
 Match: pct
 Instead of: running Docker in an LXC container without checking its features
-Safety: read-only for `config` · changes state: `set` rewrites the container's config (a running container picks feature changes up after a restart); `exec` runs the command as root inside the container
+Safety: read-only for `config` · changes state: `set` rewrites the container's config (a running container picks feature changes up after a restart); `exec` runs the command as root inside the container · run as root on the node
 
 **In one line:** `pct` manages Proxmox LXC containers: `config` prints a container's settings (privileged or not, features, mount points), `set` changes them, and `exec` runs a command inside it from the host.
+
+**Start with:** `pct config 120`
+Container 120's settings, one `key: value` per line: `unprivileged:`, `features:` (nesting, keyctl), `rootfs:` and any `mpN:` mount points. Changes nothing; the Read line runs a command inside it.
 
 **Read the command:** `pct exec 120 -- docker info --format '{{.Driver}}'`
 
@@ -1013,7 +1072,7 @@ Unprivileged, with nesting but no keyctl, on a ZFS subvolume; Docker has fallen 
 ### pvecm — does the Proxmox cluster have quorum, and how do I restore it safely?
 Match: pvecm, corosync-cfgtool
 Instead of: rebooting nodes until the web UI works again
-Safety: read-only for `status` · changes state: `expected` lowers the votes needed (split-brain risk), `delnode` removes a node for good, `qdevice setup` adds a vote, `updatecerts --force` reissues the node's certificates
+Safety: read-only for `status` · changes state: `expected` lowers the votes needed (split-brain risk), `delnode` removes a node for good, `qdevice setup` adds a vote, `updatecerts --force` reissues the node's certificates · run as root on the node
 
 **In one line:** `pvecm` manages the Proxmox cluster (corosync); `status` shows the votes and whether the cluster is quorate, which decides whether `/etc/pve` is writable at all.
 
@@ -1050,9 +1109,12 @@ A two-node cluster with one node gone: one vote of the two needed, so `/etc/pve`
 ### pveum — which user, token and role does automation use on Proxmox?
 Match: pveum
 Instead of: giving Terraform the root@pam password
-Safety: read-only for `… list` · changes state: `role add`, `aclmod` and token changes alter who may do what, cluster-wide, at once
+Safety: read-only for `… list` · changes state: `role add`, `aclmod` and token changes alter who may do what, cluster-wide, at once · run as root on the node
 
 **In one line:** `pveum` manages Proxmox users, API tokens, roles and ACLs; a token used by Terraform or Packer gets exactly the privileges granted, on the paths granted.
+
+**Start with:** `pveum acl list`
+Every ACL entry: the path, the role, and the user, group or token it is granted to; changes nothing. A token from a 403 message missing on that path is the gap the Read line fills.
 
 **Read the command:** `pveum aclmod / -token 'terraform@pve!ci' -role TerraformProv`
 
@@ -1086,9 +1148,12 @@ Safety: read-only for `… list` · changes state: `role add`, `aclmod` and toke
 ### proxmox-backup-manager — why doesn't pruning free space on the backup datastore?
 Match: proxmox-backup-manager
 Instead of: deleting files under .chunks by hand
-Safety: read-only for `list` · changes state: `garbage-collection start` deletes unreferenced chunks (by design); prune jobs delete backup snapshots
+Safety: read-only for `list` · changes state: `garbage-collection start` deletes unreferenced chunks (by design); prune jobs delete backup snapshots · run as root on the node (the Backup Server)
 
 **In one line:** `proxmox-backup-manager` administers a Proxmox Backup Server: datastores, prune jobs, garbage collection and the task log of each run.
+
+**Start with:** `proxmox-backup-manager garbage-collection status store1`
+The state of store1's last garbage collection, with what it removed and what is still pending until the cutoff (below); changes nothing, unlike the Read line.
 
 **Read the command:** `proxmox-backup-manager garbage-collection start store1`
 
@@ -1121,6 +1186,9 @@ Instead of: asking the team "did anyone change anything?"
 Safety: read-only
 
 **In one line:** `git log` lists commits newest first; with a time window, a path and a format, it answers "what changed in the last few hours, where, and by whom?".
+
+**Start with:** `git log --oneline -10`
+The last ten commits of this branch, newest first: short hash and subject, one per line. Run it inside the repository; `-C infra` in the Read line does the same from outside it.
 
 **Read the command:** `git -C infra log --since '3 hours ago' --format='%h %ad %an %s' --date=format:%H:%M`
 
@@ -1158,6 +1226,9 @@ Instead of: git reset --hard, git push --force
 Safety: changes state: creates a new commit on the current branch (pushing it deploys the undo); a conflict stops it half-way
 
 **In one line:** `git revert` adds a new commit that applies the inverse of an earlier one, so shared history stays intact and the pipeline deploys the undo like any other change.
+
+**Start with:** `git show e91b3c0`
+The commit you are about to undo: author, date, message, then its diff (`q` leaves the pager). The wrong one? Pick another hash from `git log --oneline`. Run it inside the repository.
 
 **Read the command:** `git -C infra revert --no-edit e91b3c0`
 
@@ -1269,13 +1340,17 @@ Safety: changes state: rewrites every commit from the first affected one on (new
 
 **In one line:** `git filter-repo` (a separate tool: Ubuntu package `git-filter-repo`) rewrites the whole history, dropping paths or replacing text in every commit, so a leaked file leaves the repository itself.
 
-**Read the command:** `git filter-repo --invert-paths --path deploy/harbor.env --force`
+**Start with:** `git log --all --oneline -- deploy/harbor.env`
+Every commit, on any branch, that touched the file: hash and subject. These are what the rewrite changes; afterwards the same command prints nothing (below). Rewrite in a fresh clone (table).
+
+**Read the command:** `git filter-repo --invert-paths --path deploy/harbor.env`
 
 | Part | Meaning |
 |---|---|
 | `--path deploy/harbor.env` | select this path in every commit |
 | `--invert-paths` | keep everything **except** the selected paths: delete that file from all history |
-| `--force` | run even though this is not a fresh clone (it refuses otherwise, as a safety check) |
+| `git clone git@gitlab.example.com:shop/api.git api-clean` | rewrite in a fresh clone (`cd api-clean`): in any other, filter-repo stops (its safety check) |
+| `--force` | skip that check: only with a backup, as the rewrite can then destroy unpushed work |
 | `--replace-text replacements.txt` | rewrite text in every file; lines such as `glpat-OLDVALUE==>REDACTED` |
 | `git remote add origin git@gitlab.example.com:shop/api.git` | filter-repo removed `origin` on purpose; add it back |
 | `git push --force origin main feature/new-deploy` | publish the rewritten branches (no remote-tracking refs are left for `--force-with-lease`) |
@@ -1305,6 +1380,9 @@ Instead of: —
 Safety: read-only for `status`, `diff`, `show`, `branch -vv`, `remote -v`, `grep`, `ls-files`, `check-ignore` · changes state: `add`, `commit`, `switch`, `checkout … -- FILE`, `merge`, `pull`, `push` (`--force` overwrites the remote branch), `config --global`
 
 **In one line:** everything else Git does in this handbook: inspect the working tree, record commits, move between branches, sync with GitLab, configure identity and signing.
+
+**Start with:** `git status`
+Your branch and how far it is ahead of or behind its remote (as of the last fetch), then staged, unstaged and untracked files. `git diff` shows the unstaged lines themselves.
 
 **Read the command:** `git branch -r --contains 9b1e44c`
 
@@ -1341,13 +1419,16 @@ Safety: changes state: `register` adds an entry, token included, to `/etc/gitlab
 
 **In one line:** `gitlab-runner` polls GitLab for jobs and runs them through an executor; `register` connects it with a runner token, and `verify` asks GitLab whether each configured token is still valid.
 
+**Start with:** `sudo gitlab-runner list`
+Each runner in `/etc/gitlab-runner/config.toml` with its executor, URL and token: do not paste it. Nothing listed: none registered. `sudo gitlab-runner verify` then asks GitLab about each (below).
+
 **Read the command:** `sudo gitlab-runner register --non-interactive --url "https://gitlab.example.com" --token "$RUNNER_TOKEN" --executor "docker" --docker-image "alpine:3.22" --name "ci-01-docker"`
 
 | Part | Meaning |
 |---|---|
 | `sudo … register --non-interactive` | system-wide config `/etc/gitlab-runner/config.toml`; no questions asked |
 | `--url "https://gitlab.example.com"` | the GitLab instance (its CA must be trusted) |
-| `--token "$RUNNER_TOKEN"` | the `glrt-` token shown once when the runner was created in the UI, kept out of history |
+| `--token "$RUNNER_TOKEN"` | the `glrt-` token shown once when the runner was created in the UI; `read -rs RUNNER_TOKEN` stores it without echo or history |
 | `--executor "docker" --docker-image "alpine:3.22"` | each job in a fresh container; this image when a job names none |
 | `--name "ci-01-docker"` | the name in config.toml and in the UI |
 | `verify`, `verify --delete`, `list`, `status` | check tokens; drop rejected entries; list runners; service state |
@@ -1375,6 +1456,9 @@ Instead of: clicking through the web UI, curl with a hand-pasted token
 Safety: read-only for `api` GET requests · changes state: `glab issue create` opens an issue; `api -X POST`, `PUT` or `DELETE` writes
 
 **In one line:** `glab api` and `gh api` call the GitLab or GitHub REST API with the token you logged in with, so issues, merge requests, deployments and runners become JSON you can filter with jq.
+
+**Start with:** `glab auth status`
+Which GitLab host you are logged in to, as whom, and whether the stored token works; not logged in: `glab auth login`. `gh auth status` does the same for GitHub.
 
 **Read the command:** `glab api "projects/ops%2Fplatform/issues?labels=incident&state=closed&order_by=updated_at&per_page=10"`
 
@@ -1411,6 +1495,9 @@ Instead of: installing a VM by hand from an ISO
 Safety: changes state: `launch` creates a VM and its disk on this machine, using its CPU and RAM while it runs
 
 **In one line:** Multipass (from Canonical) launches an Ubuntu cloud-image VM with one command, configured through cloud-init like your servers, so every module gets a lab you are allowed to break.
+
+**Start with:** `multipass list`
+Every VM Multipass runs here: name, state, IPv4 and image; none on a fresh install. A `lab1` already listed: `multipass shell lab1` into it, or delete it before the Read line launches another.
 
 **Read the command:** `multipass launch 24.04 --name lab1 --cpus 2 --memory 4G --disk 20G`
 

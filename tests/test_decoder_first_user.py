@@ -36,7 +36,7 @@ GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewal
                              "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
                              "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md",
                              "databases-backup-observability.md", "docker-and-containers.md",
-                             "kubernetes.md"]
+                             "kubernetes.md", "cloud-iac-cicd.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -91,6 +91,28 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "every plainer form creates a real object: --dry-run=client -o yaml is what makes it print a skeleton and "
         "change nothing (the safe form); --replicas and --port are the fields the card teaches, and kubectl expose "
         "reads the port later (audit D: fine)",
+    # cloud-iac-cicd.md (batch 14): the AWS cards audit D left "fine" because their options are required or are the
+    # answer (F53 note), and the global-options card whose options are its subject
+    ("cloud-iac-cicd.md", "aws cloudtrail"):
+        "--lookup-attributes names the resource the card asks about and --max-results keeps the answer to the newest "
+        "events (lookups are throttled at about two a second); without --query each event carries its whole "
+        "CloudTrailEvent JSON as one escaped string. Each option has a row (audit D: fine, F53 note)",
+    ("cloud-iac-cicd.md", "aws ce"):
+        "get-cost-and-usage requires --time-period, --granularity and --metrics; --group-by is what turns one total "
+        "into 'where' (per service); --query/--output text make one line per service. Every request is billed, so "
+        "one right call beats trial and error (audit D: fine, F53 note: the options are required)",
+    ("cloud-iac-cicd.md", "aws iam"):
+        "simulate-principal-policy requires --policy-source-arn and --action-names; --resource-arns makes it test the "
+        "exact object instead of `*`; --query/--output table keep action and verdict out of a long JSON (audit D: "
+        "fine, F53 note: the options are required or are the answer)",
+    ("cloud-iac-cicd.md", "aws rds"):
+        "--source-identifier picks the one instance and needs --source-type beside it; --duration covers the "
+        "incident window (the default is one hour); --query/--output text make one line per event (audit D: fine, "
+        "F53 note: the options are required or are the answer)",
+    ("cloud-iac-cicd.md", "aws"):
+        "the card is about the global options: --endpoint-url is what sends the call to MinIO instead of AWS, and "
+        "--region signs it for MinIO's region; without them the same `s3 ls` asks AWS for another bucket, so no "
+        "plainer form answers (audit D: fine)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -107,6 +129,16 @@ ROW_STANDS: dict[tuple[str, str], str] = {
     ("kubernetes.md", "`kubectl exec` into a distroless image"):
         "the kubectl debug card's own form: a debug container needs --image, -it is the shell, --target shows the app's "
         "processes; there is no plainer kubectl debug that adds tools (audit D: fine; READ_STANDS has the card)",
+    ("cloud-iac-cicd.md", "`ansible-playbook site.yml`"):
+        "the plain run is the dangerous form (it changes every host at once); --check --diff --limit are the safety "
+        "net, not output shaping, and each has a row on the ansible-playbook card, whose Start is --list-hosts "
+        "(audit D: fine)",
+    ("cloud-iac-cicd.md", '`aws s3 ls` for "the backup is gone"'):
+        "list-object-versions requires --bucket (F48: the row failed without it) and --prefix keeps the answer to the "
+        "one key; no plainer call shows versions and delete markers; the s3 card starts with `aws s3 ls` (audit D F48)",
+    ("cloud-iac-cicd.md", "`git rm` of a leaked secret"):
+        "filter-repo has no plainer form that removes a file from history: --path selects it and --invert-paths makes "
+        "the selection a deletion; the row's point is rotation first (audit D: fine)",
 }
 # (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
 ALLOWED_SUDO: dict[tuple[str, str], str] = {
@@ -198,6 +230,8 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
     ("kubernetes.md", "kubeadm certs"): "names the kubeadm certs card in the kubeadm card's Why, not a line to run",
     ("databases-backup-observability.md", "restic / borg"): "names a card ('the `restic / borg` card') in two Next "
         "steps, not a line to run (the '/' is the card name's separator, not a path)",
+    ("cloud-iac-cicd.md", "ss -p"): "named in the ansible card's -b row to say why -b is there ('`ss -p` needs it "
+        "to name processes'): -b gives that root on the targets; not a line to run here",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -292,6 +326,10 @@ VARIABLE_STANDS: dict[tuple[str, str], str] = {
                       '--username "$HARBOR_ROBOT" --password "$HARBOR_SECRET"'):
         "the row teaches reading the robot account's secret from shell variables (`read -rs HARBOR_SECRET`); a literal "
         "would put a password on a copyable line and in shell history",
+    ("cloud-iac-cicd.md", 'sudo gitlab-runner register --non-interactive --url "https://gitlab.example.com" --token '
+                          '"$RUNNER_TOKEN" --executor "docker" --docker-image "alpine:3.22" --name "ci-01-docker"'):
+        "the runner token is a secret: a literal glrt- value would sit on a copyable line, in shell history and in "
+        "screenshots; the --token row says to store it with `read -rs RUNNER_TOKEN`",
 }
 
 CARDS_DIR = ROOT / "commands"          # a test may point this at a scratch copy
@@ -308,7 +346,8 @@ MTR_TICKET = "mtr -rwbc 100 8.8.8.8"
 # batch 11 adds the other clients that log in through the local socket as your OS user's role
 PG_TOOLS = {"psql", "pg_dump", "pg_restore", "pg_basebackup", "pg_ctlcluster", "pgbackrest", "pg_dumpall", "createdb",
             "dropdb", "vacuumdb", "pgbench"}
-PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager"}
+# run as root on the node, where sudo is not installed by default: no sudo, and the root rule does not flag them
+PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager", "pvesh", "pvesm", "vzdump"}
 PROXMOX_NOTE = "root on the Proxmox node"
 DOCKER_NOTE = "docker group"
 # well-known environment variables, never playbook placeholders (a set, not VARIABLE_STANDS: one entry per use would be noise)
@@ -534,6 +573,8 @@ def needs_root(words: list[str]):
     """What makes a command root-only (FU.root_only, then the Decoder's table), or None. Asking only for the
     version or the help (`iptables -V`) needs no root."""
     if words[1:] and all(w in ("--version", "-V", "--help") for w in words[1:]):
+        return None
+    if cd.normalize_head(words[0]) in PROXMOX_TOOLS:    # root on the node already (owner decision 2, Ruling 3)
         return None
     return FU.root_only(words) or decoder_root(words)
 
@@ -1417,7 +1458,14 @@ class Reader(unittest.TestCase):
                  "cilium status", "kubeadm version", "kubeadm version -o short", "kubeadm config images list",
                  "kubeadm config print init-defaults", "kubeadm --help", "k3s --version", "sudo k3s etcd-snapshot ls",
                  "sudo kubeadm upgrade plan", "etcdctl --endpoints=https://etcd.example.com:2379 endpoint health",
-                 "etcdutl snapshot status /tmp/snap.db", "sudo etcdutl snapshot status /var/backups/etcd.db")
+                 "etcdutl snapshot status /tmp/snap.db", "sudo etcdutl snapshot status /var/backups/etcd.db",
+                 # cloud, IaC and CI (batch 14): the CLIs run as your user; the Proxmox tools run as root on the node,
+                 # without sudo, so the root rule leaves them alone whatever they touch
+                 "aws sts get-caller-identity", "terraform plan -out=tfplan", "ansible all -m ansible.builtin.ping",
+                 "git log --oneline -10", "glab auth status", "multipass list", "qm config 9000",
+                 "qm set 9000 --boot order=scsi0", "pct config 120", "pct exec 120 -- docker info", "pvecm status",
+                 "pveum acl list", "proxmox-backup-manager garbage-collection status store1", "pvesm status",
+                 "pvesh get /nodes", "vzdump 101 --dumpdir /var/lib/vz/dump")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
