@@ -36,7 +36,7 @@ GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewal
                              "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
                              "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md",
                              "databases-backup-observability.md", "docker-and-containers.md",
-                             "kubernetes.md", "cloud-iac-cicd.md"]
+                             "kubernetes.md", "cloud-iac-cicd.md", "windows-and-macos.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -113,6 +113,18 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "the card is about the global options: --endpoint-url is what sends the call to MinIO instead of AWS, and "
         "--region signs it for MinIO's region; without them the same `s3 ls` asks AWS for another bucket, so no "
         "plainer form answers (audit D: fine)",
+    # windows-and-macos.md (batch 15): macOS tools whose options are the answer
+    ("windows-and-macos.md", "log show / log stream"):
+        "bare `log show` prints the whole unified log, hundreds of thousands of lines an hour; --last bounds the "
+        "window and --predicate picks the one daemon, so no plainer form answers (audit E: the form is the right "
+        "minimum, E25 changed only the predicate to BEGINSWITH)",
+    ("windows-and-macos.md", "fs_usage / mdutil"):
+        "bare `sudo fs_usage` traces every file system call of every process, thousands of lines a second, until "
+        "Ctrl-C; -f diskio keeps the disk I/O the card asks about, -t 10 stops it by itself, -w keeps paths and "
+        "process names whole (audit E31: keep the flags, add sudo)",
+    ("windows-and-macos.md", "spctl / xattr"):
+        "-a is the assessment itself (spctl has no default action) and -vv is what prints the verdict's source and "
+        "signer, the card's answer; both have a row and the line is read-only (audit E: fine)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -231,7 +243,15 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
     ("databases-backup-observability.md", "restic / borg"): "names a card ('the `restic / borg` card') in two Next "
         "steps, not a line to run (the '/' is the card name's separator, not a path)",
     ("cloud-iac-cicd.md", "ss -p"): "named in the ansible card's -b row to say why -b is there ('`ss -p` needs it "
-        "to name processes'): -b gives that root on the targets; not a line to run here",
+                                   "to name processes'): -b gives that root on the targets; not a line to run here",
+    ("windows-and-macos.md", "journalctl -f"): "names the Linux twin in the macOS log card's In one line ('like "
+        "`journalctl -f`'), not a line to run on a Mac",
+    ("windows-and-macos.md", "softwareupdate -i -a"): "named in a warning, not a line to run: the brew/softwareupdate "
+        "Trap says it can restart a build agent mid-job; the runnable row and Safety line say `sudo softwareupdate -i -a`",
+    ("windows-and-macos.md", "shutdown /r /o /t 0"): "the Windows restart into Recovery in the bcdedit card: it runs in "
+        "an elevated prompt (the card's Safety line), and these cards use no sudo on Windows (family intro)",
+    ("windows-and-macos.md", "lsof -p 1234"): "the sample card's hung app is your own process, and macOS lsof -p on your "
+        "own process needs no root (the lsof root rule is written for Linux sockets); the same line's fs_usage has sudo",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -391,7 +411,11 @@ ROOT_HEADS: dict[str, str] = {
     # rules below (root when they read the node's certificates or data files)
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "k3s"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
-    **dict.fromkeys(("fs_usage", "sysdiagnose"), "macOS"),
+    # macOS (batch 15): powermetrics, spindump and wdutil refuse a normal user; periodic runs root's maintenance
+    # scripts. Rules below: dscacheutil -flushcache, tmutil listbackups/latestbackup (Apple's man page: root and
+    # Full Disk Access), launchctl changes in the system domain. By hand: killall -HUP mDNSResponder (root's
+    # process), tmutil thinlocalsnapshots/deletelocalsnapshots (written with sudo, VERIFY), lsof on your own app.
+    **dict.fromkeys(("fs_usage", "sysdiagnose", "powermetrics", "spindump", "wdutil", "periodic"), "macOS"),
     **dict.fromkeys(("arping", "iftop", "nethogs", "conntrack", "ipvsadm", "wg-quick"), "network"),
     # certbot's config, work and log dirs are root's; rndc reads the root-only control key; the rest rewrite /etc
     **dict.fromkeys(("certbot", "rndc", "update-ca-certificates", "update-ca-trust", "a2enmod", "a2dismod",
@@ -451,6 +475,8 @@ NETPLAN_CHANGING = {"try", "apply"}
 WG_NO_ROOT = {"genkey", "genpsk", "pubkey"}                              # key helpers; `wg`, `wg show` need root
 # kubeadm (batch 13): init, join, reset, upgrade, certs, token, phase, kubeconfig write or read /etc/kubernetes; these
 # print the binary's version or built-in defaults only
+TMUTIL_ROOT = {"listbackups", "latestbackup"}                          # Apple's tmutil(8) marks these two
+LAUNCHCTL_CHANGING = {"bootstrap", "bootout", "kickstart", "enable", "disable", "kill", "load", "unload", "remove"}
 KUBEADM_NO_ROOT = {("version",), ("completion",), ("config", "images", "list"), ("config", "print")}
 
 
@@ -532,12 +558,21 @@ def decoder_root(words: list[str]):
         return "truncate on a system path" if _system_path(args) else None
     if head == "restic":
         return "restic on a system path" if _system_path(args) else None
-    if head == "softwareupdate":
-        install = any(w == "--install" or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
+    if head == "softwareupdate":                  # --install, --install-rosetta, -i, -ia
+        install = any(w.startswith("--install") or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
                       for w in args)
         return "softwareupdate -i (installs)" if install else None
     if head == "log":
         return "log collect" if first == "collect" else None
+    if head == "dscacheutil":
+        return "dscacheutil -flushcache" if "-flushcache" in args else None
+    if head == "tmutil":
+        return f"tmutil {first} (root and Full Disk Access)" if first in TMUTIL_ROOT else None
+    if head == "launchctl":
+        domain = subs[1] if len(subs) > 1 else ""
+        if first in LAUNCHCTL_CHANGING and (domain == "system" or domain.startswith("system/")):
+            return f"launchctl {first} in the system domain"
+        return None
     if head == "ip":
         ip_flags = cd.TOOL_VALUE_FLAGS_BY_TOOL["ip"]
         for w in args:                                 # ip's own options come before the object
@@ -1391,7 +1426,14 @@ class Reader(unittest.TestCase):
                    "etcdctl --key /etc/kubernetes/pki/etcd/server.key endpoint status",
                    "etcdutl snapshot status /var/backups/etcd-2026-10-04-0600.db",
                    "etcdutl snapshot restore /tmp/s.db --data-dir /var/lib/etcd-restore",
-                   "journalctl -u kubelet -n 20", "systemctl restart kubelet")
+                   "journalctl -u kubelet -n 20", "systemctl restart kubelet",
+                   # macOS (batch 15)
+                   "fs_usage -w -f diskio -t 10", "sysdiagnose", "powermetrics --samplers thermal -n 1",
+                   "spindump 1234", "wdutil info", "periodic daily weekly monthly", "dscacheutil -flushcache",
+                   "tmutil listbackups", "tmutil latestbackup", "launchctl bootout system/com.example.daemon",
+                   "launchctl kickstart -k system/com.example.daemon",
+                   "launchctl bootstrap system /Library/LaunchDaemons/com.example.plist",
+                   "softwareupdate --install-rosetta", "softwareupdate --install --all")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1465,7 +1507,13 @@ class Reader(unittest.TestCase):
                  "git log --oneline -10", "glab auth status", "multipass list", "qm config 9000",
                  "qm set 9000 --boot order=scsi0", "pct config 120", "pct exec 120 -- docker info", "pvecm status",
                  "pveum acl list", "proxmox-backup-manager garbage-collection status store1", "pvesm status",
-                 "pvesh get /nodes", "vzdump 101 --dumpdir /var/lib/vz/dump")
+                 "pvesh get /nodes", "vzdump 101 --dumpdir /var/lib/vz/dump",
+                 # macOS (batch 15): the read-only views; your own launchd domain; Windows lines carry no sudo
+                 "sudo fs_usage -w -f diskio -t 10", "sudo wdutil info", "dscacheutil -q host -a name x",
+                 "tmutil listlocalsnapshots /", "tmutil status", "launchctl print system/com.openssh.sshd",
+                 "launchctl list", "launchctl disable gui/501/com.example.agent", "pmset -g assertions",
+                 "networkQuality", "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder",
+                 "Get-Service MSSQLSERVER", "sc.exe qc MSSQLSERVER", "chkdsk D:", "nltest /dsgetdc:corp.local")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")

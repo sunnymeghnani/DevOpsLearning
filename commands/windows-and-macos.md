@@ -1,13 +1,13 @@
 # Windows & macOS
 
-The Linux method does not change on these systems (port → PID → service → config → logs; resource → process → evidence); only the tools do. On Windows, prefer the PowerShell cmdlets: they return objects that you filter by property instead of text you grep, and they work the same on Server Core and over remoting. On macOS most BSD habits work, but services (launchd), logs (the unified log), DNS (scutil) and storage (APFS) have tools of their own. Use an elevated prompt on Windows and sudo on macOS when a command reads system-wide state.
+The Linux method does not change on these systems (port → PID → service → config → logs; resource → process → evidence); only the tools do. On Windows, prefer the PowerShell cmdlets: they return objects that you filter by property instead of text you grep, and they work the same on Server Core and over remoting. On macOS most BSD habits work, but services (launchd), logs (the unified log), DNS (scutil) and storage (APFS) have tools of their own. Use an elevated prompt on Windows (Run as administrator; these cards assume no `sudo` there) and sudo on macOS when a command reads system-wide state. Windows samples are from Windows PowerShell 5.1, the shell Windows 10 and 11 open by default; PowerShell 7 (`pwsh`) prints some columns differently and has no `sc` or `curl` aliases.
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `netstat -ano`, then `tasklist` by hand | `Get-NetTCPConnection -State Listen` with the process name added | port, PID and name in one sortable table; PID 4 sends you to `netsh http show servicestate` |
+| `netstat -ano`, then `tasklist` by hand | `Get-NetTCPConnection -State Listen`, then its card's one-table form with the process name | netstat stays a fine first look (the last column is the PID); the cmdlet gives port and PID as objects to sort and filter; PID 4 sends you to `netsh http show servicestate` |
 | `ping host` to ask "is the service up?" | `Test-NetConnection host -Port 443` | the service lives on a TCP port, and a failure also says whether the host answers |
-| `tracert host` | `pathping -n -q 50 host` | loss per hop and per link, read like mtr, instead of one 3-probe snapshot |
-| scrolling Event Viewer | `Get-WinEvent -FilterHashtable @{LogName='System'; Id=6008}` | filtered by log, ID, level and time at the source, and pasteable |
+| one `tracert host` snapshot | `tracert host` to start, then `pathping host` | tracert shows the route in seconds; pathping adds loss per hop and per link, read like mtr, after about 25 s per hop. For a ticket: `pathping -n -q 50 host` |
+| scrolling Event Viewer | `Get-WinEvent -LogName System -MaxEvents 30` | the newest events, pasteable, on Server Core too; add `-FilterHashtable @{LogName='System'; Id=6008}` to filter by log, ID, level and time at the source |
 | Task Manager screenshots | `Get-Counter` with the key counters, `logman` for history | numbers per resource, also on Server Core, and a record of the next incident |
 | `cat /etc/resolv.conf` on a Mac | `scutil --dns` | per-domain and VPN resolvers exist only in scutil's view |
 | `tail -f /var/log/system.log` | `log stream --predicate 'process == "myapp"'` | most macOS logging goes only to the unified log |
@@ -19,6 +19,9 @@ Instead of: netstat -ano
 Safety: read-only · run PowerShell as Administrator so every owning process can be looked up
 
 **In one line:** lists TCP sockets with addresses, state and owning PID as objects, so one pipeline goes from port to PID to process name, sorted and filtered by property.
+
+**Start with:** `Get-NetTCPConnection -State Listen`
+One row per listening socket: LocalAddress and LocalPort, then OwningProcess, the PID (`Get-Process -Id PID` names it). `0.0.0.0` or `::` = every address. The Read line puts the name in the same table.
 
 **Read the command:** `Get-NetTCPConnection -State Listen | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, OwningProcess, @{n='Process'; e={ (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }} | Format-Table -AutoSize`
 
@@ -58,6 +61,9 @@ Safety: read-only · `Stop-Process` changes state: it ends the process at once, 
 
 **In one line:** returns every process as an object (working set, private memory, CPU seconds, handles, path, start time), to rank the top consumers or inspect one PID.
 
+**Start with:** `Get-Process`
+One row per process, by name: `Id` is the PID, `WS(K)` the RAM in use now, `CPU(s)` processor seconds since it started. The Read line sorts by CPU and keeps the top 10.
+
 **Read the command:** `Get-Process | Sort CPU -Descending | Select -First 10`
 
 | Part | Meaning |
@@ -71,8 +77,8 @@ Safety: read-only · `Stop-Process` changes state: it ends the process at once, 
 **What the output tells you:**
 
 ```
-Handles  NPM(K)  PM(K)    WS(K)   CPU(s)    Id  ProcessName
-   1234      98  812000  1843200  9214.44  4321 java
+Handles  NPM(K)  PM(K)    WS(K)   CPU(s)    Id  SI ProcessName
+   1234      98  812000  1843200  9214.44  4321   0 java
 ```
 
 `WS` is RAM in use now, close to Linux RSS. `PM` is committed private memory, which counts against the commit limit even when paged out; a `PM` that only grows for hours is the Windows leak signature, and so are `Handles` that climb from sample to sample.
@@ -91,6 +97,9 @@ Instead of: Task Manager
 Safety: read-only for `tasklist` · `taskkill` changes state: `/F` ends processes at once, `/T` their child processes too
 
 **In one line:** the cmd process list (image name, PID, memory) with filters; `/svc` names the services inside each process, which is how you see through `svchost.exe`.
+
+**Start with:** `tasklist`
+Every program: Image Name, PID, its session and Mem Usage. Find the PID from netstat or Get-NetTCPConnection; the Read line's `/svc` names the services inside it.
 
 **Read the command:** `tasklist /svc /fi "PID eq 1188"`
 
@@ -111,7 +120,7 @@ svchost.exe                   1188 TermService
 svchost.exe                   3120 wuauserv
 ```
 
-PID 1188 is Remote Desktop Services and 3120 Windows Update: names that `sc qc` and the event log understand. `N/A` means no service inside.
+PID 1188 is Remote Desktop Services and 3120 Windows Update: names that `sc.exe qc` and the event log understand. `N/A` means no service inside.
 
 **Why it is effective:** several services share one `svchost.exe`, so a port or CPU "used by svchost" means nothing until `/svc` names the service; it works in plain cmd and in recovery consoles.
 
@@ -119,7 +128,7 @@ PID 1188 is Remote Desktop Services and 3120 Windows Update: names that `sc qc` 
 
 **Trap:** killing a shared `svchost` ends every service inside it, and the Service Control Manager may restart a killed service. PID 4 (`System`) is the kernel and cannot be ended.
 
-**Next step:** service named → `sc qc NAME`, `Get-WinEvent`. Command line → `Get-CimInstance Win32_Process`. Back after `taskkill` → `sc.exe qfailure NAME`, scheduled tasks, wrappers such as NSSM.
+**Next step:** service named → `sc.exe qc NAME`, `Get-WinEvent`. Command line → `Get-CimInstance Win32_Process`. Back after `taskkill` → `sc.exe qfailure NAME`, scheduled tasks, wrappers such as NSSM.
 
 ### Get-CimInstance — the full command line, parent, services and boot time behind a PID
 Match: get-ciminstance, wmic, systeminfo, get-computerinfo
@@ -127,6 +136,9 @@ Instead of: wmic, systeminfo
 Safety: read-only · run elevated, or other users' command lines come back empty
 
 **In one line:** queries WMI, Windows' live inventory: `Win32_Process` gives a process's command line and parent, `Win32_Service` the services in a process, `Win32_OperatingSystem` the last boot and free memory.
+
+**Start with:** `(Get-CimInstance Win32_Process -Filter "ProcessId = 9412").CommandLine`
+One line: the program and the arguments it was started with. Empty: the process has exited, or it belongs to another user and the prompt is not elevated.
 
 **Read the command:** `Get-CimInstance Win32_Process -Filter "ProcessId = 9412" | Select-Object ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine | Format-List`
 
@@ -166,7 +178,7 @@ Safety: read-only · one TCP connection attempt, plus a ping when it fails; `-Tr
 
 **In one line:** Windows' `nc -zv`: it resolves the name, tries a TCP handshake and reports the result with the interface and source address used; on failure it also pings, separating "host up, port closed" from "nothing answers".
 
-**Read the command:** `Test-NetConnection app.example.com -Port 443 -InformationLevel Detailed`
+**Read the command:** `Test-NetConnection app.example.com -Port 443`
 
 | Part | Meaning |
 |---|---|
@@ -204,6 +216,9 @@ Safety: read-only · ICMP probes to every hop; pathping collects for minutes bef
 
 **In one line:** `tracert` lists the routers on the path with three round-trip times each; `pathping` traces, then probes every hop many times and reports loss per hop and per link: the Windows mtr.
 
+**Start with:** `tracert app.example.com`
+One line per router with three round-trip times; `*` = that router did not answer, the last line is the target. pathping (the Read line) adds loss per hop after about 25 s per hop.
+
 **Read the command:** `pathping -n -q 50 app.example.com`
 
 | Part | Meaning |
@@ -211,6 +226,7 @@ Safety: read-only · ICMP probes to every hop; pathping collects for minutes bef
 | `-n` | no reverse-DNS lookups (pathping's flag; tracert's is `-d`) |
 | `-q 50` | 50 probes per hop instead of 100: twice as fast |
 | `tracert -d host` | the plain trace: 3 probes per hop, no DNS |
+| `pathping app.example.com` | with names and 100 probes per hop: about 25 s per hop before the table |
 
 **What the output tells you:**
 
@@ -279,11 +295,14 @@ Safety: read-only · `Clear-DnsClientCache` changes state: it empties the local 
 
 **In one line:** `Resolve-DnsName` is Windows' dig: one record type, optionally from a chosen server, returned as objects with a TTL; the client cmdlets show which servers each interface asks and what the cache holds.
 
-**Read the command:** `Resolve-DnsName host -Server 8.8.8.8`
+**Start with:** `Resolve-DnsName app.example.com`
+Name, Type, TTL and the address the configured servers give (cache and hosts file included); `DNS name does not exist` is NXDOMAIN. The Read line asks a public resolver directly, to compare.
+
+**Read the command:** `Resolve-DnsName app.example.com -Server 8.8.8.8`
 
 | Part | Meaning |
 |---|---|
-| `-Server 8.8.8.8` | ask this server directly instead of the configured ones |
+| `-Server 8.8.8.8` | ask this server directly (here a public resolver) instead of the configured ones |
 | `-Type A` | the record type: `A`, `AAAA`, `CNAME`, `MX`, `TXT`, `SRV`, `PTR`… |
 | `-DnsOnly` | DNS only, no fallback to LLMNR or NetBIOS |
 | `Measure-Command { … } | Select-Object TotalMilliseconds` | lookup time (after `Clear-DnsClientCache`: with a cold cache) |
@@ -315,6 +334,9 @@ Safety: read-only · `netsh wlan show wlanreport` needs an elevated prompt and w
 
 **In one line:** `Get-NetAdapter` shows each adapter's status, negotiated speed and duplex; `Get-NetAdapterStatistics` its error and discard counters; `netsh wlan show interfaces` the Wi-Fi radio.
 
+**Start with:** `Get-NetAdapter`
+One row per adapter: Name, InterfaceDescription, Status (`Up`, `Disconnected`), MacAddress and LinkSpeed, the negotiated speed. The Read line adds FullDuplex.
+
 **Read the command:** `Get-NetAdapter | Format-Table Name, InterfaceDescription, Status, LinkSpeed, FullDuplex`
 
 | Part | Meaning |
@@ -340,7 +362,7 @@ Wi-Fi    Intel(R) Wi-Fi 6 AX201 160MHz       Up     866.7 Mbps       True
 
 **Compared with `ipconfig`:** it shows `Media disconnected`, but no speed, duplex, errors or signal.
 
-**Trap:** counters are cumulative: sample twice. A VM's NIC reports a nominal speed. Property names vary by driver. A Wi-Fi reading is a snapshot.
+**Trap:** counters are cumulative: sample twice. A VM's NIC reports a nominal speed. Property names vary by driver. A Wi-Fi reading is a snapshot. On recent Windows 11, `netsh wlan show interfaces` can fail with "Network shell commands need location permission to access WLAN information": turn on Location (Settings › Privacy & security › Location) and try again; some users report the error stays.
 
 **Next step:** wrong speed → cable, switch port, auto-negotiation. Errors rising → cable and port; discards → driver, CPU. Weak signal → closer, 5 GHz, or a cable; then `pathping` to the gateway.
 
@@ -423,14 +445,17 @@ A port inside a range cannot be bound (error 10013, "forbidden by its access per
 
 **Trap:** the resets are last resorts: `winsock reset` also removes Winsock providers installed by VPN and security software, `int ip reset` returns TCP/IP to its defaults (note the IP settings first), and neither acts before the reboot.
 
-**Next step:** port excluded → use another port, or restore the range (`netsh int ipv4 set dynamic tcp start=49152 num=16384`, reboot). Auto-tuning off → `netsh interface tcp set global autotuninglevel=normal`. Small VPN MTU → `ping -f -l 1472`.
+**Next step:** port excluded → use another port, or restore the range (`netsh int ipv4 set dynamic tcp start=49152 num=16384`, elevated, then reboot). Auto-tuning off → `netsh interface tcp set global autotuninglevel=normal` (elevated). Small VPN MTU → `ping -f -l 1472 HOST` (`-f`: do not fragment; `-l`: payload bytes).
 
 ### New-NetFirewallRule / Get-NetFirewallRule — is Windows Firewall dropping it, and how to open one port for one client
 Match: new-netfirewallrule, get-netfirewallrule, get-netfirewallprofile, remove-netfirewallrule, netsh advfirewall
 Instead of: turning the firewall off
-Safety: read-only for `Get-…` and `netsh advfirewall show` · changes state: `New-`/`Remove-NetFirewallRule` and `netsh advfirewall set` act at once and survive reboots
+Safety: read-only for `Get-…` and `netsh advfirewall show` · changes state: `New-`/`Remove-NetFirewallRule` and `netsh advfirewall set` act at once and survive reboots · run them, and read the drop log, in an elevated PowerShell (Run as administrator)
 
 **In one line:** Windows Defender Firewall filters per profile (Domain, Private, Public); these commands show the profiles and rules, add and remove a narrow rule, and switch on the log that proves a drop.
+
+**Start with:** `Get-NetFirewallProfile`
+One block per profile (Domain, Private, Public): `Enabled` True or False, `DefaultInboundAction`, and the `Log…` lines that say whether drops are logged. The Read line opens one port.
 
 **Read the command:** `New-NetFirewallRule -DisplayName "iperf3-test" -Direction Inbound -Protocol TCP -LocalPort 5201 -RemoteAddress 10.0.20.11 -Action Allow`
 
@@ -439,13 +464,13 @@ Safety: read-only for `Get-…` and `netsh advfirewall show` · changes state: `
 | `-DisplayName "iperf3-test"` | the name to find and delete it by |
 | `-Direction Inbound -Protocol TCP -LocalPort 5201` | connections arriving at TCP port 5201 on this host |
 | `-RemoteAddress 10.0.20.11` | only from this client (default: any) |
-| `-Action Allow` | allow; a matching Block rule still wins |
+| `-Action Allow` | **changes state**: allow, at once and across reboots; a matching Block rule still wins |
 | `Get-NetFirewallProfile`, `netsh advfirewall show allprofiles` | which profiles are on, default actions, logging |
 | `Get-NetFirewallRule -Enabled True -Direction Inbound` | the enabled inbound rules |
 | `netsh advfirewall set allprofiles logging droppedconnections enable` | **changes state**: log drops to `pfirewall.log` |
 | `Remove-NetFirewallRule -DisplayName "iperf3-test"` | **changes state**: delete the rule after the test |
 
-**What the output tells you:** the drop log, read with `Get-Content $env:systemroot\system32\LogFiles\Firewall\pfirewall.log -Tail 20`:
+**What the output tells you:** the drop log, read in an elevated prompt with `Get-Content $env:systemroot\system32\LogFiles\Firewall\pfirewall.log -Tail 20`:
 
 ```
 2026-10-03 10:12:44 DROP TCP 10.0.20.11 10.0.20.15 51544 5201 52 S 2733914 0 64240 - - - RECEIVE
@@ -467,6 +492,9 @@ Instead of: Event Viewer (eventvwr)
 Safety: read-only · the Security log needs an elevated prompt
 
 **In one line:** reads any event log (System, Application, Security, the `Microsoft-Windows-…` logs) and filters at the source by log, provider, ID, level and time: the Windows `journalctl`.
+
+**Start with:** `Get-WinEvent -LogName System -MaxEvents 30`
+The newest 30 System events, newest first: TimeCreated, Id, LevelDisplayName, Message. The Read line keeps the errors and warnings of the last 24 hours.
 
 **Read the command:** `Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2,3; StartTime=(Get-Date).AddHours(-24)} -MaxEvents 40`
 
@@ -498,7 +526,7 @@ IDs worth knowing: 41 and 6008, an unexpected shutdown; 1074, who started a rest
 
 **Trap:** no match raises an error ("No events were found that match the specified selection criteria"): add `-ErrorAction SilentlyContinue` in scripts. `Format-Table` cuts messages: use `Format-List`. Logs are size-limited and overwrite their oldest events.
 
-**Next step:** 7000 or 7034 → `sc qc NAME`. 41 or 6008 without a 1074 → power loss or a crash: minidumps, `ProviderName='BugCheck'`. 4740 → the calling computer. 2004 → `Get-Process` by memory.
+**Next step:** 7000 or 7034 → `sc.exe qc NAME`. 41 or 6008 without a 1074 → power loss or a crash: minidumps, `ProviderName='BugCheck'`. 4740 → the calling computer. 2004 → `Get-Process` by memory.
 
 ### Get-Counter — CPU queue, memory, paging, disk latency and network, in numbers
 Match: get-counter, resmon, resmon.exe, perfmon, taskmgr
@@ -506,6 +534,9 @@ Instead of: Task Manager (taskmgr)
 Safety: read-only
 
 **In one line:** samples performance counters, the data Performance Monitor graphs: CPU, processor queue, free memory, paging, disk latency and throughput in one command, on Server Core and over remoting too.
+
+**Start with:** `Get-Counter '\Processor(_Total)\% Processor Time'`
+One sample: the counter path, then its value, the percent of all CPUs busy. The Read line takes 5 samples 2 s apart, to see whether it stays high.
 
 **Read the command:** `Get-Counter '\Processor(_Total)\% Processor Time' -SampleInterval 2 -MaxSamples 5`
 
@@ -542,15 +573,18 @@ CPU 35% with a queue of 1 on 4 CPUs: not CPU-bound. 388 MB free of 8 GB at 2,400
 ### logman — record performance counters around the clock, so "slow at 2 a.m." leaves evidence
 Match: logman, relog
 Instead of: Get-Counter
-Safety: changes state: `create` and `start` add a collector that writes to disk until it is stopped or deleted · read-only: `query`
+Safety: changes state: `create` and `start` add a collector that writes to disk until it is stopped or deleted · read-only: `query` · run `create`, `start`, `stop` and `delete` elevated (or as a member of Performance Log Users)
 
 **In one line:** creates and controls Performance Monitor data collectors from the command line; a capped circular log keeps days of history without filling the disk, and `relog` exports the slow window.
+
+**Start with:** `logman query`
+One line per data collector set with its Type and Status (`Running`, `Stopped`). The Read line creates one, in an elevated prompt.
 
 **Read the command:** `logman create counter SlowCatch -si 00:00:15 -f bincirc -max 512 -o "C:\PerfLogs\SlowCatch" -c "\Memory\Available MBytes"`
 
 | Part | Meaning |
 |---|---|
-| `create counter SlowCatch` | a counter collector named SlowCatch |
+| `create counter SlowCatch` | **changes state**: a counter collector named SlowCatch |
 | `-si 00:00:15` | one sample every 15 seconds |
 | `-f bincirc -max 512` | a circular binary `.blg` file of at most 512 MB: the oldest data is overwritten |
 | `-o "C:\PerfLogs\SlowCatch"` | where the log goes |
@@ -581,11 +615,14 @@ Output Location:      C:\PerfLogs\SlowCatch.blg
 ### Get-Service / sc.exe — is the service running, how does it start, as which account, and what restarts it?
 Match: get-service, set-service, restart-service, stop-service, sc, sc.exe
 Instead of: services.msc, net start
-Safety: read-only for `Get-Service` and `sc query/qc/queryex/qfailure` · changes state: `Restart-Service`, `Stop-Service`, `Set-Service` and `sc.exe config` act at once; `Stop-Service` stops a service with dependents only with `-Force`, which stops them too
+Safety: read-only for `Get-Service` and `sc.exe query/qc/queryex/qfailure` · changes state: `Restart-Service`, `Stop-Service`, `Set-Service` and `sc.exe config` act at once; `Stop-Service` stops a service with dependents only with `-Force`, which stops them too
 
 **In one line:** `Get-Service` lists services with status and start type; `sc.exe` shows the rest: binary path, account, dependencies, PID, and the recovery actions that restart a failed service.
 
-**Read the command:** `sc qc MSSQLSERVER`
+**Start with:** `Get-Service MSSQLSERVER`
+Status (`Running`, `Stopped`), Name and DisplayName; an error instead: no service by that name. The Read line adds the start type, binary path and account.
+
+**Read the command:** `sc.exe qc MSSQLSERVER`
 
 | Part | Meaning |
 |---|---|
@@ -613,7 +650,7 @@ The account is the usual suspect: an expired or changed password, or a locked ac
 
 **Compared with services.msc and `net start`:** the console spreads the same settings over several tabs; `net start NAME` is enough when nothing is wrong.
 
-**Trap:** in Windows PowerShell, `sc` is the alias of `Set-Content`: `sc query spooler` writes "spooler" into a file named query. Type `sc.exe`. Killing a service's process triggers its recovery actions.
+**Trap:** in Windows PowerShell 5.1, `sc` is the alias of `Set-Content`, a cmdlet that writes files, not the service tool: type `sc.exe`. Killing a service's process triggers its recovery actions.
 
 **Next step:** will not start → `Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Service Control Manager'} -MaxEvents 10`. Comes back → `qfailure`, scheduled tasks, NSSM or WinSW. Port conflict → `Get-NetTCPConnection`.
 
@@ -654,9 +691,12 @@ Last logon                   8/9/2026 8:55 AM
 ### nltest / w32tm — which domain controller, is the machine trust intact, and is the clock close enough for Kerberos?
 Match: nltest, w32tm, klist, gpresult, gpupdate, test-computersecurechannel
 Instead of: rejoining the domain
-Safety: read-only for `nltest`, `w32tm /query` and `/stripchart`, `klist`, `gpresult` · changes state: `w32tm /resync`, `klist purge`, `gpupdate /force`, `Test-ComputerSecureChannel -Repair` (resets the machine account password)
+Safety: read-only for `nltest`, `w32tm /query` and `/stripchart`, `klist`, `gpresult` · run `nltest` and `w32tm` elevated (Microsoft says both need an Administrator prompt) · changes state: `w32tm /resync`, `klist purge`, `gpupdate /force`, `Test-ComputerSecureChannel -Repair` (resets the machine account password)
 
 **In one line:** a domain logon needs a reachable DC, a valid machine account (the secure channel) and clocks within Kerberos' tolerance, 5 minutes by default; `nltest` checks the first two, `w32tm` the third, `klist` and `gpresult` the tickets and policies that follow.
+
+**Start with:** `nltest /dsgetdc:corp.local`
+Run elevated, like every nltest line. `DC:` names the domain controller found, `Address:` its IP, `Dc Site Name:` its site; an error instead: no DC was found (DNS, firewall, site).
 
 **Read the command:** `nltest /sc_verify:corp.local`
 
@@ -668,7 +708,7 @@ Safety: read-only for `nltest`, `w32tm /query` and `/stripchart`, `klist`, `gpre
 | `w32tm /stripchart /computer:dc01 /samples:5` | the offset against one DC, 5 samples; `/resync` **syncs now** |
 | `klist`, `klist purge` | the Kerberos tickets of this session / **delete** them to get new ones |
 | `gpresult /r`, `gpupdate /force` | applied GPOs and their DC / **re-apply** policy now |
-| `Test-ComputerSecureChannel -Repair -Credential CORP\admin` | **changes state**: repair the machine trust in place |
+| `Test-ComputerSecureChannel -Repair -Credential CORP\admin` | **changes state**: repair the machine trust in place (Windows PowerShell 5.1 only; it asks for the password) |
 
 **What the output tells you:**
 
@@ -697,19 +737,22 @@ Safety: read-only · a recursive scan of C:\ reads every folder and takes minute
 
 **In one line:** `Get-Volume` is Windows' `df -h`, `Get-PhysicalDisk` adds disk type and health, and this `Get-ChildItem` pipeline is the `du` that names the folders eating the space.
 
-**Read the command:** `Get-ChildItem C:\ -Directory | ForEach-Object { [pscustomobject]@{ Dir=$_.FullName; GB=[math]::Round((Get-ChildItem $_ -Recurse -File -EA SilentlyContinue | Measure-Object Length -Sum).Sum/1GB,2) } } | Sort GB -Descending | Select -First 10`
+**Start with:** `Get-Volume`
+One row per volume: DriveLetter, FileSystem, HealthStatus, SizeRemaining and Size (the sample below). Under 10% free on C: is too little; the Read line then ranks the folders.
+
+**Read the command:** `Get-ChildItem C:\ -Directory | ForEach-Object { [pscustomobject]@{ Dir=$_.FullName; GB=[math]::Round((Get-ChildItem -LiteralPath $_.FullName -Recurse -File -EA SilentlyContinue | Measure-Object Length -Sum).Sum/1GB,2) } } | Sort GB -Descending | Select -First 10`
 
 | Part | Meaning |
 |---|---|
 | `Get-ChildItem C:\ -Directory` | the top-level folders of C: |
 | `ForEach-Object { [pscustomobject]@{ … } }` | per folder (`$_`), one result object with `Dir` and `GB` |
-| `-Recurse -File -EA SilentlyContinue` | every file below it; `-EA` = `-ErrorAction`: skip unreadable folders |
+| `-LiteralPath $_.FullName -Recurse -File -EA SilentlyContinue` | every file below the folder's full path; `-EA` = `-ErrorAction`: skip unreadable folders |
 | `Measure-Object Length -Sum`, `/1GB` | the total in bytes, divided by the constant `1GB` |
 | `Sort GB -Descending | Select -First 10` | the ten biggest |
 | `Get-Volume` | per volume: letter, file system, `HealthStatus`, `SizeRemaining`, `Size` |
 | `Get-PhysicalDisk | Select FriendlyName,MediaType,HealthStatus` | SSD or HDD and disk health (`Get-Disk`, `Get-Partition`: the `lsblk` view) |
 
-**What the output tells you:**
+**What the output tells you:** `Get-Volume`, shortened:
 
 ```
 DriveLetter FileSystem HealthStatus SizeRemaining   Size
@@ -722,24 +765,24 @@ About 5% free on C: is too little: updates, shadow copies and the page file need
 
 **Compared with `dir /s` and Explorer:** one folder's total at a time; the ranking needs the loop.
 
-**Trap:** `-Directory` skips the files in `C:\` itself, where `pagefile.sys` and `hiberfil.sys` can hold tens of GB. Unreadable folders count as 0: run elevated. WinSxS hard links make it look bigger than it is. In Windows PowerShell 5.1, `$_` passed as a path can become the bare folder name, resolved against the current directory: `$_.FullName` is safer.
+**Trap:** `-Directory` skips the files in `C:\` itself, where `pagefile.sys` and `hiberfil.sys` can hold tens of GB. Unreadable folders count as 0: run elevated. WinSxS hard links make it look bigger than it is. Give the inner `Get-ChildItem` the full path (`-LiteralPath $_.FullName`), not the folder object itself.
 
 **Next step:** WinSxS → `DISM /Online /Cleanup-Image /StartComponentCleanup`. Shadow copies → `vssadmin list shadowstorage`. Unhealthy disk → `chkdsk`. Related: `cleanmgr` is the Disk Cleanup GUI (its "Clean up system files" button also removes old update files; Settings › System › Storage offers the same). `dir` is cmd's listing and PowerShell's alias of `Get-ChildItem`: `dir C:\Windows\Minidump` shows the small dump files that blue screens usually leave, one per crash, read with WinDbg (`!analyze -v`).
 
 ### chkdsk — is the NTFS file system damaged, and can Windows repair it?
 Match: chkdsk, fsutil, sfc, defrag
 Instead of: —
-Safety: read-only without switches · changes state: `/f` repairs and locks the volume (C: is checked at the next restart); `/r` reads every sector, for hours; `sfc /scannow` replaces system files
+Safety: read-only without switches · run every form, the read-only scan too, in an elevated prompt · changes state: `/f` repairs and locks the volume (C: is checked at the next restart); `/r` reads every sector, for hours; `sfc /scannow` replaces system files
 
 **In one line:** `chkdsk` checks a volume's file system and, with `/r`, its surface; `fsutil dirty query` shows whether a boot-time check is pending; `sfc` checks Windows' own system files, a different kind of damage.
 
-**Read the command:** `chkdsk D: /f /r`
+**Read the command:** `chkdsk D:`
 
 | Part | Meaning |
 |---|---|
-| `D:` | the volume (`chkdsk C:` alone: a read-only scan) |
+| `D:` | the volume; with no switch, a read-only scan that changes nothing |
 | `/f` | **changes state**: fix errors; a volume in use is dismounted first, C: waits for the restart |
-| `/r` | also find bad sectors and recover readable data; includes `/f`; slow |
+| `/r`, as in `chkdsk D: /f /r` | **changes state**: also find bad sectors and recover readable data; includes `/f`; dismounts the volume and reads every sector, for hours |
 | `fsutil dirty query C:` | `is Dirty` = a check runs at the next boot |
 | `sfc /scannow` | **changes state**: verify and repair protected system files |
 
@@ -764,6 +807,9 @@ Instead of: Task Scheduler (taskschd.msc)
 Safety: read-only for `/query` and the `Get-` cmdlets · changes state: `schtasks /create`, `/change` and `/delete`, often for tasks that run as SYSTEM
 
 **In one line:** Task Scheduler is Windows' cron with more triggers (boot, logon, events); these commands list each task's state, account, command, last run and result: the answer to "something runs every night" or "it came back".
+
+**Start with:** `schtasks /query`
+Per folder: TaskName, Next Run Time and Status (`Ready`, `Running`, `Disabled`); it is long, so add `| more`. Run elevated to see every task.
 
 **Read the command:** `schtasks /query /fo LIST /v`
 
@@ -803,6 +849,9 @@ Safety: read-only · logs under C:\Windows usually need an elevated prompt
 
 **In one line:** `findstr` keeps the lines that contain a string or match a simple regex, in cmd and PowerShell; `Get-Content -Tail` prints the end of a file, and `-Wait` follows it like `tail -f`.
 
+**Start with:** `netstat -ano | findstr :443`
+Every line holding `:443` in any column, so `:4430` matches too; the last column is the PID. The Read line matches the exact string.
+
 **Read the command:** `netstat -ano -p tcp | findstr /C:":443 "`
 
 | Part | Meaning |
@@ -836,6 +885,9 @@ Instead of: findstr on PowerShell output
 Safety: read-only · these cmdlets only reshape what the previous command returns
 
 **In one line:** PowerShell passes objects, not text; these cmdlets are its `grep`, `sort`, `uniq -c`, `awk` and `column`: filter on a property, sort numbers as numbers, group and count, add up, choose the display.
+
+**Start with:** `Get-NetTCPConnection -State Established`
+One row per open connection: RemoteAddress is the machine at the other end. The Read line groups these rows by RemoteAddress and counts them, one stage at a time.
 
 **Read the command:** `Get-NetTCPConnection -State Established | Group-Object RemoteAddress | Sort-Object Count -Descending | Select-Object -First 10 Count, Name`
 
@@ -906,12 +958,12 @@ $ ipconfig getifaddr en0
 
 **Trap:** `-getdnsservers` lists only manual servers; `scutil --dns` shows what is really in force. Quote service names that contain spaces. Note the old values before any `-set…`.
 
-**Next step:** DNS doubts → `scutil --dns`. Unexpected proxy → `scutil --proxy`, configuration profiles. No address → `ipconfig getpacket en0`, then the cable or Wi-Fi (`wdutil info`).
+**Next step:** DNS doubts → `scutil --dns`. Unexpected proxy → `scutil --proxy`, configuration profiles. No address → `ipconfig getpacket en0`, then the cable or Wi-Fi (`sudo wdutil info`).
 
 ### scutil --dns / dscacheutil — which resolvers macOS really uses, and what an app gets for a name
 Match: scutil, dscacheutil, dns-sd
 Instead of: cat /etc/resolv.conf, nslookup, dig
-Safety: read-only for `scutil --dns`, `--proxy` and `dscacheutil -q` · flushing the cache (`dscacheutil -flushcache` and `killall -HUP mDNSResponder`, with sudo) is harmless
+Safety: read-only for `scutil --dns`, `--proxy` and `dscacheutil -q` · flushing the cache (`sudo dscacheutil -flushcache` and `sudo killall -HUP mDNSResponder`) is harmless
 
 **In one line:** `scutil --dns` prints the resolver configuration in force, including the per-domain resolvers VPN clients add; `dscacheutil -q host` resolves a name the way applications do.
 
@@ -922,7 +974,7 @@ Safety: read-only for `scutil --dns`, `--proxy` and `dscacheutil -q` · flushing
 | `--dns` | each resolver: search domains, nameservers, interface (`if_index`), and the domain it serves |
 | `--proxy` | the proxy settings in force |
 | `dscacheutil -q host -a name app.example.com` | resolve like an app: system resolver, `/etc/hosts`, cache |
-| `dscacheutil -flushcache` + `killall -HUP mDNSResponder` | **flush** the DNS cache (the usual pair) |
+| `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder` | **flush** the DNS cache (the usual pair) |
 | `dns-sd -B _ssh._tcp` | browse Bonjour (mDNS) services of that type |
 
 **What the output tells you:**
@@ -950,21 +1002,21 @@ Resolver #1 answers by default, and `utun3` shows that a VPN pushed it. A resolv
 ### log show / log stream — search and follow macOS's unified log
 Match: log show, log stream, log collect, sysdiagnose
 Instead of: tail -f /var/log/system.log, Console
-Safety: read-only · `log collect` and `sudo sysdiagnose` write large archives that can contain personal data
+Safety: read-only · `sudo log collect` and `sudo sysdiagnose` write large archives that can contain personal data
 
-**In one line:** most macOS daemons and apps log only to the unified log, a structured binary store; `log show` searches it by time and predicate, `log stream` follows it live like `journalctl -f`, `log collect` archives it.
+**In one line:** most macOS daemons and apps log only to the unified log, a structured binary store; `log show` searches it by time and predicate, `log stream` follows it live like `journalctl -f`, `sudo log collect` archives it.
 
-**Read the command:** `log show --last 1h --predicate 'process == "sshd"'`
+**Read the command:** `log show --last 1h --predicate 'process BEGINSWITH "sshd"'`
 
 | Part | Meaning |
 |---|---|
 | `--last 1h` | the time window (`10m`, `2h`, `1d`) |
-| `--predicate 'process == "sshd"'` | filter on `process`, `subsystem`, `category` or `eventMessage`; `CONTAINS[c]` = contains, any case |
+| `--predicate 'process BEGINSWITH "sshd"'` | filter on `process`, `subsystem`, `category` or `eventMessage`: here `sshd` and, on recent macOS (OpenSSH 9.8 and later), `sshd-session`, which logs the logins; `==` is exact, `CONTAINS[c]` = contains, any case |
 | `--style compact` | one short line per entry (`json` and `syslog` too) |
 | `--info`, `--debug` | include Info and Debug entries, left out by default |
 | `stream --predicate 'process == "myapp"'` | new entries live, until Ctrl-C |
-| `collect --output app.logarchive` | an archive that Console or `log show` can open |
-| `sysdiagnose` | Apple's full diagnostic bundle; takes minutes |
+| `sudo log collect --output app.logarchive` | an archive that Console or `log show` can open |
+| `sudo sysdiagnose` | Apple's full diagnostic bundle; takes minutes |
 
 **What the output tells you:** with `--style compact`:
 
@@ -1022,7 +1074,7 @@ PID     Status  Label
 
 **Trap:** without sudo, `list` shows only your own jobs. `load` and `unload` still work but are legacy. `bootout system/com.openssh.sshd` over SSH cuts you off. `gui/UID` exists only while that user is logged in at the screen.
 
-**Next step:** failing job → its stdout and stderr files, then `log show --predicate 'process == "NAME"'`. Back after a kill → `bootout`, then `disable`. `homebrew.mxcl.*` jobs → `brew services`. Edited plist → `plutil -lint`, `bootout`, `bootstrap`. Related: `sudo periodic daily weekly monthly` runs the BSD maintenance scripts in `/etc/periodic/` now instead of when launchd schedules them; their output goes to `/var/log/daily.out`, `weekly.out` and `monthly.out`.
+**Next step:** failing job → its stdout and stderr files, then `log show --predicate 'process == "NAME"'`. Back after a kill → `bootout`, then `disable`. `homebrew.mxcl.*` jobs → `brew services`. Edited plist → `plutil -lint`, `bootout`, `bootstrap`. Related, on older macOS only (recent macOS no longer ships it): `sudo periodic daily weekly monthly` runs the BSD maintenance scripts in `/etc/periodic/` now instead of when launchd schedules them; their output goes to `/var/log/daily.out`, `weekly.out` and `monthly.out`.
 
 ### diskutil — which disks, APFS containers and volumes exist; verify, repair, mount or eject them
 Match: diskutil
@@ -1040,7 +1092,7 @@ Safety: read-only for `list`, `info`, `apfs list` and `verifyVolume` · changes 
 | `apfs list` | each container's capacity and what each of its volumes consumes |
 | `verifyVolume /` | check the file system without repairing |
 | `repairVolume /Volumes/Data` | **changes state**: check and repair |
-| `mount disk3s2` | **changes state**: mount a volume that did not mount |
+| `diskutil mount disk3s2` | **changes state**: mount a volume that did not mount |
 | `unmountDisk /dev/disk4`, `eject /dev/disk4` | **changes state**: unmount all its volumes / and eject it |
 
 **What the output tells you:**
@@ -1066,20 +1118,19 @@ Safety: read-only for `list`, `info`, `apfs list` and `verifyVolume` · changes 
 ### tmutil — are Time Machine snapshots eating the disk, and is a backup running now?
 Match: tmutil
 Instead of: du, deleting files
-Safety: read-only for `listlocalsnapshots`, `status`, `latestbackup`, `listbackups` and `compare` · changes state: `deletelocalsnapshots` and `thinlocalsnapshots` delete for good; `stopbackup` stops the running backup
+Safety: read-only for `listlocalsnapshots`, `status`, `latestbackup`, `listbackups` and `compare`; `latestbackup` and `listbackups` need sudo and Full Disk Access for the terminal app (Apple's man page) · changes state: `deletelocalsnapshots` and `thinlocalsnapshots` delete for good; `stopbackup` stops the running backup
 
 **In one line:** Time Machine also keeps APFS local snapshots on the internal disk; tmutil lists and deletes them, the usual answer to "the disk is full but my files do not add up", and reports the backup state.
 
-**Read the command:** `tmutil thinlocalsnapshots / 20000000000 4`
+**Read the command:** `tmutil listlocalsnapshots /`
 
 | Part | Meaning |
 |---|---|
-| `thinlocalsnapshots /` | **delete** local snapshots of `/` until enough space is free |
-| `20000000000` | the bytes to free (about 20 GB) |
-| `4` | urgency 1–4; 4 is the most aggressive |
-| `listlocalsnapshots /`, `deletelocalsnapshots 2026-08-08-120000` | list the snapshots / **delete** the one with that date |
+| `listlocalsnapshots /` | the local snapshots of the volume `/`, each named with its date |
+| `sudo tmutil thinlocalsnapshots / 20000000000 4` | **deletes local snapshots, no undo**: until about 20 GB (the bytes) are free; urgency 1–4, 4 the most aggressive |
+| `sudo tmutil deletelocalsnapshots 2026-08-08-120000` | **deletes the snapshot with that date, no undo** |
 | `status` | whether a backup runs, its phase and progress |
-| `latestbackup`, `listbackups`, `compare -s` | the newest backup, all backups, what differs from the newest |
+| `sudo tmutil latestbackup`, `sudo tmutil listbackups`, `compare -s` | the newest backup, all backups (root and Full Disk Access); what differs from the newest |
 | `stopbackup` | **changes state**: stop the running backup (it resumes at the next scheduled run) |
 
 **What the output tells you:**
@@ -1112,6 +1163,9 @@ Instead of: Energy settings in System Settings
 Safety: read-only for `pmset -g …` and `powermetrics` (sudo) · `caffeinate` holds a no-sleep assertion only while it runs; `pmset` without `-g` changes settings (not covered)
 
 **In one line:** `pmset -g` reads power management: settings, battery, the assertions keeping the Mac awake, a log of sleeps and wakes with reasons, thermal limits; `caffeinate` keeps the Mac awake while a job runs.
+
+**Start with:** `pmset -g assertions`
+What keeps the Mac awake now: each assertion with the process (pid and name) that holds it, as in the sample below. The Read line lists the last sleeps and wakes with their reasons.
 
 **Read the command:** `pmset -g log | grep -E "Sleep|Wake" | tail`
 
@@ -1147,13 +1201,13 @@ Match: networkquality, wdutil
 Instead of: a speed-test website, ping
 Safety: read-only · networkQuality loads the link to Apple's servers during the test; `wdutil` needs sudo
 
-**In one line:** `networkQuality` measures capacity in both directions and, at the same time, latency under that load ("responsiveness"), which exposes bufferbloat; `wdutil info` shows the Wi-Fi radio: RSSI, noise, channel, rate.
+**In one line:** `networkQuality` measures capacity in both directions and, at the same time, latency under that load ("responsiveness"), which exposes bufferbloat; `sudo wdutil info` shows the Wi-Fi radio: RSSI, noise, channel, rate.
 
-**Read the command:** `networkQuality -I en0`
+**Read the command:** `networkQuality`
 
 | Part | Meaning |
 |---|---|
-| `networkQuality` | download and upload at the same time, then a summary |
+| `networkQuality` | alone: download and upload at the same time, then a summary |
 | `-s` | sequential: one direction after the other |
 | `-I en0` | test through this interface (Wi-Fi versus Ethernet) |
 | `sudo wdutil info` | Wi-Fi: `RSSI`, `Noise`, `Tx Rate`, `Channel`, `PHY Mode` |
@@ -1222,10 +1276,11 @@ Safety: read-only for `fs_usage` (sudo, very verbose) and `mdutil -s` · changes
 
 **In one line:** `fs_usage` traces file system and disk calls live with process and path, the macOS `strace` for files; `mdutil` shows and controls Spotlight indexing, the usual background disk user.
 
-**Read the command:** `fs_usage -w -f diskio -t 10`
+**Read the command:** `sudo fs_usage -w -f diskio -t 10`
 
 | Part | Meaning |
 |---|---|
+| `sudo` | fs_usage needs root: it traces every process |
 | `-w` | wide: full paths and process names |
 | `-f diskio` | only physical disk I/O (`filesys`: file system calls; `network`: socket calls) |
 | `-t 10` | stop after 10 seconds |
@@ -1287,12 +1342,12 @@ The build pins the exact patch level for bug reports. `Chip: Apple …` means Ap
 
 **Trap:** SMART here is one pass/fail word (`smartctl` from Homebrew shows the attributes). Without a data type, `system_profiler` runs the full, slow report.
 
-**Next step:** SMART failing → back up, then replace. Worn battery → `pmset -g batt`. Wi-Fi → `wdutil info`. x86 binaries on Apple Silicon → `softwareupdate --install-rosetta`.
+**Next step:** SMART failing → back up, then replace. Worn battery → `pmset -g batt`. Wi-Fi → `sudo wdutil info`. x86 binaries on Apple Silicon → `sudo softwareupdate --install-rosetta`.
 
 ### brew / softwareupdate / pkgutil / xcode-select — Homebrew services and health, Apple updates, receipts, developer tools
 Match: brew, softwareupdate, pkgutil, xcode-select
 Instead of: launchctl for Homebrew jobs, System Settings → Software Update
-Safety: read-only for `brew services list`, `brew doctor`, `brew list`, `softwareupdate -l`, `pkgutil`, `xcode-select -p` · changes state: `brew services restart/stop`, `brew install`, `softwareupdate -i -a` (a restart may follow), `xcode-select --install`
+Safety: read-only for `brew services list`, `brew doctor`, `brew list`, `softwareupdate -l`, `pkgutil`, `xcode-select -p` · changes state: `brew services restart/stop`, `brew install`, `sudo softwareupdate -i -a` (a restart may follow), `xcode-select --install`
 
 **In one line:** Homebrew installs Unix tools and runs some as launchd services (`brew services`, `brew doctor`); `softwareupdate` handles Apple's updates, `pkgutil` reads installer receipts, `xcode-select` points at the developer tools.
 
@@ -1304,7 +1359,7 @@ Safety: read-only for `brew services list`, `brew doctor`, `brew list`, `softwar
 | `services restart NAME`, `services stop NAME` | **restart** and start at login / **stop** and no longer start at login |
 | `doctor` | check the install: permissions, unlinked or outdated pieces, missing tools |
 | `list --versions`, `install mtr iperf3` | installed formulae with versions / **install** with dependencies |
-| `softwareupdate -l`, `softwareupdate -i -a` | list Apple's updates / **install** them all |
+| `softwareupdate -l`, `sudo softwareupdate -i -a` | list Apple's updates / **install** them all (installing needs admin rights) |
 | `pkgutil --pkgs`, `pkgutil --pkg-info com.example.pkg` | `.pkg` receipts / one package's version, location and install time |
 | `xcode-select -p`, `xcode-select --install` | the active developer directory / **install** the Command Line Tools |
 
@@ -1374,13 +1429,16 @@ Safety: read-only for `Get-HotFix` · `Get-WindowsUpdateLog` writes one text fil
 
 **In one line:** `Get-HotFix` lists installed Windows updates with KB number, type and install date; `wusa /uninstall` removes one; `Get-WindowsUpdateLog` merges Windows Update's binary trace files into a readable `WindowsUpdate.log` on your desktop.
 
+**Start with:** `Get-HotFix`
+One row per installed update: HotFixID (the KB number), Description, InstalledBy and InstalledOn. The Read line puts the newest first and keeps ten.
+
 **Read the command:** `Get-HotFix | Sort InstalledOn -Descending | Select -First 10`
 
 | Part | Meaning |
 |---|---|
 | `Sort InstalledOn -Descending`, `Select -First 10` | the ten newest; compare with when the trouble began |
 | `-ComputerName web01` | ask another server |
-| `wusa /uninstall /kb:5031234` | **changes state**: remove that update; `/quiet /norestart` = no prompts, no automatic restart |
+| `wusa /uninstall /kb:5031234` | **changes state**: remove that update; it asks first and offers a restart. On Windows 10 and later `/quiet` makes the removal fail (event 8 in the Setup log): for unattended removal use `DISM /Online /Remove-Package` |
 | `Get-WindowsUpdateLog -LogPath C:\Temp\wu.log` | write the merged log there instead |
 
 **What the output tells you:**
@@ -1440,6 +1498,9 @@ Instead of: an RDP session for a one-line check
 Safety: the remote commands run with your rights and can change anything they could change locally · `Enable-PSRemoting` changes state: it starts WinRM, adds a listener and firewall rules
 
 **In one line:** Windows' ssh: WinRM carries PowerShell over TCP 5985 (HTTP, with the content encrypted by Kerberos or NTLM) or 5986 (HTTPS); `Enter-PSSession` opens a remote prompt, `Invoke-Command` runs a script block on many servers at once.
+
+**Start with:** `Test-WSMan srv01`
+`ProductVendor : Microsoft Corporation`: WinRM answers on srv01, so the Read line can reach it; an error: see the output text below.
 
 **Read the command:** `Invoke-Command -ComputerName srv01,srv02 -ScriptBlock { Get-Service spooler }`
 
@@ -1501,6 +1562,9 @@ Safety: read-only · run elevated: the IIS configuration is not readable for ord
 
 **In one line:** IIS keeps its sites in `applicationHost.config`; these list every site with its ID, state and bindings, the IIS view of Apache's virtual hosts.
 
+**Start with:** `Get-IISSite`
+One row per site: Name, ID, State (`Started`, `Stopped`) and its bindings. Run elevated; it needs the IISAdministration module, which comes with IIS on Server 2016 and later.
+
 **Read the command:** `Import-Module WebAdministration; Get-WebBinding | Select-Object protocol, bindingInformation`
 
 | Part | Meaning |
@@ -1535,14 +1599,14 @@ Safety: read-only for `Get-Job` and `Receive-Job` · changes state: `Start-Job` 
 
 **In one line:** `Start-Job { … }` runs a script block in a separate background PowerShell process (≈ `&` in bash); `Get-Job` lists this session's jobs, `Receive-Job` collects their output, `Stop-Job` and `Remove-Job` clean up.
 
-**Read the command:** `Get-Job | Stop-Job; Get-Job | Remove-Job`
+**Read the command:** `Get-Job`
 
 | Part | Meaning |
 |---|---|
-| `Get-Job` | Id, Name, State (`Running`, `Completed`, `Failed`, `Stopped`), HasMoreData |
-| `| Stop-Job` | stop every job in the list |
-| `| Remove-Job` | delete them; `Remove-Job -Force` also takes running ones |
+| `Get-Job` | Id, Name, State (`Running`, `Completed`, `Failed`, `Stopped`), HasMoreData: output not read yet |
 | `Receive-Job -Id 1 -Keep` | the output so far; `-Keep` leaves it for the next read |
+| `Stop-Job -Id 1` | **changes state**: stop that job |
+| `Get-Job | Stop-Job; Get-Job | Remove-Job` | **stops every job of this session, then deletes them with their unread output, no undo**; `Remove-Job -Force` also takes running ones |
 
 **What the output tells you:**
 
@@ -1566,6 +1630,9 @@ Instead of: Invoke-WebRequest
 Safety: read-only for GET · `-k` turns off certificate checks; `--ssl-no-revoke` turns off only the revocation check
 
 **In one line:** Windows 10 1803 and later ship curl as `C:\Windows\System32\curl.exe`, with the Linux options; type the `.exe`, because in Windows PowerShell 5.1 plain `curl` is an alias for `Invoke-WebRequest`.
+
+**Start with:** `curl.exe -I https://app.example.com/`
+The status line (`HTTP/1.1 200 OK`), then the headers; an error line instead: no connection, or a TLS problem. The Read line times each phase.
 
 **Read the command:** `curl.exe -o NUL -s -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} speed=%{speed_download}\n" https://app.example.com/`
 
@@ -1633,6 +1700,9 @@ Safety: read-only
 
 **In one line:** macOS's `nethogs`: a live table of network traffic per process and, unless collapsed, per connection, with bytes in and out, retransmitted bytes and average round-trip time.
 
+**Start with:** `nettop`
+A live table, one block per process with its connections: bytes in and out, retransmits, round-trip time; `q` quits. The Read line keeps one row per process, TCP only.
+
 **Read the command:** `nettop -P -m tcp`
 
 | Part | Meaning |
@@ -1650,7 +1720,7 @@ Safety: read-only
 
 **Trap:** helper processes carry traffic for their app: Safari's shows up under `com.apple.WebKit.Networking`. Totals since start make a long-lived process look busy now: watch the deltas.
 
-**Next step:** one remote host to blame → `route -n get HOST`, `ping`. Wi-Fi quality → `wdutil info`, `networkQuality`. On Linux → `nethogs`.
+**Next step:** one remote host to blame → `route -n get HOST`, `ping`. Wi-Fi quality → `sudo wdutil info`, `networkQuality`. On Linux → `nethogs`.
 
 ### open — open a crash report, file, folder or URL from the Mac Terminal
 Match: open
