@@ -664,7 +664,7 @@ Safety: changes state: moves the partition's end, then grows the filesystem, bot
 **In one line:** once the disk itself is bigger, `growpart` moves the end of one partition to the end of the disk without touching its start; then `resize2fs` (ext4, given the device) or `xfs_growfs` (XFS, given the mount point) grows the filesystem into it while it stays mounted.
 
 **Start with:** `sudo growpart --dry-run /dev/nvme0n1 1`
-Changes nothing: `CHANGE: partition=1 …` with a larger new size is what the run below does; `NOCHANGE: … it cannot be grown` means no free space follows it (compare `lsblk /dev/nvme0n1`).
+Changes nothing; read the first line: `CHANGE: partition=1 …` with a larger new size is what the run below does, `NOCHANGE: … cannot be grown` means no free space after it, `does not exist` a wrong disk (`lsblk` lists them).
 
 **Read the command:** `sudo growpart /dev/nvme0n1 1`
 
@@ -693,7 +693,7 @@ The filesystem on /dev/nvme0n1p1 is now 26185979 (4k) blocks long.
 
 **Compared with deleting and recreating the partition:** fdisk can do the same if the new partition starts at exactly the old sector; one wrong digit and the filesystem is gone. growpart computes the new end and keeps the start.
 
-**Trap:** order matters: growing the filesystem before its device does nothing. On Ubuntu's LVM layout the chain is `growpart` → `pvresize` → `sudo lvextend -r`, and resize2fs on the partition fails, because it holds an LVM PV, not a filesystem. XFS never shrinks; ext4 shrinks only unmounted. growpart can only use free space directly after the partition.
+**Trap:** order matters: growing the filesystem before its device does nothing. On Ubuntu's LVM layout the chain is `growpart` → `pvresize` → `sudo lvextend -r`, and resize2fs on the partition fails, because it holds an LVM PV, not a filesystem. XFS never shrinks; ext4 shrinks only unmounted. growpart can only use free space directly after the partition. Not installed → package `cloud-guest-utils` (Debian, Ubuntu) or `cloud-utils-growpart` (Rocky, Fedora, Alpine).
 
 **Next step:** guest still sees the old disk size → `echo 1 | sudo tee /sys/class/block/sda/device/rescan`, or reboot. LVM → `pvresize`, then `sudo lvextend -r -l +100%FREE`. Done → confirm with `df -h`.
 

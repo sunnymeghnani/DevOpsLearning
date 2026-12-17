@@ -135,7 +135,7 @@ Safety: changes state: installs or removes packages and runs their maintainer sc
 **In one line:** apt's `install` resolves dependencies and conflicts, then downloads and configures packages (usually starting the service); `remove` keeps the config files, `purge` deletes them, `autoremove` clears unneeded dependencies.
 
 **Start with:** `apt-get -s install nginx`
-A simulation, no root needed, nothing changes: read the NEW and REMOVED lists and the summary line, the plan `install` carries out; `Unable to locate package` means `sudo apt update` first.
+No root needed and nothing changes (it opens with a NOTE that this is only a simulation): read the NEW and REMOVED lists and the summary; `Unable to locate package` means stale lists (try `sudo apt update`) or a wrong name.
 
 **Read the command:** `sudo apt install nginx`
 

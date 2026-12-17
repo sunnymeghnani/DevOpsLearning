@@ -138,8 +138,9 @@ CHECK_FIRST: dict[tuple[str, str, str], str] = {
         "reload makes the running daemon read its config (the Read line); nginx -t is the config test the card's "
         "Trap says to run first, read-only, so a broken file never reaches the reload (Task 8 item 10)",
     ("services-logs-boot.md", "lsmod / modprobe / modinfo", "lsmod | grep br_netfilter"):
-        "modprobe loads a module (the Read line); lsmod | grep is the read-only check whether it is loaded already, "
-        "one line or none; plain lsmod lists every module and leaves the reader to search (audit B F55)",
+        "modprobe loads a module (the Read line); lsmod | grep is the read-only check whether it is loaded already "
+        "(a br_netfilter line, and the bridge line that names it, or nothing); plain lsmod lists every module and "
+        "leaves the reader to search (audit B F55)",
     ("users-permissions-ssh.md", "ssh-copy-id / ssh-keyscan",
      "ssh-copy-id -n -i ~/.ssh/id_ed25519.pub deploy@10.0.1.10"):
         "ssh-copy-id appends to the server's authorized_keys (the Read line); -n is its dry run and -i names the one "
@@ -460,8 +461,10 @@ MAC_TOP_DIRS = {"/Applications", "/Library", "/System", "/Users", "/Volumes", "/
                 "/usr", "/opt", "/bin", "/sbin", "/dev", "/cores", "/home"}
 # read-only views that run complete without arguments and need root: after a Next-step arrow, `vgs` alone is a line
 NO_ARG_ROOT = {"lvs", "pvs", "vgs", "pvdisplay", "vgdisplay", "lvdisplay", "blkid", "dmesg", "lastb", "aa-status",
+               "fs_usage", "dmidecode", "hwclock", "aureport", "ipvsadm", "iptables-save",
                "smem", "slabtop", "iotop", "turbostat", "iftop", "nethogs", "losetup", "powermetrics", "spindump"}
 VERSION_HELP = {"--version", "-V", "--help", "-?"}       # asking a tool for its version or help needs no root or role
+V_NOT_VERSION = {"fsck", "lsof"}       # fsck -V is verbose (and reads fstab, checks disks), lsof -V lists misses
 
 # --------------------------------------------------------------------------- the sudo table
 # commands the audit found without sudo, by head: any use needs root (FU.root_only covers dmesg, lsof, iotop,
@@ -691,6 +694,9 @@ def decoder_root(words: list[str]):
     if head in ("etcdctl", "etcdutl"):        # the node's etcd certificates and data directory are root's
         values = [w.split("=", 1)[1] if w.startswith("--") and "=" in w else w for w in args]
         return f"{head} on the node's certificates or data" if _system_path(values) else None
+    if head == "gdb":                          # attaching, like strace -p: Yama and other users' processes (facts.md)
+        attach = any(w in ("-p", "-pid", "--pid") or w.startswith(("--pid=", "-pid=")) for w in args)
+        return "gdb -p (attach)" if attach else None
     if head == "traceroute":
         tcp = any(w == "--tcp" or (re.fullmatch(r"-[A-Za-z]+", w) and "T" in w) for w in args)
         return "traceroute -T (TCP SYN probes)" if tcp else None
@@ -706,7 +712,8 @@ def needs_root(words: list[str]):
 
 
 def _version_or_help(words: list[str]) -> bool:
-    return bool(words[1:]) and all(w in VERSION_HELP for w in words[1:])
+    flags = VERSION_HELP - {"-V"} if cd.normalize_head(words[0]) in V_NOT_VERSION else VERSION_HELP
+    return bool(words[1:]) and all(w in flags for w in words[1:])
 
 
 # --------------------------------------------------------------------------- reading the files
@@ -978,9 +985,20 @@ def _run_user(prefix: list[str]):
     return "root" if user in FU.ROOT_USERS else user
 
 
-def users(line: str, user=None, _depth: int = 0):
-    """(command words, the user a sudo/doas runs it as, or None) for every command in a line: FU.runs, but keeping
-    the -u USER of sudo (the postgres and Proxmox rules need it)."""
+def _basename_head(words: list[str]) -> list[str]:
+    """An absolute-path head read as its name: `/usr/sbin/fdisk -l` is fdisk (Ruling 9 writes /usr/sbin forms)."""
+    head = words[0] if words else ""
+    if head.startswith("/") and "/" in head[1:] and " " not in head:
+        return [head.rsplit("/", 1)[1], *words[1:]]
+    return words
+
+
+def _commands(line: str, ctx, wrap, _depth: int = 0):
+    """(command words, ctx) for every command in a line: each segment of a pipeline or list, quoted scripts (watch
+    'ss -tnp', sh -c '...'), commands run by nsenter or ip netns exec, and $(...) substitutions (these run with the
+    line's own ctx). wrap(wrapper words, ctx) gives the ctx a wrapper prefix (sudo -u postgres, doas) leaves. A
+    command inside a container (docker/kubectl exec) is not followed. FU.runs's walk, with absolute-path heads read
+    as their names (FU.runs stops at them)."""
     if _depth > 4:
         return
     inner = []
@@ -991,22 +1009,39 @@ def users(line: str, user=None, _depth: int = 0):
 
     for raw in cd._shell_words(cd.SUBST_RE.sub(grab, line)):
         words = cd.command_words(raw)
-        u = _run_user(raw[:len(raw) - len(words)]) or user
+        c = wrap(raw[:len(raw) - len(words)], ctx)
         while words:
+            words = _basename_head(words)
             if " " in words[0]:
-                yield from users(" ".join(words), u, _depth + 1)
+                yield from _commands(" ".join(words), c, wrap, _depth + 1)
                 break
             if not cd.WORD_RE.match(words[0]):
                 break
-            yield words, u
+            yield words, c
             if cd.normalize_head(words[0]) in FU.CONTAINER_TOOLS:
                 break
             nested = cd._nested(words)
             following = cd.command_words(nested)
-            u = _run_user(nested[:len(nested) - len(following)]) or u
+            c = wrap(nested[:len(nested) - len(following)], c)
             words = following
     for sub in inner:
-        yield from users(sub, user, _depth + 1)
+        yield from _commands(sub, ctx, wrap, _depth + 1)
+
+
+def runs(line: str, root: bool = False):
+    """(command words, runs as root) for every command in a line, as FU.runs (absolute-path heads read as names)."""
+    return _commands(line, root, lambda prefix, r: r or FU._sudo_root(prefix))
+
+
+def users(line: str, user=None):
+    """(command words, the user a sudo/doas runs it as, or None) for every command in a line: runs(), but keeping
+    the -u USER of sudo (the postgres and Proxmox rules need it)."""
+    return _commands(line, user, lambda prefix, u: _run_user(prefix) or u)
+
+
+def doas_runs(line: str):
+    """(command words, run under doas) for every command in a line (Ruling 10: Alpine lines say doas)."""
+    return _commands(line, False, lambda prefix, d: d or "doas" in prefix)
 
 
 def _names_host(args: list[str]) -> bool:
@@ -1022,14 +1057,28 @@ def _runnable(span: str, after: str = "") -> bool:
     """A span is a line to run when any of its commands (each stage after |, &&, ||, ;, and the script of
     `sudo sh -c '…'`) is a command word with at least one argument (`dmesg -T`, `sudo ss -ltnp`, `ss && dmesg -T`),
     when it is a pipeline or list (`dmesg | tail`), or when it is a one-word read-only view that runs complete
-    without arguments right after a Next-step arrow (→ `vgs`, NO_ARG_ROOT). Not a bare name elsewhere (`dmesg`,
+    without arguments after a Next-step arrow (→ `vgs`, → `sample` or `spindump`: NO_ARG_ROOT, _after_arrow). Not a bare name elsewhere (`dmesg`,
     `ss`: the Decoder names tools that way) or a flag (`-p`). Quotes keep their | and ; (`grep -E 'a|b' f`)."""
-    cmds = list(FU.runs(span))
+    cmds = list(runs(span))
     if not cmds:
         return False
     if len([s for s in cd._shell_words(span) if s]) > 1 or any(len(w) >= 2 for w, _ in cmds):
         return True
-    return len(cmds) == 1 and cmds[0][0][0] in NO_ARG_ROOT and after.rstrip().endswith("→")
+    return len(cmds) == 1 and cd.normalize_head(cmds[0][0][0]) in NO_ARG_ROOT and _after_arrow(after)
+
+
+ARROW_TAIL_RE = re.compile(r"(?:(`+)[^`]*\1|,|\bor|\band|\bthen)\s*$")
+
+
+def _after_arrow(before: str) -> bool:
+    """True when the text before a span ends in the Next-step arrow, with only code spans and `,` / or / and / then
+    between: "→ `sample` or `spindump`", "→ `growpart`, then `vgs`"."""
+    rest = before.rstrip()
+    while True:
+        m = ARROW_TAIL_RE.search(rest)
+        if not m or m.start() == m.end():
+            return rest.endswith("→")
+        rest = rest[:m.start()].rstrip()
 
 
 def prose_places(name: str, text: str = None) -> list[tuple[int, str, str]]:
@@ -1064,7 +1113,7 @@ def root_findings(name: str, text: str = None) -> list[tuple[int, str, str, str,
     for n, kind, card, cmd, root in sorted(_places(name, text) + prose, key=lambda p: p[0]):
         if kind == "prefer-from":
             continue
-        for words, as_root in FU.runs(cmd, root):
+        for words, as_root in runs(cmd, root):
             why = needs_root(words)
             if why and not as_root:
                 out.append((n, kind, card, cmd, f"{why} needs root: start it with sudo"))
@@ -1209,7 +1258,7 @@ def mtr_findings(name: str, text: str = None) -> list[tuple[int, str]]:
     spans_ = [(n, kind, cmd) for n, kind, _, cmd in places(name, text) if kind != "prefer-from"]
     spans_ += [(n, "prose", cmd) for n, _, cmd in prose_places(name, text)]
     for n, kind, cmd in sorted(spans_):
-        runs_ = [w for w, _ in FU.runs(cmd)]
+        runs_ = [w for w, _ in runs(cmd)]
         if any(_mtr_z(w) for w in runs_):
             out.append((n, f"the ticket form is `{MTR_TICKET}`; -z is an extra with its own row: {cmd}"))
         elif kind == "prefer-to" and any(FU.mtr_kind(w) == "report" for w in runs_):
@@ -1227,16 +1276,17 @@ def sc_findings(name: str, text: str = None) -> list[tuple[int, str]]:
             out += [(n, m.group(2).strip()) for m in cd.CODE_SPAN_RE.finditer(line) if SC_RE.match(m.group(2).strip())]
     for block in C._blocks(1, text):
         if block.lang not in ("cmd", "bat"):                # in cmd.exe, sc is sc.exe
-            out += [(n, line) for n, line, _ in FU.block_lines(block) if any(w[0] == "sc" for w, _ in FU.runs(line))]
+            out += [(n, line) for n, line, _ in FU.block_lines(block) if any(w[0] == "sc" for w, _ in runs(line))]
     return sorted(out)
 
 
-START_NEAR_RE = re.compile(r"^\s*[*_]*\s*Start with\b")
+START_NEAR_RE = re.compile(r"^\s*(?:[-*>]\s+)?[*_]*\s*Starts?\s+with\s*[*_]*\s*[:*`]", re.I)
 
 
 def label_findings(name: str, text: str = None) -> list[tuple[int, str]]:
-    """(line, line text) for a near-miss Start-with label on any card (indented, no colon, not bold): the build
-    does not read it as a pair, so it renders as a stray sentence and the rules do not see its command."""
+    """(line, line text) for a near-miss Start-with label on any card (indented, in a list or quote, no colon, not
+    bold, "Starts with", any case), followed soon by `:`, `*` or a backtick (prose "Start with the …" is not one):
+    the build does not read it as a pair, so it renders as a stray sentence and the rules do not see its command."""
     text = card_text(name) if text is None else text
     return [(n, line.strip()) for n, line, outside, _ in C._walk(text)
             if outside and START_NEAR_RE.match(line) and not line.startswith(cd.START_PART)]
@@ -1264,12 +1314,8 @@ def apk_findings(name: str, text: str = None) -> list[tuple[int, str, str]]:
     for n, kind, _, cmd, root in sorted(_places(name, text) + prose, key=lambda p: p[0]):
         if kind == "prefer-from" or root:
             continue
-        for raw in cd._shell_words(cmd):
-            words = cd.command_words(raw)
-            if words and cd.normalize_head(words[0]) == "apk" and decoder_root(words) \
-                    and "doas" not in raw[:len(raw) - len(words)]:
-                out.append((n, kind, cmd))
-                break
+        if any(cd.normalize_head(w[0]) == "apk" and decoder_root(w) and not d for w, d in doas_runs(cmd)):
+            out.append((n, kind, cmd))
     return out
 
 
@@ -1352,7 +1398,7 @@ class Rules(unittest.TestCase):
             starts = [cmd for kind, cmd in mine if kind == "start"]
             reads = [cmd for kind, cmd in mine if kind == "read"]
             self.assertEqual(len(starts), 1, "the mtr card has one **Start with:** pair")
-            self.assertEqual([FU.mtr_kind(w) for w, _ in FU.runs(starts[0])][:1], ["plain"],
+            self.assertEqual([FU.mtr_kind(w) for w, _ in runs(starts[0])][:1], ["plain"],
                              f"the mtr card starts with the live view, `mtr HOST`: {starts[0]}")
             self.assertEqual([" ".join(r.split()) for r in reads], [MTR_TICKET])
             parts = [row[0] for _, card, head, row in tables(NETWORK_FILE, text) if card == "mtr" and head == PART_HEAD]
@@ -1427,6 +1473,8 @@ class Lists(unittest.TestCase):
                 self.assertIn(name, GUARDED_CARDS, "CHECK_FIRST names a file the rules do not check")
                 self.assertIn((name, card, cmd), {(name, f[1], f[2]) for f in start_findings(name, check_first={})},
                               "stale: no such Start, or it is no heavier than its Read line (remove the entry)")
+                safety = next((c["safety"] for c in parsed(name) if c["name"] == card), "")
+                self.assertIn("changes state", safety, "CHECK_FIRST is for a card whose Read line changes state")
         self.assertEqual(PROXMOX_TOOLS & set(ROOT_HEADS), set(),
                          "Proxmox tools run as root on the node: not root heads")
         for tool in sorted(PROXMOX_TOOLS):
@@ -1538,7 +1586,7 @@ class Reader(unittest.TestCase):
             (6, "prefer-from", "", "netstat -tulpn"), (6, "prefer-to", "", "ss -ltnp 'sport = :443'"),
             (15, "read", "mtr", "mtr -rwbzc 100 8.8.8.8")])
         self.assertEqual(missing_starts(NETWORK_FILE, MTR_CARD_TODAY), [])     # -rwbzc is one bundle: weight 1
-        self.assertEqual([FU.mtr_kind(w) for w, _ in FU.runs("mtr -rwbzc 100 8.8.8.8")], ["report"])
+        self.assertEqual([FU.mtr_kind(w) for w, _ in runs("mtr -rwbzc 100 8.8.8.8")], ["report"])
         self.assertEqual(row_findings(NETWORK_FILE, MTR_CARD_TODAY), [])
         self.assertEqual(sudo_findings(NETWORK_FILE, MTR_CARD_TODAY),     # network.md:9 in the audit (F3)
                          [(6, "prefer-to", "", "ss -ltnp 'sport = :443'",
@@ -1687,7 +1735,11 @@ class Reader(unittest.TestCase):
                    # tools of postgresql-common
                    "traceroute --tcp -p 443 192.0.2.10", "traceroute -nT -p 443 192.0.2.10", "ip -netns client route",
                    "netplan generate", "pg_createcluster 16 pitr --port 5433", "pg_dropcluster 17 main --stop",
-                   "pg_upgradecluster -v 17 -m upgrade --link 16 main", "kubeadm token create")
+                   "pg_upgradecluster -v 17 -m upgrade --link 16 main", "kubeadm token create",
+                   # review fixes: gdb attaching like strace -p; -V is no version flag for fsck and lsof; an
+                   # absolute-path head is read as its name (Ruling 9 writes /usr/sbin forms)
+                   "gdb -p 1234 -batch", "gdb --pid=1234", "fsck -V", "lsof -V", "/usr/sbin/fdisk -l",
+                   "/sbin/blkid /dev/sdb1", "sudo -u postgres /usr/sbin/iptables -S", "echo x | /usr/sbin/wipefs -n /dev/sdb")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1709,7 +1761,7 @@ class Reader(unittest.TestCase):
                  "sudo execsnoop-bpfcc", "sudo timeout 10 strace -c -f -p 1234", "strace -c ls", "cat /proc/cmdline",
                  # user-dependent (Ruling 7), by hand: your own processes need no root; another user's do
                  "kill -TERM 1234", "renice -n 10 -p 1234", "taskset -cp 1234", "ps aux", "top -b -n 2 -d 1",
-                 "free -h", "vmstat 1 5", "pidstat 1 5", "gdb -p 1234 -batch", "lsns -t net", "pmap -x 1234",
+                 "free -h", "vmstat 1 5", "pidstat 1 5", "gdb ./app core", "lsns -t net", "pmap -x 1234",
                  "cpupower frequency-info", "ldconfig -p",
                  "systemd-run --user --unit=work ./long.sh", "sudo systemd-run --unit=backup /usr/local/bin/backup.sh",
                  # disk: read-only views any user may run, and the user-dependent tools (written by hand)
@@ -1775,13 +1827,14 @@ class Reader(unittest.TestCase):
                  "kubeadm token generate", "kubeadm certs certificate-key", "kubeadm config validate --config k.yaml",
                  "kubeadm config migrate --old-config old.yaml --new-config new.yaml", "kubeadm help",
                  "pg_lsclusters", "pg_createcluster --help", "lvs --version", "corosync-cfgtool -s",
-                 "sudo pg_createcluster 16 pitr --port 5433")
+                 "sudo pg_createcluster 16 pitr --port 5433", "sudo gdb -p 1234 -batch", "e2fsck -V", "sudo /usr/sbin/fdisk -l",
+                 "/usr/bin/ls /var/log")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
-                self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
+                self.assertTrue(any(needs_root(w) and not r for w, r in runs(cmd)), "not flagged")
         for cmd in clean:
             with self.subTest(cmd=cmd):
-                self.assertFalse(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "flagged")
+                self.assertFalse(any(needs_root(w) and not r for w, r in runs(cmd)), "flagged")
 
     def test_postgres_rule(self):
         def pg(cmd):
@@ -1825,7 +1878,9 @@ class Reader(unittest.TestCase):
                                    ("ss; lvs", "", True), ("grep -E 'a|b' f", "", True),
                                    ("sudo sh -c 'zcat -f /var/log/syslog*'", "", True), ("dmesg", "", False),
                                    ("-p", "", False), ("vgs", "disk full → ", True), ("vgs", "`pvs`, ", False),
-                                   ("growpart", "disk grew → ", False)):
+                                   ("growpart", "disk grew → ", False), ("spindump", "frozen → `sample` or ", True),
+                                   ("vgs", "→ `growpart`, then ", True), ("fs_usage", "busy disk → ", True),
+                                   ("vgs", "→ fix it, then ", False), ("/usr/sbin/fdisk -l", "", True)):
             with self.subTest(span=span, before=before):
                 self.assertEqual(_runnable(span, before), want)
         card = ("# T\n\n### t — x\nMatch: t\nSafety: read-only\n\n**In one line:** `pvs`, `vgs` and `lvs` list LVM.\n\n"
@@ -1863,8 +1918,9 @@ class Reader(unittest.TestCase):
     def test_label_findings(self):
         # PAIR_CARD's indented label (line 22) and the one without a colon (line 23) are near misses
         self.assertEqual([n for n, _ in label_findings("x.md", PAIR_CARD)], [22, 23])
-        text = "**Start with:** `ss`\nstart with the plain form.\n*Start with:* `ss`\n"
-        self.assertEqual(label_findings("x.md", text), [(3, "*Start with:* `ss`")])
+        text = ("**Start with:** `ss`\nStart with the plain form.\n*Start with:* `ss`\n- **start with:** `ss`\n"
+                "> Starts with `ss`\nStart with `ss`, then read it.\n")
+        self.assertEqual([n for n, _ in label_findings("x.md", text)], [3, 4, 5, 6])
 
     def test_note_findings(self):
         docker = ("# Docker\n\nThese need the docker group or sudo.\n\n### docker ps — x\nMatch: docker ps\n"
@@ -1902,10 +1958,11 @@ class Reader(unittest.TestCase):
     def test_apk_findings(self):
         text = ("# T\n\n### a — x\nMatch: a\nSafety: changes state\n\n**In one line:** `a`.\n\n"
                 "**Read the command:** `apk info -W /bin/busybox`\n\n**Next step:** `sudo apk add curl`, "
-                "`doas apk add curl`, `apk add curl`.\n\n```\nalpine:~# apk add curl\n$ sudo apk del curl\n```\n")
+                "`doas apk add curl`, `apk add curl`, `sudo sh -c 'apk add curl'`, `doas sh -c 'apk add curl'`.\n\n"
+                "```\nalpine:~# apk add curl\n$ sudo apk del curl\n```\n")
         self.assertEqual([(n, kind, cmd) for n, kind, cmd in apk_findings("x.md", text)],
                          [(11, "prose", "sudo apk add curl"), (11, "prose", "apk add curl"),
-                          (15, "fence", "sudo apk del curl")])
+                          (11, "prose", "sudo sh -c 'apk add curl'"), (15, "fence", "sudo apk del curl")])
 
     def test_cells_keep_pipes_in_code(self):
         self.assertEqual(cells("| `| grep -v 127.0.0.1` | a pipe |"), ["`| grep -v 127.0.0.1`", "a pipe"])

@@ -1267,7 +1267,7 @@ vm.swapusage: total = 4096.00M  used = 3411.25M  free = 684.75M  (encrypted)
 
 **Trap:** multiply pages by the page size: reading 16 KB pages as 4 KB understates memory fourfold. Docker Desktop's VM reserves all its configured memory, so the biggest user may be the VM.
 
-**Next step:** short of memory → `top -o mem`, shrink the container VM, close the biggest apps. Swap plus a busy disk → `fs_usage`.
+**Next step:** short of memory → `top -o mem`, shrink the container VM, close the biggest apps. Swap plus a busy disk → `sudo fs_usage`.
 
 ### fs_usage / mdutil — which process is hammering the disk, and is it Spotlight?
 Match: fs_usage, mdutil
@@ -1744,7 +1744,7 @@ Safety: read-only when viewing · it starts the app that handles the file, so op
 
 **Trap:** `open` prints nothing in your terminal: over SSH, read the file with `less` instead. Depending on the macOS version, hangs appear as `.ips`, `.hang` or `.spin` files in the same folders.
 
-**Next step:** crash at launch → `log show --last 10m --predicate 'process == "MyApp"'`. Frozen, not crashed → `sample` or `spindump`. Blocked from running → `spctl`.
+**Next step:** crash at launch → `log show --last 10m --predicate 'process == "MyApp"'`. Frozen, not crashed → `sample` or `sudo spindump`. Blocked from running → `spctl`.
 
 ### vmware-toolbox-cmd — is the VMware host ballooning, swapping or capping this VM?
 Match: vmware-toolbox-cmd

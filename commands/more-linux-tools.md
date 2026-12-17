@@ -75,7 +75,7 @@ Match: gdb
 Instead of: cat /proc/PID/task/*/stack, restarting the hung service blind
 Safety: pauses the target while attached · needs root or the same user (ptrace_scope 1, the default on Ubuntu, Fedora and Alpine, blocks attaching to processes that are not your children)
 
-**In one line:** `gdb -p PID` attaches the debugger to a running process; in batch mode it prints every thread's call stack and detaches: a thread dump for C, C++ and other native programs.
+**In one line:** `sudo gdb -p PID` attaches the debugger to a running process; in batch mode it prints every thread's call stack and detaches: a thread dump for C, C++ and other native programs.
 
 **Read the command:** `sudo gdb -p 1234 -batch -ex "thread apply all bt"`
 

@@ -1096,7 +1096,7 @@ Safety: read-only for lsmod and modinfo · modprobe changes state: loads, or wit
 **In one line:** much of the kernel (drivers, filesystems, netfilter features) comes as modules; `lsmod` lists what is loaded, `modinfo` describes a module, and `modprobe` loads or unloads one together with its dependencies.
 
 **Start with:** `lsmod | grep br_netfilter`
-One line (name, size, use count) means br_netfilter is loaded; no output means it is not loaded (or built in, Trap): then the modprobe below.
+A line that starts with br_netfilter means it is loaded (a `bridge` line naming it may follow); no output means it is not loaded (or built in, Trap): then the modprobe below.
 
 **Read the command:** `sudo modprobe br_netfilter`
 
