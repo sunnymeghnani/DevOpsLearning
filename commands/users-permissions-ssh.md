@@ -1,6 +1,6 @@
 # Users, permissions, SSH & hardening
 
-Most "Permission denied" and "cannot log in" problems come down to four questions, in this order: which identity is really asking (`id`, `getent`), what the file and every directory above it allow (`namei -l`, `chmod`, `chown`, ACLs), whether a second layer (account locks, SELinux, AppArmor, capabilities) refuses anyway, and, for SSH, what the server decided and why (`ssh -v` on the client, `sshd -T` and the server log). Make the narrowest change that fixes it, and turn to the login records and the audit log when the question becomes "who did this?".
+Most "Permission denied" and "cannot log in" problems come down to four questions, in this order: which identity is really asking (`id`, `getent`), what the file and every directory above it allow (`namei -l`, `chmod`, `chown`, ACLs), whether a second layer (account locks, SELinux, AppArmor, capabilities) refuses anyway, and, for SSH, what the server decided and why (`ssh -v` on the client, `sudo sshd -T` and the server log). Make the narrowest change that fixes it, and turn to the login records and the audit log when the question becomes "who did this?".
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
@@ -9,9 +9,9 @@ Most "Permission denied" and "cannot log in" problems come down to four question
 | `grep deploy /etc/passwd`, `grep docker /etc/group` | `getent passwd deploy`, `getent group docker` | getent goes through NSS like login and sudo do, so LDAP and SSSD accounts appear too |
 | `dig app.example.com` to see what the app gets | `getent ahosts app.example.com` | it follows `/etc/hosts` and nsswitch.conf like programs do; dig asks DNS only |
 | `id` right after `usermod -aG docker ops` | `id ops`, then log in again | plain `id` shows the groups your session received at login |
-| `ssh user@host` again and again | `ssh -v user@host`, plus `journalctl -u ssh` on the server | the client shows which key it offered; only the server log says why it was refused |
+| `ssh user@host` again and again | `ssh -v user@host`, plus `sudo journalctl -u ssh -u sshd` on the server | the client shows which key it offered; only the server log says why it was refused (the unit is `ssh` on Ubuntu and Debian, `sshd` on Rocky and Fedora) |
 | `cat /etc/ssh/sshd_config` | `sudo sshd -T`, and `sudo sshd -t` before every reload | drop-ins are read first and the first value wins; `-t` stops a broken config from going live |
-| `setenforce 0` to "fix" SELinux | `ausearch -m AVC -ts recent`, then a label, port or boolean | one targeted change instead of switching protection off for the whole host |
+| `setenforce 0` to "fix" SELinux | `getenforce`, then `sudo ausearch -m AVC -ts recent`, then a label, port or boolean | getenforce says whether SELinux enforces at all; the denial names the one targeted change, instead of switching protection off for the whole host |
 
 ### id / whoami — which user and groups does this session, or that account, really have?
 Match: id, whoami, groups
@@ -42,7 +42,7 @@ $ docker ps
 permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: …
 ```
 
-`uid=` is who you are, `gid=` the primary group (new files get it), `groups=` every group the kernel accepts in permission checks. The account is in `docker`, but this session is not: it started before `usermod -aG docker deploy`, so the socket (`660 root:docker`) still refuses it.
+`uid=` is who you are, `gid=` the primary group (new files get it), `groups=` every group the kernel accepts in permission checks. The account is in `docker`, but this session is not: it started before `sudo usermod -aG docker deploy`, so the socket (`660 root:docker`) still refuses it.
 
 **Why it is effective:** permissions are decided by numbers, not names, and `id` shows exactly the UID and GIDs a process carries. Comparing `id` with `id USER` explains the most common "I added the group and it still fails".
 
@@ -50,7 +50,7 @@ permission denied while trying to connect to the Docker daemon socket at unix://
 
 **Trap:** a session's groups are fixed at login; `usermod` changes only the database. Daemons keep the groups they started with until they restart. Inside a container, `id` shows the container's users: UID 999 there may have another name, or none, on the host. `sudo id` reports root, not you.
 
-**Next step:** group in `id USER` but not in `id` → log out and in again, restart the service. Missing in both → `usermod -aG GROUP USER`. Files owned by a bare number → `ls -ln`, then `chown` to the UID the process uses (`docker exec CTR id`, `ps -o user,uid -p PID`). Related: `groups` (or `groups USER`) prints only the group names.
+**Next step:** group in `id USER` but not in `id` → log out and in again, restart the service. Missing in both → `sudo usermod -aG GROUP USER`. Files owned by a bare number → `ls -ln`, then `chown` to the UID the process uses (`docker exec CTR id`, `ps -o user,uid -p PID`). Related: `groups` (or `groups USER`) prints only the group names.
 
 ### getent passwd / group — does this account or group exist, and what does the system know about it?
 Match: getent passwd, getent group, getent
@@ -69,7 +69,7 @@ Safety: read-only · `getent shadow` needs root
 | `shadow deploy` | password hash and ageing fields of a local account (root only) |
 | `services 443 53/udp` | the service name for a port, from `/etc/services` |
 | `hosts`, `ahosts` | names to addresses: see the next card |
-| exit status `2` | a key was not found; scripts use it: `getent passwd app >/dev/null || useradd …` |
+| exit status `2` | a key was not found; scripts use it: `getent passwd app >/dev/null || sudo useradd …` |
 
 **What the output tells you:**
 
@@ -87,9 +87,9 @@ Group lines are `name:x:GID:members`. Passwd lines are `name:x:UID:GID:comment:h
 
 **Compared with `cat /etc/passwd`:** reading the files is fine on a standalone server, where getent returns the same lines, but it misses every directory account and never shows what NSS actually resolved.
 
-**Trap:** the member list holds only **supplementary** members: a user whose primary group is `docker` does not appear after the last colon. With SSSD, listing a whole database (`getent passwd` without a key) usually omits directory users (enumeration is off by default), and answers are cached, so a directory change shows up only after the cache expires (`sss_cache -E`). getent reads databases; whether a running session has the group is `id`'s question.
+**Trap:** the member list holds only **supplementary** members: a user whose primary group is `docker` does not appear after the last colon. With SSSD, listing a whole database (`getent passwd` without a key) usually omits directory users (enumeration is off by default), and answers are cached, so a directory change shows up only after the cache expires (`sudo sss_cache -E`). getent reads databases; whether a running session has the group is `id`'s question.
 
-**Next step:** account missing → `useradd` or `adduser`, or the SSSD or LDAP configuration. Wrong shell → `usermod -s`. User missing from a group → `usermod -aG GROUP USER`, then a new login. Account present but logins refused → `passwd -S`, `chage -l`.
+**Next step:** account missing → `useradd` or `adduser`, or the SSSD or LDAP configuration. Wrong shell → `sudo usermod -s`. User missing from a group → `sudo usermod -aG GROUP USER`, then a new login. Account present but logins refused → `sudo passwd -S USER`, `sudo chage -l USER`.
 
 ### getent hosts / ahosts — what does a normal program on this host get for this name?
 Match: getent hosts, getent ahosts
@@ -137,9 +137,12 @@ Match: useradd, adduser
 Instead of: editing /etc/passwd by hand
 Safety: changes state: creates the account and its group, and with `-m` (or adduser) a home directory · needs root
 
-**In one line:** `useradd` is the low-level, scriptable account creator found on every distribution; Debian and Ubuntu add `adduser`, a friendlier wrapper that creates the home directory, copies the skeleton files and asks for a password.
+**In one line:** `useradd` is the low-level, scriptable account creator found on every distribution (on Alpine, BusyBox has only `adduser`; useradd comes with `doas apk add shadow`); Debian and Ubuntu add `adduser`, a friendlier wrapper that creates the home directory, copies the skeleton files and asks for a password.
 
-**Read the command:** `useradd --system --home-dir /srv/demo --shell /usr/sbin/nologin demo`
+**Start with:** `getent passwd demo`
+Look before you create: no output means the name is free; a line means the account exists already, and useradd would refuse to create it again.
+
+**Read the command:** `sudo useradd --system --home-dir /srv/demo --shell /usr/sbin/nologin demo`
 
 | Part | Meaning |
 |---|---|
@@ -149,7 +152,7 @@ Safety: changes state: creates the account and its group, and with `-m` (or addu
 | `demo` | the account name; a group `demo` is created with it |
 | `-m -s /bin/bash ci` | a login account (people, CI runners): home created from `/etc/skel`, a real shell |
 | `-M` / `-G sudo` | no home directory / supplementary groups at creation |
-| `adduser --disabled-password --gecos '' deploy` | Ubuntu's wrapper: home and group, no password (SSH keys only), no questions; 24.04 prefers `--comment` to the deprecated `--gecos` |
+| `sudo adduser --disabled-password --gecos '' deploy` | Ubuntu's wrapper: home and group, no password (SSH keys only), no questions; 24.04 prefers `--comment` to the deprecated `--gecos` |
 
 **What the output tells you:** useradd prints nothing on success, so check the result:
 
@@ -166,9 +169,9 @@ A system UID (998) and the nologin shell are right, but the home directory does 
 
 **Compared with `adduser`:** on Debian and Ubuntu, adduser is the better tool for a person (home, group, password and sensible defaults in one go). On RHEL, `adduser` is just a link to `useradd`, so scripts should call useradd with explicit flags.
 
-**Trap:** a bare `useradd NAME` on Ubuntu creates **no** home directory and takes the shell from `/etc/default/useradd`: always pass `-m` or `-M` and `-s`. System UIDs are handed out from 999 downwards, the numbers many container images use (postgres, mysql, redis), so files a container wrote may suddenly show the new account's name in `ls -l`.
+**Trap:** `sudo useradd NAME` alone on Ubuntu creates **no** home directory and takes the shell from `/etc/default/useradd`: always pass `-m` or `-M` and `-s`. System UIDs are handed out from 999 downwards, the numbers many container images use (postgres, mysql, redis), so files a container wrote may suddenly show the new account's name in `ls -l`.
 
-**Next step:** create the directory: `install -d -o demo -g demo -m 750 /srv/demo`. Extra groups → `usermod -aG`. A person's SSH key → `ssh-copy-id`, or `authorized_keys` with mode 600. Verify with `id demo` and `sudo -u demo …`.
+**Next step:** create the directory: `sudo install -d -o demo -g demo -m 750 /srv/demo`. Extra groups → `sudo usermod -aG`. A person's SSH key → `ssh-copy-id`, or `authorized_keys` with mode 600. Verify with `id demo` and `sudo -u demo …`.
 
 ### usermod / groupadd / gpasswd — add or remove group members, lock or expire an account
 Match: usermod, groupadd, gpasswd
@@ -177,7 +180,10 @@ Safety: changes state: group membership, password lock, expiry or shell · needs
 
 **In one line:** `usermod` changes an existing account (supplementary groups, password lock, expiry date, shell), `groupadd` creates a group, and `gpasswd -d` removes one member from a group without touching the others.
 
-**Read the command:** `usermod -aG docker "$USER"`
+**Start with:** `id "$USER"`
+The account's groups as the database lists them now: if `docker` is in `groups=`, there is nothing to add. Run it again after the change; your session gets the group only at the next login.
+
+**Read the command:** `sudo usermod -aG docker "$USER"`
 
 | Part | Meaning |
 |---|---|
@@ -187,8 +193,8 @@ Safety: changes state: group membership, password lock, expiry or shell · needs
 | `-L` / `-U` | lock / unlock the **password** (a `!` in front of the hash) |
 | `-L -e 1` | lock and expire (day 1 = 2 January 1970): no login at all, SSH keys included |
 | `-s /usr/sbin/nologin` | change the login shell |
-| `groupadd -f sshusers` | create a group; `-f` = succeed quietly if it already exists |
-| `gpasswd -d ubuntu lxd` | remove ubuntu from lxd, leave its other groups alone |
+| `sudo groupadd -f sshusers` | create a group; `-f` = succeed quietly if it already exists |
+| `sudo gpasswd -d ubuntu lxd` | remove ubuntu from lxd, leave its other groups alone |
 
 **What the output tells you:** usermod prints nothing, so check with `id`:
 
@@ -209,7 +215,7 @@ The second command forgot `-a`: `-G` alone **replaces** the list, so deploy sile
 
 **Trap:** membership changes apply at the **next login**: running sessions and started daemons keep their old groups, so removing someone from `docker` does not end the access they already have. `-L` alone does not stop SSH key logins on a default Ubuntu server: use `-L -e 1` and remove `authorized_keys`. Membership of `docker`, `lxd` or `sudo` is each equivalent to root.
 
-**Next step:** verify with `id USER`, then a fresh login. End access now → `loginctl terminate-user USER`. `newgrp docker` gives one shell the group at once, but as its primary group (new files get it); a fresh login is cleaner. Offboarding → `usermod -L -e 1` first, archive the home, delete later.
+**Next step:** verify with `id USER`, then a fresh login. End access now → `sudo loginctl terminate-user USER`. `newgrp docker` gives one shell the group at once, but as its primary group (new files get it); a fresh login is cleaner. Offboarding → `sudo usermod -L -e 1` first, archive the home, delete later.
 
 ### passwd -S / chage -l / faillock — is this account locked, expired or locked out?
 Match: passwd, chage, faillock, pam_tally2
@@ -218,14 +224,14 @@ Safety: read-only for `passwd -S`, `chage -l` and `faillock --user` · changes s
 
 **In one line:** three views of "why can't this account log in when the key or password is right": `passwd -S` gives the password status in one line, `chage -l` the expiry dates, `faillock` the failure counter PAM uses for temporary lockouts.
 
-**Read the command:** `chage -l deploy`
+**Read the command:** `sudo chage -l deploy`
 
 | Part | Meaning |
 |---|---|
 | `chage -l deploy` | list deploy's ageing and expiry data, readable (other chage flags change it) |
-| `passwd -S appuser` | one line: name, `P` usable password, `L` locked, `NP` no password, then the ageing fields (RHEL prints `PS`, `LK`, `NP`) |
-| `passwd labuser` | **changes state**: as root, set a new password without knowing the old one |
-| `faillock --user appuser` | the failed attempts pam_faillock has recorded for appuser |
+| `sudo passwd -S appuser` | one line: name, `P` usable password, `L` locked, `NP` no password, then the ageing fields (RHEL prints `PS`, `LK`, `NP`) |
+| `sudo passwd labuser` | **changes state**: as root, set a new password without knowing the old one |
+| `sudo faillock --user appuser` | the failed attempts pam_faillock has recorded for appuser |
 | `--reset` | **changes state**: clear them, which lifts the temporary lock |
 
 **What the output tells you:**
@@ -242,15 +248,15 @@ When                Type  Source                                           Valid
 2026-10-04 09:14:02 RHOST 198.51.100.7                                         V
 ```
 
-`Account expires` in the past blocks **every** login method, SSH keys included (what `usermod -e 1` does). `Password expires` in the past forces a password change at the next login, which also breaks non-interactive key logins such as CI jobs. Each `V` line is a counted failure; at the limit (`deny`, 3 by default) pam_faillock refuses even the right password until `unlock_time` passes (600 s by default) or someone runs `--reset`.
+`Account expires` in the past blocks **every** login method, SSH keys included (what `sudo usermod -e 1` does). `Password expires` in the past forces a password change at the next login, which also breaks non-interactive key logins such as CI jobs. Each `V` line is a counted failure; at the limit (`deny`, 3 by default) pam_faillock refuses even the right password until `unlock_time` passes (600 s by default) or someone runs `--reset`.
 
 **Why it is effective:** the client only says "Permission denied"; these name the account rule responsible, changing nothing.
 
 **Compared with `grep USER /etc/shadow`:** the raw line holds the same ageing data (a `!` prefix = locked, field 8 = account expiry), but as day counts since 1970, and no lockout counter.
 
-**Trap:** `L` is not "cannot log in": an `adduser --disabled-password` account shows `L` and logs in with its SSH key all day. faillock counts PAM password failures only, never key logins, and exists only where pam_faillock is configured (common on RHEL, not on a default Ubuntu), where an empty list proves nothing.
+**Trap:** `L` is not "cannot log in": an account made with adduser's `--disabled-password` shows `L` and logs in with its SSH key all day. faillock counts PAM password failures only, never key logins, and exists only where pam_faillock is configured (common on RHEL, not on a default Ubuntu), where an empty list proves nothing.
 
-**Next step:** `L` but should use a password → `usermod -U` or `passwd USER`. Account expired → `chage -E -1 USER` (no expiry) or a new date. Service account's password expired → `chage -M -1 USER`. Locked out → `faillock --user USER --reset`, then find the source in the journal. Related: `pam_tally2 --user USER`, the older counter, is gone from current PAM.
+**Next step:** `L` but should use a password → `sudo usermod -U USER` or `sudo passwd USER`. Account expired → `sudo chage -E -1 USER` (no expiry) or a new date. Service account's password expired → `sudo chage -M -1 USER`. Locked out → `sudo faillock --user USER --reset`, then find the source in the journal. Related: `pam_tally2 --user USER`, the older counter, is gone from current PAM.
 
 ### sudoedit — edit a root-owned file without running your editor as root
 Match: sudoedit
@@ -285,23 +291,23 @@ No message after you quit means the file was written back. `unchanged` means not
 
 **Trap:** the file is written back when the editor **exits**, not at each `:w`, so a reload from another terminal still reads the old content. A mistyped path silently creates a new file on save. sudoedit does not check the content: a typo goes live at the next reload. Never edit sudoers this way: `visudo` refuses a broken file.
 
-**Next step:** validate before the reload: `apache2ctl configtest`, `nginx -t`, `sshd -t`, `systemctl daemon-reload` for unit files, `netplan try` for netplan. Not allowed to edit → `sudo -l` shows your rules. Directory refused → edit as root from a root shell, or fix the directory's owner.
+**Next step:** validate before the reload: `sudo apache2ctl configtest`, `sudo nginx -t`, `sudo sshd -t`, `sudo systemctl daemon-reload` for unit files, `sudo netplan try` for netplan. Not allowed to edit → `sudo -l` shows your rules. Directory refused → edit as root from a root shell, or fix the directory's owner.
 
 ### visudo — will sudo still work after this change?
 Match: visudo
 Instead of: vi /etc/sudoers, echo … >> /etc/sudoers.d/FILE
 Safety: `-c` is read-only · without `-c` it edits under a lock and will not save a broken file unless you force it · needs root
 
-**In one line:** `visudo` edits `/etc/sudoers` or a drop-in under a lock and parses the result before saving; `visudo -c` only checks, so files written by Ansible, a template or `echo` can be tested before sudo reads them.
+**In one line:** `visudo` edits `/etc/sudoers` or a drop-in under a lock and parses the result before saving; with `-c` it only checks, so files written by Ansible, a template or `echo` can be tested before sudo reads them.
 
-**Read the command:** `visudo -cf /etc/sudoers.d/deploy`
+**Read the command:** `sudo visudo -cf /etc/sudoers.d/deploy`
 
 | Part | Meaning |
 |---|---|
 | `-c` | check only: parse and report, change nothing; exit status 0 = valid |
 | `-f /etc/sudoers.d/deploy` | the file to check or edit instead of `/etc/sudoers` |
-| `visudo -c` | without `-f`: `/etc/sudoers` and every file it includes, owners and modes too |
-| `visudo -f /etc/sudoers.d/ops1-restart` | **changes state**: edit this drop-in; on an error it asks `What now?` (`e` edit again, `x` discard, `Q` save anyway: never) |
+| `sudo visudo -c` | without `-f`: `/etc/sudoers` and every file it includes, owners and modes too |
+| `sudo visudo -f /etc/sudoers.d/ops1-restart` | **changes state**: edit this drop-in; on an error it asks `What now?` (`e` edit again, `x` discard, `Q` save anyway: never) |
 | `pkexec visudo -c` | the same check when sudo itself is already broken (see the pkexec card) |
 
 **What the output tells you:**
@@ -319,9 +325,9 @@ $ sudo visudo -cf /etc/sudoers.d/ops1-restart
 
 **Why it is effective:** it is the same parser sudo uses, run before the change takes effect, with the file name and line of the problem.
 
-**Compared with editing directly:** `vi /etc/sudoers` or `echo >>` writes whatever you typed, valid or not, and the first sign of a mistake is a broken sudo. Fine only if you check the file with `visudo -cf` before it lands in `/etc/sudoers.d`.
+**Compared with editing directly:** `vi /etc/sudoers` or `echo >>` writes whatever you typed, valid or not, and the first sign of a mistake is a broken sudo. Fine only if you check the file with `sudo visudo -cf FILE` before it lands in `/etc/sudoers.d`.
 
-**Trap:** files in `/etc/sudoers.d` whose names contain a dot or end in `~` are silently skipped (`deploy.conf` never applies), and `visudo -c` does not check them either. When several rules match, the **last** one wins, so a later file can undo an earlier `NOPASSWD`. Keep drop-ins `root:root` and mode 0440.
+**Trap:** files in `/etc/sudoers.d` whose names contain a dot or end in `~` are silently skipped (`deploy.conf` never applies), and the `-c` check skips them too. When several rules match, the **last** one wins, so a later file can undo an earlier `NOPASSWD`. Keep drop-ins `root:root` and mode 0440.
 
 **Next step:** `parsed OK` but the rule does not apply → `sudo -l -U deploy` (as root) shows the effective rules; check the file name and order. sudo already broken → `pkexec visudo -f FILE`, or the console or recovery mode. For templates → Ansible's `validate: visudo -cf %s`.
 
@@ -332,13 +338,16 @@ Safety: changes state: whatever the command does, with that user's rights · run
 
 **In one line:** `runuser` lets root drop to a service account for one command, with no password or sudo rule; `pkexec` goes the other way, raising you to root through polkit, which still works when a broken sudoers file has disabled sudo.
 
-**Read the command:** `runuser -u postgres -- pg_dump -Fc -f "$DIR/appdb-$STAMP.dump" appdb`
+**Start with:** `sudo runuser -u postgres -- whoami`
+It prints `postgres`: the switch works, and whatever follows `--` runs with that account's rights and nothing more.
+
+**Read the command:** `sudo runuser -u postgres -- pg_dump -Fc -f /var/backups/db/appdb.dump appdb`
 
 | Part | Meaning |
 |---|---|
-| `runuser -u postgres` | as root, run the command as postgres (its UID and groups); no password, root only |
+| `runuser -u postgres` | as root, run the command as postgres (its UID and groups); no password, root only (a root backup script runs it without sudo) |
 | `--` | end of runuser's options: the rest is the command with its own flags |
-| `pg_dump -Fc -f FILE appdb` | the command: dump appdb in custom format (`-Fc`) to `FILE`, which postgres opens, so it needs write access to `$DIR` |
+| `pg_dump -Fc -f /var/backups/db/appdb.dump appdb` | the command: dump appdb in custom format (`-Fc`) to the file (`-f`), which postgres opens, so it needs write access to `/var/backups/db` |
 | `pkexec visudo -c` | run it as root through polkit: you type **your** password, and polkit must count you as an admin |
 | `pkexec chmod 0440 /etc/sudoers.d/deploy` | **changes state**: the usual repair once you know the bad file |
 
@@ -346,11 +355,11 @@ Safety: changes state: whatever the command does, with that user's rights · run
 
 ```
 $ sudo ls -l /var/backups/db
--rw------- 1 postgres postgres 48211907 Oct  4 02:00 appdb-2026-10-04_0200.dump
--rw------- 1 root     root         5114 Oct  4 02:00 globals-2026-10-04_0200.sql
+-rw------- 1 postgres postgres 48211907 Oct  4 02:00 appdb.dump
+-rw------- 1 root     root         5114 Oct  4 02:00 globals.sql
 ```
 
-postgres wrote the dump (`-f`). The globals file came from `runuser … > FILE`: the calling **root** shell opens that redirection before runuser starts, so root owns it.
+postgres wrote the dump (`-f`). The globals file came from a redirect (`> FILE`) in the same root script: the calling **root** shell opens it before runuser starts, so root owns it.
 
 **Why it is effective:** runuser needs no sudo rule, password or terminal, so a root timer runs database tools as their owner. pkexec authenticates through polkit, not sudoers, so a typo in `/etc/sudoers.d` does not cost you root.
 
@@ -358,7 +367,7 @@ postgres wrote the dump (`-f`). The globals file came from `runuser … > FILE`:
 
 **Trap:** runuser fails for normal users (`may not be used by non-root users`). Over SSH, pkexec can fail with `No session for cookie` or `Not authorized` when no polkit agent is attached: run `pkttyagent --process PID` (your first shell's PID) in a second session, or use the console. pkexec works only for polkit admins (on Ubuntu, the sudo group), and some hardened hosts remove it (PwnKit, CVE-2021-4034).
 
-**Next step:** dump permission errors → `namei -l "$DIR"`, `install -d -o postgres -g postgres -m 0750 DIR`. sudo broken → `pkexec visudo -c`, then `pkexec visudo -f FILE`, else the console.
+**Next step:** dump permission errors → `namei -l /var/backups/db`, `sudo install -d -o postgres -g postgres -m 0750 /var/backups/db`. sudo broken → `pkexec visudo -c`, then `pkexec visudo -f FILE`, else the console.
 
 ### namei -l — which directory on this path blocks access?
 Match: namei
@@ -396,7 +405,7 @@ Every directory needs `x` (search) for the user, and the file needs `r`. Apache 
 
 **Trap:** namei shows mode bits only: not ACLs, SELinux labels or AppArmor rules, and it looks with **your** rights (use sudo to see components you cannot read). Current Ubuntu LTS releases create home directories with mode 750, so a web server cannot reach content inside a user's home unless that directory grants it `x`.
 
-**Next step:** prove it as the service user: `sudo -u www-data cat /srv/site/index.html`. Fix the one component: `chmod o+x DIR`, or `setfacl -m u:www-data:x DIR` for just that user. Modes fine but still denied → `getfacl`, `ls -Z` and `ausearch -m AVC` (SELinux), `aa-status` (AppArmor).
+**Next step:** prove it as the service user: `sudo -u www-data cat /srv/site/index.html`. Fix the one component: `chmod o+x DIR`, or `setfacl -m u:www-data:x DIR` for just that user. Modes fine but still denied → `getfacl`, `ls -Z` and `sudo ausearch -m AVC -ts recent` (SELinux), `sudo aa-status` (AppArmor).
 
 ### chmod — set exactly who may read, write or enter
 Match: chmod
@@ -404,6 +413,9 @@ Instead of: chmod 777, chmod -R 755
 Safety: changes state: modes change at once; a wrong recursive change can break a service or SSH logins, or expose secrets · owner or root only
 
 **In one line:** `chmod` sets the read, write and execute bits for owner, group and others, plus setuid, setgid and sticky, as an exact octal mode or as a change to selected bits.
+
+**Start with:** `ls -l /srv/shop/uploads/report.csv`
+Look before you change: `-rw-r--r--` reads owner `rw-`, group `r--`, others `r--`; after `chmod g+w` on this one file the group shows `rw-` (use sudo if you do not own it).
 
 **Read the command:** `chmod -R g+rwX /srv/shop/uploads`
 
@@ -416,6 +428,7 @@ Safety: changes state: modes change at once; a wrong recursive change can break 
 | `2775` | leading `2` = setgid on a directory: new files inherit its group |
 | `4755` | leading `4` = setuid: the program runs as its owner, here root; on an unknown file, a classic backdoor |
 | `go-w` | remove write for group and others, nothing else (what sshd demands of a home directory) |
+| `g+w report.csv` | one file, one bit: the group may now write it (the simplest change) |
 
 **What the output tells you:** chmod prints nothing; check with `ls -l`:
 
@@ -434,7 +447,7 @@ drwxrwsr-x 2 root webdev    4096 Oct  4 10:12 /srv/shared
 
 **Trap:** "Permission denied" is often not about this file: a parent directory without `x`, an ACL mask, SELinux or AppArmor. `chmod -R 644` strips `x` from directories, so nobody can enter them. On a file with an ACL, `chmod g-w` lowers the ACL mask, cutting named users' rights too.
 
-**Next step:** blocking component → `namei -l /full/path`. Wrong owner → `chown`. One more user needs access → `setfacl`. New files get wrong modes → the creator's `umask`. Setuid audit → `find / -xdev -perm -4000`.
+**Next step:** blocking component → `namei -l /full/path`. Wrong owner → `chown`. One more user needs access → `setfacl`. New files get wrong modes → the creator's `umask`. Setuid audit → `sudo find / -xdev -perm -4000`.
 
 ### chown / chgrp — give files to the user or group the process really runs as
 Match: chown, chgrp
@@ -443,7 +456,10 @@ Safety: changes state: ownership changes at once; a recursive change on a wrong 
 
 **In one line:** `chown` sets a file's owner and group, by name or by number, and `chgrp` only the group; the kernel compares these numbers with the UID and GIDs of the process that opens the file.
 
-**Read the command:** `chown -R 999:999 /srv/shop/data`
+**Start with:** `ls -ln /srv/shop`
+`-n` prints owner and group as numbers, the ones the kernel compares with the process's UID (`docker exec shop-db id`); for one file the fix is as plain as `sudo chown deploy:deploy FILE`.
+
+**Read the command:** `sudo chown -R 999:999 /srv/shop/data`
 
 | Part | Meaning |
 |---|---|
@@ -491,7 +507,7 @@ Safety: read-only without an argument · with one, changes the mask of this shel
 | `077` | remove everything for group and others: new files 600, directories 700 (secrets, backups) |
 | `022` | the usual default: files 644, directories 755 |
 | `002` | group-writable: files 664, directories 775 (shared group directories) |
-| `UMask=0002` | the same for a systemd service, set in its unit (`systemctl edit`) |
+| `UMask=0002` | the same for a systemd service, set in its unit (`sudo systemctl edit APP`) |
 
 **What the output tells you:**
 
@@ -516,11 +532,14 @@ The first is your shell (0002 is typical for Ubuntu login users, who each have a
 ### getfacl / setfacl — give one more user or group access without changing owner or mode
 Match: getfacl, setfacl
 Instead of: chmod 777, adding the user to the file's group
-Safety: getfacl is read-only · setfacl changes state: `-m` adds or changes entries, `-x` and `-b` remove them, `-R` applies to a whole tree
+Safety: getfacl is read-only · setfacl changes state: `-m` adds or changes entries, `-x` and `-b` remove them, `-R` applies to a whole tree · the file's owner or root
 
 **In one line:** an ACL adds entries such as "user auditor may read" or "group deployers may write" on top of owner, group and others; `getfacl` shows them with the rights that really apply, `setfacl` changes them, and a default ACL on a directory is inherited by new files.
 
-**Read the command:** `setfacl -R -m g:deployers:rwX,m::rwX /srv/app`
+**Start with:** `getfacl /srv/app`
+Look first: `user::`, `group::` and `other::` are the plain mode; each `user:NAME:` or `group:NAME:` line is an extra grant, and `#effective:` shows what the mask leaves of it.
+
+**Read the command:** `sudo setfacl -R -m g:deployers:rwX,m::rwX /srv/app`
 
 | Part | Meaning |
 |---|---|
@@ -530,6 +549,7 @@ Safety: getfacl is read-only · setfacl changes state: `-m` adds or changes entr
 | `m::rwX` | the **mask**: the most any named user or group entry can get |
 | `-d -m u:auditor:r DIR` | a default ACL: the template for files created in DIR later |
 | `-x u:auditor` / `-b` | remove one entry / all ACL entries |
+| `-m u:auditor:r app.log` | the simplest grant: one user, one file, read only |
 | `getfacl -p FILE` | show the ACL; `-p` keeps the leading `/` in names |
 
 **What the output tells you:**
@@ -554,7 +574,7 @@ The deployers entry says `rwx`, but the mask is `r--`, so deployers may only rea
 
 **Trap:** the mask caps every named entry and the owning group, and a later `chmod g-w` or a program that creates files 600 or 644 lowers it silently (`#effective:` reveals it). Default ACLs affect only files created afterwards: use `-R` for existing ones. Copies made with tools that ignore ACLs (plain `cp`, `rsync` without `-A`) lose them.
 
-**Next step:** effective right lower than the entry → raise the mask (`m::rwX`) and fix the creating program's mode (`UMask=0002`, `rsync --chmod`). Still denied → `namei -l` for the path, then SELinux or AppArmor. Remove a grant → `setfacl -x u:USER FILE`.
+**Next step:** effective right lower than the entry → raise the mask (`m::rwX`) and fix the creating program's mode (`UMask=0002`, `rsync --chmod`). Still denied → `namei -l` for the path, then SELinux or AppArmor. Remove a grant → `setfacl -x u:USER FILE`. The tools are the package `acl`, installed by default on Rocky only: `sudo apt install acl`, `sudo dnf install acl`; Alpine: `doas apk add acl`.
 
 ### getcap / setcap / capsh — which single root powers does this binary or process have?
 Match: getcap, setcap, capsh
@@ -563,22 +583,25 @@ Safety: getcap and `capsh --decode` are read-only · setcap changes state: every
 
 **In one line:** Linux splits root's power into about 40 capabilities (bind ports below 1024, open raw sockets, bypass file permissions…); `setcap` attaches chosen ones to a program file, `getcap` shows them, and `capsh --decode` turns a process's capability bitmask into names.
 
-**Read the command:** `setcap cap_net_raw+ep /usr/local/bin/blackbox_exporter`
+**Start with:** `getcap /usr/local/bin/blackbox_exporter`
+Look first: no output means the file has no capabilities yet; after the setcap below it prints `cap_net_raw=ep`. On Debian a normal user types `/usr/sbin/getcap`.
+
+**Read the command:** `sudo setcap cap_net_raw+ep /usr/local/bin/blackbox_exporter`
 
 | Part | Meaning |
 |---|---|
 | `cap_net_raw` | open raw sockets, which ICMP probes need (`cap_net_bind_service` = bind ports below 1024) |
 | `+ep` | add to the **e**ffective and **p**ermitted sets: active as soon as the program starts |
 | `/usr/local/bin/blackbox_exporter` | the binary itself, not a script that starts it |
-| `setcap -r FILE` | remove the file's capabilities |
+| `sudo setcap -r FILE` | remove the file's capabilities |
 | `getcap /usr/bin/node` | show one file's capabilities; no output = none |
-| `getcap -r / 2>/dev/null` | every file with capabilities on the system: a hardening baseline |
+| `sudo getcap -r / 2>/dev/null` | every file with capabilities on the system: a hardening baseline (without sudo, unreadable directories are skipped silently) |
 | `capsh --decode=00000000a80425fb` | names for a hex mask from `/proc/PID/status` (`CapEff`, `CapBnd`…) |
 
 **What the output tells you:**
 
 ```
-$ getcap -r / 2>/dev/null
+$ sudo getcap -r / 2>/dev/null
 /usr/bin/ping cap_net_raw=ep
 /usr/bin/mtr-packet cap_net_raw=ep
 /usr/local/bin/blackbox_exporter cap_net_raw=ep
@@ -601,9 +624,12 @@ Match: getenforce, setenforce, setsebool, getsebool, sestatus
 Instead of: SELINUX=disabled, setenforce 0 as the fix
 Safety: getenforce is read-only · setenforce changes state for the whole host until reboot (0 = nothing is blocked) · setsebool changes a policy switch, permanently with `-P` · needs root
 
-**In one line:** on RHEL-family hosts SELinux checks every access a second time, by labels; `getenforce` says whether it enforces, `setenforce 0` is a one-minute test of whether SELinux is the cause, and `setsebool` flips one of the policy's built-in switches (booleans).
+**In one line:** on RHEL-family hosts (Rocky, Fedora) SELinux checks every access a second time, by labels; `getenforce` says whether it enforces, `sudo setenforce 0` is a one-minute test of whether SELinux is the cause, and `setsebool` flips one of the policy's built-in switches (booleans).
 
-**Read the command:** `setsebool -P httpd_can_network_connect on`
+**Start with:** `getenforce`
+One word: `Enforcing` (blocks and logs), `Permissive` (logs only) or `Disabled`. Ubuntu and Debian do not install the SELinux tools and Alpine has none: there this card does not apply.
+
+**Read the command:** `sudo setsebool -P httpd_can_network_connect on`
 
 | Part | Meaning |
 |---|---|
@@ -612,7 +638,7 @@ Safety: getenforce is read-only · setenforce changes state for the whole host u
 | `httpd_can_network_connect` | let web servers (Apache and nginx run as type `httpd_t`) open TCP connections to any port, e.g. an upstream on 8080 |
 | `on` | the new value (`1` works too; `off` or `0` reverts) |
 | `getenforce` | `Enforcing` (blocks and logs), `Permissive` (logs only) or `Disabled` |
-| `setenforce 0` / `1` | permissive / enforcing for the whole host, until reboot |
+| `sudo setenforce 0` / `1` | permissive / enforcing for the whole host, until reboot |
 | `getsebool -a | grep httpd` | the booleans that exist, and their state |
 
 **What the output tells you:**
@@ -626,24 +652,27 @@ $ getsebool httpd_can_network_connect
 httpd_can_network_connect --> off
 ```
 
-nginx (`httpd_t`) was denied `name_connect` to port 8080, and the boolean made for exactly that is off: one `setsebool -P` fixes it and leaves the rest of SELinux enforcing.
+nginx (`httpd_t`) was denied `name_connect` to port 8080, and the boolean made for exactly that is off: one persistent boolean (`-P`) fixes it and leaves the rest of SELinux enforcing.
 
-**Why it is effective:** the permissive test (`setenforce 0`, retry, `setenforce 1`) proves or rules out SELinux in a minute, and a boolean is the supported, minimal fix for a whole class of denials.
+**Why it is effective:** the permissive test (`sudo setenforce 0`, retry, `sudo setenforce 1`) proves or rules out SELinux in a minute, and a boolean is the supported, minimal fix for a whole class of denials.
 
 **Compared with `SELINUX=disabled`:** it makes the app work by removing the protection from every service, and switching SELinux back on later needs a full relabel at boot.
 
-**Trap:** `setenforce 0` is host-wide and lasts until reboot, so it is easy to forget. `setsebool` without `-P` is lost at the next reboot: the app breaks again after patching. `setenforce` cannot leave `Disabled`; that takes the config file and a reboot.
+**Trap:** permissive mode (`sudo setenforce 0`) is host-wide and lasts until reboot, so it is easy to forget. `setsebool` without `-P` is lost at the next reboot: the app breaks again after patching. `setenforce` cannot leave `Disabled`; that takes the config file and a reboot.
 
-**Next step:** denial on a file (`tcontext` such as `user_home_t`) → `semanage fcontext` and `restorecon`. `name_bind` on a port → `semanage port -a`. `name_connect` → a boolean, as here. No AVC at all → not SELinux: `namei -l`, `getfacl`. Related: `sestatus` adds the loaded policy and the mode set in the config file; `getsebool -a` lists every boolean.
+**Next step:** denial on a file (`tcontext` such as `user_home_t`) → `sudo semanage fcontext` and `restorecon`. `name_bind` on a port → `sudo semanage port -a`. `name_connect` → a boolean, as here. No AVC at all → not SELinux: `namei -l`, `getfacl`. Related: `sestatus` adds the loaded policy and the mode set in the config file; `getsebool -a` lists every boolean.
 
 ### semanage / restorecon — give files and ports the SELinux label a service needs
 Match: semanage, restorecon, chcon
 Instead of: chcon, audit2allow -M on every denial, setenforce 0
-Safety: `semanage … -l` only reads · changes state: `fcontext -a` and `port -a` add permanent rules to the local policy; `restorecon` relabels files on disk · needs root
+Safety: `-l` only reads · changes state: `fcontext -a` and `port -a` add permanent rules to the local policy; `restorecon` relabels files on disk · needs root
 
-**In one line:** SELinux decides by labels: `semanage fcontext` records which label files under a path should carry, `restorecon` applies the recorded labels to the files that exist, and `semanage port` lists or adds the port labels that say which service may use which port.
+**In one line:** SELinux decides by labels: semanage's `fcontext` records which label files under a path should carry, `restorecon` applies the recorded labels to the files that exist, and its `port` lists or adds the port labels that say which service may use which port.
 
-**Read the command:** `semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?" && restorecon -R /srv/www`
+**Start with:** `ls -Z /srv/www`
+Look first: each label ends in a type (`…_t`); web content needs `httpd_sys_content_t`, and a file that shows `user_home_t` is one nginx is refused.
+
+**Read the command:** `sudo semanage fcontext -a -t httpd_sys_content_t "/srv/www(/.*)?" && sudo restorecon -R /srv/www`
 
 | Part | Meaning |
 |---|---|
@@ -672,26 +701,26 @@ The file was moved with `mv` from a home directory and kept its `user_home_t` la
 
 **Compared with `chcon`:** chcon changes the label at once, but the next `restorecon` or full relabel quietly reverts it, because no rule records it. **Compared with `audit2allow -M`:** it writes policy that allows whatever was denied, often far more than needed.
 
-**Trap:** `semanage fcontext -a` alone changes no file: run `restorecon`. `mv` keeps a file's label, `cp` gives it the destination's. Container bind mounts on SELinux hosts are relabelled with `:Z` or `:z` on the volume instead.
+**Trap:** the `fcontext -a` rule alone changes no file: run `restorecon`. `mv` keeps a file's label, `cp` gives it the destination's. Container bind mounts on SELinux hosts are relabelled with `:Z` or `:z` on the volume instead.
 
-**Next step:** relabelled but still denied → `ausearch -m AVC -ts recent` again: maybe a boolean (`setsebool`). Labels keep reverting → the rule is missing (`semanage fcontext -l | grep /srv/www`). Unsure which type → copy it from a working path: `ls -Z /var/www/html`. Related: `chcon -t TYPE FILE` (compared above) is for tests only.
+**Next step:** relabelled but still denied → `sudo ausearch -m AVC -ts recent` again: maybe a boolean (`setsebool`). Labels keep reverting → the rule is missing (`sudo semanage fcontext -l | grep /srv/www`). Unsure which type → copy it from a working path: `ls -Z /var/www/html`. Related: `chcon -t TYPE FILE` (compared above) is for tests only.
 
 ### aa-status — is AppArmor confining this program, and in which mode?
 Match: aa-status, aa-complain
 Instead of: —
-Safety: read-only · run it with sudo for the full list
+Safety: read-only · needs root (a normal user is told it lacks the privilege)
 
 **In one line:** AppArmor is Ubuntu's mandatory access control: per-program profiles list the paths and capabilities a program may use, whatever the file modes say; `aa-status` shows which profiles are loaded, in which mode, and which running processes they confine.
 
-**Read the command:** `aa-status`
+**Read the command:** `sudo aa-status`
 
 | Part | Meaning |
 |---|---|
 | `aa-status` | loaded profiles by mode, then the confined processes with their PIDs |
 | enforce mode | violations are blocked and logged |
 | complain mode | violations are only logged: for testing a profile |
-| `aa-complain /etc/apparmor.d/usr.sbin.nginx` | **changes state**: switch one profile to complain mode to test whether it is the cause |
-| `journalctl -k | grep 'apparmor="DENIED"'` | the denials, with profile, operation and path |
+| `sudo aa-complain /etc/apparmor.d/usr.sbin.nginx` | **changes state**: switch one profile to complain mode to test whether it is the cause |
+| `sudo journalctl -k | grep 'apparmor="DENIED"'` | the denials, with profile, operation and path |
 
 **What the output tells you:**
 
@@ -713,7 +742,7 @@ mysqld runs confined in enforce mode. If its data directory moves to `/data/mysq
 
 **Trap:** profiles work on paths: a moved data directory is checked against its new path, even behind a symlink from the old one (AppArmor resolves symlinks). Add rules in the local override (`/etc/apparmor.d/local/usr.sbin.mysqld`) rather than the packaged profile, then reload it. Containers run under `docker-default`, snaps under their own profiles. Disabling AppArmor host-wide is never the fix.
 
-**Next step:** denial found → allow the path in the local file, then `sudo apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld`. No denial → not AppArmor: `namei -l`, `getfacl`. RHEL host → `getenforce`. Related: `aa-complain PROFILE` (apparmor-utils) makes a profile log instead of block; `aa-enforce PROFILE` switches it back.
+**Next step:** denial found → allow the path in the local file, then `sudo apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld`. No denial → not AppArmor: `namei -l`, `getfacl`. RHEL host → `getenforce`. Related: `sudo aa-complain PROFILE` (apparmor-utils) makes a profile log instead of block; `sudo aa-enforce PROFILE` switches it back.
 
 ### ssh — log in, run a command or tunnel, and see exactly where a login fails
 Match: ssh
@@ -722,11 +751,14 @@ Safety: read-only for `-v`, `-G` and `true` tests · remote commands run with th
 
 **In one line:** `ssh` opens an encrypted session to log in, run a command or carry traffic (jump hosts, tunnels); `-v` narrates each phase, from TCP connect to the key the server accepted or refused.
 
-**Read the command:** `ssh -vvv -o BatchMode=yes deploy@192.0.2.20 true`
+**Start with:** `ssh deploy@192.0.2.20`
+A shell prompt from the server means the login works (`exit` leaves). On an error, run it again as `ssh -v deploy@192.0.2.20` and read the `debug1:` lines as below.
+
+**Read the command:** `ssh -v -o BatchMode=yes deploy@192.0.2.20 true`
 
 | Part | Meaning |
 |---|---|
-| `-vvv` | debug level 3 (`-v` often suffices): every phase, each key offered, the reply |
+| `-v` | debug: every phase, each key offered, the reply (`-vv` and `-vvv` add detail you rarely need) |
 | `-o BatchMode=yes` | never prompt (password, passphrase, new host key): fail at once, like cron or CI; `-o ConnectTimeout=5` also caps the connect |
 | `deploy@192.0.2.20 true` | user, host, and a remote command that does nothing: exit 0 = login works |
 | `-i KEY -o IdentitiesOnly=yes` | offer only this key, not every agent key (`Too many authentication failures`) |
@@ -750,24 +782,27 @@ TCP works, the host key is trusted, the key goes out, and no `Server accepts key
 
 **Compared with `ping host` / `telnet host 22`:** they only prove the host or port answers (`nc -zv -w 3 HOST 22` does that better), not users or keys.
 
-**Trap:** the client never learns **why** a key was refused (not in authorized_keys, bad modes on the server's `~/.ssh`, `AllowGroups`, an expired account); only the server log says (`journalctl -u ssh`; `sshd` on RHEL). A host key changed without a rebuild: stop. `StrictHostKeyChecking=accept-new` trusts new hosts but refuses changed keys; `=no` accepts anything.
+**Trap:** the client never learns **why** a key was refused (not in authorized_keys, bad modes on the server's `~/.ssh`, `AllowGroups`, an expired account); only the server log says (`sudo journalctl -u ssh -u sshd`: the unit is `ssh` on Ubuntu and Debian, `sshd` on Rocky and Fedora; Alpine has no journal, sshd logs to `/var/log/messages`). A host key changed without a rebuild: stop. `StrictHostKeyChecking=accept-new` trusts new hosts but refuses changed keys; `=no` accepts anything.
 
-**Next step:** timeout or refused → firewall, `ss -ltnp` on the server. Key refused → server log, `namei -l` on authorized_keys, `sshd -T`. Wrong key → `ssh-add -l`. Expected host-key change → `ssh-keygen -R HOST`. Slow → where `-vvv` pauses.
+**Next step:** timeout or refused → firewall, `sudo ss -ltnp` on the server. Key refused → server log, `namei -l` on authorized_keys, `sudo sshd -T`. Wrong key → `ssh-add -l`. Expected host-key change → `ssh-keygen -R HOST`. Slow → where `ssh -vvv` pauses.
 
 ### sshd -t / -T — is the server config valid, and which values are really in force?
 Match: sshd
 Instead of: cat /etc/ssh/sshd_config, systemctl restart ssh to find out
 Safety: read-only · starts no server and leaves the running one alone · needs root (it reads the host keys)
 
-**In one line:** `sshd -t` parses the whole server configuration, main file and every `Include`, and prints nothing if it is valid; `sshd -T` prints the **effective** value of every setting after includes, defaults and the first-value-wins rule, i.e. what sshd will enforce.
+**In one line:** `sudo sshd -t` parses the whole server configuration, main file and every `Include`, and prints nothing if it is valid; `sudo sshd -T` prints the **effective** value of every setting after includes, defaults and the first-value-wins rule, i.e. what sshd will enforce.
 
-**Read the command:** `sshd -T | grep -iE "permitroot|passwordauth|pubkey|allowusers|port"`
+**Start with:** `sudo sshd -t`
+No output means the configuration is valid; otherwise it names the file, the line and the problem (below). Always run it before a reload.
+
+**Read the command:** `sudo sshd -T | grep -iE 'permitrootlogin|passwordauthentication'`
 
 | Part | Meaning |
 |---|---|
 | `sshd` | the server binary, run here as a one-shot checker |
 | `-T` | extended test: validate, then print every setting as `keyword value`, keywords in lower case |
-| `| grep -iE "permitroot|passwordauth|…"` | keep the settings you care about |
+| `| grep -iE 'permitrootlogin|passwordauthentication'` | keep the settings you care about (`-i` any case, `-E` so `|` means "or") |
 | `-t` | test only: silent with exit status 0 if valid, otherwise the file, line and problem |
 | `-C user=deploy,addr=198.51.100.7` | with `-T`: apply the `Match` blocks for this connection (also `host=`, `laddr=`, `lport=`) |
 | `-f FILE` | check a candidate config file instead of `/etc/ssh/sshd_config` |
@@ -778,22 +813,20 @@ Safety: read-only · starts no server and leaves the running one alone · needs 
 $ sudo sshd -t
 /etc/ssh/sshd_config.d/10-hardening.conf: line 3: Bad configuration option: PasswordAuthentification
 /etc/ssh/sshd_config.d/10-hardening.conf: terminating, 1 bad configuration options
-$ sudo sshd -T | grep -iE "permitroot|passwordauth|pubkey|allowusers|port"
-port 22
+$ sudo sshd -T | grep -iE 'permitrootlogin|passwordauthentication'
 permitrootlogin without-password
-pubkeyauthentication yes
 passwordauthentication yes
 ```
 
-`-t` names the file and line to fix. In `-T`, `passwordauthentication yes` although your file says `no` means another file was read first: Ubuntu's sshd_config begins with `Include /etc/ssh/sshd_config.d/*.conf`, files are read in name order, and for most keywords the **first** value wins, so `50-cloud-init.conf` beats `99-hardening.conf`. No `allowusers` line means anyone may log in; `without-password` is the old name of `prohibit-password`.
+`-t` names the file and line to fix. In `-T`, `passwordauthentication yes` although your file says `no` means another file was read first: Ubuntu's sshd_config begins with `Include /etc/ssh/sshd_config.d/*.conf`, files are read in name order, and for most keywords the **first** value wins, so `50-cloud-init.conf` beats `99-hardening.conf`. `without-password` is the old name of `prohibit-password`. Add `allowusers` to the pattern: no such line means anyone may log in.
 
 **Why it is effective:** includes, first-value-wins, built-in defaults and `Match` blocks combine, so the effective config cannot be read from the files. `-T` computes it, and `-t` keeps a typo from reaching a reload.
 
 **Compared with `cat /etc/ssh/sshd_config`:** it shows what one file says, enough to spot a typo, not which value wins. Restarting to find out risks an sshd that does not come back.
 
-**Trap:** without `-C`, `-T` ignores `Match` blocks. `-t` checks syntax, not safety: an `AllowGroups` line that excludes you passes. On Ubuntu 22.10 and later, systemd's ssh.socket holds port 22; on 24.04 a new `Port` takes `systemctl daemon-reload` and a restart of `ssh.socket`, so `-T` can say `port 2222` while systemd still listens on 22.
+**Trap:** without `-C`, `-T` ignores `Match` blocks. `-t` checks syntax, not safety: an `AllowGroups` line that excludes you passes. On Ubuntu 22.10 and later, systemd's ssh.socket holds port 22; on 24.04 a new `Port` takes `sudo systemctl daemon-reload` and a restart of `ssh.socket`, so `-T` can say `port 2222` while systemd still listens on 22.
 
-**Next step:** valid → `systemctl reload ssh`, then test a **new** login from a second terminal before closing the first. Value not what you wrote → `grep -rn KEYWORD /etc/ssh/sshd_config.d/ /etc/ssh/sshd_config`, and name your drop-in so it sorts first (`10-…`).
+**Next step:** valid → `sudo systemctl reload ssh` (`sshd` on Rocky and Fedora), then test a **new** login from a second terminal before closing the first. Value not what you wrote → `sudo grep -rn KEYWORD /etc/ssh/sshd_config.d/ /etc/ssh/sshd_config`, and name your drop-in so it sorts first (`10-…`).
 
 ### ssh-keygen — make a key, check a fingerprint, fix known_hosts, sign certificates
 Match: ssh-keygen
@@ -802,13 +835,13 @@ Safety: read-only for `-l`, `-L` and `-F` · changes state: generating writes ke
 
 **In one line:** one tool for the key life cycle: create key pairs, print the fingerprints that logs show, find or remove hosts in `known_hosts`, and sign short-lived certificates with an SSH CA.
 
-**Read the command:** `ssh-keygen -t ed25519 -C "ops@laptop" -f ~/.ssh/id_ed25519`
+**Read the command:** `ssh-keygen -t ed25519`
 
 | Part | Meaning |
 |---|---|
-| `-t ed25519` | key type Ed25519: short, fast, accepted by every current server |
-| `-C "ops@laptop"` | a comment in the public key: whose key, which machine |
-| `-f ~/.ssh/id_ed25519` | the private key file; the public half goes to `id_ed25519.pub` |
+| `-t ed25519` | key type Ed25519: short, fast, accepted by every current server; it then asks where to save (Enter takes `~/.ssh/id_ed25519`) and for a passphrase. Name the type: before OpenSSH 9.5 (Debian 12, Rocky 9) plain `ssh-keygen` makes RSA |
+| `-C "ops@laptop"` | the comment in the public key (default `user@host`): whose key, which machine |
+| `-f ~/.ssh/id_ed25519` | the file, without the question (this is the default); the public half goes to `id_ed25519.pub` |
 | `-a 100` / `-N ''` | 100 KDF rounds protect the passphrase (slower brute force of a stolen file) / empty passphrase, for an unattended job's key |
 | `-lf FILE` | fingerprint of a key file (a private key too, or every key in authorized_keys) |
 | `-F HOST` / `-R HOST` | find / remove HOST's lines in known_hosts, hashed names included |
@@ -920,13 +953,13 @@ Safety: changes state: writes files on the target and overwrites existing ones w
 
 **In one line:** `scp` copies files and directories between hosts over an SSH connection, with the same keys, ports and `~/.ssh/config` aliases; `sftp` opens an interactive file session over the same transport.
 
-**Read the command:** `scp -P 2222 file user@host:/path/`
+**Read the command:** `scp report.txt deploy@192.0.2.20:/tmp/`
 
 | Part | Meaning |
 |---|---|
-| `-P 2222` | the server's SSH port: **capital** P (ssh uses `-p`; in scp, lower-case `-p` preserves times and modes) |
-| `file` | the local source; several files and globs are allowed |
-| `user@host:/path/` | the remote target: the colon makes it remote; a path without a leading `/` starts in the user's home |
+| `report.txt` | the local source; several files and globs are allowed |
+| `deploy@192.0.2.20:/tmp/` | the remote target: the colon makes it remote; a path without a leading `/` starts in the user's home |
+| `-P 2222` | only when sshd listens on another port than 22: **capital** P (ssh uses `-p`; in scp, lower-case `-p` preserves times and modes) |
 | `-r` | copy directories recursively |
 | `-v` | the same debug output as `ssh -v` (authentication, cipher) |
 | `HOST:/tmp/incident.pcap .` | the other direction: a remote file into the current directory |
@@ -957,27 +990,29 @@ Safety: read-only · lastb needs root
 
 **In one line:** `last` reads the login history in `/var/log/wtmp` (sessions with times and source address, every boot and clean shutdown), `lastb` the failed logins in `/var/log/btmp`, and `lastlog` the latest login per account.
 
-**Read the command:** `last -x reboot shutdown`
+**Read the command:** `last -n 10`
 
 | Part | Meaning |
 |---|---|
-| `last` | sessions, newest first: user, terminal, source, login and logout time, duration |
-| `-x` | include system entries: shutdowns and run-level changes |
-| `reboot shutdown` | show only these pseudo-users: every boot and every clean shutdown |
-| `-n 20` (or `-20`) / `-i` | only the newest 20 lines / source IP addresses instead of host names |
-| `lastb` | failed login attempts, unknown user names included (root only) |
-| `lastlog` | each account's latest login, or `**Never logged in**` |
+| `last` | sessions, newest first: user, terminal, source, login and logout time, duration; each boot as a `reboot` line |
+| `-n 10` (or `-10`) | only the newest 10 lines |
+| `-x reboot shutdown` | add system entries (`-x`), then keep only these pseudo-users: every boot and every clean shutdown |
+| `-i` | source IP addresses instead of host names |
+| `sudo lastb` | failed login attempts, unknown user names included (root only) |
+| `lastlog` | each account's latest login, or `**Never logged in**` (Fedora 45 has none) |
 
 **What the output tells you:**
 
 ```
+$ last -n 4
+deploy   pts/0        198.51.100.7     Sat Oct  4 09:12   still logged in
+reboot   system boot  6.8.0-85-generic Sat Oct  4 04:00   still running
+reboot   system boot  6.8.0-79-generic Mon Sep 22 13:12 - 04:00 (11+14:48)
+ops      pts/1        10.0.1.5         Mon Sep 22 08:15 - crash  (04:57)
 $ last -x reboot shutdown | head -3
 reboot   system boot  6.8.0-85-generic Sat Oct  4 04:00   still running
 shutdown system down  6.8.0-79-generic Sat Oct  4 04:00 - 04:00  (00:00)
 reboot   system boot  6.8.0-79-generic Mon Sep 22 13:12 - 04:00 (11+14:48)
-$ last -i -n 2
-deploy   pts/0        198.51.100.7     Sat Oct  4 09:12   still logged in
-ops      pts/1        10.0.1.5         Mon Sep 22 08:15 - crash  (04:57)
 ```
 
 The newest boot follows a clean shutdown and runs a new kernel: an unattended-upgrades reboot. A `reboot` line with no `shutdown` line directly below it (newest first), or a session ending in `crash`, means the host went down uncleanly (power, panic, hard reset), as on Sep 22.
@@ -986,9 +1021,9 @@ The newest boot follows a clean shutdown and runs a new kernel: an unattended-up
 
 **Compared with `uptime`:** uptime gives only the age of the current boot. **Compared with grepping auth.log:** it has every attempt and key fingerprint, but is long and rotates; last is the summary.
 
-**Trap:** only sessions that got a terminal are recorded: `ssh host command`, scp, sftp, git over SSH and Ansible leave no `last` line, so check `journalctl -u ssh` (`Accepted publickey for …`). wtmp rotates: the closing `wtmp begins …` line shows how far back it goes (`last -f /var/log/wtmp.1` for older). Root can edit these files, so an empty history on a suspicious box is itself a finding.
+**Trap:** only sessions that got a terminal are recorded: `ssh host command`, scp, sftp, git over SSH and Ansible leave no `last` line, so check `sudo journalctl -u ssh -u sshd` (`Accepted publickey for …`). wtmp rotates: the closing `wtmp begins …` line shows how far back it goes (`last -f /var/log/wtmp.1` for older). Root can edit these files, so an empty history on a suspicious box is itself a finding. Alpine: BusyBox `last` takes no options at all; use plain `last` (`last | head` for the newest).
 
-**Next step:** unclean reboot → `journalctl -b -1 -e` (the end of the previous boot). Unknown address or user → `journalctl -u ssh --since …`, then `ausearch`. Many `lastb` entries from one address → fail2ban or the firewall.
+**Next step:** unclean reboot → `sudo journalctl -b -1 -e` (the end of the previous boot). Unknown address or user → `sudo journalctl -u ssh -u sshd --since …`, then `ausearch`. Many `lastb` entries from one address → fail2ban or the firewall.
 
 ### w / who — who is logged in right now, from where, doing what?
 Match: w, who
@@ -1025,26 +1060,29 @@ deploy   pts/1    10.0.1.5         10:02   10:00   0.02s  0.02s -bash
 
 **Trap:** like `last`, w and who list only sessions with a terminal: `ssh host command`, scp, sftp, `ssh -N` tunnels and `docker exec` shells are invisible, so "nobody is logged in" is not proof. A large `IDLE` can still be a tmux session someone is about to use.
 
-**Next step:** every SSH connection, terminal or not → `ss -tnp state established '( sport = :22 )'`. Details or ending a session → `loginctl list-sessions`, `loginctl terminate-session ID`. History → `last -i`.
+**Next step:** every SSH connection, terminal or not → `sudo ss -tnp state established '( sport = :22 )'`. Details or ending a session → `loginctl list-sessions`, `sudo loginctl terminate-session ID`. History → `last -i`.
 
 ### auditctl / augenrules — record every change to a file, with the human behind it
 Match: auditctl, augenrules
 Instead of: inotifywait, comparing file timestamps
-Safety: changes state: `-w` adds and `-W` removes a rule in the running kernel; `augenrules --load` replaces all loaded rules with those in /etc/audit/rules.d · `-l` and `-s` only read · needs root
+Safety: changes state: `-w` adds and `-W` removes a rule in the running kernel; `sudo augenrules --load` replaces all loaded rules with those in /etc/audit/rules.d · `-l` and `-s` only read · needs root
 
-**In one line:** `auditctl` controls the kernel's audit system: a watch rule makes it record every access of a chosen kind to a file or directory, with the login user behind it; `augenrules --load` loads the permanent rule files.
+**In one line:** `auditctl` controls the kernel's audit system: a watch rule makes it record every access of a chosen kind to a file or directory, with the login user behind it; `sudo augenrules --load` loads the permanent rule files.
 
-**Read the command:** `auditctl -w /etc/passwd -p wa -k passwd_watch`
+**Start with:** `sudo auditctl -l`
+The rules loaded now, one per line, written as you would type them (output below); if it lists none, nothing is being recorded yet.
+
+**Read the command:** `sudo auditctl -w /etc/passwd -p wa -k passwd_watch`
 
 | Part | Meaning |
 |---|---|
 | `-w /etc/passwd` | watch this path (a directory watch covers everything below it) |
 | `-p wa` | record writes (`w`) and attribute changes (`a`: mode, owner); also `r` read and `x` execute |
-| `-k passwd_watch` | a key (label) to find the events later: `ausearch -k passwd_watch` |
+| `-k passwd_watch` | a key (label) to find the events later: `sudo ausearch -k passwd_watch` |
 | `-W …` | the same rule with capital W: remove that watch |
 | `-l` | list the rules loaded now |
 | `-s` | status: `enabled`, `lost` events, `backlog` |
-| `augenrules --load` | merge `/etc/audit/rules.d/*.rules` into audit.rules and load them: rules that survive reboot |
+| `sudo augenrules --load` | merge `/etc/audit/rules.d/*.rules` into audit.rules and load them: rules that survive reboot |
 
 **What the output tells you:**
 
@@ -1067,9 +1105,9 @@ backlog 0
 
 **Compared with `inotifywait`:** inotify reports live that a file changed while you watch; it records neither who nor which program, and keeps no history.
 
-**Trap:** auditctl rules live only in the running kernel: a reboot or the next `augenrules --load` drops them, so permanent rules belong in `/etc/audit/rules.d/`. A watch whose directory does not exist fails to load. In immutable mode (`-e 2`) nothing can change until reboot. Watches on busy paths fill `/var/log/audit` fast.
+**Trap:** auditctl rules live only in the running kernel: a reboot or the next `sudo augenrules --load` drops them, so permanent rules belong in `/etc/audit/rules.d/`. A watch whose directory does not exist fails to load. In immutable mode (`-e 2`) nothing can change until reboot. Watches on busy paths fill `/var/log/audit` fast.
 
-**Next step:** read the events → `ausearch -k KEY -i`; counts per key → `aureport -k --summary`. Rules missing after reboot → `augenrules --check`, `systemctl status auditd`. `lost` rising → fewer or narrower rules.
+**Next step:** read the events → `sudo ausearch -k KEY -i`; counts per key → `sudo aureport -k --summary`. Rules missing after reboot → `sudo augenrules --check`, `systemctl status auditd`. `lost` rising → fewer or narrower rules.
 
 ### ausearch / aureport — read the audit log: who did it, and what did SELinux deny?
 Match: ausearch, aureport, audit2why, sealert
@@ -1078,7 +1116,10 @@ Safety: read-only · needs root (the audit log is root-only)
 
 **In one line:** `ausearch` finds audit events by key, type, file, user or time and keeps each event's records together; `aureport` turns the same log into summaries (logins, authentications, events per key).
 
-**Read the command:** `ausearch -k sudoers -i --start today`
+**Start with:** `sudo ausearch -k sudoers`
+The events recorded under that key, as raw `type=` records; the Read line's `-i` makes them readable. No events means no rule with this key fired, or none exists.
+
+**Read the command:** `sudo ausearch -k sudoers -i --start today`
 
 | Part | Meaning |
 |---|---|
@@ -1087,9 +1128,9 @@ Safety: read-only · needs root (the audit log is root-only)
 | `--start today` | from midnight (`-ts` is the short form); also `recent` = the last 10 minutes, `this-week`, or a date |
 | `-m AVC,USER_AVC -ts recent` | by record type: SELinux denials of the last 10 minutes |
 | `-f /etc/passwd` | events about this file (only if a rule recorded them) |
-| `aureport --summary` | an overview: logins, failed authentications, events by type |
-| `aureport -au` | authentication attempts: who, from where, success or failure |
-| `aureport -k --summary` | events per key: which rule fires, and which never does |
+| `sudo aureport --summary` | an overview: logins, failed authentications, events by type |
+| `sudo aureport -au` | authentication attempts: who, from where, success or failure |
+| `sudo aureport -k --summary` | events per key: which rule fires, and which never does |
 
 **What the output tells you:**
 
@@ -1107,24 +1148,24 @@ The three records share the serial `:812`, so they are one event. `auid=ops` is 
 
 **Trap:** ausearch finds only what a rule recorded: `<no matches>` can mean "no rule", not "nothing happened". `auid=unset` (4294967295) is a daemon started at boot, not a person. `-ts recent` covers only 10 minutes: older denials need `-ts today`. The log rotates by size (`/etc/audit/auditd.conf`).
 
-**Next step:** an AVC denial → the SELinux cards (label, port or boolean). A person changed a file → `last` and `journalctl -u ssh` for their session. A key never fires → `auditctl -l` (is the rule loaded?), `aureport -k --summary`. Related: `audit2why < /var/log/audit/audit.log` says why each denial happened (wrong label, boolean off), and `sealert -a /var/log/audit/audit.log` (setroubleshoot-server) prints advice per denial; check a suggested fix before applying it.
+**Next step:** an AVC denial → the SELinux cards (label, port or boolean). A person changed a file → `last` and `sudo journalctl -u ssh -u sshd` for their session. A key never fires → `sudo auditctl -l` (is the rule loaded?), `sudo aureport -k --summary`. Related: `sudo audit2why -a` reads the audit log and says why each denial happened (wrong label, boolean off), and `sudo sealert -a /var/log/audit/audit.log` (setroubleshoot-server) prints advice per denial; check a suggested fix before applying it.
 
 ### lynis — how hardened is this host, and what should I fix first?
 Match: lynis
 Instead of: —
 Safety: read-only audit: runs a few hundred local checks and writes /var/log/lynis.log and /var/log/lynis-report.dat · run it with sudo for complete results
 
-**In one line:** `lynis audit system` checks the host (SSH, PAM, kernel settings, packages, file permissions, logging, firewall…) and prints warnings, suggestions with test IDs, and a hardening index from 0 to 100 you can track over time.
+**In one line:** `sudo lynis audit system` checks the host (SSH, PAM, kernel settings, packages, file permissions, logging, firewall…) and prints warnings, suggestions with test IDs, and a hardening index from 0 to 100 you can track over time.
 
-**Read the command:** `lynis audit system --quick 2>/dev/null`
+**Read the command:** `sudo lynis audit system`
 
 | Part | Meaning |
 |---|---|
 | `audit system` | audit this host (`audit dockerfile FILE` checks a Dockerfile instead) |
-| `--quick` | do not pause between sections: non-interactive |
-| `2>/dev/null` | hide error noise from the terminal |
+| `--quick` | no pause between sections: the default since Lynis 3.0, so not needed (`--wait` asks for the pauses) |
+| `2>/dev/null` | hides error messages: leave it off, a failing check is what you want to see |
 | `/var/log/lynis-report.dat` | machine-readable results: `hardening_index=`, `warning[]=`, `suggestion[]=` |
-| `lynis show details SSH-7408` | explain one test and what it found |
+| `sudo lynis show details SSH-7408` | explain one test and what it found |
 | `skip-test=` in `/etc/lynis/custom.prf` | a documented exception: accept a finding on purpose |
 
 **What the output tells you:**
@@ -1147,4 +1188,4 @@ Warnings come first (here: unpatched packages). Each suggestion names the settin
 
 **Trap:** suggestions are not orders: `AllowTcpForwarding no` breaks SSH tunnels and editor remote sessions, and switching off IP forwarding (a common benchmark item) cuts every Docker container off the network. Lynis is not a CIS benchmark: use Ubuntu's `usg` or OpenSCAP for formal compliance. Without root many tests are skipped.
 
-**Next step:** warnings → patch (`apt list --upgradable`), then rerun. Each suggestion → the matching card (`sshd -T`, `sysctl`, `auditctl`), changed on a test VM first. Track `hardening_index` per host after every change.
+**Next step:** warnings → patch (`apt list --upgradable`), then rerun. Each suggestion → the matching card (`sudo sshd -T`, `sysctl`, `auditctl`), changed on a test VM first. Track `hardening_index` per host after every change.

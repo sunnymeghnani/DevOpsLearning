@@ -31,7 +31,8 @@ import test_first_user as FU  # noqa: E402
 cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
-GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md"]
+GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
+                             "users-permissions-ssh.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -76,6 +77,9 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "lines of the card say sudo",
     ("firewall-and-intrusion.md", "iptables-legacy tables present"): "the warning text iptables-nft prints, "
         "quoted in the Compared-with line; not a command",
+    ("firewall-and-intrusion.md", "semanage port"): "the firewall-cmd Next step points at SELinux's port labels as "
+        "the cause of a failed bind; not runnable as written (no -l or -a); the runnable lines, with sudo, are on the "
+        "semanage card in users-permissions-ssh.md (semanage became a root head in batch 5)",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -85,6 +89,13 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("network.md", "ss"): "A F17: ss is the package iproute2-ss",
     ("network.md", "nc"): "A F18: BusyBox nc prints 'open', and nothing for a closed port",
     ("dns-web-tls.md", "curl"): "A F5: no curl on Alpine (doas apk add curl)",
+    ("users-permissions-ssh.md", "last / lastb / lastlog"): "A F51 and facts.md: BusyBox last takes no options at "
+                                                             "all; use plain last",
+    ("users-permissions-ssh.md", "ssh"): "A F41: Alpine has no journal; sshd logs to /var/log/messages",
+    ("users-permissions-ssh.md", "getfacl / setfacl"): "A F45: acl is a package on Alpine too (doas apk add acl)",
+    ("users-permissions-ssh.md", "getenforce / setenforce / setsebool"): "A F46: no SELinux tools on Alpine",
+    ("users-permissions-ssh.md", "useradd / adduser"): "availability.tsv (no finding): useradd is the package shadow "
+                                                        "on Alpine; BusyBox has adduser only",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}
@@ -131,6 +142,12 @@ ROOT_HEADS: dict[str, str] = {
     # certbot's config, work and log dirs are root's; rndc reads the root-only control key; the rest rewrite /etc
     **dict.fromkeys(("certbot", "rndc", "update-ca-certificates", "update-ca-trust", "a2enmod", "a2dismod",
                      "a2ensite", "a2dissite", "a2enconf", "a2disconf"), "web and TLS"),
+    # they write the account files, the kernel's audit and SELinux/AppArmor state, or read root-only logs and
+    # caches; runuser refuses any caller but root. User-dependent (by hand): chage -l, passwd -S/USER, faillock,
+    # gpasswd (a group admin may), restorecon and chcon (on your own files), loginctl terminate-*.
+    **dict.fromkeys(("adduser", "groupadd", "runuser", "sss_cache"), "accounts"),
+    **dict.fromkeys(("auditctl", "augenrules", "aureport", "setenforce", "semanage", "aa-complain", "aa-enforce",
+                     "apparmor_parser"), "audit and MAC"),
 }
 ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.")    # iptables-save, iptables-legacy, ip6tables -S, fsck.ext4
 APT_CHANGING = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "autoremove", "autopurge",
@@ -1005,7 +1022,15 @@ class Reader(unittest.TestCase):
                    "nft list ruleset", "firewall-cmd --list-all", "firewall-cmd --state",
                    "fail2ban-client status sshd", "cscli decisions list", "certbot certificates",
                    "certbot renew --dry-run", "rndc reload", "update-ca-certificates", "update-ca-trust",
-                   "a2ensite 000-catchall", "a2dismod mpm_prefork && a2enmod mpm_event")
+                   "a2ensite 000-catchall", "a2dismod mpm_prefork && a2enmod mpm_event",
+                   "useradd --system --shell /usr/sbin/nologin demo", "adduser --disabled-password deploy",
+                   "usermod -aG docker deploy", "groupadd -f sshusers", "visudo -cf /etc/sudoers.d/deploy",
+                   "runuser -u postgres -- whoami", "sss_cache -E", "lastb", "aa-status",
+                   "aa-complain /etc/apparmor.d/usr.sbin.nginx", "aa-enforce PROFILE",
+                   "apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld", "setcap cap_net_raw+ep /usr/local/bin/x",
+                   "setsebool -P httpd_can_network_connect on", "setenforce 0", "semanage port -l",
+                   "auditctl -l", "augenrules --load", "aureport -au", "ausearch -k sudoers", "lynis audit system",
+                   "sshd -t")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1017,7 +1042,13 @@ class Reader(unittest.TestCase):
                  "sudo wg show wg0", "traceroute -n 203.0.113.10",
                  "sudo iptables-legacy -S 2>/dev/null | wc -l ; sudo iptables-nft -S 2>/dev/null | wc -l",
                  "ufw --help", "certbot --version", "firewall-cmd --version", "sudo firewall-cmd --list-all",
-                 "sudo cscli decisions list", "a2query -s", "dig app.example.com")
+                 "sudo cscli decisions list", "a2query -s", "dig app.example.com",
+                 "sudo runuser -u postgres -- whoami", "pkexec visudo -c", "getenforce", "getsebool -a",
+                 "getcap /usr/local/bin/blackbox_exporter", "id deploy", "getent group sudo docker", "last -n 10",
+                 "ssh -v deploy@192.0.2.20", "ls -Z /srv/www",
+                 # user-dependent, written by hand (Ruling 7): your own account or files need no root
+                 "chage -l deploy", "passwd -S deploy", "faillock --user deploy", "gpasswd -d ubuntu lxd",
+                 "restorecon -R /srv/www", "chown -R 999:999 /srv/shop/data")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
