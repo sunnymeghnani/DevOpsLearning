@@ -32,7 +32,8 @@ cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
 GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
-                             "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md"]
+                             "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
+                             "disk-and-storage.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -65,6 +66,10 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "plain `sudo gdb -p 1234` opens the interactive debugger and leaves every thread stopped until you type the "
         "right commands; -batch -ex \"thread apply all bt\" prints the stacks and detaches by itself, so it is the "
         "safest form for a beginner (audit B F61: keep the flags, add sudo)",
+    ("disk-and-storage.md", "fio"):
+        "each option is part of the one measurement: without --direct=1 fio times the page cache, without --rw, --bs "
+        "and --iodepth it is not the workload's pattern, --filename and --size keep it to a test file instead of a "
+        "device, and --runtime=30 --time_based bounds it; every option has its own row (audit B: fine, no plain form)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -102,6 +107,16 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "reading line and the table row say `sudo perf report`",
     ("processes-cpu-memory.md", "perf script"): "names the subcommand in the perf record card's In one line; the table "
         "row says `sudo perf script`",
+    ("disk-and-storage.md", "nvme list"): "names the subcommand in the nvme card's In one line and Why ('`nvme list` "
+        "maps each …', '… ties device names to serial numbers'); the card's Start line says `sudo nvme list`",
+    ("disk-and-storage.md", "nvme smart-log"): "names the subcommand in the nvme card's In one line; not runnable as "
+        "written (no device); the Read line and the smartctl Next step say `sudo nvme smart-log /dev/nvme0`",
+    ("disk-and-storage.md", "parted -s"): "names the scripted mode in the fdisk/parted card's In one line ('`parted -s` "
+        "and `sgdisk` change it from scripts'); not runnable as written (no disk); the table row has the sudo form",
+    ("disk-and-storage.md", "ceph -s"): "names the subcommand in the ceph card's In one line and output text ('In `ceph "
+        "-s`, …'); the runnable Start line is `sudo ceph status`, the same view",
+    ("disk-and-storage.md", "ceph osd df"): "names the subcommand in the ceph card's In one line; the Read line says "
+        "`sudo ceph osd df`",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -131,6 +146,15 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                    "BusyBox ps has no -p",
     ("processes-cpu-memory.md", "taskset / renice"): "facts.md (B F7): its Start line `ps -o … -p 1234` fails on "
                                                      "Alpine, BusyBox ps has no -p",
+    ("disk-and-storage.md", "df"): "B F20 and facts.md: BusyBox df has no -x ('unrecognized option: x')",
+    ("disk-and-storage.md", "du / ncdu"): "B F21 and facts.md: BusyBox du has -d 1 but no --max-depth; BusyBox find "
+                                          "-size has no G unit (the card's Compared-with)",
+    ("disk-and-storage.md", "lsblk / blkid"): "B F26 and availability.tsv: lsblk is the package lsblk on Alpine",
+    ("disk-and-storage.md", "findmnt"): "B G1 and facts.md: BusyBox dmesg has no -T (the card's Next step)",
+    ("disk-and-storage.md", "fuser"): "B F23 and facts.md: BusyBox fuser has no -v; fuser -m prints PIDs only",
+    ("disk-and-storage.md", "iostat"): "B G1 (BusyBox source, not VM-checked): BusyBox iostat lacks -x and -y",
+    ("disk-and-storage.md", "swapon / swapoff / mkswap"): "B F37 (BusyBox usage, not VM-checked): BusyBox swapon may "
+                                                          "have no --show; cat /proc/swaps works everywhere",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {}
@@ -167,6 +191,13 @@ ROOT_HEADS: dict[str, str] = {
                      "lynis"), "accounts"),
     **dict.fromkeys(("mdadm", "fdisk", "parted", "sgdisk", "growpart", "fsck", "e2fsck", "tune2fs", "losetup",
                      "lvextend", "pvs", "vgs", "lvs", "umount", "chattr", "smartctl"), "disk"),
+    # they open a block device, write LVM metadata or the swap state, or (ceph) read the root-only admin keyring;
+    # blkid without root prints only its cache (stale, or nothing for a new disk). Rules below: swapon (--show
+    # needs no root, but Debian keeps it in /usr/sbin), mkfs* (ROOT_PREFIXES). User-dependent (by hand): fuser,
+    # fallocate, mkswap, findmnt --verify, exportfs -v, zfs, iotop-c, e4defrag.
+    **dict.fromkeys(("resize2fs", "xfs_growfs", "xfs_repair", "xfs_db", "dumpe2fs", "wipefs", "blkid", "hdparm",
+                     "nvme", "pvresize", "pvcreate", "vgcreate", "vgextend", "lvcreate", "lvreduce", "pvdisplay",
+                     "vgdisplay", "lvdisplay", "swapoff", "ceph"), "disk"),
     # slabtop reads /proc/slabinfo (mode 0400); the *-bpfcc tools (ROOT_SUFFIXES) load eBPF programs. User-dependent
     # (by hand): kill, renice, taskset, ps, top, pidstat, lsns, pmap, gdb -p, ltrace -p, gcore, cpupower frequency-info.
     **dict.fromkeys(("smem", "turbostat", "perf", "py-spy", "slabtop", "bpftrace"), "process"),
@@ -188,7 +219,8 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("auditctl", "augenrules", "aureport", "setenforce", "semanage", "aa-complain", "aa-enforce",
                      "apparmor_parser"), "audit and MAC"),
 }
-ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.")    # iptables-save, iptables-legacy, ip6tables -S, fsck.ext4
+ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.", "mkfs")  # iptables-save, ip6tables -S, fsck.ext4, mkfs.xfs
+SWAPON_READ = {"--show", "-s", "--summary", "--noheadings", "--bytes", "--raw"}    # list the active areas only
 ROOT_SUFFIXES = ("-bpfcc",)                             # BCC tools on Ubuntu/Debian: execsnoop-bpfcc, runqlat-bpfcc
 APT_CHANGING = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "autoremove", "autopurge",
                 "update", "reinstall", "clean", "autoclean", "build-dep", "satisfy", "edit-sources"}
@@ -295,6 +327,8 @@ def decoder_root(words: list[str]):
         return None if first in WG_NO_ROOT else "wg (reads the interface's keys and peers)"
     if head == "systemd-run":                      # Ruling 14: a system unit needs root; --user runs your own
         return None if "--user" in args else "systemd-run (starts a system unit)"
+    if head == "swapon":                           # bare `swapon` and --show list; anything else enables swap
+        return None if all(w in SWAPON_READ or w.startswith("--show=") for w in args) else "swapon (enables swap)"
     if head == "traceroute":
         tcp = any(w == "--tcp" or (re.fullmatch(r"-[A-Za-z]+", w) and "T" in w) for w in args)
         return "traceroute -T (TCP SYN probes)" if tcp else None
@@ -1078,7 +1112,17 @@ class Reader(unittest.TestCase):
                    "py-spy dump --pid 1234", "execsnoop-bpfcc -T", "offcputime-bpfcc -p 1234 10", "bpftrace -l",
                    "lsof -i :443", "strace -p 1234", "timeout 10 strace -c -f -p 1234", "update-grub",
                    "grubby --default-kernel", "grub-install /dev/sdb", "grub2-mkconfig -o /boot/grub2/grub.cfg",
-                   "systemd-run --unit=backup /usr/local/bin/backup.sh", "systemd-run -p CPUQuota=50% yes")
+                   "systemd-run --unit=backup /usr/local/bin/backup.sh", "systemd-run -p CPUQuota=50% yes",
+                   "fdisk -l", "parted -l", "sgdisk -G /dev/sdb", "mdadm --detail /dev/md0", "fsck -n /dev/xvdb1",
+                   "e2fsck -f /dev/sdb1", "tune2fs -l /dev/sda1", "dumpe2fs -h /dev/sda1", "resize2fs /dev/sda1",
+                   "xfs_growfs /", "xfs_repair -n /dev/sdb1", "xfs_db -r -c frag /dev/sdb1", "growpart /dev/sda 1",
+                   "pvs", "vgs", "lvs", "pvdisplay", "pvresize /dev/sda3", "pvcreate /dev/sdc",
+                   "vgcreate vgdata /dev/sdc", "vgextend vgdata /dev/sdc", "lvcreate -s -L 5G -n snap vg/lv",
+                   "lvextend -r -l +100%FREE vg/lv", "lvreduce -L 10G vg/lv", "losetup -l", "mkfs.ext4 /dev/sdb1",
+                   "mkfs -t ext4 /dev/sdb1", "mkfs.xfs -f /dev/sdb1", "wipefs -n /dev/sdb", "blkid /dev/sdb1",
+                   "hdparm -tT /dev/sda", "smartctl -a /dev/sda", "nvme list", "swapon /swapfile", "swapon -a",
+                   "swapoff -a", "umount /data", "chattr -i /srv/site/index.html", "ceph status", "ceph osd df",
+                   "iotop -o", "du -sh /var/log")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1102,7 +1146,12 @@ class Reader(unittest.TestCase):
                  "kill -TERM 1234", "renice -n 10 -p 1234", "taskset -cp 1234", "ps aux", "top -b -n 2 -d 1",
                  "free -h", "vmstat 1 5", "pidstat 1 5", "gdb -p 1234 -batch", "lsns -t net", "pmap -x 1234",
                  "cpupower frequency-info", "ldconfig -p",
-                 "systemd-run --user --unit=work ./long.sh", "sudo systemd-run --unit=backup /usr/local/bin/backup.sh")
+                 "systemd-run --user --unit=work ./long.sh", "sudo systemd-run --unit=backup /usr/local/bin/backup.sh",
+                 # disk: read-only views any user may run, and the user-dependent tools (written by hand)
+                 "swapon --show", "swapon", "swapon --show=NAME,SIZE", "cat /proc/swaps", "cat /proc/mdstat",
+                 "lsblk -f", "findmnt -T /tmp", "lsattr /srv/site/index.html", "nfsstat -m", "zfs list",
+                 "fuser -vm /data", "fallocate -l 2G /var/tmp/x", "iostat -xyz 1 3", "sync", "ceph --version",
+                 "sudo mdadm --detail /dev/md0", "sudo swapon --show", "du -sh .")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")

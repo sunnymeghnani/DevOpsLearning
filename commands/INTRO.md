@@ -37,7 +37,7 @@ On Alpine type `doas` where a command says `sudo`.
 | `ifconfig` | `ip -br addr`, `ip route get IP` | shows every address and *which route and source IP* a packet will use |
 | `nslookup name` | `dig name`, `dig @server name`, `resolvectl query name` | dig shows TTLs and status codes and can ask one server at a time |
 | `curl https://site` | `curl -I https://site`, then `curl -v https://site` | `-I` shows the status line and headers; `-v` adds DNS, TCP connect and the TLS handshake |
-| `top` | `top` first, then `vmstat 1`; `pidstat 1`, `iostat -xz 1` (package `sysstat`) | vmstat separates CPU, I/O wait and swap; pidstat and iostat give per-process and per-disk numbers |
+| `top` | `top` first, then `vmstat 1`; `pidstat 1`, `iostat -xyz 1 3` (package `sysstat`) | vmstat separates CPU, I/O wait and swap; pidstat and iostat give per-process and per-disk numbers |
 | `df -h` | `df -h` **and** `df -i`, then `sudo du -xh -d 1 / | sort -rh | head` | a disk can be full of inodes, and df alone does not say *what* is using space |
 | `free -h` "free" column | `free -h` "available" column, `vmstat 1` si/so | Linux uses idle RAM as cache; "available" and swap activity show real pressure |
 | `cat /var/log/syslog` | `sudo journalctl -u app` | filter by unit instead of scrolling; add `--since "10 min ago"`, `-p warning` (hide routine lines) or `-b` (this boot) |
