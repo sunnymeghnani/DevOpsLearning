@@ -750,8 +750,8 @@ Safety: changes state: creates, recreates and starts containers; a recreated con
 
 **In one line:** `docker compose up -d` compares each service's container with the compose file and image, recreates those whose configuration changed, starts what is missing and leaves the rest running.
 
-**Start with:** `docker compose up -d`
-In the project's directory: one line per container, created, recreated, started or left running; only services whose definition changed are recreated. A warning that a variable is not set means an empty `${…}`.
+**Start with:** `docker compose config --quiet`
+Run in the project's directory; it changes nothing. No output means Compose can read the file; an error names the bad key or file. Then `docker compose up -d` applies it.
 
 **Read the command:** `docker compose up -d --force-recreate svc`
 

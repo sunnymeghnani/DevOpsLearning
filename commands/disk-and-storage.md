@@ -460,6 +460,9 @@ Safety: read-only only when `of=` is `/dev/null` · changes state: `of=` a file 
 
 **In one line:** `dd` copies data from `if=` to `of=` in blocks of the size you choose and reports bytes and speed at the end: a quick sequential read or write figure, and also the tool that silently wipes a disk when `of=` is wrong.
 
+**Start with:** `df -h /data`
+Changes nothing: Mounted on is the filesystem dd writes its test file to, and Avail must be well above 1G; `No such file or directory` means there is no /data here (pick another path).
+
 **Read the command:** `dd if=/dev/zero of=/data/testfile bs=1M count=1024 oflag=direct`
 
 | Part | Meaning |
@@ -660,8 +663,8 @@ Safety: changes state: moves the partition's end, then grows the filesystem, bot
 
 **In one line:** once the disk itself is bigger, `growpart` moves the end of one partition to the end of the disk without touching its start; then `resize2fs` (ext4, given the device) or `xfs_growfs` (XFS, given the mount point) grows the filesystem into it while it stays mounted.
 
-**Start with:** `lsblk /dev/nvme0n1`
-The disk and its partitions: growpart helps only when the disk's SIZE is larger than its partitions add up to. `--dry-run` (table) then shows the change without making it.
+**Start with:** `sudo growpart --dry-run /dev/nvme0n1 1`
+Changes nothing: `CHANGE: partition=1 …` with a larger new size is what the run below does; `NOCHANGE: … it cannot be grown` means no free space follows it (compare `lsblk /dev/nvme0n1`).
 
 **Read the command:** `sudo growpart /dev/nvme0n1 1`
 

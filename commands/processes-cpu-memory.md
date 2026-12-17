@@ -529,7 +529,7 @@ These 8 CPUs are 4 cores with 2 hyper-threads each: the two threads of a core sh
 
 **Trap:** on a two-socket server `numactl --hardware` can show node 0 with 1 GB free and node 1 with 40 GB free: a process bound to node 0 reclaims and swaps while half the RAM sits idle, and `free` shows only the total. A small VM has one node; there NUMA is not your problem.
 
-**Next step:** VM → `mpstat -P ALL 1 5` for `%steal`. Several nodes, one nearly full → `numastat -p PID` for the database or JVM, then check `zone_reclaim_mode` and any `numactl` binding. Bare metal with a low clock → `turbostat`.
+**Next step:** VM → `mpstat -P ALL 1 5` for `%steal`. Several nodes, one nearly full → `numastat -p PID` for the database or JVM, then check `zone_reclaim_mode` and any `numactl` binding. Bare metal with a low clock → `sudo turbostat`.
 
 ### turbostat / cpupower — is the CPU running at its rated speed?
 Match: turbostat, cpupower

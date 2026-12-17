@@ -1720,7 +1720,7 @@ A live table, one block per process with its connections: bytes in and out, retr
 
 **Trap:** helper processes carry traffic for their app: Safari's shows up under `com.apple.WebKit.Networking`. Totals since start make a long-lived process look busy now: watch the deltas.
 
-**Next step:** one remote host to blame → `route -n get HOST`, `ping`. Wi-Fi quality → `sudo wdutil info`, `networkQuality`. On Linux → `nethogs`.
+**Next step:** one remote host to blame → `route -n get HOST`, `ping`. Wi-Fi quality → `sudo wdutil info`, `networkQuality`. On Linux → `sudo nethogs`.
 
 ### open — open a crash report, file, folder or URL from the Mac Terminal
 Match: open

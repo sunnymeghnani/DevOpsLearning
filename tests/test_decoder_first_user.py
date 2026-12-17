@@ -6,8 +6,8 @@ its family intro; Proxmox tools run as root on the node, no sudo); mtr is `mtr H
 HOST` for the ticket; no Prefer row trades a plain command for a flag-heavy one; no playbook variables; `sc.exe`, not
 `sc`, in PowerShell; one Alpine line where an audit finding asks for it; card headings and Match: lines unchanged.
 
-The rules run over GUARDED_CARDS only: each content batch of the plan adds its family files, then edits them until
-the rules pass. The heading snapshot runs over every family file from the start.
+The rules run over GUARDED_CARDS: every family file (command_decoder.family_files) and INTRO.md, so a new family
+file is guarded from its first commit. The heading snapshot runs over every family file as well.
 
 What the rules read (places): the code spans of the Prefer tables ("If you would reach for | Prefer"), the
 "**Start with:**" and "**Read the command:**" commands (found with command_decoder.labelled, as the build does, so
@@ -22,6 +22,7 @@ import json
 import re
 import shlex
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -30,13 +31,9 @@ import test_first_user as FU  # noqa: E402
 
 cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 
-# family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
-GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
-                             "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
-                             "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
-                             "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md",
-                             "databases-backup-observability.md", "docker-and-containers.md",
-                             "kubernetes.md", "cloud-iac-cicd.md", "windows-and-macos.md"]
+# every family file under commands/ (command_decoder.family_files, so a new family is guarded from its first commit)
+# plus INTRO.md: 17 families and the intro (the plan said 18 families; there are 17)
+GUARDED_CARDS: list[str] = ["INTRO.md", *cd.family_files(str(ROOT))]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -48,9 +45,10 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "certificate, and without -CAfile it checks against the system store, not the private root; no plainer "
         "form gives the right answer (audit A: fine)",
     ("dns-web-tls.md", "certbot certonly / delete / --apache"):
-        "a changing card: the Read line is the issuing command itself (certbot has no --dry-run for --apache); "
-        "--cert-name and the -d list are what keep it to one certificate with exact names; the read-only view is "
-        "the certbot certificates card (audit A: fine)",
+        "a changing card: the Read line is the issuing command itself, and --cert-name and the -d list are what keep "
+        "it to one certificate with exact names. Its rehearsal is heavier still: --dry-run works only with certonly "
+        "and renew (`sudo certbot certonly --apache --dry-run …`, the Trap's 'rehearse with --dry-run'); the "
+        "read-only view is the certbot certificates card (audit A: fine)",
     ("dns-web-tls.md", "a2enmod / a2ensite / a2dissite"):
         "the weight is the two &&s of the safe procedure (enable, test, reload), not flags; each part is a plain "
         "command, and enabling alone would teach skipping the test (audit A: fine)",
@@ -126,6 +124,30 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "-a is the assessment itself (spctl has no default action) and -vv is what prints the verdict's source and "
         "signer, the card's answer; both have a row and the line is read-only (audit E: fine)",
 }
+# (file, card name, Start command) -> why a Start may be heavier than its Read line, or carry a pipe the Read has not
+# (Ruling 15): the Read changes state and the Start is its read-only check or dry run, so the reader looks before
+# the change; the weight rule would otherwise push the check below the change or drop it
+CHECK_FIRST: dict[tuple[str, str, str], str] = {
+    ("disk-and-storage.md", "dd", "df -h /data"):
+        "dd writes a 1 GiB file to /data (the Read line); df -h /data is the read-only look first: which filesystem "
+        "the test lands on and whether 1 GiB fits (the fio card's Start does the same for /var/tmp)",
+    ("disk-and-storage.md", "growpart / resize2fs / xfs_growfs", "sudo growpart --dry-run /dev/nvme0n1 1"):
+        "growpart moves the partition's end (the Read line); --dry-run is the same call changing nothing, and prints "
+        "the CHANGE line or NOCHANGE first (audit B, Ruling 15)",
+    ("services-logs-boot.md", "systemctl reload", "sudo nginx -t"):
+        "reload makes the running daemon read its config (the Read line); nginx -t is the config test the card's "
+        "Trap says to run first, read-only, so a broken file never reaches the reload (Task 8 item 10)",
+    ("services-logs-boot.md", "lsmod / modprobe / modinfo", "lsmod | grep br_netfilter"):
+        "modprobe loads a module (the Read line); lsmod | grep is the read-only check whether it is loaded already, "
+        "one line or none; plain lsmod lists every module and leaves the reader to search (audit B F55)",
+    ("users-permissions-ssh.md", "ssh-copy-id / ssh-keyscan",
+     "ssh-copy-id -n -i ~/.ssh/id_ed25519.pub deploy@10.0.1.10"):
+        "ssh-copy-id appends to the server's authorized_keys (the Read line); -n is its dry run and -i names the one "
+        "key the Read line installs, so the reader sees exactly that key before it is added (Ruling 13 revisited)",
+    ("packages-and-supply-chain.md", "apt install / remove / purge", "apt-get -s install nginx"):
+        "install changes packages and starts services (the Read line); -s prints the same plan (NEW, REMOVED, the "
+        "summary) and changes nothing, needing no root; the version alone is the apt-cache policy card above",
+}
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
     ("network.md", '`ping host` to ask "is the service up?"'):
@@ -152,106 +174,158 @@ ROW_STANDS: dict[tuple[str, str], str] = {
         "filter-repo has no plainer form that removes a file from history: --path selects it and --invert-paths makes "
         "the selection a deletion; the row's point is rotation first (audit D: fine)",
 }
-# (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
-ALLOWED_SUDO: dict[tuple[str, str], str] = {
-    ("network.md", "traceroute -T"): "the traceroute Safety line names the option that needs root, and says so; the "
-                                     "runnable form in the table is `sudo traceroute -T -p 443 host`",
-    ("network.md", "wg show"): "names the subcommand: the wg Safety line ('`wg show` is read-only (needs root)') and "
-                               "the tailscale card's Compared-with text; the wg card's runnable lines say `sudo wg show`",
-    ("network.md", "wg set"): "names the subcommand in the wg Safety line and Trap ('`wg set` changes are lost'); "
-                              "no line to run (it needs a peer key), the table rows give the full form",
-    ("network.md", "wg-quick up/down"): "the wg Safety line names the two subcommands to mark them as changing state; "
-                                        "not runnable as written ('up/down'); the table row has `sudo wg-quick up wg0`",
-    ("network.md", "wg-quick down"): "the wg Trap names the event that drops `wg set` changes ('lost at `wg-quick "
-                                     "down` or reboot'), not a line to run; the table row has the sudo form",
-    ("firewall-and-intrusion.md", "iptables -L"): "names the bare listing (the card's 'Instead of:') as the view "
-        "that misses legacy rules, in the legacy card's Start reading line and its output text; the runnable "
-        "lines of the card say sudo",
-    ("firewall-and-intrusion.md", "iptables-legacy tables present"): "the warning text iptables-nft prints, "
-        "quoted in the Compared-with line; not a command",
-    ("firewall-and-intrusion.md", "semanage port"): "the firewall-cmd Next step points at SELinux's port labels as "
-        "the cause of a failed bind; not runnable as written (no -l or -a); the runnable lines, with sudo, are on the "
-        "semanage card in users-permissions-ssh.md (semanage became a root head in batch 5)",
-    ("processes-cpu-memory.md", "perf top"): "names the subcommand the perf top card is about, in its In one line "
-        "('`perf top` is `top` for functions'); the runnable lines say `sudo perf top`",
-    ("processes-cpu-memory.md", "perf stat"): "names the subcommand in the perf top card's In one line and output text "
-        "('In `perf stat`, ...'); the runnable table rows say `sudo perf stat`",
-    ("processes-cpu-memory.md", "perf record"): "names the subcommand in the perf record card's In one line; the Start "
-        "and Read lines say `sudo perf record`",
-    ("processes-cpu-memory.md", "perf report"): "names the subcommand in the perf record card's In one line; the Start "
-        "reading line and the table row say `sudo perf report`",
-    ("processes-cpu-memory.md", "perf script"): "names the subcommand in the perf record card's In one line; the table "
-        "row says `sudo perf script`",
-    ("disk-and-storage.md", "nvme list"): "names the subcommand in the nvme card's In one line and Why ('`nvme list` "
-        "maps each …', '… ties device names to serial numbers'); the card's Start line says `sudo nvme list`",
-    ("disk-and-storage.md", "nvme smart-log"): "names the subcommand in the nvme card's In one line; not runnable as "
-        "written (no device); the Read line and the smartctl Next step say `sudo nvme smart-log /dev/nvme0`",
-    ("disk-and-storage.md", "parted -s"): "names the scripted mode in the fdisk/parted card's In one line ('`parted -s` "
-        "and `sgdisk` change it from scripts'); not runnable as written (no disk); the table row has the sudo form",
-    ("disk-and-storage.md", "ceph -s"): "names the subcommand in the ceph card's In one line and output text ('In `ceph "
-        "-s`, …'); the runnable Start line is `sudo ceph status`, the same view",
-    ("disk-and-storage.md", "mdadm --create"): "named in a warning in the mdadm Trap (it can destroy an array's "
-        "metadata), not a line to run",
-    ("disk-and-storage.md", "journalctl --vacuum-size"): "names the cleanup that fits a full /var/log/journal in the "
-        "du card's Next step; not runnable as written (no size) and it deletes journal files, so no copyable line",
-    ("disk-and-storage.md", "exportfs -v"): "names the read-only view in the exportfs card's Safety and In one line; the "
-        "runnable lines (table row, output block, mount and umount Next steps) say `sudo exportfs -v`",
-    ("disk-and-storage.md", "exportfs -ra"): "names the changing form in the exportfs card's Safety, In one line, "
-        "Compared-with and Trap (what an edit needs, what it does to clients); the table row says `sudo exportfs -ra`",
-    ("disk-and-storage.md", "ceph osd df"): "names the subcommand in the ceph card's In one line; the Read line says "
-        "`sudo ceph osd df`",
-    ("services-logs-boot.md", "systemctl edit"): "names the subcommand in the edit card's In one line, the daemon-reload "
-        "card's 'not needed after' cell and the reset-failed Next step ('often `systemctl edit`'); the runnable lines "
-        "(Prefer row, Read line, Next steps with a unit) say `sudo systemctl edit`",
-    ("services-logs-boot.md", "systemctl reload"): "names the other command in the daemon-reload card's Compared-with "
-        "('`systemctl reload` is different again'); not runnable (no unit); the reload card's lines say sudo",
-    ("services-logs-boot.md", "systemctl start"): "names the command that printed the first sample line in the "
-        "reset-failed card's output text; the runnable Next step says `sudo systemctl start UNIT`",
-    ("services-logs-boot.md", "dmesg -c"): "named in a warning in the dmesg Trap (it clears the buffer for everyone), "
-        "not a line to run",
-    ("services-logs-boot.md", "shutdown /r /o /t 0"): "the Windows row of the reboot card, labelled 'Windows, "
-        "elevated': it runs in an Administrator prompt, where there is no sudo (Linux rows say `sudo shutdown`)",
-    ("databases-backup-observability.md", "pg_dump"): "names the tool in a Prefer row, beside pgBackRest and "
-        "XtraBackup (no database, not a line to run); the pg_dump card's lines say `sudo -u postgres pg_dump`",
-    ("databases-backup-observability.md", "pg_basebackup -X stream"): "names the tool and its WAL method in a Prefer "
-        "row (no target directory, not a line to run); the pg_basebackup card's lines say `sudo -u postgres`",
-    ("databases-backup-observability.md", "restic restore / check"): "names a card ('→ the `restic restore / check` "
-        "card') in the restic backup Next step, not a line to run (the '/' is the card name's separator, not a path)",
-    ("docker-and-containers.md", "apt-get update"): "names the Dockerfile RUN step whose cached layer goes stale, in "
-        "the docker build card's Why; it runs inside the build as the image's user, not on the host",
-    ("kubernetes.md", "kubeadm certs check-expiration"): "names the subcommand in the kubeadm certs card's In one line; "
-        "the runnable lines (Prefer row, Start, Read, kubectl config Next step) say `sudo kubeadm certs check-expiration`",
-    ("kubernetes.md", "kubeadm certs renew"): "names the subcommand in the kubeadm certs card's In one line; the runnable "
-        "Next step says `sudo kubeadm certs renew all`",
-    ("kubernetes.md", "kubeadm upgrade apply"): "names the subcommand in the kubeadm certs Trap ('renews everything'); "
-        "not runnable as written (no version); the kubeadm upgrade card's Read line says `sudo kubeadm upgrade apply`",
-    ("kubernetes.md", "kubeadm upgrade plan"): "names the subcommand in the kubeadm upgrade card's In one line; the "
-        "Start line says `sudo kubeadm upgrade plan`",
-    ("kubernetes.md", "kubeadm can upgrade only 1 minor version at a time"): "the error message kubeadm prints, "
-        "quoted in the kubeadm upgrade Trap; not a command",
-    ("kubernetes.md", "kubeadm token create --print-join-command"): "names the command in the kubeadm token card's In "
-        "one line; the Read line says `sudo kubeadm token create --ttl 2m --print-join-command`",
-    ("kubernetes.md", "kubeadm join"): "names the line token create prints, in the kubeadm token card's In one line; "
-        "the output text says to run it as root on the new machine",
-    ("kubernetes.md", "kubeadm init"): "names the subcommand in the kubeadm card's In one line; the Read line says "
-        "`sudo kubeadm init`",
-    ("kubernetes.md", "kubeadm reset"): "names the subcommand in the kubeadm card's In one line (it wipes a node); the "
-        "runnable line, with sudo and its warning, is in the kubeadm token Trap",
-    ("kubernetes.md", "kubeadm join …"): "names the line init prints for the workers, in the kubeadm card's output "
-        "text; not runnable as written ('…')",
-    ("kubernetes.md", "kubeadm certs"): "names the kubeadm certs card in the kubeadm card's Why, not a line to run",
-    ("databases-backup-observability.md", "restic / borg"): "names a card ('the `restic / borg` card') in two Next "
-        "steps, not a line to run (the '/' is the card name's separator, not a path)",
-    ("cloud-iac-cicd.md", "ss -p"): "named in the ansible card's -b row to say why -b is there ('`ss -p` needs it "
-                                   "to name processes'): -b gives that root on the targets; not a line to run here",
-    ("windows-and-macos.md", "journalctl -f"): "names the Linux twin in the macOS log card's In one line ('like "
-        "`journalctl -f`'), not a line to run on a Mac",
-    ("windows-and-macos.md", "softwareupdate -i -a"): "named in a warning, not a line to run: the brew/softwareupdate "
-        "Trap says it can restart a build agent mid-job; the runnable row and Safety line say `sudo softwareupdate -i -a`",
-    ("windows-and-macos.md", "shutdown /r /o /t 0"): "the Windows restart into Recovery in the bcdedit card: it runs in "
-        "an elevated prompt (the card's Safety line), and these cards use no sudo on Windows (family intro)",
-    ("windows-and-macos.md", "lsof -p 1234"): "the sample card's hung app is your own process, and macOS lsof -p on your "
-        "own process needs no root (the lsof root rule is written for Linux sockets); the same line's fs_usage has sudo",
+# (file, card name or "" for the intro, command as places() gives it) -> why a line the sudo rule (or the postgres
+# rule) flags is right as written; keyed per card, so the same words on another card are checked again
+ALLOWED_SUDO: dict[tuple[str, str, str], str] = {
+    ("network.md", "traceroute / tracepath", "traceroute -T"):
+        "the traceroute Safety line names the option that needs root, and says so; the runnable form in the table is "
+        "`sudo traceroute -T -p 443 host`",
+    ("network.md", "tailscale / netbird", "wg show"):
+        "names plain WireGuard's view in the tailscale card's Compared-with label and text ('`wg show` is the tool "
+        "for plain WireGuard'), not a line to run on a mesh client; the wg card's runnable lines say `sudo wg show`",
+    ("network.md", "wg / wg-quick", "wg show"):
+        "names the read-only subcommand in the wg Safety line, which says it needs root ('`wg show` is read-only "
+        "(needs root)'); the card's runnable lines say `sudo wg show`",
+    ("network.md", "wg / wg-quick", "wg set"):
+        "names the subcommand in the wg Safety line and Trap ('`wg set` changes are lost'); no line to run (it needs "
+        "a peer key), the table rows give the full form",
+    ("network.md", "wg / wg-quick", "wg-quick up/down"):
+        "the wg Safety line names the two subcommands to mark them as changing state; not runnable as written "
+        "('up/down'); the table row has `sudo wg-quick up wg0`",
+    ("network.md", "wg / wg-quick", "wg-quick down"):
+        "the wg Trap names the event that drops `wg set` changes ('lost at `wg-quick down` or reboot'), not a line to"
+        " run; the table row has the sudo form",
+    ("firewall-and-intrusion.md", "iptables-nft / iptables-legacy / ip6tables", "iptables -L"):
+        "names the bare listing (the card's 'Instead of:') as the view that misses legacy rules, twice: in the Start "
+        "reading line ('a rule set that `iptables -L` on nf_tables never shows') and the output text ('neither "
+        "`iptables -L` nor `sudo nft list ruleset` shows'); a named view, not a line to run (without root it prints "
+        "only a permission error); every runnable line of the card says sudo",
+    ("firewall-and-intrusion.md", "iptables-nft / iptables-legacy / ip6tables", "iptables-legacy tables present"):
+        "the warning text iptables-nft prints, quoted in the Compared-with line; not a command",
+    ("firewall-and-intrusion.md", "firewall-cmd", "semanage port"):
+        "the firewall-cmd Next step points at SELinux's port labels as the cause of a failed bind; not runnable as "
+        "written (no -l or -a); the runnable lines, with sudo, are on the semanage card in users-permissions-ssh.md "
+        "(semanage became a root head in batch 5)",
+    ("processes-cpu-memory.md", "perf top / perf stat", "perf top"):
+        "names the subcommand the perf top card is about, in its In one line ('`perf top` is `top` for functions'); "
+        "the runnable lines say `sudo perf top`",
+    ("processes-cpu-memory.md", "perf top / perf stat", "perf stat"):
+        "names the subcommand in the perf top card's In one line and output text ('In `perf stat`, ...'); the "
+        "runnable table rows say `sudo perf stat`",
+    ("processes-cpu-memory.md", "perf record / report / script", "perf record"):
+        "names the subcommand in the perf record card's In one line; the Start and Read lines say `sudo perf record`",
+    ("processes-cpu-memory.md", "perf record / report / script", "perf report"):
+        "names the subcommand in the perf record card's In one line; the Start reading line and the table row say "
+        "`sudo perf report`",
+    ("processes-cpu-memory.md", "perf record / report / script", "perf script"):
+        "names the subcommand in the perf record card's In one line; the table row says `sudo perf script`",
+    ("disk-and-storage.md", "nvme", "nvme list"):
+        "names the subcommand in the nvme card's In one line and Why ('`nvme list` maps each …', '… ties device names"
+        " to serial numbers'); the card's Start line says `sudo nvme list`",
+    ("disk-and-storage.md", "nvme", "nvme smart-log"):
+        "names the subcommand in the nvme card's In one line; not runnable as written (no device); the Read line and "
+        "the smartctl Next step say `sudo nvme smart-log /dev/nvme0`",
+    ("disk-and-storage.md", "fdisk / parted / sgdisk", "parted -s"):
+        "names the scripted mode in the fdisk/parted card's In one line ('`parted -s` and `sgdisk` change it from "
+        "scripts'); not runnable as written (no disk); the table row has the sudo form",
+    ("disk-and-storage.md", "ceph", "ceph -s"):
+        "names the subcommand in the ceph card's In one line and output text ('In `ceph -s`, …'); the runnable Start "
+        "line is `sudo ceph status`, the same view",
+    ("disk-and-storage.md", "mdadm", "mdadm --create"):
+        "named in a warning in the mdadm Trap (it can destroy an array's metadata), not a line to run",
+    ("disk-and-storage.md", "du / ncdu", "journalctl --vacuum-size"):
+        "names the cleanup that fits a full /var/log/journal in the du card's Next step; not runnable as written (no "
+        "size) and it deletes journal files, so no copyable line",
+    ("disk-and-storage.md", "exportfs / nfsstat", "exportfs -v"):
+        "names the read-only view in the exportfs card's Safety and In one line; the runnable lines (table row, "
+        "output block, mount and umount Next steps) say `sudo exportfs -v`",
+    ("disk-and-storage.md", "exportfs / nfsstat", "exportfs -ra"):
+        "names the changing form in the exportfs card's Safety, In one line, Compared-with and Trap (what an edit "
+        "needs, what it does to clients); the table row says `sudo exportfs -ra`",
+    ("disk-and-storage.md", "ceph", "ceph osd df"):
+        "names the subcommand in the ceph card's In one line; the Read line says `sudo ceph osd df`",
+    ("services-logs-boot.md", "systemctl edit / revert", "systemctl edit"):
+        "names the subcommand the edit card is about, in its In one line; the runnable lines (Prefer row, Read line, "
+        "Next steps with a unit) say `sudo systemctl edit`",
+    ("services-logs-boot.md", "systemctl daemon-reload", "systemctl edit"):
+        "names the subcommand in the daemon-reload card's 'not needed after' cell, beside `enable` and `disable` "
+        "('they reload for you'); not runnable (no unit)",
+    ("services-logs-boot.md", "systemctl reset-failed", "systemctl edit"):
+        "names the usual fix in the reset-failed Next step ('often `systemctl edit`'); not runnable (no unit); the "
+        "edit card's lines say `sudo systemctl edit`",
+    ("services-logs-boot.md", "systemctl daemon-reload", "systemctl reload"):
+        "names the other command in the daemon-reload card's Compared-with ('`systemctl reload` is different again');"
+        " not runnable (no unit); the reload card's lines say sudo",
+    ("services-logs-boot.md", "systemctl reset-failed", "systemctl start"):
+        "names the command that printed the first sample line in the reset-failed card's output text; the runnable "
+        "Next step says `sudo systemctl start UNIT`",
+    ("services-logs-boot.md", "dmesg", "dmesg -c"):
+        "named in a warning in the dmesg Trap (it clears the buffer for everyone), not a line to run",
+    ("services-logs-boot.md", "reboot / shutdown", "shutdown /r /o /t 0"):
+        "the Windows row of the reboot card, labelled 'Windows, elevated': it runs in an Administrator prompt, where "
+        "there is no sudo (Linux rows say `sudo shutdown`)",
+    ("databases-backup-observability.md", "", "pg_dump"):
+        "names the tool in a Prefer row, beside pgBackRest and XtraBackup (no database, not a line to run); the "
+        "pg_dump card's lines say `sudo -u postgres pg_dump`",
+    ("databases-backup-observability.md", "", "pg_basebackup -X stream"):
+        "names the tool and its WAL method in a Prefer row (no target directory, not a line to run); the "
+        "pg_basebackup card's lines say `sudo -u postgres`",
+    ("databases-backup-observability.md", "restic backup / forget", "restic restore / check"):
+        "names a card ('→ the `restic restore / check` card') in the restic backup Next step, not a line to run (the "
+        "'/' is the card name's separator, not a path)",
+    ("docker-and-containers.md", "docker build", "apt-get update"):
+        "names the Dockerfile RUN step whose cached layer goes stale, in the docker build card's Why; it runs inside "
+        "the build as the image's user, not on the host",
+    ("kubernetes.md", "kubeadm certs", "kubeadm certs check-expiration"):
+        "names the subcommand in the kubeadm certs card's In one line; the runnable lines (Prefer row, Start, Read, "
+        "kubectl config Next step) say `sudo kubeadm certs check-expiration`",
+    ("kubernetes.md", "kubeadm certs", "kubeadm certs renew"):
+        "names the subcommand in the kubeadm certs card's In one line; the runnable Next step says `sudo kubeadm "
+        "certs renew all`",
+    ("kubernetes.md", "kubeadm certs", "kubeadm upgrade apply"):
+        "names the subcommand in the kubeadm certs Trap ('renews everything'); not runnable as written (no version); "
+        "the kubeadm upgrade card's Read line says `sudo kubeadm upgrade apply`",
+    ("kubernetes.md", "kubeadm upgrade", "kubeadm upgrade plan"):
+        "names the subcommand in the kubeadm upgrade card's In one line; the Start line says `sudo kubeadm upgrade "
+        "plan`",
+    ("kubernetes.md", "kubeadm upgrade", "kubeadm can upgrade only 1 minor version at a time"):
+        "the error message kubeadm prints, quoted in the kubeadm upgrade Trap; not a command",
+    ("kubernetes.md", "kubeadm token / join", "kubeadm token create --print-join-command"):
+        "names the command in the kubeadm token card's In one line; the Read line says `sudo kubeadm token create "
+        "--ttl 2m --print-join-command`",
+    ("kubernetes.md", "kubeadm token / join", "kubeadm join"):
+        "names the line token create prints, in the kubeadm token card's In one line; the output text says to run it "
+        "as root on the new machine",
+    ("kubernetes.md", "kubeadm", "kubeadm init"):
+        "names the subcommand in the kubeadm card's In one line; the Read line says `sudo kubeadm init`",
+    ("kubernetes.md", "kubeadm", "kubeadm reset"):
+        "names the subcommand in the kubeadm card's In one line (it wipes a node); the runnable line, with sudo and "
+        "its warning, is in the kubeadm token Trap",
+    ("kubernetes.md", "kubeadm", "kubeadm join …"):
+        "names the line init prints for the workers, in the kubeadm card's output text; not runnable as written ('…')",
+    ("kubernetes.md", "kubeadm", "kubeadm certs"):
+        "names the kubeadm certs card in the kubeadm card's Why, not a line to run",
+    ("databases-backup-observability.md", "restic backup / forget", "restic / borg"):
+        "names a card ('→ the `restic / borg` card') in the restic backup Next step, not a line to run (the '/' is "
+        "the card name's separator, not a path)",
+    ("databases-backup-observability.md", "restic restore / check", "restic / borg"):
+        "names a card ('(the `restic / borg` card)') in the restic restore Next step, not a line to run (the '/' is "
+        "the card name's separator)",
+    ("cloud-iac-cicd.md", "ansible", "ss -p"):
+        "named in the ansible card's -b row to say why -b is there ('`ss -p` needs it to name processes'): -b gives "
+        "that root on the targets; not a line to run here",
+    ("windows-and-macos.md", "log show / log stream", "journalctl -f"):
+        "names the Linux twin in the macOS log card's In one line ('like `journalctl -f`'), not a line to run on a "
+        "Mac",
+    ("windows-and-macos.md", "brew / softwareupdate / pkgutil / xcode-select", "softwareupdate -i -a"):
+        "named in a warning, not a line to run: the brew/softwareupdate Trap says it can restart a build agent "
+        "mid-job; the runnable row and Safety line say `sudo softwareupdate -i -a`",
+    ("windows-and-macos.md", "bcdedit / msconfig", "shutdown /r /o /t 0"):
+        "the Windows restart into Recovery in the bcdedit card: it runs in an elevated prompt (the card's Safety "
+        "line), and these cards use no sudo on Windows (family intro)",
+    ("windows-and-macos.md", "sample / spindump", "lsof -p 1234"):
+        "the sample card's hung app is your own process, and macOS lsof -p on your own process needs no root (the "
+        "lsof root rule is written for Linux sockets); the same line's fs_usage has sudo",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -263,7 +337,8 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("dns-web-tls.md", "curl"): "A F5: no curl on Alpine (doas apk add curl)",
     ("users-permissions-ssh.md", "last / lastb / lastlog"): "A F51 and facts.md: BusyBox last takes no options at "
                                                              "all; use plain last",
-    ("users-permissions-ssh.md", "ssh"): "A F41: Alpine has no journal; sshd logs to /var/log/messages",
+    ("users-permissions-ssh.md", "ssh"): "A F41: Alpine has no journal; sshd normally logs to /var/log/messages "
+                                                  "(through syslog; VERIFY in facts-verify.md)",
     ("users-permissions-ssh.md", "getfacl / setfacl"): "A F45: acl is a package on Alpine too (doas apk add acl)",
     ("users-permissions-ssh.md", "getenforce / setenforce / setsebool"): "A F46 and availability.tsv: the SELinux "
                                                                           "tools are not installed on Alpine (package "
@@ -366,9 +441,12 @@ MTR_TICKET = "mtr -rwbc 100 8.8.8.8"
 # batch 11 adds the other clients that log in through the local socket as your OS user's role
 PG_TOOLS = {"psql", "pg_dump", "pg_restore", "pg_basebackup", "pg_ctlcluster", "pgbackrest", "pg_dumpall", "createdb",
             "dropdb", "vacuumdb", "pgbench"}
-# run as root on the node, where sudo is not installed by default: no sudo, and the root rule does not flag them
-PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager", "pvesh", "pvesm", "vzdump"}
+# run as root on the node, where sudo is not installed by default: no sudo on their lines, "root on the node" in their
+# cards' Safety line; none is a root head (Lists.test_lists), so the root rule never asks for sudo on them
+PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager", "pvesh", "pvesm", "vzdump",
+                 "corosync-cfgtool"}
 PROXMOX_NOTE = "root on the Proxmox node"
+PROXMOX_SAFETY = "root on the node"
 DOCKER_NOTE = "docker group"
 # well-known environment variables, never playbook placeholders (a set, not VARIABLE_STANDS: one entry per use would be noise)
 SHELL_VARS_OK = {"HOME", "USER", "PATH", "PWD", "SHELL", "EDITOR", "KUBECONFIG", "LASTEXITCODE"}
@@ -377,6 +455,13 @@ VAR_RE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
 SEPARATOR_RE = re.compile(r"\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?")
 SC_RE = re.compile(r"sc\s")
 SAFE_DIRS = ("/tmp/", "/var/tmp/", "/home/", "/dev/null")
+# one-part paths of a Mac (and Unix) in windows-and-macos.md: arguments, not Windows /switches (`du -sh /Users`)
+MAC_TOP_DIRS = {"/Applications", "/Library", "/System", "/Users", "/Volumes", "/private", "/tmp", "/var", "/etc",
+                "/usr", "/opt", "/bin", "/sbin", "/dev", "/cores", "/home"}
+# read-only views that run complete without arguments and need root: after a Next-step arrow, `vgs` alone is a line
+NO_ARG_ROOT = {"lvs", "pvs", "vgs", "pvdisplay", "vgdisplay", "lvdisplay", "blkid", "dmesg", "lastb", "aa-status",
+               "smem", "slabtop", "iotop", "turbostat", "iftop", "nethogs", "losetup", "powermetrics", "spindump"}
+VERSION_HELP = {"--version", "-V", "--help", "-?"}       # asking a tool for its version or help needs no root or role
 
 # --------------------------------------------------------------------------- the sudo table
 # commands the audit found without sudo, by head: any use needs root (FU.root_only covers dmesg, lsof, iotop,
@@ -411,6 +496,9 @@ ROOT_HEADS: dict[str, str] = {
     # rules below (root when they read the node's certificates or data files)
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "k3s"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
+    # postgresql-common's cluster tools (Debian, Ubuntu) write /etc/postgresql and the cluster's systemd unit; the
+    # databases card runs them with sudo (pg_ctlcluster and pg_lsclusters: PG_TOOLS and by hand)
+    **dict.fromkeys(("pg_createcluster", "pg_dropcluster", "pg_upgradecluster"), "PostgreSQL clusters"),
     # macOS (batch 15): powermetrics, spindump and wdutil refuse a normal user; periodic runs root's maintenance
     # scripts. Rules below: dscacheutil -flushcache, mdutil -i/-E (change indexing), tmutil listbackups/latestbackup
     # (Apple's man page: root and Full Disk Access), launchctl changes in the system domain. By hand: killall -HUP
@@ -472,14 +560,15 @@ SYSTEMCTL_CHANGING = {"start", "stop", "restart", "reload", "try-restart", "relo
                       "emergency", "default", "add-wants", "add-requires"}
 MOUNT_VALUE_FLAGS = {"-t", "--types", "-o", "--options", "-O", "--test-opts", "-L", "--label", "-U", "--uuid"}
 IP_NETNS_CHANGING = {"exec", "add", "del", "delete", "attach", "set"}     # `ip netns` alone (the list) needs no root
-NETPLAN_CHANGING = {"try", "apply"}
+NETPLAN_CHANGING = {"try", "apply", "generate"}               # generate writes the backends' files under /run
 WG_NO_ROOT = {"genkey", "genpsk", "pubkey"}                              # key helpers; `wg`, `wg show` need root
-# kubeadm (batch 13): init, join, reset, upgrade, certs, token, phase, kubeconfig write or read /etc/kubernetes; these
-# print the binary's version or built-in defaults only
 MDUTIL_CHANGING = {"-i", "-E"}
 TMUTIL_ROOT = {"listbackups", "latestbackup"}                          # Apple's tmutil(8) marks these two
 LAUNCHCTL_CHANGING = {"bootstrap", "bootout", "kickstart", "enable", "disable", "kill", "load", "unload", "remove"}
-KUBEADM_NO_ROOT = {("version",), ("completion",), ("config", "images", "list"), ("config", "print")}
+# kubeadm (batch 13): init, join, reset, upgrade, certs, token, phase, kubeconfig write or read /etc/kubernetes; these
+# print the binary's version, built-in defaults or a fresh random value, or convert a file you name
+KUBEADM_NO_ROOT = {("version",), ("completion",), ("help",), ("config", "images", "list"), ("config", "print"),
+                   ("config", "migrate"), ("config", "validate"), ("token", "generate"), ("certs", "certificate-key")}
 
 
 def _subcommand(args: list[str], value_flags=frozenset()) -> list[str]:
@@ -560,8 +649,8 @@ def decoder_root(words: list[str]):
         return "truncate on a system path" if _system_path(args) else None
     if head == "restic":
         return "restic on a system path" if _system_path(args) else None
-    if head == "softwareupdate":                  # --install, --install-rosetta, -i, -ia
-        install = any(w.startswith("--install") or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
+    if head == "softwareupdate":    # -i, -ia, --install; not --install-rosetta (Apple's article runs it without sudo)
+        install = any(w == "--install" or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
                       for w in args)
         return "softwareupdate -i (installs)" if install else None
     if head == "log":
@@ -611,11 +700,13 @@ def decoder_root(words: list[str]):
 def needs_root(words: list[str]):
     """What makes a command root-only (FU.root_only, then the Decoder's table), or None. Asking only for the
     version or the help (`iptables -V`) needs no root."""
-    if words[1:] and all(w in ("--version", "-V", "--help") for w in words[1:]):
-        return None
-    if cd.normalize_head(words[0]) in PROXMOX_TOOLS:    # root on the node already (owner decision 2, Ruling 3)
+    if _version_or_help(words):
         return None
     return FU.root_only(words) or decoder_root(words)
+
+
+def _version_or_help(words: list[str]) -> bool:
+    return bool(words[1:]) and all(w in VERSION_HELP for w in words[1:])
 
 
 # --------------------------------------------------------------------------- reading the files
@@ -718,7 +809,7 @@ def _places(name: str, text: str = None):
     read_words = {}
     for (start, card), end in zip(heads, bounds[1:]):
         hits = cd.labelled("\n".join(lines[start:end - 1]), cd.READ_PART)
-        read_words.setdefault(card, hits[0][1].split()[1:] if hits else [])
+        read_words.setdefault(card, _read_run(hits[0][1]) if hits else [])
     out = []
     for n, card, head, row in tables(name, text):
         if head == PREFER_HEAD and len(row) >= 2:
@@ -739,9 +830,21 @@ def _places(name: str, text: str = None):
     return sorted(out, key=lambda p: (p[0], KINDS.index(p[1])))
 
 
+def _read_run(read: str) -> list[str]:
+    """The Read command's words with the wrappers of each stage stripped (sudo, sudo -u USER, watch) and the heads
+    kept, stages joined by "|": `sudo modprobe br_netfilter` and `modprobe br_netfilter` both give ["modprobe",
+    "br_netfilter"], so a Part row `modprobe br_netfilter` or `reboot shutdown` (under `last -x reboot shutdown`) is
+    a run of the Read line, checked with it, for every Read line alike (before: the first word was dropped, which
+    was the head of a plain Read line but only `sudo` of a sudo one)."""
+    out = []
+    for seg in (s for s in cd._shell_words(read) if s):
+        out += (["|"] if out else []) + cd.command_words(seg)
+    return out
+
+
 def _inside(words: list[str], seq) -> bool:
-    """True when words is a contiguous run of seq (the Read command's words after its head): a Part row such as
-    `reboot shutdown` under `last -x reboot shutdown` explains arguments, not a command of its own."""
+    """True when words is a contiguous run of seq (the Read command's words, _read_run): a Part row such as
+    `reboot shutdown` under `last -x reboot shutdown` explains part of the Read line, not a command of its own."""
     k = len(words)
     return bool(seq) and any(seq[i:i + k] == words for i in range(len(seq) - k + 1))
 
@@ -751,9 +854,19 @@ def places(name: str, text: str = None) -> list[tuple[int, str, str, str]]:
     return [p[:4] for p in _places(name, text)]
 
 
-def card_bodies(name: str) -> dict:
+def parsed(name: str, text: str = None) -> list[dict]:
+    """The cards of a family file as the build reads them (command_decoder.parse_family), from the file or a text."""
+    if text is None:
+        return cd.parse_family(str(CARDS_DIR / name))["cards"]
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / name
+        path.write_text(text, encoding="utf-8")
+        return cd.parse_family(str(path))["cards"]
+
+
+def card_bodies(name: str, text: str = None) -> dict:
     """card name -> body_md, as the build reads it."""
-    return {c["name"]: c["body_md"] for c in cd.parse_family(str(CARDS_DIR / name))["cards"]}
+    return {c["name"]: c["body_md"] for c in parsed(name, text)}
 
 
 def card_section(text: str, card: str) -> str:
@@ -803,7 +916,8 @@ def _is_option(word: str, windows: bool) -> bool:
     if windows:
         if re.match(r"--?[A-Za-z]", word):
             return True
-        return bool(re.match(r"/[A-Za-z]", word)) and "/" not in word[1:]    # /all, /kb:5031234; not /var/log
+        return (bool(re.match(r"/[A-Za-z]", word)) and "/" not in word[1:]   # /all, /kb:5031234; not /var/log
+                and word.rstrip("/") not in MAC_TOP_DIRS)                       # nor a one-part macOS path: /Users
     return word.startswith("-") and word not in ("-", "--")
 
 
@@ -904,11 +1018,18 @@ def _names_host(args: list[str]) -> bool:
 LABEL_RE = re.compile(r"^\*\*[^*]+\*\*")         # "**Compared with `ping`:**", "**Next step:**": a label, not a line
 
 
-def _runnable(span: str) -> bool:
-    """A span is a line to run when its first command is a command word with at least one argument: `dmesg -T`,
-    `sudo ss -ltnp`; not a bare name (`dmesg`, `ss`) or a flag (`-p`)."""
-    first = next(FU.runs(span), None)
-    return bool(first) and len(first[0]) >= 2
+def _runnable(span: str, after: str = "") -> bool:
+    """A span is a line to run when any of its commands (each stage after |, &&, ||, ;, and the script of
+    `sudo sh -c '…'`) is a command word with at least one argument (`dmesg -T`, `sudo ss -ltnp`, `ss && dmesg -T`),
+    when it is a pipeline or list (`dmesg | tail`), or when it is a one-word read-only view that runs complete
+    without arguments right after a Next-step arrow (→ `vgs`, NO_ARG_ROOT). Not a bare name elsewhere (`dmesg`,
+    `ss`: the Decoder names tools that way) or a flag (`-p`). Quotes keep their | and ; (`grep -E 'a|b' f`)."""
+    cmds = list(FU.runs(span))
+    if not cmds:
+        return False
+    if len([s for s in cd._shell_words(span) if s]) > 1 or any(len(w) >= 2 for w, _ in cmds):
+        return True
+    return len(cmds) == 1 and cmds[0][0][0] in NO_ARG_ROOT and after.rstrip().endswith("→")
 
 
 def prose_places(name: str, text: str = None) -> list[tuple[int, str, str]]:
@@ -925,11 +1046,13 @@ def prose_places(name: str, text: str = None) -> list[tuple[int, str, str]]:
                 or line.startswith((cd.START_PART, cd.READ_PART))):
             continue
         card = next((c for s, c in reversed(heads) if s <= n), "")
-        out += [(n, card, s) for s in spans(LABEL_RE.sub("", st))]
+        body = LABEL_RE.sub("", st)
+        out += [(n, card, m.group(2).strip(), body[:m.start()]) for m in cd.CODE_SPAN_RE.finditer(body)]
     for n, card, head, row in tables(name, text):
         skip = 2 if head == PREFER_HEAD else 1 if head == PART_HEAD else 0
-        out += [(n, card, s) for cell in row[skip:] for s in spans(cell)]
-    return sorted((p for p in out if _runnable(p[2])), key=lambda p: p[0])
+        out += [(n, card, m.group(2).strip(), cell[:m.start()]) for cell in row[skip:]
+                for m in cd.CODE_SPAN_RE.finditer(cell)]
+    return sorted(((n, card, s) for n, card, s, before in out if _runnable(s, before)), key=lambda p: p[0])
 
 
 def root_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
@@ -956,7 +1079,8 @@ def pg_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, s
         if kind == "prefer-from":
             continue
         for words, user in users(cmd):
-            if cd.normalize_head(words[0]) in PG_TOOLS and user != "postgres" and not _names_host(words[1:]):
+            if (cd.normalize_head(words[0]) in PG_TOOLS and user != "postgres" and not _names_host(words[1:])
+                    and not _version_or_help(words)):
                 out.append((n, kind, card, cmd, f"{words[0]} runs as the postgres user: sudo -u postgres"))
                 break
     return out
@@ -1019,6 +1143,136 @@ def missing_starts(name: str, text: str = None) -> list[tuple[int, str, str]]:
             if kind == "read" and card not in has_start and weight(cmd, name) >= 2]
 
 
+def start_findings(name: str, text: str = None, check_first=None) -> list[tuple[int, str, str, str]]:
+    """(line, card, Start command, what) for each Start-with pair that breaks the format (command_decoder's
+    start_problems), has no Read line, or is heavier than its Read line or carries a pipe the Read has not, minus
+    the pairs in CHECK_FIRST (or `check_first`)."""
+    check_first = CHECK_FIRST if check_first is None else check_first
+    ps, bodies, reads, out = places(name, text), card_bodies(name, text), {}, []
+    for _, kind, card, cmd in ps:
+        if kind == "read":
+            reads.setdefault(card, cmd)
+    for n, kind, card, cmd in ps:
+        if kind != "start":
+            continue
+        out += [(n, card, cmd, p) for p in cd.start_problems(bodies.get(card, ""))]
+        read = reads.get(card)
+        if read is None:
+            out.append((n, card, cmd, "a Start-with pair needs a Read line below it"))
+        elif (name, card, cmd) in check_first:
+            continue
+        elif weight(cmd, name) > weight(read, name):
+            out.append((n, card, cmd, "the Start command is heavier than the Read one (CHECK_FIRST takes a "
+                                      "read-only check or dry run of a changing Read line)"))
+        elif has_pipe(cmd) and not has_pipe(read):
+            out.append((n, card, cmd, "a pipe in Start, none in Read"))
+    return out
+
+
+def note_findings(name: str, text: str = None) -> list[tuple[int, str]]:
+    """(line, what) for the owner's decision 2: no sudo on docker lines and one "docker group" note in the docker
+    family's intro; the Proxmox note in the cloud family's intro; no sudo on a Proxmox tool's line, and "root on the
+    node" in the Safety line of every card that matches a Proxmox tool."""
+    text = card_text(name) if text is None else text
+    out = []
+    if name == DOCKER_FILE and intro(text).count(DOCKER_NOTE) != 1:
+        out.append((1, "the family intro says once that docker needs the docker group or sudo"))
+    if name == CLOUD_FILE and PROXMOX_NOTE not in intro(text):
+        out.append((1, "the family intro needs the note 'run these as root on the Proxmox node'"))
+    for n, _, _, cmd in places(name, text):
+        for words, user in users(cmd):
+            head = cd.normalize_head(words[0])
+            if head == "docker" and user and name == DOCKER_FILE:
+                out.append((n, f"no sudo on docker lines (the intro has the note): {cmd}"))
+            elif head in PROXMOX_TOOLS and user:
+                out.append((n, f"Proxmox tools run as root on the node, without sudo: {cmd}"))
+    lines = text.split("\n")
+    for card in parsed(name, text):
+        if {k.split()[0] for k in card["keys"]} & PROXMOX_TOOLS and PROXMOX_SAFETY not in card["safety"]:
+            n = next(i for i, line in enumerate(lines, 1)
+                     if line.startswith("### ") and card_name(line) == card["name"])
+            out.append((n, f"{card['name']}: the Safety line says 'run as {PROXMOX_SAFETY}' (owner decision 2)"))
+    return sorted(out)
+
+
+def _mtr_z(words: list[str]) -> bool:
+    """An mtr report form with -z among its option letters (-rwbzc, -r -z, --aslookup)."""
+    letters, longs = FU._letters(words[1:], FU.MTR_VALUE_LETTERS)
+    return FU.mtr_kind(words) == "report" and ("z" in letters or "--aslookup" in longs)
+
+
+def mtr_findings(name: str, text: str = None) -> list[tuple[int, str]]:
+    """(line, what) for owner decision 3: the ticket form is `mtr -rwbc 100 HOST` and -z an extra with its own row,
+    so no place or prose span runs an mtr report with -z, and no Prefer row points at an mtr report form."""
+    text = card_text(name) if text is None else text
+    out = []
+    spans_ = [(n, kind, cmd) for n, kind, _, cmd in places(name, text) if kind != "prefer-from"]
+    spans_ += [(n, "prose", cmd) for n, _, cmd in prose_places(name, text)]
+    for n, kind, cmd in sorted(spans_):
+        runs_ = [w for w, _ in FU.runs(cmd)]
+        if any(_mtr_z(w) for w in runs_):
+            out.append((n, f"the ticket form is `{MTR_TICKET}`; -z is an extra with its own row: {cmd}"))
+        elif kind == "prefer-to" and any(FU.mtr_kind(w) == "report" for w in runs_):
+            out.append((n, f"a Prefer row points at an mtr report form; point at plain mtr: {cmd}"))
+    return out
+
+
+def sc_findings(name: str, text: str = None) -> list[tuple[int, str]]:
+    """(line, span or line) for `sc` written where PowerShell 5.1 reads it as Set-Content: a code span outside
+    fences, or a command line of a fence that is not cmd.exe's."""
+    text = card_text(name) if text is None else text
+    out = []
+    for n, line, outside, _ in C._walk(text):
+        if outside:
+            out += [(n, m.group(2).strip()) for m in cd.CODE_SPAN_RE.finditer(line) if SC_RE.match(m.group(2).strip())]
+    for block in C._blocks(1, text):
+        if block.lang not in ("cmd", "bat"):                # in cmd.exe, sc is sc.exe
+            out += [(n, line) for n, line, _ in FU.block_lines(block) if any(w[0] == "sc" for w, _ in FU.runs(line))]
+    return sorted(out)
+
+
+START_NEAR_RE = re.compile(r"^\s*[*_]*\s*Start with\b")
+
+
+def label_findings(name: str, text: str = None) -> list[tuple[int, str]]:
+    """(line, line text) for a near-miss Start-with label on any card (indented, no colon, not bold): the build
+    does not read it as a pair, so it renders as a stray sentence and the rules do not see its command."""
+    text = card_text(name) if text is None else text
+    return [(n, line.strip()) for n, line, outside, _ in C._walk(text)
+            if outside and START_NEAR_RE.match(line) and not line.startswith(cd.START_PART)]
+
+
+def output_sudo_findings(name: str, text: str = None) -> list[tuple[int, str]]:
+    """(line, line text) for sudo inside sample output: in a fence that is not a command language, a line that
+    starts with `sudo ` but has no prompt. A command shown above its output keeps its `$ ` prompt; output itself
+    never gets sudo (plan: 'sudo only where root is needed; never inside sample output')."""
+    text = card_text(name) if text is None else text
+    out = []
+    for block in C._blocks(1, text):
+        if block.lang in cd.CMD_LANGS:
+            continue
+        out += [(block.open + 1 + k, raw.strip()) for k, raw in enumerate(block.body)
+                if re.match(r"\s*sudo\s", raw) and not cd.PROMPT_RE.match(raw)]
+    return out
+
+
+def apk_findings(name: str, text: str = None) -> list[tuple[int, str, str]]:
+    """(line, kind, command) for an apk command that changes packages without doas (Ruling 10: Alpine has no sudo by
+    default, so its lines say `doas apk add PKG`); a root prompt (`alpine:~# apk add …`) needs nothing."""
+    out = []
+    prose = [(n, "prose", card, cmd, False) for n, card, cmd in prose_places(name, text)]
+    for n, kind, _, cmd, root in sorted(_places(name, text) + prose, key=lambda p: p[0]):
+        if kind == "prefer-from" or root:
+            continue
+        for raw in cd._shell_words(cmd):
+            words = cd.command_words(raw)
+            if words and cd.normalize_head(words[0]) == "apk" and decoder_root(words) \
+                    and "doas" not in raw[:len(raw) - len(words)]:
+                out.append((n, kind, cmd))
+                break
+    return out
+
+
 # --------------------------------------------------------------------------- the tests
 def guarded():
     return list(GUARDED_CARDS)
@@ -1036,27 +1290,21 @@ class Rules(unittest.TestCase):
 
     def test_start_is_the_plainer_form(self):
         for name in guarded():
-            ps, bodies = places(name), card_bodies(name)
-            reads = {}
-            for _, kind, card, cmd in ps:
-                if kind == "read":
-                    reads.setdefault(card, cmd)
-            for n, kind, card, cmd in ps:
-                if kind != "start":
-                    continue
+            for n, card, cmd, what in start_findings(name):
                 with self.subTest(file=name, line=n):
-                    self.assertEqual(cd.start_problems(bodies.get(card, "")), [], f"{name}:{n}: {card}")
-                    read = reads.get(card)
-                    self.assertIsNotNone(read, f"{name}:{n}: {card}: a Start-with pair needs a Read line below it")
-                    self.assertLessEqual(weight(cmd, name), weight(read, name),
-                                         f"{name}:{n}: {card}: the Start command is heavier than the Read one")
-                    if has_pipe(cmd):
-                        self.assertTrue(has_pipe(read), f"{name}:{n}: {card}: a pipe in Start, none in Read")
+                    self.fail(f"{name}:{n}: {card}: {what}: {cmd}")
+
+    def test_start_label_spelt_right(self):
+        for name in guarded():
+            for n, line in label_findings(name):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: a near-miss label: write `{cd.START_PART} `cmd`` at the start of the "
+                              f"line: {line}")
 
     def test_root_commands_have_sudo(self):
         for name in guarded():
             for n, kind, card, cmd, why in root_findings(name):
-                if (name, cmd) in ALLOWED_SUDO:
+                if (name, card, cmd) in ALLOWED_SUDO:
                     continue
                 with self.subTest(file=name, line=n, kind=kind):
                     self.fail(f"{name}:{n} ({kind}, {card or 'intro'}): {why}: {cmd}")
@@ -1064,30 +1312,29 @@ class Rules(unittest.TestCase):
     def test_postgres_tools_run_as_postgres(self):
         for name in guarded():
             for n, kind, card, cmd, why in pg_findings(name):
-                if (name, cmd) not in ALLOWED_SUDO:
+                if (name, card, cmd) not in ALLOWED_SUDO:
                     with self.subTest(file=name, line=n):
                         self.fail(f"{name}:{n} ({kind}, {card}): {why}: {cmd}")
 
+    def test_alpine_package_lines_use_doas(self):
+        for name in guarded():
+            for n, kind, cmd in apk_findings(name):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n} ({kind}): Alpine lines say doas (Ruling 10): "
+                              f"doas {cmd.removeprefix('sudo ')}")
+
+    def test_no_sudo_in_sample_output(self):
+        for name in guarded():
+            for n, line in output_sudo_findings(name):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: sudo inside sample output: give a shown command its `$ ` prompt, and "
+                              f"leave output as the tool prints it: {line}")
+
     def test_docker_and_proxmox_notes(self):
-        names = guarded()
-        if DOCKER_FILE in names:
-            text = card_text(DOCKER_FILE)
-            self.assertEqual(intro(text).count(DOCKER_NOTE), 1,
-                             f"{DOCKER_FILE}: the family intro says once that docker needs the docker group or sudo")
-            for n, _, _, cmd in places(DOCKER_FILE, text):
-                for words, user in users(cmd):
-                    if cd.normalize_head(words[0]) == "docker" and user:
-                        with self.subTest(file=DOCKER_FILE, line=n):
-                            self.fail(f"{DOCKER_FILE}:{n}: no sudo on docker lines (the intro has the note): {cmd}")
-        if CLOUD_FILE in names:
-            self.assertIn(PROXMOX_NOTE, intro(card_text(CLOUD_FILE)), f"{CLOUD_FILE}: the family intro needs the note "
-                          "'run these as root on the Proxmox node'")
-        for name in names:
-            for n, _, _, cmd in places(name):
-                for words, user in users(cmd):
-                    if cd.normalize_head(words[0]) in PROXMOX_TOOLS and user:
-                        with self.subTest(file=name, line=n):
-                            self.fail(f"{name}:{n}: Proxmox tools run as root on the node, without sudo: {cmd}")
+        for name in guarded():
+            for n, what in note_findings(name):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {what}")
 
     def test_mtr(self):
         for name in guarded():
@@ -1096,10 +1343,9 @@ class Rules(unittest.TestCase):
                 if "-rwbzc" in line:
                     with self.subTest(file=name, line=n):
                         self.fail(f"{name}:{n}: the ticket form is `{MTR_TICKET}`; -z is an extra with its own row")
-            for n, kind, _, cmd in places(name, text):
-                if kind == "prefer-to" and any(FU.mtr_kind(w) == "report" for w, _ in FU.runs(cmd)):
-                    with self.subTest(file=name, line=n):
-                        self.fail(f"{name}:{n}: a Prefer row points at an mtr report form; point at plain mtr: {cmd}")
+            for n, what in mtr_findings(name, text):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {what}")
         if NETWORK_FILE in guarded():
             text = card_text(NETWORK_FILE)
             mine = [(kind, cmd) for _, kind, card, cmd in places(NETWORK_FILE, text) if card == "mtr"]
@@ -1129,23 +1375,10 @@ class Rules(unittest.TestCase):
                               f"{', '.join('$' + v for v in bad)}: {cmd}")
 
     def test_windows_service_tool(self):
-        if WINDOWS_FILE not in guarded():
-            return
-        text = card_text(WINDOWS_FILE)
-        for n, line, outside, _ in C._walk(text):
-            if outside:
-                for m in cd.CODE_SPAN_RE.finditer(line):
-                    if SC_RE.match(m.group(2).strip()):
-                        with self.subTest(line=n):
-                            self.fail(f"{WINDOWS_FILE}:{n}: write sc.exe (in PowerShell 5.1 `sc` is Set-Content): "
-                                      f"{m.group(2).strip()}")
-        for block in C._blocks(1, text):
-            if block.lang in ("cmd", "bat"):                # in cmd.exe, sc is sc.exe
-                continue
-            for n, line, _ in FU.block_lines(block):
-                if any(w[0] == "sc" for w, _ in FU.runs(line)):
-                    with self.subTest(line=n):
-                        self.fail(f"{WINDOWS_FILE}:{n}: write sc.exe (in PowerShell 5.1 `sc` is Set-Content): {line}")
+        if WINDOWS_FILE in guarded():
+            for n, cmd in sc_findings(WINDOWS_FILE):
+                with self.subTest(line=n):
+                    self.fail(f"{WINDOWS_FILE}:{n}: write sc.exe (in PowerShell 5.1 `sc` is Set-Content): {cmd}")
 
     def test_alpine_lines(self):
         for (name, card), finding in ALPINE_CARDS.items():
@@ -1182,12 +1415,23 @@ class Lists(unittest.TestCase):
                 self.assertIn(name, GUARDED_CARDS, "ROW_STANDS names a file the rules do not check")
                 self.assertIn(first, {r[1] for r in row_findings(name)},
                               "stale: no flagged Prefer row has this first cell (remove the entry)")
-        for (name, cmd), reason in ALLOWED_SUDO.items():
-            with self.subTest(allowed_sudo=(name, cmd)):
+        for (name, card, cmd), reason in ALLOWED_SUDO.items():
+            with self.subTest(allowed_sudo=(name, card, cmd)):
                 self.assertTrue(reason.strip(), "an ALLOWED_SUDO entry needs its reason")
                 self.assertIn(name, GUARDED_CARDS, "ALLOWED_SUDO names a file the rules do not check")
-                self.assertIn(cmd, {f[3] for f in sudo_findings(name)},
-                              "stale: the sudo rule no longer flags this command (remove the entry)")
+                self.assertIn((card, cmd), {(f[2], f[3]) for f in sudo_findings(name)},
+                              "stale: the sudo rule no longer flags this command on this card (remove the entry)")
+        for (name, card, cmd), reason in CHECK_FIRST.items():
+            with self.subTest(check_first=(name, card, cmd)):
+                self.assertTrue(reason.strip(), "a CHECK_FIRST entry needs its reason")
+                self.assertIn(name, GUARDED_CARDS, "CHECK_FIRST names a file the rules do not check")
+                self.assertIn((name, card, cmd), {(name, f[1], f[2]) for f in start_findings(name, check_first={})},
+                              "stale: no such Start, or it is no heavier than its Read line (remove the entry)")
+        self.assertEqual(PROXMOX_TOOLS & set(ROOT_HEADS), set(),
+                         "Proxmox tools run as root on the node: not root heads")
+        for tool in sorted(PROXMOX_TOOLS):
+            with self.subTest(proxmox=tool):
+                self.assertIsNone(needs_root([tool, "status"]), "the root rule must not ask for sudo on a Proxmox tool")
         for err in stand_problems(VARIABLE_STANDS, GUARDED_CARDS):
             with self.subTest(variable_stands=err):
                 self.fail(err)
@@ -1437,8 +1681,13 @@ class Reader(unittest.TestCase):
                    "tmutil listbackups", "tmutil latestbackup", "launchctl bootout system/com.example.daemon",
                    "launchctl kickstart -k system/com.example.daemon",
                    "launchctl bootstrap system /Library/LaunchDaemons/com.example.plist",
-                   "softwareupdate --install-rosetta", "softwareupdate --install --all",
-                   "mdutil -i off /Volumes/Dev", "mdutil -E /")
+                   "softwareupdate --install --all", "softwareupdate -ia",
+                   "mdutil -i off /Volumes/Dev", "mdutil -E /",
+                   # fix wave (Task 17a): the TCP and namespace spellings, netplan generate, the PostgreSQL cluster
+                   # tools of postgresql-common
+                   "traceroute --tcp -p 443 192.0.2.10", "traceroute -nT -p 443 192.0.2.10", "ip -netns client route",
+                   "netplan generate", "pg_createcluster 16 pitr --port 5433", "pg_dropcluster 17 main --stop",
+                   "pg_upgradecluster -v 17 -m upgrade --link 16 main", "kubeadm token create")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1519,7 +1768,14 @@ class Reader(unittest.TestCase):
                  "launchctl list", "launchctl disable gui/501/com.example.agent", "pmset -g assertions",
                  "networkQuality", "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder",
                  "mdutil -s /", "sudo mdutil -i off /Volumes/Dev", "sudo mdutil -E /",
-                 "Get-Service MSSQLSERVER", "sc.exe qc MSSQLSERVER", "chkdsk D:", "nltest /dsgetdc:corp.local")
+                 "Get-Service MSSQLSERVER", "sc.exe qc MSSQLSERVER", "chkdsk D:", "nltest /dsgetdc:corp.local",
+                 # fix wave (Task 17a): Rosetta (Apple's article runs it without sudo); kubeadm's random values and
+                 # file converters; a tool's version or help; Proxmox's corosync tool (root on the node)
+                 "softwareupdate --install-rosetta", "softwareupdate --install-rosetta --agree-to-license",
+                 "kubeadm token generate", "kubeadm certs certificate-key", "kubeadm config validate --config k.yaml",
+                 "kubeadm config migrate --old-config old.yaml --new-config new.yaml", "kubeadm help",
+                 "pg_lsclusters", "pg_createcluster --help", "lvs --version", "corosync-cfgtool -s",
+                 "sudo pg_createcluster 16 pitr --port 5433")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
@@ -1533,7 +1789,8 @@ class Reader(unittest.TestCase):
         for cmd in ("sudo -u postgres pg_dump appdb", "sudo -u postgres psql -c 'SELECT 1'",
                     "psql -h db.internal -U app appdb", "psql postgresql://app@db/appdb",
                     "doas -u postgres pgbackrest info", "sudo -u postgres createdb -O app benchdb",
-                    "pgbench -h 127.0.0.1 -U app -i benchdb", "sudo -u postgres pg_dumpall --globals-only"):
+                    "pgbench -h 127.0.0.1 -U app -i benchdb", "sudo -u postgres pg_dumpall --globals-only",
+                    "pg_dump --version", "psql -V", "pg_restore --help"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(pg(cmd), [])
         for cmd in ("pg_dump appdb", "sudo pg_dump appdb", "sudo -u app psql", "pgbackrest info",
@@ -1561,6 +1818,94 @@ class Reader(unittest.TestCase):
                           (18, "sudo dnf install y")])
         # the places() list the other rules read is unchanged: prose is read by the sudo rule only
         self.assertNotIn("prose", {kind for _, kind, _, _ in places("x.md", PROSE_CARD)})
+
+    def test_runnable_spans(self):
+        # every command of a span counts (|, &&, ;, sh -c), quotes keep their |; a one-word view only after →
+        for span, before, want in (("dmesg -T", "", True), ("dmesg | tail", "", True), ("ss && dmesg -T", "", True),
+                                   ("ss; lvs", "", True), ("grep -E 'a|b' f", "", True),
+                                   ("sudo sh -c 'zcat -f /var/log/syslog*'", "", True), ("dmesg", "", False),
+                                   ("-p", "", False), ("vgs", "disk full → ", True), ("vgs", "`pvs`, ", False),
+                                   ("growpart", "disk grew → ", False)):
+            with self.subTest(span=span, before=before):
+                self.assertEqual(_runnable(span, before), want)
+        card = ("# T\n\n### t — x\nMatch: t\nSafety: read-only\n\n**In one line:** `pvs`, `vgs` and `lvs` list LVM.\n\n"
+                "**Read the command:** `sudo vgs`\n\n**Next step:** VFree 0 → `vgs`; logs → `ss && dmesg -T`.\n")
+        self.assertEqual([(n, kind, cmd) for n, kind, _, cmd, _ in root_findings("x.md", card)],
+                         [(11, "prose", "vgs"), (11, "prose", "ss && dmesg -T")])
+
+    def test_part_rows_inside_the_read_line(self):
+        # wrappers are stripped and the head kept for every Read line: `modprobe br_netfilter` under `sudo modprobe
+        # br_netfilter` is a run of the Read line; `sudo modprobe -r x` is a command of its own
+        card = ("# T\n\n### m — x\nMatch: modprobe\nSafety: changes state\n\n**In one line:** `m`.\n\n"
+                "**Read the command:** `sudo modprobe br_netfilter`\n\n| Part | Meaning |\n|---|---|\n"
+                "| `modprobe br_netfilter` | load it |\n| `modprobe -r br_netfilter` | unload it |\n")
+        self.assertEqual(_read_run("sudo modprobe br_netfilter"), ["modprobe", "br_netfilter"])
+        self.assertEqual(_read_run("sudo -u postgres psql -c 'SELECT 1' | head"),
+                         ["psql", "-c", "SELECT 1", "|", "head"])
+        self.assertEqual([(n, kind, cmd) for n, kind, _, cmd in places("x.md", card)],
+                         [(9, "read", "sudo modprobe br_netfilter"), (14, "part", "modprobe -r br_netfilter")])
+
+    def test_start_findings(self):
+        card = ("# T\n\n### r — x\nMatch: r\nSafety: changes state\n\n**In one line:** `r`.\n\n"
+                "**Start with:** `sudo nginx -t`\nsyntax is ok.\n\n"
+                "**Read the command:** `sudo systemctl reload nginx`\n\n"
+                "### m — x\nMatch: m\nSafety: read-only\n\n**In one line:** `m`.\n\n"
+                "**Start with:** `lsmod | grep br`\none line.\n\n**Read the command:** `lsmod`\n")
+        self.assertEqual([(n, card, what.split(" (")[0]) for n, card, _, what in start_findings("x.md", card)],
+                         [(9, "r", "the Start command is heavier than the Read one"),
+                          (20, "m", "the Start command is heavier than the Read one")])
+        allow = {("x.md", "r", "sudo nginx -t"): "why", ("x.md", "m", "lsmod | grep br"): "why"}
+        self.assertEqual(start_findings("x.md", card, check_first=allow), [])
+        piped = card.replace("`lsmod`\n", "`lsmod -x`\n")         # as heavy as the Start: the pipe rule speaks
+        self.assertEqual([w for *_, w in start_findings("x.md", piped, check_first={})][1:],
+                         ["a pipe in Start, none in Read"])
+
+    def test_label_findings(self):
+        # PAIR_CARD's indented label (line 22) and the one without a colon (line 23) are near misses
+        self.assertEqual([n for n, _ in label_findings("x.md", PAIR_CARD)], [22, 23])
+        text = "**Start with:** `ss`\nstart with the plain form.\n*Start with:* `ss`\n"
+        self.assertEqual(label_findings("x.md", text), [(3, "*Start with:* `ss`")])
+
+    def test_note_findings(self):
+        docker = ("# Docker\n\nThese need the docker group or sudo.\n\n### docker ps — x\nMatch: docker ps\n"
+                  "Safety: read-only\n\n**In one line:** `d`.\n\n**Read the command:** `sudo docker ps -a`\n")
+        self.assertEqual([n for n, _ in note_findings(DOCKER_FILE, docker)], [11])
+        self.assertEqual([n for n, _ in note_findings(DOCKER_FILE, docker.replace("docker group", "group"))], [1, 11])
+        cloud = ("# Cloud\n\nRun these as root on the Proxmox node.\n\n### qm — x\nMatch: qm\nSafety: read-only\n\n"
+                 "**In one line:** `qm`.\n\n**Read the command:** `sudo qm config 9000`\n")
+        self.assertEqual([n for n, _ in note_findings(CLOUD_FILE, cloud)], [5, 11])
+        fixed = cloud.replace("Safety: read-only", "Safety: read-only · run as root on the node")
+        fixed = fixed.replace("sudo qm", "qm")
+        self.assertEqual(note_findings(CLOUD_FILE, fixed), [])
+        self.assertEqual([n for n, _ in note_findings(CLOUD_FILE, fixed.replace("Proxmox node", "node"))], [1])
+
+    def test_mtr_findings(self):
+        # the Prefer row (line 5) and the Read line (15) run the report with -z; the Next step's `-rwbzc 100` is no
+        # command (the literal check in test_mtr covers it)
+        self.assertEqual([n for n, _ in mtr_findings(NETWORK_FILE, MTR_CARD_TODAY)], [5, 15])
+        fixed = MTR_CARD_TODAY.replace("-rwbzc", "-rwbc")
+        fixed = fixed.replace("`mtr -rwbc 100 8.8.8.8` | ping", "`mtr 8.8.8.8` | ping")
+        self.assertEqual(mtr_findings(NETWORK_FILE, fixed), [])
+        self.assertTrue(_mtr_z(["mtr", "-r", "-z", "-c", "10", "h"]))
+        self.assertFalse(_mtr_z(["mtr", "-z", "h"]))                 # the live view with AS numbers: an extra
+
+    def test_sc_findings(self):
+        text = ("# W\n\nUse `sc qc Spooler` or `sc.exe qc Spooler`.\n\n```powershell\nsc query Spooler\n"
+                "sc.exe query Spooler\n```\n\n```cmd\nsc query Spooler\n```\n")
+        self.assertEqual(sc_findings(WINDOWS_FILE, text), [(3, "sc qc Spooler"), (6, "sc query Spooler")])
+
+    def test_output_sudo_findings(self):
+        text = ("# T\n\n```\n$ sudo systemctl restart nginx\nsudo systemctl restart nginx\nsudo:x:27:ops\n```\n\n"
+                "```bash\nsudo systemctl status nginx\n```\n")
+        self.assertEqual(output_sudo_findings("x.md", text), [(5, "sudo systemctl restart nginx")])
+
+    def test_apk_findings(self):
+        text = ("# T\n\n### a — x\nMatch: a\nSafety: changes state\n\n**In one line:** `a`.\n\n"
+                "**Read the command:** `apk info -W /bin/busybox`\n\n**Next step:** `sudo apk add curl`, "
+                "`doas apk add curl`, `apk add curl`.\n\n```\nalpine:~# apk add curl\n$ sudo apk del curl\n```\n")
+        self.assertEqual([(n, kind, cmd) for n, kind, cmd in apk_findings("x.md", text)],
+                         [(11, "prose", "sudo apk add curl"), (11, "prose", "apk add curl"),
+                          (15, "fence", "sudo apk del curl")])
 
     def test_cells_keep_pipes_in_code(self):
         self.assertEqual(cells("| `| grep -v 127.0.0.1` | a pipe |"), ["`| grep -v 127.0.0.1`", "a pipe"])

@@ -874,8 +874,8 @@ Safety: ssh-copy-id changes state: appends to the remote authorized_keys and cre
 
 **In one line:** SSH trust runs both ways: the server must know your public key (`authorized_keys`, installed by `ssh-copy-id`), and you must know the server's host key (`known_hosts`, which `ssh-keyscan` fetches in advance for automation).
 
-**Start with:** `ssh-copy-id -n deploy@10.0.1.10`
-Dry run: it lists the keys it would install (without `-i`, every key your agent holds or your default key file) and changes nothing.
+**Start with:** `ssh-copy-id -n -i ~/.ssh/id_ed25519.pub deploy@10.0.1.10`
+Dry run, nothing changes: `Would have added the following key(s):` and the `-i` key; `All keys were skipped because they already exist` means it is installed already.
 
 **Read the command:** `ssh-copy-id -i ~/.ssh/id_ed25519.pub deploy@10.0.1.10`
 

@@ -450,6 +450,9 @@ Safety: changes state: the daemon re-reads its config (a broken config can fail 
 
 **In one line:** `reload` runs the unit's `ExecReload=` command, usually a SIGHUP or the daemon's own graceful reload, so the daemon re-reads its configuration while the main process and open connections stay.
 
+**Start with:** `sudo nginx -t`
+Tests the config and changes nothing: `syntax is ok` and `test is successful` mean the reload below reads a valid file; an `[emerg]` line names the file and line to fix first.
+
 **Read the command:** `sudo systemctl reload nginx`
 
 | Part | Meaning |
@@ -1092,8 +1095,8 @@ Safety: read-only for lsmod and modinfo · modprobe changes state: loads, or wit
 
 **In one line:** much of the kernel (drivers, filesystems, netfilter features) comes as modules; `lsmod` lists what is loaded, `modinfo` describes a module, and `modprobe` loads or unloads one together with its dependencies.
 
-**Start with:** `lsmod`
-Every loaded module, one per line: name, size, use count and the modules using it. No br_netfilter line means it is not loaded (or built in, Trap): then the modprobe below.
+**Start with:** `lsmod | grep br_netfilter`
+One line (name, size, use count) means br_netfilter is loaded; no output means it is not loaded (or built in, Trap): then the modprobe below.
 
 **Read the command:** `sudo modprobe br_netfilter`
 
