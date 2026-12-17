@@ -34,7 +34,8 @@ cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
                              "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
                              "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
-                             "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md"]
+                             "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md",
+                             "databases-backup-observability.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -142,6 +143,14 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
         "not a line to run",
     ("services-logs-boot.md", "shutdown /r /o /t 0"): "the Windows row of the reboot card, labelled 'Windows, "
         "elevated': it runs in an Administrator prompt, where there is no sudo (Linux rows say `sudo shutdown`)",
+    ("databases-backup-observability.md", "pg_dump"): "names the tool in a Prefer row, beside pgBackRest and "
+        "XtraBackup (no database, not a line to run); the pg_dump card's lines say `sudo -u postgres pg_dump`",
+    ("databases-backup-observability.md", "pg_basebackup -X stream"): "names the tool and its WAL method in a Prefer "
+        "row (no target directory, not a line to run); the pg_basebackup card's lines say `sudo -u postgres`",
+    ("databases-backup-observability.md", "restic restore / check"): "names a card ('→ the `restic restore / check` "
+        "card') in the restic backup Next step, not a line to run (the '/' is the card name's separator, not a path)",
+    ("databases-backup-observability.md", "restic / borg"): "names a card ('the `restic / borg` card') in two Next "
+        "steps, not a line to run (the '/' is the card name's separator, not a path)",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -238,7 +247,9 @@ PREFER_HEAD = "If you would reach for"
 PART_HEAD = "Part"
 KINDS = ("prefer-from", "prefer-to", "start", "read", "part", "fence")
 MTR_TICKET = "mtr -rwbc 100 8.8.8.8"
-PG_TOOLS = {"psql", "pg_dump", "pg_restore", "pg_basebackup", "pg_ctlcluster", "pgbackrest"}
+# batch 11 adds the other clients that log in through the local socket as your OS user's role
+PG_TOOLS = {"psql", "pg_dump", "pg_restore", "pg_basebackup", "pg_ctlcluster", "pgbackrest", "pg_dumpall", "createdb",
+            "dropdb", "vacuumdb", "pgbench"}
 PROXMOX_TOOLS = {"qm", "pct", "pvecm", "pveum", "proxmox-backup-manager"}
 PROXMOX_NOTE = "root on the Proxmox node"
 DOCKER_NOTE = "docker group"
@@ -1251,7 +1262,10 @@ class Reader(unittest.TestCase):
                    "dnf versionlock add nginx", "dnf config-manager setopt fedora.enabled=0", "dnf clean all",
                    "dnf reinstall nginx", "yum install nginx", "apt-get install -y nginx", "apt purge nginx",
                    "apt autoremove", "apt full-upgrade", "apt-mark unhold kubelet", "snap revert aws-cli",
-                   "unattended-upgrade --dry-run --debug")
+                   "unattended-upgrade --dry-run --debug",
+                   # databases and backups (batch 11): heads from Task 2, and restic on a system path
+                   "filebeat test output", "mysqldump --single-transaction appdb", "xtrabackup --backup --target-dir=/srv/x",
+                   "mysqlbinlog /var/lib/mysql/binlog.000003", "restic restore latest --target /srv/restore-test")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1299,7 +1313,11 @@ class Reader(unittest.TestCase):
                  "apt-cache madison nginx", "apt-get -s install nginx", "pro fix CVE-2024-6387 --dry-run",
                  "pro security-status", "pro status", "postconf -n", "postconf relayhost",
                  "update-alternatives --display iptables", "snap changes", "snap services amazon-ssm-agent",
-                 "apt-config dump | grep Periodic", "sudo postconf -e 'relayhost = x'")
+                 "apt-config dump | grep Periodic", "sudo postconf -e 'relayhost = x'",
+                 # databases and backups (batch 11): probes and clients that log in as a database role, not root
+                 "pg_isready", "pg_lsclusters", "redis-cli ping", "xtrabackup --version", "sudo -E restic snapshots",
+                 "restic -r ~/restic-repo backup ~/lab", "sudo filebeat test output", "sudo mysql -e 'SHOW BINARY LOGS;'",
+                 "amtool alert query --alertmanager.url=http://127.0.0.1:9093", "liquibase list-locks")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
@@ -1312,11 +1330,13 @@ class Reader(unittest.TestCase):
             return [n for n, *_ in pg_findings("x.md", f"### pg — x\nMatch: pg\n\n```bash\n{cmd}\n```\n")]
         for cmd in ("sudo -u postgres pg_dump appdb", "sudo -u postgres psql -c 'SELECT 1'",
                     "psql -h db.internal -U app appdb", "psql postgresql://app@db/appdb",
-                    "doas -u postgres pgbackrest info"):
+                    "doas -u postgres pgbackrest info", "sudo -u postgres createdb -O app benchdb",
+                    "pgbench -h 127.0.0.1 -U app -i benchdb", "sudo -u postgres pg_dumpall --globals-only"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(pg(cmd), [])
         for cmd in ("pg_dump appdb", "sudo pg_dump appdb", "sudo -u app psql", "pgbackrest info",
-                    "pg_ctlcluster 16 main status"):
+                    "pg_ctlcluster 16 main status", "vacuumdb --all --analyze-in-stages", "createdb appdb_restore",
+                    "pgbench -i benchdb"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(pg(cmd), [5])
 
