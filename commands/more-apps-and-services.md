@@ -4,7 +4,7 @@ The tools here appear once or twice in the handbook, each inside one story: a ma
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| restarting Postfix after editing `sasl_passwd` | `postmap /etc/postfix/sasl_passwd`, then the restart | Postfix reads the compiled `.db` file, not your text file |
+| restarting Postfix after editing `sasl_passwd` | `sudo postmap /etc/postfix/sasl_passwd`, then `sudo systemctl reload postfix` | Postfix reads the compiled `.db` (or `.lmdb`) file, not your text file |
 | `cp grafana.db` on a running server | `sqlite3 grafana.db ".backup '/backup/grafana.db'"` | a consistent copy even while Grafana writes |
 | `docker stats` to judge a JVM's memory | `jcmd 1 GC.heap_info`, `java -XX:+PrintFlagsFinal -version` | heap used, committed and its limit, which RSS mixes together |
 | `psql` on every node to find the primary | `patronictl -c /etc/patroni/config.yml list` | leader, replicas, timeline and lag in one table |
@@ -15,9 +15,12 @@ The tools here appear once or twice in the handbook, each inside one story: a ma
 ### postconf / postmap — relay this server's mail through an authenticated smarthost
 Match: postconf, postmap
 Instead of: editing main.cf by hand
-Safety: changes state: `postconf -e` rewrites `/etc/postfix/main.cf`; `postmap` rebuilds a lookup table Postfix reads · needs root · `sasl_passwd` holds a password: mode 600
+Safety: changes state: postconf's `-e` rewrites `/etc/postfix/main.cf`; `postmap` rebuilds a lookup table Postfix reads · needs root · `sasl_passwd` holds a password: mode 600
 
 **In one line:** `postconf` reads or sets Postfix parameters in `main.cf`; `postmap` compiles a text lookup table, here the relay credentials, into the indexed file Postfix actually reads.
+
+**Start with:** `postconf -n`
+Every setting that differs from Postfix's defaults, one `name = value` per line: read `relayhost` and the `smtp_sasl_*` and `smtp_tls_*` lines before you change them. No root needed; on Debian type `/usr/sbin/postconf -n`.
 
 **Read the command:** `sudo postconf -e 'relayhost = [smtp.example.com]:587' 'smtp_sasl_auth_enable = yes' 'smtp_tls_security_level = encrypt'`
 
@@ -27,15 +30,15 @@ Safety: changes state: `postconf -e` rewrites `/etc/postfix/main.cf`; `postmap` 
 | `[smtp.example.com]:587` | brackets: use this host as named, no MX lookup; 587 is the submission port |
 | `smtp_tls_security_level = encrypt` | never send to the relay without TLS |
 | `postconf -n` · `postconf relayhost` | every non-default setting · one value |
-| `postmap /etc/postfix/sasl_passwd` | build `sasl_passwd.db` for the `hash:` table named in `smtp_sasl_password_maps` |
+| `sudo postmap /etc/postfix/sasl_passwd` | build `sasl_passwd.db` for the `hash:` table named in `smtp_sasl_password_maps` |
 
-**What the output tells you:** both are silent on success. The verdict is in the mail log (`/var/log/mail.log` on Ubuntu): `status=sent (250 …)`, or `SASL authentication failed` and `status=deferred` with the reason.
+**What the output tells you:** both are silent on success. The verdict is in the mail log (`/var/log/mail.log` on Ubuntu; elsewhere `sudo journalctl -u 'postfix*'`): `status=sent (250 …)`, or `SASL authentication failed` and `status=deferred` with the reason.
 
 **Why it is effective:** Postfix then handles TLS, authentication, queueing and retries, so tools that can only send to `localhost:25` (Wazuh's maild, cron) reach an external provider.
 
-**Compared with editing `main.cf` by hand:** the same result, but a second line for the same parameter further down the file silently wins over the one you edited; `postconf -e` changes the parameter itself.
+**Compared with editing `main.cf` by hand:** the same result, but a second line for the same parameter further down the file silently wins over the one you edited; the `-e` option changes the parameter itself.
 
-**Trap:** after every edit of `sasl_passwd`, run `postmap` again. Its key must match `relayhost` exactly, brackets and port included, or no password is sent.
+**Trap:** after every edit of `sasl_passwd`, run `sudo postmap /etc/postfix/sasl_passwd` again, then `sudo systemctl reload postfix`. Its key must match `relayhost` exactly, brackets and port included, or no password is sent. Before the first `-e`, keep a copy: `sudo cp -a /etc/postfix/main.cf /etc/postfix/main.cf.bak`. Alpine: its Postfix may have no `hash:` tables; `postconf default_database_type` names the type to use (`lmdb`: the file is `sasl_passwd.lmdb`).
 
 **Next step:** mail stuck → `mailq`, then `postqueue -f` to retry now. Authentication refused → the provider's rules (app password, allowed sender address).
 
@@ -45,6 +48,9 @@ Instead of: lsblk alone
 Safety: read-only for `-ll` (needs root) · changes state: `-F` flushes unused multipath maps; a `blacklist` in `/etc/multipath.conf` plus a multipathd restart changes which disks it claims
 
 **In one line:** `multipath -ll` prints the device-mapper multipath maps: each `mpathX` device with the WWID, vendor and product it was built from, and the paths (sdX) under it.
+
+**Start with:** `sudo multipath -ll`
+One block per map: its name and WWID with vendor and product, a `size=` line, then each path (sdX) and its state; no output means no multipath maps.
 
 **Read the command:** `sudo multipath -ll | head -2`
 
@@ -68,7 +74,7 @@ A map built on Longhorn's iSCSI disk (vendor `IET`): multipathd claimed it, so m
 
 **Trap:** Ubuntu Server runs multipathd by default. On a host with real SAN multipath, blacklisting `devnode "^sd[a-z0-9]+"` hides the SAN disks too: blacklist Longhorn by vendor and product instead.
 
-**Next step:** Longhorn or another iSCSI CSI → blacklist, `systemctl restart multipathd`, recreate the pod. Real SAN → every path should read `active ready running`.
+**Next step:** Longhorn or another iSCSI CSI → blacklist, `sudo systemctl restart multipathd`, recreate the pod. Real SAN → every path should read `active ready running`.
 
 ### pveversion / pvesubscription — which Proxmox VE release is this, and does it hold a subscription?
 Match: pveversion, pvesubscription
@@ -109,6 +115,9 @@ Safety: read-only for `buildah info` and `nixpacks plan` · changes state: `buil
 
 **In one line:** Buildah builds OCI images from a Dockerfile without a daemon, so CI jobs need no Docker socket; Nixpacks (Dokploy's default builder) reads the source code and writes the build plan itself.
 
+**Start with:** `buildah info`
+JSON about the host and the storage: find `"GraphDriverName"` (`overlay` or `vfs`) and `"rootless"` (`true` when a normal user runs it).
+
 **Read the command:** `buildah info | grep -E '"GraphDriverName"|"rootless"'`
 
 | Part | Meaning |
@@ -142,6 +151,9 @@ Safety: runs the project's tests, which may write files or call any service they
 
 **In one line:** `pytest` collects the `test_*.py` files, runs every `test_` function, and prints each failure with the assertion that broke; its exit code fails the CI job.
 
+**Start with:** `pytest`
+Run it in the project's root: a dot per passed test, `F` per failure, then each failure with the assertion that broke and a summary such as `1 failed, 23 passed`; exit code 0: all passed.
+
 **Read the command:** `pytest -q --junitxml=report.xml`
 
 | Part | Meaning |
@@ -164,7 +176,7 @@ File, test and the comparison that failed: the app reported `unknown` where the 
 
 **Compared with the full CI log:** the same lines are there, between pages of dependency installs.
 
-**Trap:** passing locally and failing in CI is usually the environment: Python version, a missing variable, test order. Reproduce in the job's image (`docker run … python:3.12-slim`), not in your virtualenv.
+**Trap:** passing locally and failing in CI is usually the environment: Python version, a missing variable, test order. Reproduce in the job's image (`docker run … python:3.12-slim`), not in your virtualenv. pytest is a package (`python3-pytest`, Alpine `py3-pytest`), or `pip install pytest` in the venv.
 
 **Next step:** fails only in CI → paste the job's script lines into that image. Flaky → `--lf` several times, then remove the shared state between tests.
 
@@ -175,6 +187,9 @@ Safety: changes state: `bootstrap -a install` pip-installs packages into the act
 
 **In one line:** `opentelemetry-bootstrap` finds the libraries installed in the environment (Flask, requests…) and installs the matching instrumentation packages; `opentelemetry-instrument` starts the app with them active, configured only by `OTEL_*` variables.
 
+**Start with:** `OTEL_TRACES_EXPORTER=console OTEL_METRICS_EXPORTER=none opentelemetry-instrument flask --app app run`
+Send it one request (`curl http://127.0.0.1:5000/`): a few seconds later its spans print on the terminal as JSON, proof of instrumentation without any collector; Ctrl-C stops the app.
+
 **Read the command:** `OTEL_SERVICE_NAME=shop OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 opentelemetry-instrument flask --app app run --port 8002`
 
 | Part | Meaning |
@@ -182,7 +197,7 @@ Safety: changes state: `bootstrap -a install` pip-installs packages into the act
 | `opentelemetry-bootstrap -a install` | install the instrumentations; `-a requirements` only prints them |
 | `OTEL_SERVICE_NAME=shop` | the service name you pick in Jaeger or Tempo |
 | `…PROTOCOL=http/protobuf` with `…ENDPOINT=…:4318` | OTLP over HTTP on 4318; gRPC uses 4317: protocol and port must match |
-| `OTEL_TRACES_EXPORTER=console` | print spans on stdout instead: proves instrumentation without any collector |
+| `OTEL_TRACES_EXPORTER=console` | print spans on stdout instead: proves instrumentation without any collector (`OTEL_METRICS_EXPORTER=none`: no metrics export errors meanwhile) |
 | `flask --app app run …` | the usual start command, unchanged |
 
 **What the output tells you:** the app answers as before, and traces appear under `shop`, with a span per incoming request and outgoing call. Export errors (wrong port or protocol) show on the app's stderr while every request still succeeds.
@@ -227,6 +242,9 @@ Safety: read-only for `-v`, `-m`, `--ini` · `node -e` runs the code you give it
 
 **In one line:** asked inside the container or on the host that runs the app, the runtimes report their own version, extensions, configuration files and limits: what decides whether an app fits an image or runs out of memory.
 
+**Start with:** `docker exec CONTAINER node -v`
+Prints the Node.js version the container really runs, such as `v22.11.0`; on a host, `node -v` (package `nodejs`), and `php -v` for PHP.
+
 **Read the command:** `docker exec CONTAINER node -e 'console.log(v8.getHeapStatistics().heap_size_limit/1048576 + " MB")'`
 
 | Part | Meaning |
@@ -265,7 +283,7 @@ Safety: read-only for `plugins ls`; `.backup` writes only the copy · changes st
 
 **Why it is effective:** a `cp` during a write can copy a half-updated file; `.backup` cannot. The CLI writes the password hash straight into the database the login checks.
 
-**Trap:** on a host, the CLI without `--homepath` and `--config` can update a different `grafana.db` than the server reads, and still report success. A password typed as an argument lands in history: read it with `read -rsp` as the handbook does. `database is locked` under load points at SQLite on NFS or two replicas sharing one file.
+**Trap:** on a host, the CLI without `--homepath` and `--config` can update a different `grafana.db` than the server reads, and still report success. A password typed as an argument lands in history: read it into `PW` first, unseen, with `read -rsp 'Password: ' PW`. `database is locked` under load points at SQLite on NFS or two replicas sharing one file.
 
 **Next step:** locks, or more than one replica → PostgreSQL as Grafana's database. Reset "worked" but login fails → the wrong database, or SSO or an auth proxy owns the login.
 
@@ -275,6 +293,9 @@ Instead of: recreating the data volume to reset users
 Safety: read-only for `getUsers()` and `ping` · changes state: `createUser`, `dropUser` and any write you pass to `--eval`
 
 **In one line:** `mongosh` is MongoDB's shell (MongoDB 6.0 and later no longer ship the legacy `mongo` shell); with `--eval` it runs one JavaScript expression and exits.
+
+**Start with:** `docker exec -it MONGO mongosh -u root -p --authenticationDatabase admin`
+It asks for the password; a prompt ending in `test>` means the login worked, `Authentication failed` a wrong user, password or `--authenticationDatabase`. `exit` quits.
 
 **Read the command:** `docker exec -it MONGO mongosh -u root -p --authenticationDatabase admin --quiet --eval 'db.getSiblingDB("admin").getUsers().users.map(u => u.user + "@" + u.db)'`
 
@@ -392,6 +413,9 @@ Safety: read-only for `fmt` (without `-w`) and for `convert`, which writes only 
 
 **In one line:** `alloy` is Grafana's collector (successor to Grafana Agent and Promtail); `fmt` checks a config's syntax, and `convert` translates a Promtail, Prometheus or Grafana Agent static config into Alloy syntax.
 
+**Start with:** `alloy fmt config.alloy`
+Prints the file back, formatted, when it parses; a syntax error names its line instead and exits non-zero. It writes nothing without `-w`.
+
 **Read the command:** `alloy convert --source-format=promtail --report=report.txt --output=config.alloy promtail.yaml`
 
 | Part | Meaning |
@@ -417,17 +441,22 @@ Safety: read-only for `SELECT` · changes state: `sp_configure … RECONFIGURE` 
 
 **In one line:** `sqlcmd` is SQL Server's command-line client; `-Q` runs a batch and exits, so one setting can be read or changed from PowerShell or a script.
 
-**Read the command:** `sqlcmd -S localhost -E -Q "EXEC sp_configure 'show advanced options', 1; RECONFIGURE; EXEC sp_configure 'max server memory (MB)', 4096; RECONFIGURE;"`
+**Start with:** `sqlcmd -Q "SELECT @@VERSION"`
+The version and edition of the local default instance, reached with your Windows login (the default without `-U`); `Login failed` means that account has no login there. A named instance needs `-S`.
+
+**Read the command:** `sqlcmd -S localhost -E -Q "SELECT name, value_in_use FROM sys.configurations WHERE name = 'max server memory (MB)'"`
 
 | Part | Meaning |
 |---|---|
 | `-S localhost` | the server (`HOST\INSTANCE` for a named instance) |
 | `-E` | Windows authentication as the current user |
 | `-Q "…"` | run this and exit (`-q` stays at the prompt) |
+| `value_in_use` | the value in force now (`value` is what the next `RECONFIGURE` installs) |
+| `sqlcmd -S localhost -E -Q "EXEC sp_configure 'show advanced options', 1; RECONFIGURE; EXEC sp_configure 'max server memory (MB)', 4096; RECONFIGURE;"` | **changes state**: cap SQL Server's memory at 4096 MB, at once |
 | `'show advanced options', 1` | unhide advanced settings such as max server memory |
 | `RECONFIGURE` | apply now; this setting needs no restart |
 
-**What the output tells you:** `Configuration option 'max server memory (MB)' changed from 2147483647 to 4096. Run the RECONFIGURE statement to install.` The old value is the default, meaning no cap: SQL Server keeps growing its cache into almost all RAM.
+**What the output tells you:** one row, `max server memory (MB)` with `value_in_use` `2147483647`: the default, meaning no cap, so SQL Server keeps growing its cache into almost all RAM. The change prints `Configuration option 'max server memory (MB)' changed from 2147483647 to 4096. Run the RECONFIGURE statement to install.`, and the Read line then shows 4096.
 
 **Why it is effective:** on a shared VM, the cap gives Windows, IIS and the agents their memory back, without a restart.
 
@@ -435,7 +464,7 @@ Safety: read-only for `SELECT` · changes state: `sp_configure … RECONFIGURE` 
 
 **Trap:** `-U sa -P PASSWORD` puts a password in history and process lists; prefer `-E`. Agree the value with the DBA: too low a cap sends queries to disk.
 
-**Next step:** verify → `sqlcmd -S localhost -E -Q "SELECT name, value_in_use FROM sys.configurations WHERE name = 'max server memory (MB)'"`, then watch `Memory\Available MBytes` with `Get-Counter`.
+**Next step:** after the change → the Read line again, then watch `Memory\Available MBytes` with `Get-Counter`.
 
 ### vim — edit a YAML manifest without wrecking its indentation
 Match: vim

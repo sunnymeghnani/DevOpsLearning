@@ -4,7 +4,7 @@ Packages reach a host from repositories that apt trusts through signing keys; dp
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `apt update && apt upgrade -y` | `apt-get update` (read its `W:` lines), `apt list --upgradable`, `apt-get -s upgrade` | a broken repository, and a plan that removes or restarts things, show up before anything changes |
+| `apt update && apt upgrade -y` | `sudo apt update` (read its `W:` and `E:` lines), `apt list --upgradable`, `apt-get -s upgrade` (`-s` simulates) | a broken repository, and a plan that removes or restarts things, show up before anything changes |
 | `apt show nginx` for "which version will I get?" | `apt-cache policy nginx` | installed and candidate side by side, with the repository and priority behind every version |
 | guessing a binary's package from its name | `dpkg -S /usr/sbin/nginx`, then `dpkg -V nginx` | the real owner of the file, and which of its files were edited |
 | `rm /var/lib/dpkg/lock*` | wait for the holder, or `apt-get -o DPkg::Lock::Timeout=600` | another dpkg is running; two writers corrupt the status database |
@@ -16,7 +16,7 @@ Packages reach a host from repositories that apt trusts through signing keys; dp
 ### apt / apt-get — which front end for which job, and what is installed or upgradable?
 Match: apt, apt-get, apk
 Instead of: apt in scripts
-Safety: read-only for `list`, `show`, `search` and `changelog` · changes state: `apt-get clean` deletes cached `.deb` files (they download again when needed)
+Safety: read-only for `list`, `show`, `search` and `changelog` · changes state: `sudo apt-get clean` deletes cached `.deb` files (they download again when needed)
 
 **In one line:** `apt` and `apt-get` drive the same library, repositories and logs: `apt` is the friendlier terminal front end, `apt-get` keeps its output stable for scripts. This card covers the queries.
 
@@ -24,11 +24,11 @@ Safety: read-only for `list`, `show`, `search` and `changelog` · changes state:
 
 | Part | Meaning |
 |---|---|
-| `list --upgradable` | installed packages with a newer candidate, as of the last `apt update` |
+| `list --upgradable` | installed packages with a newer candidate, as of the last `sudo apt update` |
 | `2>/dev/null` | hide `WARNING: apt does not have a stable CLI interface`, printed when apt is piped |
 | `list --installed` | installed packages; `[installed,automatic]` marks dependencies |
 | `show PKG`, `changelog PKG` | the candidate's details, `APT-Sources:` included / its changelog: which revision fixed which CVE |
-| `apt-get clean` | **changes state**: empty `/var/cache/apt/archives` to free disk space |
+| `sudo apt-get clean` | **changes state**: empty `/var/cache/apt/archives` to free disk space |
 
 **What the output tells you:**
 
@@ -45,24 +45,27 @@ The suite after `/` is the source: `-security` a security fix (unattended-upgrad
 
 **Compared with `apt` in scripts:** same packages, but its output may change between releases and it warns when piped; scripts use `apt-get`, `apt-cache` and `apt-mark`.
 
-**Trap:** the list is as fresh as the last `apt update`; on 22.04+ it can show a phased update that `upgrade` keeps back. `Could not get lock /var/lib/dpkg/lock-frontend`: another apt or unattended-upgrade is running; wait, never delete the lock files.
+**Trap:** the list is as fresh as the last `sudo apt update`; on 22.04+ it can show a phased update that `upgrade` keeps back. `Could not get lock /var/lib/dpkg/lock-frontend`: another apt or unattended-upgrade is running; wait, never delete the lock files.
 
-**Next step:** not yet → `apt-mark hold PKG`. Which repository → `apt-cache policy PKG`. Lock held → `sudo fuser -v /var/lib/dpkg/lock-frontend`; in scripts, `apt-get -o DPkg::Lock::Timeout=600 …` waits instead of failing. Related: Alpine images use `apk`: `apk add --no-cache curl bind-tools` installs without keeping the package index in the image (`bind-tools` brings `dig`).
+**Next step:** not yet → `sudo apt-mark hold PKG`. Which repository → `apt-cache policy PKG`. Lock held → `sudo fuser -v /var/lib/dpkg/lock-frontend`; in scripts, `apt-get -o DPkg::Lock::Timeout=600 …` waits instead of failing. Other families: Rocky and Fedora `dnf check-update`, `sudo dnf install PKG`, `rpm -qf FILE`; Alpine `doas apk update`, then `apk list --upgradable`, `doas apk add PKG`, `apk info -W FILE`. In a Dockerfile, `RUN apk add --no-cache curl bind-tools` keeps no package index in the image (`bind-tools` brings `dig`).
 
 ### apt update / upgrade — are the package lists fresh, and what will an upgrade change?
 Match: apt update, apt-get update, apt upgrade, apt-get upgrade, apt full-upgrade, apt-get full-upgrade, apt dist-upgrade, apt-get dist-upgrade
 Instead of: apt update && apt upgrade -y
 Safety: needs root · `update` rewrites only the package lists · changes state: `upgrade` and `full-upgrade` install packages whose scripts restart services; `full-upgrade` can remove packages
 
-**In one line:** `apt update` refreshes every repository's package lists and installs nothing; `upgrade` installs newer versions of what is installed; `full-upgrade` may also add and **remove** packages.
+**In one line:** `sudo apt update` refreshes every repository's package lists and installs nothing; `upgrade` installs newer versions of what is installed; `full-upgrade` may also add and **remove** packages.
 
-**Read the command:** `apt-get update 2>&1 | grep -E 'NO_PUBKEY|legacy|Release file|disabled'`
+**Start with:** `sudo apt update`
+Refreshes the lists and installs nothing: read every line that starts with `W:` or `E:` (a source that failed), then the last line: how many packages can be upgraded, or `All packages are up to date`.
+
+**Read the command:** `sudo apt-get update 2>&1 | grep -E 'NO_PUBKEY|legacy|Release file|disabled'`
 
 | Part | Meaning |
 |---|---|
 | `update` | fetch the signed `InRelease` and package lists of every configured source |
 | `2>&1 | grep -E '…'` | stderr (`W:`, `E:`) into the pipe; `-E` makes `|` mean "or": missing keys, the deprecated keyring, Release file errors, disabled repositories |
-| `upgrade` | **changes state**: never removes; `apt-get upgrade` never adds a package either |
+| `upgrade` | **changes state**: never removes; with apt-get it never adds a package either |
 | `full-upgrade` (`dist-upgrade`) | **changes state**: may add packages and **remove** installed ones |
 | `-s` | simulate: print the plan, change nothing |
 
@@ -76,7 +79,7 @@ The following packages have been kept back:
 0 upgraded, 0 newly installed, 0 to remove and 3 not upgraded.
 ```
 
-`NO_PUBKEY`: the `signed-by` key is missing or was rotated; the old lists stay in use, so that repository silently stops updating. `kept back`: the kernel metapackages need a new package, which `apt-get upgrade` never installs and `apt upgrade` does; holds and phased updates look the same.
+`NO_PUBKEY`: the `signed-by` key is missing or was rotated; the old lists stay in use, so that repository silently stops updating. `kept back`: the kernel metapackages need a new package, which apt-get's `upgrade` never installs and apt's does; holds and phased updates look the same.
 
 **Why it is effective:** update's warnings are the only sign of a broken repository, and the summary line shows before you answer Y whether anything will be removed.
 
@@ -120,23 +123,27 @@ apache2:
 
 **Compared with `apt show` and `apt list -a`:** `apt show PKG` describes the candidate (with `APT-Sources:`), `apt list -a PKG` lists versions; neither shows the priorities that decide.
 
-**Trap:** it reads the local lists: `apt update` after editing sources. A held package still shows a newer candidate: holds are not priorities. madison prints the epoch (`5:` in `5:27.3.1-1~ubuntu.24.04~noble`), and `install PKG=VERSION` fails without it.
+**Trap:** it reads the local lists: `sudo apt update` after editing sources. A held package still shows a newer candidate: holds are not priorities. madison prints the epoch (`5:` in `5:27.3.1-1~ubuntu.24.04~noble`), and `install PKG=VERSION` fails without it.
 
-**Next step:** the wrong repository wins → fix that source or pin it. Another version → copy it from `madison` into `apt install PKG=VERSION`, then `apt-mark hold`. A removal looks too big → `apt-get -s remove PKG`.
+**Next step:** the wrong repository wins → fix that source or pin it. Another version → copy it from `madison` into `sudo apt install PKG=VERSION`, then `sudo apt-mark hold PKG`. A removal looks too big → `apt-get -s remove PKG`.
 
 ### apt install / remove / purge — add or take away packages, and see what goes with them
 Match: apt install, apt-get install, apt remove, apt-get remove, apt purge, apt-get purge, apt autoremove, apt-get autoremove
 Instead of: dpkg -i, deleting a package's files by hand
 Safety: changes state: installs or removes packages and runs their maintainer scripts, which start, stop or restart services · needs root · `purge` also deletes the package's config files
 
-**In one line:** `apt install` resolves dependencies and conflicts, then downloads and configures packages (usually starting the service); `remove` keeps the config files, `purge` deletes them, `autoremove` clears unneeded dependencies.
+**In one line:** apt's `install` resolves dependencies and conflicts, then downloads and configures packages (usually starting the service); `remove` keeps the config files, `purge` deletes them, `autoremove` clears unneeded dependencies.
 
-**Read the command:** `apt install nginx=1.24.0-1ubuntu1`
+**Start with:** `apt-cache policy nginx`
+Read `Installed:` (`(none)`: not installed yet) and `Candidate:`, the version `install` would take, with its repository below; it changes nothing.
+
+**Read the command:** `sudo apt install nginx`
 
 | Part | Meaning |
 |---|---|
 | `install` | **changes state**: the package plus missing dependencies |
-| `nginx=1.24.0-1ubuntu1` | this exact version (upstream 1.24.0, Debian revision 1, first Ubuntu change) |
+| `nginx=VERSION` | an exact version, copied from `apt-cache madison nginx`; on Ubuntu 24.04 `1.24.0-2ubuntu7.18` (upstream 1.24.0, Debian revision 2, Ubuntu's 7.18) |
+| `-s` | simulate: `apt-get -s install nginx` prints the plan and changes nothing |
 | `-y` | answer yes; downgrades and held packages still need `--allow-downgrades` / `--allow-change-held-packages` |
 | `./pkg.deb` | a local file (`./` makes it a path); apt fetches its dependencies |
 | `--fix-broken install` (`-f`) | **changes state**: repair a half-done dependency state |
@@ -158,20 +165,23 @@ Read `REMOVED` and the summary first: Docker's packages conflict with Ubuntu's `
 
 **Why it is effective:** apt solves dependencies and conflicts first and shows the whole change as one plan; remove versus purge decides whether `/etc/nginx` survives.
 
-**Compared with `dpkg -i`:** it installs just that file; a missing dependency leaves it unconfigured until `apt-get -f install` finishes. `apt install ./pkg.deb` does both.
+**Compared with `dpkg -i`:** it installs just that file; a missing dependency leaves it unconfigured until `sudo apt-get -f install` finishes. `sudo apt install ./pkg.deb` does both.
 
-**Trap:** the service starts during the install, so a port clash fails it (`post-installation script subprocess returned error exit status 1`). `autoremove` takes anything installed only as a dependency (`apt-mark manual PKG` keeps it); `-f install` may repair by removing. `purge` leaves data such as `/var/lib/docker`.
+**Trap:** the service starts during the install, so a port clash fails it (`post-installation script subprocess returned error exit status 1`). `autoremove` takes anything installed only as a dependency (`sudo apt-mark manual PKG` keeps it); `-f install` may repair by removing. `purge` leaves data such as `/var/lib/docker`.
 
-**Next step:** postinst failed → `journalctl -u SERVICE`, fix the cause, `dpkg --configure -a`. Version not found → `apt-cache madison PKG`. Leftovers → `dpkg -l | grep '^rc'`.
+**Next step:** postinst failed → `sudo journalctl -u SERVICE`, fix the cause, `sudo dpkg --configure -a`. Version not found → `apt-cache madison PKG`. Leftovers → `dpkg -l | grep '^rc'`. Rocky, Fedora: `sudo dnf install nginx`; Alpine: `doas apk add nginx`.
 
 ### apt-mark — freeze a package at its version, and see what is frozen
 Match: apt-mark
 Instead of: unattended-upgrades' Package-Blacklist alone
 Safety: read-only for `showhold`, `showmanual` and `showauto` · changes state: `hold`, `unhold`, `manual` and `auto` apply to every later apt run, scripts and unattended-upgrades included · needs root
 
-**In one line:** `apt-mark hold` makes apt leave a package at its installed version (no upgrade, downgrade or removal) until `unhold`; `showhold` lists what is frozen.
+**In one line:** `sudo apt-mark hold PKG` makes apt leave a package at its installed version (no upgrade, downgrade or removal) until `unhold`; `showhold` lists what is frozen.
 
-**Read the command:** `apt-mark hold kubelet kubeadm kubectl`
+**Start with:** `apt-mark showhold`
+Lists the held packages, one per line, and needs no root; no output means nothing is held.
+
+**Read the command:** `sudo apt-mark hold kubelet kubeadm kubectl`
 
 | Part | Meaning |
 |---|---|
@@ -192,13 +202,13 @@ E: Held packages were changed and -y was used without --allow-change-held-packag
 
 `upgrade` now lists them as kept back, and a scripted change fails instead of asking: that is how an Ansible run stops on a host where someone held packages.
 
-**Why it is effective:** one command protects a version from every path that could move it: a colleague's `apt upgrade`, a playbook, unattended-upgrades. The Kubernetes docs prescribe it; on a Dokploy or Swarm host it keeps docker-ce from restarting every container at a random hour.
+**Why it is effective:** one command protects a version from every path that could move it: a colleague's `sudo apt upgrade`, a playbook, unattended-upgrades. The Kubernetes docs prescribe it; on a Dokploy or Swarm host it keeps docker-ce from restarting every container at a random hour.
 
 **Compared with u-u's `Package-Blacklist`:** it stops only unattended-upgrades; people and playbooks still upgrade. A pin in `/etc/apt/preferences.d/` can choose a version range or repository; a hold cannot.
 
 **Trap:** hold the set: a held `docker-ce` with an unheld `containerd.io` can still drift apart. `you have held broken packages` usually involves no hold at all: it is apt's generic "cannot solve the dependencies". A forgotten hold is an unpatched package: review `showhold` every patch window.
 
-**Next step:** kept back → `apt-mark showhold`, `apt-cache policy PKG`. Planned upgrade → `unhold`, `apt-get install -y PKG=VERSION`, `hold` again. RHEL → `dnf versionlock`.
+**Next step:** kept back → `apt-mark showhold`, `apt-cache policy PKG`. Planned upgrade → `unhold`, `sudo apt-get install -y PKG=VERSION`, `hold` again. RHEL → `dnf versionlock`.
 
 ### dpkg — which package owns this file, what state is it in, and were its files changed?
 Match: dpkg, dpkg-query, debsums
@@ -206,6 +216,9 @@ Instead of: dpkg -l | grep NAME
 Safety: read-only for `-l`, `-S`, `-L`, `-s`, `-V` and `dpkg-query` · changes state: `--configure -a`, `-i` and `--purge` configure, install or remove packages and run their scripts (needs root)
 
 **In one line:** dpkg is the installer under apt and holds the database of every installed package and file: who owns a file, what a package installed, each package's state, and whether its files changed.
+
+**Start with:** `dpkg -l nginx`
+Below the header, one line for that package: `ii` means installed and configured, `rc` removed with its config left; `no packages found matching nginx`: never installed.
 
 **Read the command:** `dpkg -l | grep -v '^ii'`
 
@@ -239,21 +252,25 @@ First letter: what was asked (`i` install, `r` remove, `h` hold); second: the re
 
 **Trap:** on usr-merged Ubuntu (22.04+) a package may have registered `/sbin/X`, so `dpkg -S /usr/sbin/X` finds nothing: try `dpkg -S '*bin/X'` before concluding "not packaged". `-i` installs without dependencies; `--configure -a` re-runs the failing script, so fix its cause first.
 
-**Next step:** `iF` or `iU` → `sudo dpkg --configure -a`, fix the first error, repeat, then `apt-get -f install`. A changed binary (no `c`) → `apt install --reinstall PKG`; suspect tampering. Inventory → `dpkg-query -W -f='${Package} ${Version}\n' PKG`. Related: `debsums -c` (package debsums) lists packaged files whose checksum changed, like `dpkg --verify` and `rpm -Va`.
+**Next step:** `iF` or `iU` → `sudo dpkg --configure -a`, fix the first error, repeat, then `sudo apt-get -f install`. A changed binary (no `c`) → `sudo apt install --reinstall PKG`; suspect tampering. Inventory → `dpkg-query -W -f='${Package} ${Version}\n' PKG`. Related: `debsums -c` (package debsums) lists packaged files whose checksum changed, like `dpkg --verify` and `rpm -Va`.
 
 ### gpg — which key does apt trust for this repository?
 Match: gpg, apt-key
 Instead of: apt-key add, [trusted=yes]
-Safety: read-only for `--list-keys` · changes state: `--dearmor -o`, `--import` and `--delete-keys` write the key files that decide which repositories apt trusts · needs root under `/etc/apt` and `/usr/share/keyrings`
+Safety: read-only for `--show-keys` and `--list-keys` · changes state: `--dearmor -o`, `--import` and `--delete-keys` write the key files that decide which repositories apt trusts · needs root under `/etc/apt` and `/usr/share/keyrings`
 
 **In one line:** apt checks each repository's signed `InRelease` against OpenPGP keys; gpg turns a vendor's key into the file a `signed-by=` entry names, and manages the old shared keyring.
 
-**Read the command:** `curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.34/deb/Release.key | sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg`
+**Start with:** `grep -ri signed-by /etc/apt/sources.list.d/`
+Each hit names a source file and the key file it is checked against (`signed-by=` in `.list` files, `Signed-By:` in `.sources`; `-i` ignores case); a source without one trusts the shared keys in `/etc/apt/trusted.gpg.d/`.
+
+**Read the command:** `gpg --show-keys /etc/apt/keyrings/example.gpg`
 
 | Part | Meaning |
 |---|---|
+| `--show-keys FILE` | print the keys in a key file (fingerprint, user ID) without importing them |
 | `curl -fsSL URL |` | download the key (fail on HTTP errors, silent but show errors, follow redirects) into gpg |
-| `sudo gpg --dearmor -o /etc/apt/keyrings/…gpg` | convert the text form (`-----BEGIN PGP PUBLIC KEY BLOCK-----`) to binary and write it, as root, where `signed-by=` points |
+| `sudo gpg --dearmor -o /etc/apt/keyrings/…gpg` | **changes state**: convert the text form (`-----BEGIN PGP PUBLIC KEY BLOCK-----`) to binary and write it, as root, where `signed-by=` points |
 | `--no-default-keyring --keyring /etc/apt/trusted.gpg --list-keys` | list the keys in that file only |
 | `--batch --yes --delete-keys FINGERPRINT` | **changes state**: delete one key without prompting |
 | `--keyring gnupg-ring:FILE --import` | **changes state**: import into FILE in the classic format apt reads |
@@ -261,31 +278,32 @@ Safety: read-only for `--list-keys` · changes state: `--dearmor -o`, `--import`
 **What the output tells you:**
 
 ```
-/etc/apt/trusted.gpg
---------------------
 pub   rsa4096 2017-02-22 [SCEA]
       3F1A9C0E5B7D2468ACE013579BDF2468A1C3E5F7
-uid           [ unknown] Example Repo Signing Key <repo@example.com>
+uid                      Example Repo Signing Key <repo@example.com>
 ```
 
-`NO_PUBKEY 9BDF2468A1C3E5F7` quotes the fingerprint's last 16 digits; `[ unknown]` is gpg's own trust opinion, irrelevant to apt.
+`NO_PUBKEY 9BDF2468A1C3E5F7` quotes the fingerprint's last 16 digits: compare the whole line with the fingerprint the vendor publishes before you trust the file. In `--list-keys` output, `[ unknown]` is gpg's own trust opinion, irrelevant to apt.
 
 **Why it is effective:** with `signed-by`, each repository is checked against exactly the key file it names; these commands show which key vouches for what and empty the legacy keyring, where any key signs for all.
 
 **Compared with `apt-key add` and `[trusted=yes]`:** apt-key put every key into `/etc/apt/trusted.gpg`, trusted for all repositories (deprecated, gone after Ubuntu 24.04); `[trusted=yes]` silences the error by switching verification off.
 
-**Trap:** an armored key file must end in `.asc`, a binary one in `.gpg`; a plain `--keyring FILE --import` creates a keybox file apt rejects (hence `gnupg-ring:`). apt verifies as the `_apt` user, so key files must be world-readable. A re-run of `--dearmor -o` stops at `Overwrite? (y/N)`: add `--yes`.
+**Trap:** an armored key file must end in `.asc`, a binary one in `.gpg`; a plain `--keyring FILE --import` creates a keybox file apt rejects (hence `gnupg-ring:`). apt verifies as the `_apt` user, so key files must be world-readable. A re-run of `--dearmor -o` stops at `Overwrite? (y/N)`: add `--yes`. Debian 12 ships without gpg: `sudo apt install gpg`.
 
-**Next step:** `NO_PUBKEY` → the vendor's current key into the `signed-by` file. Legacy keyring warning → move the key to `/etc/apt/keyrings/`, add `signed-by`, delete it from `trusted.gpg`. Before trusting a key file → `gpg --show-keys FILE` against the vendor's fingerprint. Related: `apt-key list` shows the keys in the legacy keyrings, trusted for every repository: move each to its own `signed-by` file.
+**Next step:** `NO_PUBKEY` → the vendor's current key into the `signed-by` file, as the vendor documents it (changes state): `curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.34/deb/Release.key | sudo gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg`. Legacy keyring warning → move the key to `/etc/apt/keyrings/`, add `signed-by`, delete it from `trusted.gpg`. Related: `apt-key list` shows the keys in the legacy keyrings, trusted for every repository: move each to its own `signed-by` file.
 
 ### unattended-upgrade — what will tonight's automatic run install, and what will it skip?
 Match: unattended-upgrade, unattended-upgrades, apt-config
 Instead of: reading 50unattended-upgrades by eye
 Safety: needs root · `--dry-run` installs nothing but downloads the packages · without `--dry-run` it installs the updates now, restarting services · `apt-config dump` is read-only
 
-**In one line:** `unattended-upgrade --dry-run --debug` runs the daily job's logic (allowed origins, blacklist, holds) without installing and names what it would upgrade; `apt-config dump` shows the merged settings.
+**In one line:** `sudo unattended-upgrade --dry-run --debug` runs the daily job's logic (allowed origins, blacklist, holds) without installing and names what it would upgrade; `apt-config dump` shows the merged settings.
 
-**Read the command:** `unattended-upgrade --dry-run --debug 2>&1 | grep -E 'Allowed origins|Packages that will be upgraded|blacklist'`
+**Start with:** `apt-config dump | grep Periodic`
+Two lines decide the nightly job, `Update-Package-Lists` and `Unattended-Upgrade`: `"1"` means it runs, `"0"` or no line means it installs nothing. No root needed.
+
+**Read the command:** `sudo unattended-upgrade --dry-run --debug 2>&1 | grep -E 'Allowed origins|Packages that will be upgraded|blacklist'`
 
 | Part | Meaning |
 |---|---|
@@ -305,7 +323,7 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "0";
 ```
 
-Only the release, `-security` and ESM are installed automatically; `-updates`, PPAs and vendor repositories are left to you. `Unattended-Upgrade "0"`: the timer still fires, installs nothing, and nothing warns.
+Only the release, `-security` and ESM are installed automatically; `-updates`, PPAs and vendor repositories are left to you. `"0"` on the Unattended-Upgrade line: the timer still fires, installs nothing, and nothing warns.
 
 **Why it is effective:** settings are spread over several files, later ones adding to lists and overriding values; the dry run evaluates the merged result as tonight's run will.
 
@@ -313,7 +331,7 @@ Only the release, `-security` and ESM are installed automatically; `-updates`, P
 
 **Trap:** Ubuntu's own `containerd` and `docker.io` come from the archive, so their security updates *are* installed, restarting every container. `Automatic-Reboot "true"` reboots after kernel updates. A running job holds the dpkg lock (`unattended-upgr` in the lock error): wait, never kill it.
 
-**Next step:** a risky package listed → `Package-Blacklist` or `apt-mark hold`, then patch it in a window. Switched off → `"1"` in `20auto-upgrades`, plus an alert when the log goes quiet. Schedule and history → `systemctl list-timers 'apt-daily*'`, `/var/log/unattended-upgrades/`.
+**Next step:** a risky package listed → `Package-Blacklist` or `sudo apt-mark hold PKG`, then patch it in a window. Switched off → `"1"` in `20auto-upgrades`, plus an alert when the log goes quiet. Schedule and history → `systemctl list-timers 'apt-daily*'`, `sudo tail -n 30 /var/log/unattended-upgrades/unattended-upgrades.log`.
 
 ### pro — is this Ubuntu host covered by security updates, and is this CVE fixed here?
 Match: pro, canonical-livepatch
@@ -322,12 +340,15 @@ Safety: read-only for `status` and `security-status` · changes state: `fix` ins
 
 **In one line:** `pro` is the Ubuntu Pro client: `fix` checks a CVE against Ubuntu's advisories for the installed packages, `security-status` counts packages by support source, `status` lists Pro services.
 
-**Read the command:** `pro fix CVE-2024-6387`
+**Start with:** `pro security-status`
+Counts the installed packages by where their fixes come from (main, universe, third parties) and says whether Ubuntu Pro is attached, which brings the universe fixes (ESM Apps).
+
+**Read the command:** `pro fix CVE-2024-6387 --dry-run`
 
 | Part | Meaning |
 |---|---|
-| `fix CVE-2024-6387` | check this CVE (OpenSSH's "regreSSHion"; `USN-…` works too) for this release's installed packages; install the fix if it is missing |
-| `--dry-run` | show what `fix` would install |
+| `fix CVE-2024-6387` | check this CVE (OpenSSH's "regreSSHion"; `USN-…` works too) for this release's installed packages; without `--dry-run` it installs a missing fix (**changes state**: `sudo pro fix CVE-2024-6387`) |
+| `--dry-run` | show what `fix` would install, and install nothing |
 | `security-status` | packages from main, universe and third parties, and what covers them |
 | `status` | `esm-infra`, `esm-apps`, `livepatch`: entitled? enabled? |
 
@@ -343,15 +364,15 @@ The update is already installed.
 ✔ CVE-2024-6387 is resolved.
 ```
 
-`standard updates`: the fix is in the normal archive; `resolved`: the installed revision carries the backported fix.
+`standard updates`: the fix is in the normal archive; `resolved`: the installed revision carries the backported fix. With `--dry-run` a warning that nothing will be installed comes first.
 
-**Why it is effective:** Ubuntu backports fixes into the shipped version (`1:8.9p1-3ubuntu0.10` fixed this on 22.04), so banner scanners still see 8.9p1 and flag it; `pro fix` checks Ubuntu's advisories and gives dated evidence.
+**Why it is effective:** Ubuntu backports fixes into the shipped version (`1:8.9p1-3ubuntu0.10` fixed this on 22.04), so banner scanners still see 8.9p1 and flag it; pro's `fix` checks Ubuntu's advisories and gives dated evidence.
 
 **Compared with `ssh -V` and version scanners:** they show the upstream version, not the backport; the package revision (`dpkg-query -W openssh-server`) and the advisory decide.
 
 **Trap:** without `--dry-run`, `fix` installs packages on the spot. "Resolved" covers files, not running processes: restart sshd and libssl users, reboot for the kernel (`needrestart -b`). Canonical covers universe only through ESM Apps; containers and `/opt` are invisible here.
 
-**Next step:** not installed → `pro fix CVE-ID` in a window, then restart. Only in Pro → attach it or record an exception. No fix yet → the Ubuntu CVE tracker and a dated exception. Related: `canonical-livepatch status` shows whether the running kernel is covered and its livepatches applied (`pro enable livepatch` turns it on).
+**Next step:** not installed → `sudo pro fix CVE-ID` in a window, then restart. Only in Pro → attach it or record an exception. No fix yet → the Ubuntu CVE tracker and a dated exception. Related: `canonical-livepatch status` shows whether the running kernel is covered and its livepatches applied (`sudo pro enable livepatch` turns it on).
 
 ### update-alternatives — which of several installed programs does this command name run?
 Match: update-alternatives
@@ -390,14 +411,17 @@ iptables - auto mode
 
 **Trap:** switching the iptables backend moves no rules: Docker and kube-proxy keep theirs in the old one until they restart, so switch `ip6tables` too and reboot in a window. Each Java tool is its own group, and a service with its own `JAVA_HOME` ignores the link.
 
-**Next step:** after the reboot → `iptables-legacy -S` shows only the default policies. All Java tools at once → `update-java-alternatives`.
+**Next step:** after the reboot → `sudo iptables-legacy -S` shows only the default policies. All Java tools at once → `update-java-alternatives`.
 
 ### dnf / rpm — what changed on this RHEL or Rocky host, and who owns or changed this file?
 Match: dnf, yum, rpm, package-cleanup
 Instead of: rpm -qa --last, find / -name
-Safety: read-only for `history`, `list`, `info`, `repolist`, `rpm -q…` and `rpm -V` · changes state: `install`, `remove`, `update`, `downgrade` and `history undo` change packages; `config-manager --set-disabled` edits repository files; `rpm --rebuilddb` rewrites the database · needs root to change
+Safety: read-only for `history`, `list`, `info`, `repolist`, `rpm -q…` and `rpm -V` · changes state: `install`, `remove`, `update`, `downgrade` and `history undo` change packages; `config-manager` edits repository settings; `sudo rpm --rebuilddb` rewrites the database · needs root to change
 
 **In one line:** dnf (`yum` on RHEL 8+ is dnf) installs from the repositories in `/etc/yum.repos.d/` and records every transaction; rpm beneath it is RHEL's dpkg.
+
+**Start with:** `dnf history`
+One row per transaction: ID, the command that ran it, date, actions (`I` install, `U` upgrade, `E` erase) and packages changed; take its ID for `info`. Fedora (dnf5): `dnf history list`.
 
 **Read the command:** `dnf history info 42`
 
@@ -406,7 +430,8 @@ Safety: read-only for `history`, `list`, `info`, `repolist`, `rpm -q…` and `rp
 | `history` / `history info 42` | the transactions / one in full: who, which command, each package's versions |
 | `history undo 42` | **changes state**: reverse it (old versions must still be in a repository) |
 | `--showduplicates list nginx` | every available version by repository (`install nginx-1.24.0` takes one) |
-| `config-manager --set-disabled repo` | **changes state**: switch a broken repository off (dnf-plugins-core) |
+| `check-update` · `sudo dnf install PKG` | what an upgrade would bring (exit code 100: updates waiting; no root) · **changes state**: install |
+| `sudo dnf config-manager --set-disabled REPO` · `sudo dnf config-manager setopt REPO.enabled=0` | **changes state**: switch a broken repository off: dnf 4 on Rocky 9 (dnf-plugins-core) · dnf5 on Fedora |
 | `rpm -qf /usr/sbin/nginx`, `rpm -ql` / `-qc PKG` | the file's owner / a package's files, or its config files |
 | `rpm -V nginx`, `rpm -Va` | compare one or every package's files with the rpm database |
 
@@ -428,9 +453,9 @@ Transaction 43 installed and upgraded 14 packages (`I, U`): `info` lists each ch
 
 **Compared with `rpm -qa --last`:** newest-installed first, enough to spot what is new, but not which run changed them, and no undo.
 
-**Trap:** `undo` needs the old packages in a repository, and undoing a security update reopens the hole. One unreachable repository can fail every dnf command (`Failed to download metadata for repo`): `--disablerepo=NAME`. Root can edit the rpm database too: a clean `rpm -V` is evidence, not proof.
+**Trap:** `undo` needs the old packages in a repository, and undoing a security update reopens the hole. One unreachable repository can fail every dnf command (`Failed to download metadata for repo`): `--disablerepo=NAME`. Root can edit the rpm database too: a clean `rpm -V` is evidence, not proof. Some RHEL builds refuse `dnf history` to a normal user: add sudo there.
 
-**Next step:** `No match for argument` → a disabled repository (`dnf repolist -v`) or EPEL (`dnf install -y epel-release`). Corrupt metadata → `dnf clean all && dnf makecache`. Changed binary → `dnf reinstall PKG`. Freeze → `dnf versionlock add PKG`. Related: `package-cleanup --problems` (yum-utils) lists broken dependencies on older hosts; `dnf check` does it with dnf.
+**Next step:** `No match for argument` → a disabled repository (`dnf repolist -v`) or EPEL (`sudo dnf install -y epel-release`). Corrupt metadata → `sudo dnf clean all && sudo dnf makecache`. Changed binary → `sudo dnf reinstall PKG`. Freeze → `sudo dnf versionlock add PKG` (Rocky: package `python3-dnf-plugin-versionlock`). Related: `package-cleanup --problems` (yum-utils) lists broken dependencies on older hosts; `dnf check` does it with dnf.
 
 ### snap — which snaps are installed, which services do they run, and did they update themselves?
 Match: snap
@@ -439,7 +464,10 @@ Safety: read-only for `list`, `services` and `changes` · changes state: `instal
 
 **In one line:** snaps are self-contained packages under `/snap`, run by snapd outside apt and dpkg and refreshed automatically.
 
-**Read the command:** `snap install aws-cli --classic`
+**Start with:** `snap list`
+One line per installed snap: `Rev` is the running revision, `Tracking` the channel it follows, `Notes` flags `classic` and `disabled` snaps; a host without snaps says `No snaps are installed yet`.
+
+**Read the command:** `sudo snap install aws-cli --classic`
 
 | Part | Meaning |
 |---|---|
@@ -454,20 +482,20 @@ Safety: read-only for `list`, `services` and `changes` · changes state: `instal
 $ snap list
 Name              Version   Rev    Tracking       Publisher   Notes
 amazon-ssm-agent  3.3.987   9881   latest/stable  aws✓        classic
-$ sudo snap services amazon-ssm-agent
+$ snap services amazon-ssm-agent
 Service                            Startup  Current  Notes
 amazon-ssm-agent.amazon-ssm-agent  enabled  active   -
 ```
 
-`Rev` is the running revision (older ones stay for `snap revert`); services run as units named `snap.NAME.SERVICE.service`.
+`Rev` is the running revision (older ones stay, for a revert); services run as units named `snap.NAME.SERVICE.service`.
 
 **Why it is effective:** snaps never appear in `dpkg -l` or `apt list` and update themselves, so this is the only inventory of that part of the host.
 
 **Compared with `apt list --installed`:** complete for debs, blind to snaps: how a host ends up with two `docker` binaries (`type -a docker`).
 
-**Trap:** snapd checks for refreshes itself (four times a day by default) and restarts services without a change ticket. Strict confinement hides paths: snap Docker fails bind mounts from `/srv` or `/mnt`.
+**Trap:** snapd checks for refreshes itself (four times a day by default) and restarts services without a change ticket. Strict confinement hides paths: snap Docker fails bind mounts from `/srv` or `/mnt`. Debian and Fedora need the package `snapd` (Rocky: EPEL).
 
-**Next step:** unplanned update → `snap changes`, `snap revert NAME`, then a window: `sudo snap set system refresh.timer=fri,23:00-01:00`. Service down → `snap logs NAME`.
+**Next step:** unplanned update → `snap changes`, `sudo snap revert NAME`, then a window: `sudo snap set system refresh.timer=fri,23:00-01:00`. Service down → `sudo snap logs NAME`.
 
 ### pip / npm — which language packages are installed, do they fit together, and are any vulnerable?
 Match: pip, pip3, npm, pip-audit
@@ -475,6 +503,9 @@ Instead of: pip freeze, npm install and hope
 Safety: read-only for `pip list`, `pip check`, `npm audit`, `npm config get` and `npm ping` · changes state: `pip install` and `npm install` change the environment (outside a virtualenv, `pip install` can break OS tools); `npm audit fix` rewrites `package.json` and the lockfile
 
 **In one line:** apt does not track Python or Node libraries: `pip list` and `pip check` show what an environment holds and whether it is consistent, `npm audit` checks a project's locked dependencies against known advisories.
+
+**Start with:** `npm audit`
+Run it next to `package-lock.json`: each advisory with package, severity and fix, then `N vulnerabilities (… moderate, … high)`; `found 0 vulnerabilities` is clean.
 
 **Read the command:** `npm audit --omit=dev --audit-level=high`
 
@@ -504,16 +535,19 @@ app-client 2.3.0 has requirement urllib3<2, but you have urllib3 2.2.1.
 
 **Compared with `pip freeze`:** same packages, enough to pin an environment, without checking that they fit together.
 
-**Trap:** `pip` may not be the app's interpreter: use `python3 -m pip` in its virtualenv. Ubuntu 24.04's system Python refuses `pip install` (`externally-managed-environment`): use a venv, not `--break-system-packages`. `npm audit` needs a lockfile.
+**Trap:** `pip` may not be the app's interpreter: use `python3 -m pip` in its virtualenv. Ubuntu 24.04's system Python refuses `pip install` (`externally-managed-environment`): use a venv, not `--break-system-packages`. `npm audit` needs a lockfile. Both are packages: `npm` (Fedora `nodejs-npm`), `python3-pip` (Alpine `py3-pip`).
 
 **Next step:** a high finding → upgrade the dependency, re-run in CI. A conflict → pin compatible versions and rebuild the venv (`pip install -r requirements.txt`). 401 from the registry → `npm config get registry`, then `.npmrc`. Related: `pip-audit -r requirements.txt` checks Python requirements against known vulnerabilities, like `npm audit`.
 
 ### trivy — which known vulnerabilities and secrets does this image carry, and which can you fix now?
 Match: trivy
-Instead of: trivy image IMAGE with every default
+Instead of: trivy image IMAGE with every default as the CI gate
 Safety: read-only for the image or directory · downloads its vulnerability database unless cached, and pulls the image if it is not local · `--exit-code 1` deliberately fails a CI job
 
 **In one line:** Trivy matches an image's packages (OS and language libraries) against a vulnerability database it downloads, also flags secrets and config mistakes, and its exit code makes the result a CI gate.
+
+**Start with:** `trivy image shop-web:dev`
+Every finding it knows, all severities: read the `Total:` line under each target, then `Status` and `Fixed Version`; `fixed` means a rebuild can clear it.
 
 **Read the command:** `trivy image --severity HIGH,CRITICAL --ignore-unfixed shop-web:dev`
 
@@ -552,6 +586,9 @@ Safety: read-only · reads the image from the registry or the local engine; `-o 
 
 **In one line:** syft lists every package in an image, directory or archive (OS and language libraries, with version and type) and writes it as an SBOM in standard formats.
 
+**Start with:** `syft scan harbor.example.com/shop/api:1.8.1`
+A table on screen, one row per package: `NAME`, `VERSION` and `TYPE` (`deb`, `python`, `go-module`…); it writes no file.
+
 **Read the command:** `syft scan harbor.example.com/shop/api:1.8.1 -o spdx-json=sbom.spdx.json -o cyclonedx-json=sbom.cdx.json`
 
 | Part | Meaning |
@@ -570,7 +607,7 @@ $ jq '.components | length' sbom.cdx.json
 187
 ```
 
-`TYPE` is the ecosystem (`deb`, `python`, `go-module`…): an image SBOM includes the OS packages that a source-tree scan misses.
+The table is the Start line's screen output; the Read line writes the same list into the two files, which `jq` reads. `TYPE` is the ecosystem: an image SBOM includes the OS packages that a source-tree scan misses.
 
 **Why it is effective:** when the next xz-style CVE lands, `jq` over stored SBOMs answers "which releases contain it?" in minutes without pulling an image; `trivy sbom` re-checks them against today's database.
 
@@ -587,12 +624,12 @@ Safety: read-only for `verify` and `verify-attestation` · changes state: `sign`
 
 **In one line:** cosign signs an image **digest** with your key, stores the signature beside the image in the registry and verifies it before deploying; `attest` attaches an SBOM the same way.
 
-**Read the command:** `cosign verify --key cosign.pub "harbor.example.com/shop/api@${DIGEST}"`
+**Read the command:** `cosign verify --key cosign.pub harbor.example.com/shop/api@sha256:4b1e0c2d5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c2b3a4f5e6d7c8b9a0f1e2d`
 
 | Part | Meaning |
 |---|---|
 | `verify --key cosign.pub` | find the image's stored signatures and check them against this public key |
-| `…/shop/api@${DIGEST}` | the image by digest (`sha256:…`), never by tag |
+| `…/shop/api@sha256:4b1e…` | the image by digest, never by tag: copy it from the push log or `docker buildx imagetools inspect IMAGE:TAG` |
 | `sign --yes --key cosign.key IMAGE@DIGEST` | **changes state**: sign; `--yes` answers the prompt a CI job cannot |
 | `generate-key-pair` | **changes state**: `cosign.key` (encrypted with `COSIGN_PASSWORD`) and `cosign.pub` |
 | `attest` / `verify-attestation --type cyclonedx` | **changes state**: attach a signed SBOM (`--predicate sbom.cdx.json`) / check it |
@@ -623,6 +660,9 @@ Instead of: grep -r password, deleting the file in a new commit
 Safety: read-only: scans files and Git history · a report written without `--redact` contains the secrets themselves
 
 **In one line:** gitleaks searches a repository's whole Git history, deleted files included, for tokens, keys and passwords, using rules for known formats plus entropy, and exits non-zero when it finds any.
+
+**Start with:** `gitleaks git .`
+Prints a summary, not the findings: `no leaks found`, or `leaks found: N` and exit code 1; `-v` lists each finding, and `--redact` keeps the secret out of it.
 
 **Read the command:** `gitleaks git --redact -v .`
 
@@ -662,12 +702,15 @@ Safety: `-d` only prints · changes state: `-e -i` rewrites the file encrypted, 
 
 **In one line:** sops encrypts only the values of YAML, JSON, ENV or INI files (keys stay readable for diffs) for the recipients in `.sops.yaml`; age supplies their key pairs.
 
+**Start with:** `sops -e secrets/prod.yaml`
+Prints the encrypted version and leaves the file as it is: check that only the values became `ENC[…]` and that the `sops:` block lists the right recipients.
+
 **Read the command:** `sops -e -i secrets/prod.yaml`
 
 | Part | Meaning |
 |---|---|
 | `-e` | encrypt, for the recipients of the first `.sops.yaml` rule whose `path_regex` matches |
-| `-i secrets/prod.yaml` | in place: overwrite this file instead of printing to stdout |
+| `-i secrets/prod.yaml` | **changes state**: in place: overwrite this file instead of printing to stdout |
 | `-d FILE` / `edit FILE` | decrypt to stdout (pipe it, never redirect it into the repository) / edit in `$EDITOR`, re-encrypted on save |
 | `updatekeys FILE` | re-encrypt the file's data key for the recipients now in `.sops.yaml` |
 | `age-keygen -o FILE` | **changes state**: a key pair; FILE holds the private key, the `age1…` public key goes into `.sops.yaml` |
@@ -681,7 +724,7 @@ sops:
         - recipient: age1ql3z7hjy…
 ```
 
-Key names stay visible, so a merge request shows "db_password changed" without the password; the `sops:` block lists who can decrypt. With one recipient, losing that key loses the secrets.
+The Start line prints this; `-e -i` writes the same into the file. Key names stay visible, so a merge request shows "db_password changed" without the password; the `sops:` block lists who can decrypt. With one recipient, losing that key loses the secrets.
 
 **Why it is effective:** secrets live next to their config, versioned and reviewable, while a leaked repository or CI log shows only ciphertext.
 

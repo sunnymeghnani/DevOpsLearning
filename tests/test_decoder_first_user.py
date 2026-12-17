@@ -34,7 +34,7 @@ cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md",
                              "users-permissions-ssh.md", "processes-cpu-memory.md", "more-linux-tools.md",
                              "disk-and-storage.md", "services-logs-boot.md", "text-and-files.md",
-                             "shell-basics.md"]
+                             "shell-basics.md", "packages-and-supply-chain.md", "more-apps-and-services.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
@@ -67,12 +67,21 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "plain `sudo gdb -p 1234` opens the interactive debugger and leaves every thread stopped until you type the "
         "right commands; -batch -ex \"thread apply all bt\" prints the stacks and detaches by itself, so it is the "
         "safest form for a beginner (audit B F61: keep the flags, add sudo)",
+    ("more-apps-and-services.md", "zabbix_get"):
+        "-s (which agent) and -k (which item) are both required: zabbix_get has no form without them, so the Read "
+        "line is already the plainest one that asks an agent anything (audit C: fine)",
+    ("more-apps-and-services.md", "pwgen"):
+        "every plainer form prints the secret on the screen (scrollback, screen sharing, terminal logs); $( ) is "
+        "what keeps it off, -s and the length are what make it a secret, -N 1 makes it one value (audit C: fine)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
     ("network.md", '`ping host` to ask "is the service up?"'):
         "nc -zv -w 3 is the nc card's own Read line and its plainest form: -z and -v are needed for any answer, -w 3 "
         "stops a two-minute hang on a filtered port (audit A: fine; READ_STANDS has the card)",
+    ("more-apps-and-services.md", "`telnet AGENT 10050`"):
+        "zabbix_get needs -s (the agent) and -k (the item) for any answer; there is no plainer zabbix_get, and the "
+        "plainer port test (nc -zv) is what the row argues against (audit C: fine; READ_STANDS has the card)",
 }
 # (file, command as places() gives it) -> why a line the sudo rule (or the postgres rule) flags is right as written
 ALLOWED_SUDO: dict[tuple[str, str], str] = {
@@ -201,6 +210,11 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("shell-basics.md", "script / nano"): "availability.tsv: script is the package util-linux-misc and nano the "
                                           "package nano on Alpine (the card's Start line)",
     ("shell-basics.md", "bash / sh"): "availability.tsv (C F30): bash is the package bash on Alpine; sh is BusyBox ash",
+    ("packages-and-supply-chain.md", "apt / apt-get"): "C2 and Ruling 4: no apk or dnf first-day card; the apt card "
+                                                       "carries the one Alpine/dnf line (doas apk update, apk list "
+                                                       "--upgradable, apk info -W)",
+    ("more-apps-and-services.md", "postconf / postmap"): "C F44 (from memory, VERIFY): Alpine's Postfix may have no "
+                                                         "hash: tables; postconf default_database_type names lmdb",
 }
 # (file, command as places() gives it) -> why a variable the rule flags is right (the row teaches the variable)
 VARIABLE_STANDS: dict[tuple[str, str], str] = {
@@ -290,7 +304,25 @@ DNF_CHANGING = {"install", "remove", "erase", "upgrade", "update", "downgrade", 
                 "groupinstall", "groupremove", "localinstall"}
 DNF_CHANGING_PAIRS = {("history", "undo"), ("history", "redo"), ("history", "rollback"), ("group", "install"),
                       ("group", "remove"), ("group", "upgrade"), ("module", "enable"), ("module", "disable"),
-                      ("module", "reset"), ("module", "install"), ("module", "remove"), ("module", "switch-to")}
+                      ("module", "reset"), ("module", "install"), ("module", "remove"), ("module", "switch-to"),
+                      ("versionlock", "add"), ("versionlock", "delete"), ("versionlock", "clear"),
+                      ("versionlock", "exclude")}
+# packages (batch 10): apk writes /etc/apk and /var/cache/apk (Alpine: doas); info, search, list, policy, version read.
+# dpkg and rpm: the install/remove/configure modes write the package database; the query and verify modes read it.
+# pro: attaching, enabling and fixing change the host (`pro fix --dry-run`, `status`, `security-status` read).
+# postconf -e/-X/-# rewrite main.cf; update-alternatives --set/--config/... repoint links in /etc/alternatives.
+APK_CHANGING = {"add", "del", "upgrade", "update", "fix", "cache"}
+DPKG_CHANGING = {"-i", "--install", "-r", "--remove", "-P", "--purge", "--configure", "--unpack", "--triggers-only",
+                 "--set-selections", "--clear-selections", "--update-avail", "--merge-avail", "--clear-avail",
+                 "-A", "--record-avail", "--add-architecture", "--remove-architecture"}
+RPM_CHANGING_LONG = {"--install", "--upgrade", "--freshen", "--reinstall", "--erase", "--import", "--rebuilddb",
+                     "--initdb", "--setperms", "--setugids", "--restore"}
+RPM_CHANGING_LETTERS = set("iUFe")          # -ivh, -Uvh, -e; in a query (-qi) or verify (-Va) bundle they do not
+RPM_READ_LETTERS = set("qVK")
+PRO_CHANGING = {"fix", "attach", "detach", "enable", "disable", "refresh", "auto-attach"}
+POSTCONF_CHANGING = {"-e", "-X", "-#"}
+ALTERNATIVES_CHANGING = {"--set", "--config", "--auto", "--install", "--remove", "--remove-all", "--all",
+                         "--set-selections"}
 SNAP_CHANGING = {"install", "remove", "refresh", "revert", "enable", "disable", "set", "unset", "connect",
                  "disconnect", "alias", "unalias", "prefer", "switch", "start", "stop", "restart", "forget", "ack"}
 SYSTEMCTL_CHANGING = {"start", "stop", "restart", "reload", "try-restart", "reload-or-restart",
@@ -341,6 +373,24 @@ def decoder_root(words: list[str]):
         if first in DNF_CHANGING or tuple(subs[:2]) in DNF_CHANGING_PAIRS:
             return f"{head} {' '.join(subs[:2])}"
         return None
+    if head == "apk":
+        return f"apk {first}" if first in APK_CHANGING else None
+    if head == "dpkg":
+        hit = next((w for w in args if w in DPKG_CHANGING or w.startswith("--configure=")), None)
+        return f"dpkg {hit}" if hit else None
+    if head == "rpm":
+        letters = set().union(*(set(w[1:]) for w in args if re.fullmatch(r"-[A-Za-z]+", w)))
+        if any(w.split("=", 1)[0] in RPM_CHANGING_LONG for w in args):
+            return "rpm (changes the package database)"
+        return "rpm -i/-U/-e (changes packages)" if letters & RPM_CHANGING_LETTERS and not letters & RPM_READ_LETTERS \
+            else None
+    if head == "pro":
+        return f"pro {first}" if first in PRO_CHANGING and "--dry-run" not in args else None
+    if head == "postconf":
+        return "postconf -e (rewrites main.cf)" if any(w in POSTCONF_CHANGING for w in args) else None
+    if head == "update-alternatives":
+        hit = next((w for w in args if w in ALTERNATIVES_CHANGING), None)
+        return f"update-alternatives {hit}" if hit else None
     if head == "snap":
         return f"snap {first}" if first in SNAP_CHANGING and "--list" not in args else None
     if head == "journalctl":
@@ -1188,7 +1238,17 @@ class Reader(unittest.TestCase):
                    "systemctl disable --now cockpit.socket", "systemctl revert UNIT", "systemctl poweroff",
                    "reboot", "poweroff", "halt", "shutdown -r +5", "shutdown /r /o /t 0", "update-initramfs -u",
                    "dracut -f", "dmidecode -t memory", "ipmitool sel list", "hwclock --show",
-                   "sysctl --system")
+                   "sysctl --system",
+                   # packages and apps (batch 10)
+                   "apk add curl", "apk del curl", "apk update", "apk upgrade", "dpkg -i ./pkg.deb",
+                   "dpkg --configure -a", "dpkg -P apache2", "rpm -ivh pkg.rpm", "rpm -Uvh pkg.rpm", "rpm -e nginx",
+                   "rpm --import RPM-GPG-KEY", "rpm --rebuilddb", "pro fix CVE-2024-6387", "pro enable livepatch",
+                   "postconf -e 'relayhost = [smtp.example.com]:587'", "postmap /etc/postfix/sasl_passwd",
+                   "update-alternatives --set iptables /usr/sbin/iptables-nft", "update-alternatives --config java",
+                   "dnf versionlock add nginx", "dnf config-manager setopt fedora.enabled=0", "dnf clean all",
+                   "dnf reinstall nginx", "yum install nginx", "apt-get install -y nginx", "apt purge nginx",
+                   "apt autoremove", "apt full-upgrade", "apt-mark unhold kubelet", "snap revert aws-cli",
+                   "unattended-upgrade --dry-run --debug")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1225,7 +1285,18 @@ class Reader(unittest.TestCase):
                  "journalctl --user -n 20", "sudo journalctl -u docker -e", "sudo reboot", "doas reboot", "lsmod",
                  "loginctl", "coredumpctl list", "timedatectl", "chronyc tracking", "hostnamectl",
                  "systemd-detect-virt", "who", "logger -t myapp hello", "sudo -u deploy pm2 list",
-                 "sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello")
+                 "sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello",
+                 # packages and apps (batch 10): the query, list and simulate forms read; doas on Alpine
+                 "apk info -W /bin/busybox", "apk list --upgradable", "apk search curl", "apk policy curl",
+                 "apk version -l '<'", "doas apk add curl", "dpkg -l nginx", "dpkg -S /usr/sbin/nginx", "dpkg -L nginx",
+                 "dpkg -V apache2", "dpkg-query -W openssh-server", "rpm -qa", "rpm -qf /usr/sbin/nginx",
+                 "rpm -qi nginx", "rpm -qip pkg.rpm", "rpm -Va", "rpm -V nginx", "dnf history", "dnf history list",
+                 "dnf check-update", "dnf list --installed", "dnf info nginx", "dnf repoquery nginx",
+                 "dnf repolist -v", "apt list --installed", "apt-cache policy nginx", "apt show nginx",
+                 "apt-cache madison nginx", "apt-get -s install nginx", "pro fix CVE-2024-6387 --dry-run",
+                 "pro security-status", "pro status", "postconf -n", "postconf relayhost",
+                 "update-alternatives --display iptables", "snap changes", "snap services amazon-ssm-agent",
+                 "apt-config dump | grep Periodic", "sudo postconf -e 'relayhost = x'")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
