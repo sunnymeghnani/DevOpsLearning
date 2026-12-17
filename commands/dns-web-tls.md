@@ -4,13 +4,13 @@ Follow a web request in the order it happens: the name resolves (`dig`, `resolve
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
-| `nslookup name`, `ping name` | `dig +noall +answer name`, `dig @ns1.example.net name +norecurse` | dig shows the status code, the TTL and which server answered, one server at a time |
+| `nslookup name`, `ping name` | `dig name`, then `dig @ns1.example.net name +norecurse` | dig shows the status code, the TTL and which server answered; `@server` asks one server at a time |
 | `cat /etc/resolv.conf` | `resolvectl status`, `resolvectl query name` | on Ubuntu resolv.conf only says `127.0.0.53`; resolvectl shows the real servers per interface and which one answered |
 | `curl -H 'Host: name' https://192.0.2.10/` | `curl -sv --resolve name:443:192.0.2.10 https://name/` | `--resolve` keeps the real name for SNI, the certificate check and the Host header |
-| `curl -k` | `openssl s_client -connect host:443 -servername host -showcerts` | `-k` hides the certificate problem; s_client shows the chain the server sends and why it fails |
-| `systemctl restart apache2` | `apache2ctl configtest && systemctl reload apache2` | a restart with a broken file leaves every site down; the test catches it first |
-| `grep -r ServerName /etc/apache2` | `apache2ctl -S` | Apache's own map of ports, names, default vhost and file:line |
-| `ls /etc/letsencrypt/live` | `certbot certificates`, `certbot renew --dry-run` | domains and expiry per certificate, and proof that renewal works today |
+| `curl -k` | `openssl s_client -connect host:443 -servername host </dev/null` | `-k` hides the certificate problem; s_client shows what the server sends and why it fails (`-showcerts`: the whole chain) |
+| `systemctl restart apache2` | `sudo apache2ctl configtest && sudo systemctl reload apache2` | a restart with a broken file leaves every site down; the test catches it first |
+| `grep -r ServerName /etc/apache2` | `sudo apache2ctl -S` | Apache's own map of ports, names, default vhost and file:line |
+| `ls /etc/letsencrypt/live` | `sudo certbot certificates`, `sudo certbot renew --dry-run` | domains and expiry per certificate, and proof that renewal works today |
 
 ### dig — what does DNS answer for this name, and which server said so?
 Match: dig, whois
@@ -18,6 +18,9 @@ Instead of: nslookup, ping name
 Safety: read-only · sends DNS queries
 
 **In one line:** `dig` asks one DNS server one precise question (a name and a record type) and prints the whole reply: status code, flags, each record with its TTL, the server that answered and the query time.
+
+**Start with:** `dig app.example.com`
+It asks this host's resolver; read `status:` first (`NOERROR` is good), then the ANSWER lines with their TTLs (output below).
 
 **Read the command:** `dig @ns1.example.net app.example.com +norecurse +noall +answer`
 
@@ -32,7 +35,7 @@ Safety: read-only · sends DNS queries
 | `-x 192.0.2.10` | reverse lookup (PTR) |
 | `+time=2 +tries=1`, `+tcp` | one 2-second attempt instead of the default retries; query over TCP |
 
-**What the output tells you:** (plain `dig app.example.com`, trimmed)
+**What the output tells you:** (the Start-with command, `dig app.example.com`, trimmed)
 
 ```
 ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242
@@ -52,7 +55,7 @@ web01.example.com.   300   IN   A       192.0.2.10
 
 **Trap:** dig speaks pure DNS: it ignores /etc/hosts and does not apply the `search` list unless you add `+search`, so `dig app` and your application can disagree (`getent ahosts app` shows what programs get). An empty `+short` hides whether the reply was NXDOMAIN, an empty answer or SERVFAIL.
 
-**Next step:** NXDOMAIN → ask the authoritative server and check the delegation with `+trace`. SERVFAIL → try `@1.1.1.1`, then `+cd`: if that answers, DNSSEC validation is failing. Old answer after a change → wait out the TTL or flush (`resolvectl flush-caches`, `rndc flushname`). dig fine but the app fails → `resolvectl query`, /etc/hosts. Related: `whois example.com | grep -i 'name server'` shows the delegation the registry holds; if it differs from the name servers of the zone you edit, fix it at the registrar. Its format varies by TLD, contact data is usually redacted, and some registries now answer only over RDAP.
+**Next step:** NXDOMAIN → ask the authoritative server and check the delegation with `+trace`. SERVFAIL → try `@1.1.1.1`, then `+cd`: if that answers, DNSSEC validation is failing. Old answer after a change → wait out the TTL or flush (`sudo resolvectl flush-caches`, `sudo rndc flushname NAME`). dig fine but the app fails → `resolvectl query`, /etc/hosts. Related: `whois example.com | grep -i 'name server'` shows the delegation the registry holds; if it differs from the name servers of the zone you edit, fix it at the registrar. Its format varies by TLD, contact data is usually redacted, and some registries now answer only over RDAP. dig is a package outside Ubuntu: `bind9-dnsutils` (Debian), `bind-utils` (Rocky, Fedora), `bind-tools` (Alpine).
 
 ### nslookup / host — a quick lookup where dig is missing
 Match: nslookup, host
@@ -120,7 +123,7 @@ app.example.com: 192.0.2.10                    -- link: ens18
 
 **Trap:** the answer may come from resolved's cache, so right after a DNS change you can still see the old address until the TTL runs out. Not every program takes this path: containers have their own resolv.conf and some runtimes (the JVM) cache names themselves. `getent ahosts name` follows /etc/nsswitch.conf exactly as libc programs do.
 
-**Next step:** wrong link or no answer → `resolvectl status`. Old answer → `resolvectl flush-caches` and query again. Fails here but `dig @192.0.2.53 name` works → resolved's settings (`resolvectl status`, `resolvectl log-level debug`).
+**Next step:** wrong link or no answer → `resolvectl status`. Old answer → `sudo resolvectl flush-caches` and query again. Fails here but `dig @192.0.2.53 name` works → resolved's settings (`resolvectl status`, `resolvectl log-level debug`).
 
 ### resolvectl status — which DNS servers and domains does each interface use?
 Match: resolvectl status
@@ -189,7 +192,7 @@ Safety: changes state: `dns`, `domain`, `default-route`, `revert`, `flush-caches
 ### rndc / unbound-control — flush, reload or re-sync a DNS server you run
 Match: rndc, unbound-control
 Instead of: systemctl restart named
-Safety: changes state: flushes cache entries, reloads config and zones, re-transfers or freezes zones · `rndc status` only reads · needs root (control key)
+Safety: changes state: flushes cache entries, reloads config and zones, re-transfers or freezes zones · `status` only reads · needs root (control key)
 
 **In one line:** `rndc` controls a running BIND server and `unbound-control` a running Unbound: reload, forget cached names or re-fetch a zone, without a restart.
 
@@ -198,12 +201,12 @@ Safety: changes state: flushes cache entries, reloads config and zones, re-trans
 | Part | Meaning |
 |---|---|
 | `sudo rndc` | talk to named's control channel (127.0.0.1 port 953 by default) with the key in /etc/bind/rndc.key, which ordinary users cannot read |
-| `flushname www.example.com` | drop only this name from the cache (`rndc flush` empties it all) |
+| `flushname www.example.com` | drop only this name from the cache (`sudo rndc flush` empties it all) |
 | `status` | version, zone count, recursive clients; ends with `server is up and running` |
 | `reload` | re-read named.conf and changed zone files |
 | `retransfer example.com` | on a secondary: copy the zone from the primary now, even if the serial did not change |
 | `freeze example.com` … `thaw example.com` | stop dynamic updates and write the journal into the zone file so you can edit it; `thaw` reloads it and resumes updates |
-| `unbound-control flush www.example.com`, `flush_bogus` | Unbound: drop that name; drop answers that failed DNSSEC validation |
+| `sudo unbound-control flush www.example.com`, `flush_bogus` | Unbound: drop that name; drop answers that failed DNSSEC validation |
 
 **What the output tells you:** the actions print little or nothing on success. `rndc: connect failed: 127.0.0.1#953: connection refused` means named is down or has no control channel. Check the result with dig: `dig @127.0.0.1 example.com SOA +short` shows the serial now served.
 
@@ -213,7 +216,7 @@ Safety: changes state: flushes cache entries, reloads config and zones, re-trans
 
 **Trap:** these act on the live server everyone queries. A zone edited without raising the SOA serial reloads on the primary, but secondaries compare serials and keep the old data. Flushing your server does nothing for clients that already cached the answer (browsers, systemd-resolved) until their TTL ends. Never hand-edit a dynamic zone without `freeze`.
 
-**Next step:** reload errors → `named-checkconf`, `named-checkzone`, `journalctl -u named`. Servers disagree → compare `dig @server example.com SOA +short` on each, then `rndc retransfer`. Clients still wrong → `resolvectl flush-caches` there.
+**Next step:** reload errors → `named-checkconf`, `named-checkzone`, `sudo journalctl -u named`. Servers disagree → compare `dig @server example.com SOA +short` on each, then `sudo rndc retransfer example.com`. Clients still wrong → `sudo resolvectl flush-caches` there.
 
 ### named-checkconf / named-checkzone — will BIND accept this config and zone?
 Match: named-checkconf, named-checkzone, unbound-checkconf
@@ -247,7 +250,7 @@ OK
 
 **Trap:** valid is not correct: `www CNAME web01.example.com` without the final dot is legal and silently becomes `web01.example.com.example.com.` Check real answers with `dig @127.0.0.1` after the reload.
 
-**Next step:** OK → `rndc reload`, then dig the changed names and compare the SOA serial on every server. Error → fix the reported line and check again. Related, Unbound: `unbound-checkconf` parses `/etc/unbound/unbound.conf` and its includes, prints `unbound-checkconf: no errors in /etc/unbound/unbound.conf` or the file, line and error, and belongs before the reload: `unbound-checkconf && systemctl reload unbound`.
+**Next step:** OK → `sudo rndc reload`, then dig the changed names and compare the SOA serial on every server. Error → fix the reported line and check again. Related, Unbound: `unbound-checkconf` parses `/etc/unbound/unbound.conf` and its includes, prints `unbound-checkconf: no errors in /etc/unbound/unbound.conf` or the file, line and error, and belongs before the reload: `unbound-checkconf && sudo systemctl reload unbound`.
 
 ### curl — what does the web server really answer, and where does the time go?
 Match: curl, websocat
@@ -256,14 +259,17 @@ Safety: read-only for GET and HEAD · `-X POST/PUT/DELETE`, `-d` and `-F` send d
 
 **In one line:** `curl` makes one HTTP(S) request and can show every layer of it: the IP it connected to, the TLS certificate, the headers sent and received, the status code, and a timing breakdown that separates DNS, network, TLS and server time.
 
-**Read the command:** `curl -sv --resolve crm.example.com:443:192.0.2.10 https://crm.example.com/ -o /dev/null 2>&1`
+**Start with:** `curl -I https://crm.example.com/`
+`-I` asks for the headers only: the first line is the status (`200` good, `301` a redirect, `502` a broken backend); `curl -v URL` adds each connection step.
+
+**Read the command:** `curl -sv -o /dev/null --resolve crm.example.com:443:192.0.2.10 https://crm.example.com/`
 
 | Part | Meaning |
 |---|---|
 | `-sv` | `-s` hides the progress bar; `-v` prints each step on stderr: `*` connection and TLS notes, `>` request headers sent, `<` response headers received |
 | `--resolve crm.example.com:443:192.0.2.10` | for this name **and port**, connect to this IP without asking DNS; SNI, the certificate check and the Host header still use the name |
 | `-o /dev/null` | discard the body; the trace and headers remain |
-| `2>&1` | shell: send stderr (where `-v` writes) into the pipe, so `grep` can filter it |
+| `2>&1 | grep …` | shell: send stderr (where `-v` writes) into a pipe, so `grep` can filter it |
 | `-I` | send HEAD: response headers only |
 | `-w '%{http_code} %{time_total}\n'` | after the transfer, print chosen variables (timing below) |
 | `-H 'Host: shop.example.com'` | set the HTTP Host header: picks the vhost on plain HTTP to an IP, but does not change TLS SNI |
@@ -290,9 +296,9 @@ The last step that appears is the last layer that worked: a hang at `Trying` the
 
 **Compared with a browser, `ping` and `telnet host 443`:** a browser hides the IP it used, caches redirects and HSTS, and retries quietly. ping proves only that the IP answers ICMP; telnet or `nc -zv` prove only that the port accepts connections. None of them checks the certificate or shows the HTTP status.
 
-**Trap:** `-H 'Host: x'` with an `https://` URL changes only the HTTP header: TLS still takes SNI from the URL (and sends none for an IP), so you get the wrong certificate; use `--resolve`, whose port must match the URL's. `-k` hides exactly the error your users will see. curl exits 0 even on a 404 or 500 unless you add `-f`, and `-s` alone also hides error messages (use `-sS` in scripts). Without `-L`, a 301 or 302 is the answer, not a failure. `-X POST`, `-d` and `-F` really submit data.
+**Trap:** `-H 'Host: x'` with an `https://` URL changes only the HTTP header: TLS still takes SNI from the URL (and sends none for an IP), so you get the wrong certificate; use `--resolve`, whose port must match the URL's. `-k` hides exactly the error your users will see. curl exits 0 even on a 404 or 500 unless you add `-f`, and `-s` alone also hides error messages (use `-sS` in scripts). Without `-L`, a 301 or 302 is the answer, not a failure. `-X POST`, `-d` and `-F` really submit data. Alpine has no curl: `doas apk add curl`, or use wget (next card).
 
-**Next step:** refused or timeout → `ss -tlnp` on the server, then firewalls. TLS error → `openssl s_client -connect IP:443 -servername name`. 502 or 504 → curl the backend directly from the proxy host and read the proxy log. High `ttfb` → the application or database; high `tcp` → the network (`mtr`). Related: `websocat wss://host/socket` (a separate tool, if installed) opens a WebSocket: each line you type is sent as a message and replies are printed. If the upgrade fails, usually a proxy that does not pass the `Upgrade` and `Connection` headers, it reports the HTTP status it got instead of `101 Switching Protocols`.
+**Next step:** refused or timeout → `sudo ss -tlnp` on the server, then firewalls. TLS error → `openssl s_client -connect IP:443 -servername name`. 502 or 504 → curl the backend directly from the proxy host and read the proxy log. High `ttfb` → the application or database; high `tcp` → the network (`mtr`). Related: `websocat wss://host/socket` (a separate tool, if installed) opens a WebSocket: each line you type is sent as a message and replies are printed. If the upgrade fails, usually a proxy that does not pass the `Upgrade` and `Connection` headers, it reports the HTTP status it got instead of `101 Switching Protocols`.
 
 ### wget — can this container reach that URL?
 Match: wget
@@ -300,6 +306,9 @@ Instead of: —
 Safety: read-only with `-O-` or `-O /dev/null` · without `-O` it saves the page as a file in the current directory
 
 **In one line:** `wget` is the HTTP client found where curl is missing (busybox and alpine images, Traefik's included), so it is the quick way to test a URL from *inside* a container's network.
+
+**Start with:** `wget -O /dev/null http://192.0.2.10:81/`
+From this shell: it connects, fetches and throws the page away; `200 OK` or a finished save means it works, an error line names the failure (below). The Read line runs it in a container.
 
 **Read the command:** `docker exec dokploy-traefik wget -qO- -T 5 http://192.0.2.10:81/ >/dev/null; echo "exit=$?"`
 
@@ -319,7 +328,7 @@ Safety: read-only with `-O-` or `-O /dev/null` · without `-O` it saves the page
 
 **Trap:** without `-O`, wget saves `index.html`, `index.html.1`… wherever you stand. busybox wget is a minimal re-implementation with fewer options, and it exits 1 for every failure; GNU wget uses distinct codes (4 network failure, 5 TLS verification, 8 an HTTP error status).
 
-**Next step:** `bad address` → container DNS (Docker network, CoreDNS). Refused → `ss -tlnp` on the host: is Apache bound to 127.0.0.1 only? Timeout → the host firewall between the Docker bridge and the port. Need timings or TLS detail → curl from a netshoot-style debug container.
+**Next step:** `bad address` → container DNS (Docker network, CoreDNS). Refused → `sudo ss -tlnp` on the host: is Apache bound to 127.0.0.1 only? Timeout → the host firewall between the Docker bridge and the port. Need timings or TLS detail → curl from a netshoot-style debug container.
 
 ### openssl s_client — which certificate does this server send for this name, and does it verify?
 Match: openssl s_client
@@ -327,6 +336,9 @@ Instead of: the browser padlock, curl -k
 Safety: read-only · opens one TLS connection
 
 **In one line:** `openssl s_client` performs a TLS handshake with any host and port and shows what the server sends for a given name (SNI): the certificate, the chain, and whether this machine can verify it.
+
+**Start with:** `openssl s_client -connect app.example.com:443 -servername app.example.com </dev/null`
+Read three lines: `subject=` (whom the certificate is for), `issuer=` (who signed it) and `Verify return code: 0 (ok)`; `</dev/null` makes it hang up instead of waiting.
 
 **Read the command:** `openssl s_client -connect app.example.com:443 -servername app.example.com </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName`
 
@@ -361,7 +373,7 @@ Verify return code: 0 (ok)
 
 **Trap:** connect to an IP without `-servername` and you get the default certificate, then "fix" a certificate that was never wrong. Code `0` does not cover the name unless you add `-verify_hostname`. The verdict uses *this* machine's trust store, not your users' or a container's.
 
-**Next step:** wrong certificate for the name → find who serves it (`apache2ctl -S`, the Traefik routers API, `curl --resolve`). Missing intermediate → serve the full chain (`fullchain.pem`, not `cert.pem`). Private CA untrusted → `update-ca-certificates` on that client. Close to expiry → `certbot certificates`, `certbot renew --dry-run`.
+**Next step:** wrong certificate for the name → find who serves it (`apache2ctl -S`, the Traefik routers API, `curl --resolve`). Missing intermediate → serve the full chain (`fullchain.pem`, not `cert.pem`). Private CA untrusted → `update-ca-certificates` on that client. Close to expiry → `sudo certbot certificates`, `sudo certbot renew --dry-run`.
 
 ### openssl x509 — what is in this certificate: names, issuer, dates, key?
 Match: openssl x509
@@ -369,6 +381,9 @@ Instead of: the browser certificate viewer
 Safety: read-only · `x509 -req … -out` (signing a CSR with your CA) writes a new certificate
 
 **In one line:** `openssl x509` decodes a certificate file, or one piped in from s_client, and prints only the fields you ask for: who it is for, who signed it, when it expires, which names it covers and which key it holds.
+
+**Start with:** `openssl x509 -in /data/cert/harbor.crt -noout -dates`
+`-noout -dates` prints only `notBefore` and `notAfter`: the certificate is valid between them. Then add the fields below one at a time.
 
 **Read the command:** `openssl x509 -in /data/cert/harbor.crt -noout -subject -issuer -dates -ext subjectAltName,basicConstraints,extendedKeyUsage`
 
@@ -406,7 +421,7 @@ The SAN list is the truth: clients check the name against it and browsers ignore
 
 **Trap:** `fullchain.pem` holds several certificates, but x509 shows only the first (the leaf). `-checkend` answers through its exit code (`$?`). When you sign with `x509 -req`, the CSR's SANs are not copied unless you pass `-extfile` or `-copy_extensions copyall`, and a certificate without SANs is rejected by browsers and by Go-based tools such as Docker, Kubernetes and Traefik.
 
-**Next step:** name missing from the SAN → reissue with every name. Expiring → `certbot certificates`, `certbot renew --dry-run`. Key hashes differ → the vhost points at the wrong key file. Served serial differs from the file → the server was not reloaded after renewal.
+**Next step:** name missing from the SAN → reissue with every name. Expiring → `sudo certbot certificates`, `sudo certbot renew --dry-run`. Key hashes differ → the vhost points at the wrong key file. Served serial differs from the file → the server was not reloaded after renewal.
 
 ### openssl verify / req / genpkey — check a chain offline, make keys, CSRs and test certificates
 Match: openssl
@@ -466,7 +481,7 @@ done.
 
 **Compared with `curl -k` and insecure-registry settings:** they switch the check off for one tool, accept anyone in the middle, and the next tool fails again.
 
-**Trap:** this changes trust for the whole machine, so add only CAs you control. Not every program reads this store: Python requests (certifi), Node.js, Java, Firefox and every container image have their own, and the Docker daemon wants `/etc/docker/certs.d/REGISTRY/ca.crt` or a restart. Running programs keep the bundle they loaded at start: restart them.
+**Trap:** this changes trust for the whole machine, so add only CAs you control. Not every program reads this store: Python requests (certifi), Node.js, Java, Firefox and every container image have their own, and the Docker daemon wants `/etc/docker/certs.d/REGISTRY/ca.crt` or a restart. Running programs keep the bundle they loaded at start: restart them. Rocky/Fedora have no update-ca-certificates: copy the CA to `/etc/pki/ca-trust/source/anchors/` and run `sudo update-ca-trust`.
 
 **Next step:** verify with the program that failed, and with `openssl s_client -connect host:443 -servername host` (expect `Verify return code: 0`). Failing inside a container → add the CA in the Dockerfile and run `update-ca-certificates` at build time.
 
@@ -477,6 +492,9 @@ Safety: read-only · needs root to read /etc/letsencrypt
 
 **In one line:** lists every certificate certbot manages on this host: its name, the domains it covers, its expiry, and the file paths a web server should use.
 
+**Start with:** `sudo certbot certificates`
+One block per certificate: read `Domains` (the names it covers) and `Expiry Date` with `VALID: N days`; `INVALID` needs action.
+
 **Read the command:** `sudo certbot certificates 2>/dev/null | grep -E 'Certificate Name|Domains|Expiry'`
 
 | Part | Meaning |
@@ -486,7 +504,7 @@ Safety: read-only · needs root to read /etc/letsencrypt
 | `2>/dev/null` | drop the "Saving debug log" line on stderr |
 | `grep -E '…'` | keep the three lines per certificate that matter |
 
-**What the output tells you:**
+**What the output tells you:** (the Start-with command, trimmed)
 
 ```
   Certificate Name: shop.example.com
@@ -504,7 +522,7 @@ Safety: read-only · needs root to read /etc/letsencrypt
 
 **Trap:** only certbot's certificates appear: Traefik's `acme.json`, Dokploy and copied files do not. `VALID` proves neither that renewal works (`renew --dry-run`) nor that the server loaded the renewed file: compare `openssl x509 -noout -serial` of the file with what `openssl s_client` receives.
 
-**Next step:** expiring, or ports about to change → `certbot renew --dry-run`. A name Traefik now serves → disable the Apache `-le-ssl` site, then `certbot delete --cert-name`.
+**Next step:** expiring, or ports about to change → `sudo certbot renew --dry-run`. A name Traefik now serves → disable the Apache `-le-ssl` site, then `sudo certbot delete --cert-name NAME`.
 
 ### certbot renew --dry-run — will renewal actually work today?
 Match: certbot renew
@@ -512,6 +530,9 @@ Instead of: waiting for the renewal timer
 Safety: `--dry-run` saves no certificates and uses the staging CA, but runs pre/post hooks and, with the apache or nginx plugin, briefly changes and reloads the web server · without it, renews for real
 
 **In one line:** rehearses the renewal of every certificate certbot manages, with the full challenge against Let's Encrypt's staging server, so a broken renewal shows up weeks before the expiry instead of on the day.
+
+**Start with:** `sudo certbot renew --dry-run`
+It rehearses every renewal and saves nothing; the last lines are the verdict: all simulated renewals succeeded, or each failure with its reason (below).
 
 **Read the command:** `sudo certbot renew --dry-run 2>&1 | tail -n 5`
 
@@ -542,7 +563,7 @@ Success ends with `Congratulations, all simulated renewals succeeded`. `authenti
 
 **Trap:** the authenticator is saved per certificate. After Apache moves to 81/444, a certificate with `authenticator = apache` still has the challenge served by Apache while Let's Encrypt connects to port 80, where Traefik answers 404: the failure above. A dry run executes pre- and post-hooks (a pre-hook that stops a service really stops it) but not deploy hooks, so a broken deploy hook stays untested.
 
-**Next step:** 404 or timeout → `curl -sv http://name/.well-known/acme-challenge/test` to see who answers on port 80, then route that path, switch the method (`certbot reconfigure --webroot`) or let Traefik issue the name. Success → check the timer with `systemctl list-timers`.
+**Next step:** 404 or timeout → `curl -sv http://name/.well-known/acme-challenge/test` to see who answers on port 80, then route that path, switch the method (`sudo certbot reconfigure --webroot`) or let Traefik issue the name. Success → check the timer with `systemctl list-timers`.
 
 ### certbot certonly / delete / --apache — issue, install or remove Let's Encrypt certificates
 Match: certbot
@@ -571,7 +592,7 @@ Safety: changes state: issues certificates (rate-limited), edits Apache vhosts (
 
 **Trap:** `delete` removes files Apache vhosts may still reference, and Apache then refuses to start (`SSLCertificateFile: file … does not exist or is empty`): `a2dissite` those `-le-ssl` sites first, as the 81/444 move does. `--apache` needs Apache to answer port 80 from the internet, which stops being true after that move. Failed attempts and duplicates hit Let's Encrypt rate limits: rehearse with `--dry-run`. Keep DNS API credential files at `chmod 600`.
 
-**Next step:** after issuing → `certbot certificates`, then `openssl s_client -servername` to see it served. Before deleting → `a2dissite`, `apache2ctl configtest`, reload, then `certbot delete`.
+**Next step:** after issuing → `sudo certbot certificates`, then `openssl s_client -servername` to see it served. Before deleting → `a2dissite`, `sudo apache2ctl configtest`, reload, then `sudo certbot delete --cert-name NAME`.
 
 ### apache2ctl -S — which vhost answers which name, on which port?
 Match: apache2ctl, apachectl, apache2, httpd
@@ -610,11 +631,11 @@ Each block is an address:port. `default server` is the first vhost there: it ans
 
 **Why it is effective:** it is Apache's own view after includes and `<IfModule>` blocks, not a guess from grep. One screen answers "which file serves shop.example.com on 444?", "what is the catch-all?" and "is a vhost still on `*:443`?".
 
-**Compared with `grep -r ServerName /etc/apache2`:** grep also finds disabled sites and commented lines, and cannot tell the default vhost or the port a name belongs to. `ss -tlnp` shows apache2 listening on 81 and 444, not the names behind them.
+**Compared with `grep -r ServerName /etc/apache2`:** grep also finds disabled sites and commented lines, and cannot tell the default vhost or the port a name belongs to. `sudo ss -tlnp` shows apache2 listening on 81 and 444, not the names behind them.
 
 **Trap:** it shows the configuration on disk, not what the running server loaded before your last edit. A name defined twice on one port is served by the first definition only. On Debian/Ubuntu use `apache2ctl`, not bare `apache2 -S`: without /etc/apache2/envvars it fails with `Config variable ${APACHE_RUN_DIR} is not defined`. The AH00558 "fully qualified domain name" warning is harmless.
 
-**Next step:** wrong default → make the intended vhost sort first (`000-…`) or add a catch-all. Name missing → `a2ensite`, `apache2ctl configtest`, reload. Then prove it: `curl -sv -H 'Host: shop.example.com' http://127.0.0.1:81/ -o /dev/null`.
+**Next step:** wrong default → make the intended vhost sort first (`000-…`) or add a catch-all. Name missing → `a2ensite`, `sudo apache2ctl configtest`, reload. Then prove it: `curl -sv -H 'Host: shop.example.com' http://127.0.0.1:81/ -o /dev/null`.
 
 ### apache2ctl configtest / graceful — is the config valid before I reload?
 Match: apache2ctl configtest, apachectl configtest, apache2ctl graceful, apache2ctl graceful-stop
@@ -642,7 +663,7 @@ Action 'configtest' failed.
 The Apache error log may have more information.
 ```
 
-`Syntax OK` is the pass. `Invalid command 'X'` nearly always means the module providing X is off: `ProxyPass` → `a2enmod proxy proxy_http`, `RemoteIPHeader` → `remoteip`, `SSLEngine` → `ssl`.
+`Syntax OK` is the pass. `Invalid command 'X'` nearly always means the module providing X is off: `ProxyPass` → `sudo a2enmod proxy proxy_http`, `RemoteIPHeader` → `remoteip`, `SSLEngine` → `ssl`.
 
 **Why it is effective:** one second of testing replaces an outage: a restart with a broken file stops Apache and leaves every site down until someone fixes it.
 
@@ -650,7 +671,7 @@ The Apache error log may have more information.
 
 **Trap:** `Syntax OK` does not test ports. `Listen 443` while Traefik holds 443 passes, then the (re)start fails with `(98)Address already in use: AH00072: make_sock: could not bind to address [::]:443`: the Apache-versus-Dokploy clash. A valid config can still send a name to the wrong vhost (`apache2ctl -S`). `graceful-stop` really stops Apache: every site on it is down until it starts again.
 
-**Next step:** syntax error → fix the file and line shown. `Invalid command` → `a2enmod` the module. Pass → reload, then `systemctl status apache2` and a `curl` per site. Address in use → `ss -tlnp 'sport = :443'` names the program holding the port.
+**Next step:** syntax error → fix the file and line shown. `Invalid command` → `a2enmod` the module. Pass → reload, then `systemctl status apache2` and a `curl` per site. Address in use → `sudo ss -tlnp 'sport = :443'` names the program holding the port.
 
 ### a2enmod / a2ensite / a2dissite — switch Apache modules, sites and snippets on or off
 Match: a2enmod, a2dismod, a2ensite, a2dissite, a2enconf, a2disconf, a2query
@@ -665,10 +686,10 @@ Safety: changes state: creates or removes symlinks in mods-, sites- and conf-ena
 |---|---|
 | `a2ensite 000-catchall` | link sites-available/000-catchall.conf into sites-enabled (name without `.conf`); `000-` sorts first, so it becomes its port's default vhost |
 | `&& apache2ctl configtest && systemctl reload apache2` | test, then apply: the link changes nothing until Apache reloads |
-| `a2dissite shop.example.com-le-ssl` | remove the link; the file stays in sites-available |
-| `a2enmod proxy proxy_http headers ssl remoteip` | enable modules (their `.load` and `.conf` files) plus the modules they depend on |
-| `a2dismod mpm_prefork && a2enmod mpm_event` | swap the MPM: only one may be enabled, and it needs a restart |
-| `a2enconf remoteip`, `a2disconf` | the same for snippets in conf-available |
+| `sudo a2dissite shop.example.com-le-ssl` | remove the link; the file stays in sites-available |
+| `sudo a2enmod proxy proxy_http headers ssl remoteip` | enable modules (their `.load` and `.conf` files) plus the modules they depend on |
+| `sudo a2dismod mpm_prefork && sudo a2enmod mpm_event` | swap the MPM: only one may be enabled, and it needs a restart |
+| `sudo a2enconf remoteip`, `sudo a2disconf remoteip` | the same for snippets in conf-available |
 | `a2query -M`, `a2query -s` | show the enabled MPM; list the enabled sites |
 
 **What the output tells you:**
@@ -687,7 +708,7 @@ To activate the new configuration, you need to run:
 
 **Trap:** `Enabling site` is not live until the reload. Disabling a site does not free its port: `Listen` lines are in ports.conf, so moving to 81/444 means editing ports.conf *and* every `<VirtualHost>`. Disable the site that served a name and the port's default vhost silently takes its requests.
 
-**Next step:** `apache2ctl -S` for the new map → `apache2ctl configtest` → `systemctl reload apache2` (restart for MPM changes) → `curl -H 'Host: name' http://127.0.0.1:81/`.
+**Next step:** `sudo apache2ctl -S` for the new map → `sudo apache2ctl configtest` → `sudo systemctl reload apache2` (restart for MPM changes) → `curl -H 'Host: name' http://127.0.0.1:81/`.
 
 ### nginx -t / -T — is the nginx config valid, and what does it really contain?
 Match: nginx
@@ -695,6 +716,9 @@ Instead of: systemctl restart nginx
 Safety: `-t`, `-T`, `-V` read-only · `-s reload` / `-s quit` signal the running server
 
 **In one line:** `nginx -t` tests the configuration before a reload; `nginx -T` tests it and prints the complete effective configuration, every included file in order, as one stream you can search.
+
+**Start with:** `sudo nginx -t`
+`syntax is ok` and `test is successful` mean a reload is safe; otherwise it names the file and line of the first error.
 
 **Read the command:** `sudo nginx -T 2>/dev/null | grep -nE '^\s*(server_name|listen|root|proxy_pass|fastcgi_pass|access_log|error_log)\b|# configuration file'`
 
@@ -716,7 +740,7 @@ Safety: `-t`, `-T`, `-V` read-only · `-s reload` / `-s quit` signal the running
 
 **Trap:** `-t` does not bind ports, so `bind() to 0.0.0.0:443 failed (98: Address already in use)` appears only at start. The dump is what is on disk, not what the running master loaded. Without `default_server`, the first server block on a port answers unknown names. `-s quit` stops nginx for every site it serves.
 
-**Next step:** error → fix the file and line shown. OK → `systemctl reload nginx`, then `curl -H 'Host: name' http://127.0.0.1/`. Missing module → `nginx -V`.
+**Next step:** error → fix the file and line shown. OK → `sudo systemctl reload nginx`, then `curl -H 'Host: name' http://127.0.0.1/`. Missing module → `nginx -V`.
 
 ### haproxy -c / caddy validate — will this proxy accept its config?
 Match: haproxy, caddy, traefik
@@ -743,7 +767,7 @@ Safety: read-only · checks the configuration or prints the version
 
 **Trap:** valid is not working: backends can be down, and Caddy can still fail to obtain a certificate at runtime. Neither check binds ports, so `address already in use` appears only at start. A Traefik router with a bad rule or a missing service simply serves nothing; only the API and the log say why.
 
-**Next step:** valid → `systemctl reload haproxy` / `systemctl reload caddy`, then curl through the proxy with `-H 'Host: name'`. Traefik → the routers API and `docker logs traefik`.
+**Next step:** valid → `sudo systemctl reload haproxy` / `sudo systemctl reload caddy`, then curl through the proxy with `-H 'Host: name'`. Traefik → the routers API and `docker logs traefik`.
 
 ### php-fpm8.3 -t / gunicorn — is the app server behind the web server healthy?
 Match: php-fpm8.3, gunicorn
@@ -770,7 +794,7 @@ Safety: read-only
 
 **Trap:** `test is successful` says nothing about capacity or the socket: compare `listen =` in the pool with the socket path in the vhost (`/run/php/php8.3-fpm.sock`) and its `listen.owner`. With several PHP versions installed, test the one the vhost uses.
 
-**Next step:** config error → fix the reported pool file. Test passes but 502 → FPM log, then the web server's error log; `ss -xlp | grep php` shows whether the socket exists. Apply changes with `systemctl reload php8.3-fpm`.
+**Next step:** config error → fix the reported pool file. Test passes but 502 → FPM log, then the web server's error log; `sudo ss -xlp | grep php` shows whether the socket exists. Apply changes with `sudo systemctl reload php8.3-fpm`.
 
 ### ab / hey — how does this URL behave under N concurrent requests?
 Match: ab, hey
@@ -778,6 +802,9 @@ Instead of: a loop of curl
 Safety: generates load: can slow or break the target and trip rate limits and alerts · only against systems you own
 
 **In one line:** `ab` (ApacheBench) and `hey` fire many requests at one URL at a fixed concurrency and summarise throughput, errors and latency percentiles: the quickest way to see a server or proxy start failing under parallel load.
+
+**Start with:** `ab -n 100 -c 10 http://127.0.0.1/`
+100 requests, 10 at a time; read `Failed requests`, `Non-2xx responses` and `Requests per second`. Only against servers you own.
 
 **Read the command:** `ab -n 300 -c 30 -H 'Host: who.lab.example.com' http://127.0.0.1/`
 
@@ -807,7 +834,7 @@ Percentage of the requests served within a certain time (ms)
 
 **Compared with a loop of curl:** one request at a time measures one user's latency, not behaviour under parallel load.
 
-**Trap:** the load is real: on a shared server it slows every site. ab is single-threaded and speaks HTTP/1.0 without keep-alive unless you add `-k`, so every request opens a new connection and the generator may be the bottleneck. Testing via 127.0.0.1 skips the network and TLS. A fast run full of 502s or 429s is not a fast server.
+**Trap:** the load is real: on a shared server it slows every site. ab is single-threaded and speaks HTTP/1.0 without keep-alive unless you add `-k`, so every request opens a new connection and the generator may be the bottleneck. Testing via 127.0.0.1 skips the network and TLS. A fast run full of 502s or 429s is not a fast server. ab is a package: `apache2-utils` (Ubuntu, Debian, Alpine), `httpd-tools` (Rocky, Fedora).
 
 **Next step:** errors from some concurrency on → server limits (Apache `MaxRequestWorkers`, FPM `pm.max_children`, proxy timeouts) and their logs. Sustained runs with percentiles → `wrk --latency`. User journeys → `k6`.
 
@@ -817,6 +844,9 @@ Instead of: ab
 Safety: generates heavy load from little CPU · only against systems you own
 
 **In one line:** `wrk` keeps a fixed number of keep-alive connections busy for a set time from several threads, and reports requests per second and, with `--latency`, the latency percentiles.
+
+**Start with:** `wrk https://staging.example.com/health`
+The defaults: 2 threads, 10 connections, 10 seconds; read `Requests/sec` and the `Latency` average. `--latency` (below) adds the percentiles.
 
 **Read the command:** `wrk -t4 -c100 -d30s --latency https://staging.example.com/health`
 
@@ -858,6 +888,9 @@ Instead of: wrk, ab
 Safety: generates load · a script pointed at production can create real data (orders, e-mails, sign-ups)
 
 **In one line:** `k6 run` executes a JavaScript test in which virtual users walk through real flows (log in, browse, check out), checks every response, and passes or fails the run against thresholds you set, so it can gate a CI pipeline.
+
+**Start with:** `k6 run checkout.js`
+It runs the script's own `options`, or one virtual user once; read `checks` (share passed) and `http_req_failed` in the summary at the end.
 
 **Read the command:** `k6 run --vus 200 --duration 10m checkout.js`
 

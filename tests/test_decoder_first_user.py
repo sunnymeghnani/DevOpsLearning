@@ -31,13 +31,27 @@ import test_first_user as FU  # noqa: E402
 cd, C, ROOT = FU.cd, FU.C, FU.ROOT
 
 # family files under commands/ the rules run over (INTRO.md is allowed); each batch adds its own
-GUARDED_CARDS: list[str] = ["INTRO.md", "network.md"]
+GUARDED_CARDS: list[str] = ["INTRO.md", "network.md", "dns-web-tls.md", "firewall-and-intrusion.md"]
 # (file, card name) -> why a Read line of weight >= 2 needs no Start-with pair (it is already the plainest safe form)
 READ_STANDS: dict[tuple[str, str], str] = {
     ("network.md", "nc"): "nc -zv -w 3 is the plainest form that answers: without -z nc waits for input, without -v it "
                           "prints nothing, without -w 3 a filtered port hangs for about two minutes (audit A: fine)",
     ("network.md", "socat"): "the echo pipe is how a command reaches HAProxy's socket; run bare, socat sits waiting for "
                              "input, so there is no plainer form that prints an answer (audit A F20)",
+    ("dns-web-tls.md", "openssl verify / req / genpkey"):
+        "a private CA has an intermediate: without -untrusted int.crt verify fails with error 20 even for a good "
+        "certificate, and without -CAfile it checks against the system store, not the private root; no plainer "
+        "form gives the right answer (audit A: fine)",
+    ("dns-web-tls.md", "certbot certonly / delete / --apache"):
+        "a changing card: the Read line is the issuing command itself (certbot has no --dry-run for --apache); "
+        "--cert-name and the -d list are what keep it to one certificate with exact names; the read-only view is "
+        "the certbot certificates card (audit A: fine)",
+    ("dns-web-tls.md", "a2enmod / a2ensite / a2dissite"):
+        "the weight is the two &&s of the safe procedure (enable, test, reload), not flags; each part is a plain "
+        "command, and enabling alone would teach skipping the test (audit A: fine)",
+    ("dns-web-tls.md", "haproxy -c / caddy validate"):
+        "haproxy has no default configuration path: -c (check) and -f FILE are both needed for any check, so the "
+        "Read line is already the plainest form (audit A: fine)",
 }
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
@@ -57,6 +71,11 @@ ALLOWED_SUDO: dict[tuple[str, str], str] = {
                                         "not runnable as written ('up/down'); the table row has `sudo wg-quick up wg0`",
     ("network.md", "wg-quick down"): "the wg Trap names the event that drops `wg set` changes ('lost at `wg-quick "
                                      "down` or reboot'), not a line to run; the table row has the sudo form",
+    ("firewall-and-intrusion.md", "iptables -L"): "names the bare listing (the card's 'Instead of:') as the view "
+        "that misses legacy rules, in the legacy card's Start reading line and its output text; the runnable "
+        "lines of the card say sudo",
+    ("firewall-and-intrusion.md", "iptables-legacy tables present"): "the warning text iptables-nft prints, "
+        "quoted in the Compared-with line; not a command",
 }
 # (file, card name) -> the audit finding that asks for an Alpine line; the card must contain "Alpine"
 ALPINE_CARDS: dict[tuple[str, str], str] = {
@@ -108,6 +127,9 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
     **dict.fromkeys(("fs_usage", "sysdiagnose"), "macOS"),
     **dict.fromkeys(("arping", "iftop", "nethogs", "conntrack", "ipvsadm", "wg-quick"), "network"),
+    # certbot's config, work and log dirs are root's; rndc reads the root-only control key; the rest rewrite /etc
+    **dict.fromkeys(("certbot", "rndc", "update-ca-certificates", "update-ca-trust", "a2enmod", "a2dismod",
+                     "a2ensite", "a2dissite", "a2enconf", "a2disconf"), "web and TLS"),
 }
 ROOT_PREFIXES = ("iptables", "ip6tables", "fsck.")    # iptables-save, iptables-legacy, ip6tables -S, fsck.ext4
 APT_CHANGING = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "autoremove", "autopurge",
@@ -976,7 +998,13 @@ class Reader(unittest.TestCase):
                    "kubeadm certs check-expiration", "arping -c 2 -I ens18 192.0.2.1", "netplan try",
                    "netplan apply", "ip netns exec client ping -c 2 10.10.2.20", "ip netns add red",
                    "ip -n client route", "iftop -i eno1", "nethogs eno1", "conntrack -L", "ipvsadm -Ln",
-                   "wg show wg0", "wg", "wg-quick up wg0", "traceroute -T -p 443 192.0.2.10")
+                   "wg show wg0", "wg", "wg-quick up wg0", "traceroute -T -p 443 192.0.2.10",
+                   "ufw status verbose", "ufw insert 1 deny from 198.51.100.23", "iptables -L -n -v",
+                   "iptables-legacy -S 2>/dev/null | wc -l", "iptables-nft -S", "iptables-save -t nat",
+                   "nft list ruleset", "firewall-cmd --list-all", "firewall-cmd --state",
+                   "fail2ban-client status sshd", "cscli decisions list", "certbot certificates",
+                   "certbot renew --dry-run", "rndc reload", "update-ca-certificates", "update-ca-trust",
+                   "a2ensite 000-catchall", "a2dismod mpm_prefork && a2enmod mpm_event")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -985,7 +1013,10 @@ class Reader(unittest.TestCase):
                  "kubectl get pods", "docker ps", "ping 8.8.8.8", "sudo journalctl -u app -b", "iptables -V",
                  "ufw --version", "ip netns", "ip -br addr", "ip -s link show eth0", "ip route get 203.0.113.10",
                  "sudo ip netns exec client ping -c 2 10.10.2.20", "netplan --help", "wg genkey",
-                 "sudo wg show wg0", "traceroute -n 203.0.113.10")
+                 "sudo wg show wg0", "traceroute -n 203.0.113.10",
+                 "sudo iptables-legacy -S 2>/dev/null | wc -l ; sudo iptables-nft -S 2>/dev/null | wc -l",
+                 "ufw --help", "certbot --version", "firewall-cmd --version", "sudo firewall-cmd --list-all",
+                 "sudo cscli decisions list", "a2query -s", "dig app.example.com")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in FU.runs(cmd)), "not flagged")
