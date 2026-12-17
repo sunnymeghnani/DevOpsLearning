@@ -57,7 +57,7 @@ Safety: needs root · `update` rewrites only the package lists · changes state:
 **In one line:** `sudo apt update` refreshes every repository's package lists and installs nothing; `upgrade` installs newer versions of what is installed; `full-upgrade` may also add and **remove** packages.
 
 **Start with:** `sudo apt update`
-Refreshes the lists and installs nothing: read every line that starts with `W:` or `E:` (a source that failed), then the last line: how many packages can be upgraded, or `All packages are up to date`.
+Refreshes the lists and installs nothing: read every line that starts with `W:` or `E:` (a source that failed), then the line that says how many packages can be upgraded, or `All packages are up to date`.
 
 **Read the command:** `sudo apt-get update 2>&1 | grep -E 'NO_PUBKEY|legacy|Release file|disabled'`
 
@@ -142,7 +142,7 @@ Read `Installed:` (`(none)`: not installed yet) and `Candidate:`, the version `i
 | Part | Meaning |
 |---|---|
 | `install` | **changes state**: the package plus missing dependencies |
-| `nginx=VERSION` | an exact version, copied from `apt-cache madison nginx`; on Ubuntu 24.04 `1.24.0-2ubuntu7.18` (upstream 1.24.0, Debian revision 2, Ubuntu's 7.18) |
+| `nginx=VERSION` | an exact version, copied from `apt-cache madison nginx`; for example `1.24.0-2ubuntu7.18` (upstream 1.24.0, Debian revision 2, Ubuntu's 7.18) |
 | `-s` | simulate: `apt-get -s install nginx` prints the plan and changes nothing |
 | `-y` | answer yes; downgrades and held packages still need `--allow-downgrades` / `--allow-change-held-packages` |
 | `./pkg.deb` | a local file (`./` makes it a path); apt fetches its dependencies |
@@ -202,7 +202,7 @@ E: Held packages were changed and -y was used without --allow-change-held-packag
 
 `upgrade` now lists them as kept back, and a scripted change fails instead of asking: that is how an Ansible run stops on a host where someone held packages.
 
-**Why it is effective:** one command protects a version from every path that could move it: a colleague's `sudo apt upgrade`, a playbook, unattended-upgrades. The Kubernetes docs prescribe it; on a Dokploy or Swarm host it keeps docker-ce from restarting every container at a random hour.
+**Why it is effective:** one command protects a version from every path that could move it: a colleague's apt upgrade, a playbook, unattended-upgrades. The Kubernetes docs prescribe it; on a Dokploy or Swarm host it keeps docker-ce from restarting every container at a random hour.
 
 **Compared with u-u's `Package-Blacklist`:** it stops only unattended-upgrades; people and playbooks still upgrade. A pin in `/etc/apt/preferences.d/` can choose a version range or repository; a hold cannot.
 
@@ -262,13 +262,13 @@ Safety: read-only for `--show-keys` and `--list-keys` · changes state: `--dearm
 **In one line:** apt checks each repository's signed `InRelease` against OpenPGP keys; gpg turns a vendor's key into the file a `signed-by=` entry names, and manages the old shared keyring.
 
 **Start with:** `grep -ri signed-by /etc/apt/sources.list.d/`
-Each hit names a source file and the key file it is checked against (`signed-by=` in `.list` files, `Signed-By:` in `.sources`; `-i` ignores case); a source without one trusts the shared keys in `/etc/apt/trusted.gpg.d/`.
+Each hit names a source file and its key file (`signed-by=` in `.list`, `Signed-By:` in `.sources`; `-r` every file in the folder, `-i` any case); no output: no source names a key file, so the shared keys in `/etc/apt/trusted.gpg.d/` apply.
 
 **Read the command:** `gpg --show-keys /etc/apt/keyrings/example.gpg`
 
 | Part | Meaning |
 |---|---|
-| `--show-keys FILE` | print the keys in a key file (fingerprint, user ID) without importing them |
+| `--show-keys FILE` | print the keys in a key file (fingerprint, user ID) without importing them; FILE: a path the Start line printed |
 | `curl -fsSL URL |` | download the key (fail on HTTP errors, silent but show errors, follow redirects) into gpg |
 | `sudo gpg --dearmor -o /etc/apt/keyrings/…gpg` | **changes state**: convert the text form (`-----BEGIN PGP PUBLIC KEY BLOCK-----`) to binary and write it, as root, where `signed-by=` points |
 | `--no-default-keyring --keyring /etc/apt/trusted.gpg --list-keys` | list the keys in that file only |
@@ -420,8 +420,8 @@ Safety: read-only for `history`, `list`, `info`, `repolist`, `rpm -q…` and `rp
 
 **In one line:** dnf (`yum` on RHEL 8+ is dnf) installs from the repositories in `/etc/yum.repos.d/` and records every transaction; rpm beneath it is RHEL's dpkg.
 
-**Start with:** `dnf history`
-One row per transaction: ID, the command that ran it, date, actions (`I` install, `U` upgrade, `E` erase) and packages changed; take its ID for `info`. Fedora (dnf5): `dnf history list`.
+**Start with:** `dnf history list`
+One row per transaction: ID, the command that ran it, date, actions (`I` install, `U` upgrade, `E` erase) and packages changed; take its ID for `info`.
 
 **Read the command:** `dnf history info 42`
 
@@ -447,7 +447,7 @@ S.5....T.  c /etc/nginx/nginx.conf
 ..5....T.    /usr/sbin/nginx
 ```
 
-Transaction 43 installed and upgraded 14 packages (`I, U`): `info` lists each change, `undo` reverses them. In `rpm -V` each letter is a failed test (`S` size, `M` mode, `5` checksum, `U`/`G` owner, `T` mtime) and `c` marks config, so the binary is the worrying line.
+The table is the Start line's output. Transaction 43 installed and upgraded 14 packages (`I, U`): `info` lists each change, `undo` reverses them. In `rpm -V` each letter is a failed test (`S` size, `M` mode, `5` checksum, `U`/`G` owner, `T` mtime) and `c` marks config, so the binary is the worrying line.
 
 **Why it is effective:** "it worked yesterday" becomes a transaction you can read and reverse, and "did someone change this server?" a short list of files.
 
@@ -493,7 +493,7 @@ amazon-ssm-agent.amazon-ssm-agent  enabled  active   -
 
 **Compared with `apt list --installed`:** complete for debs, blind to snaps: how a host ends up with two `docker` binaries (`type -a docker`).
 
-**Trap:** snapd checks for refreshes itself (four times a day by default) and restarts services without a change ticket. Strict confinement hides paths: snap Docker fails bind mounts from `/srv` or `/mnt`. Debian and Fedora need the package `snapd` (Rocky: EPEL).
+**Trap:** snapd checks for refreshes itself (four times a day by default) and restarts services without a change ticket. Strict confinement hides paths: snap Docker fails bind mounts from `/srv` or `/mnt`. Debian and Fedora need the package `snapd` (Rocky: EPEL); Alpine has no snap.
 
 **Next step:** unplanned update → `snap changes`, `sudo snap revert NAME`, then a window: `sudo snap set system refresh.timer=fri,23:00-01:00`. Service down → `sudo snap logs NAME`.
 

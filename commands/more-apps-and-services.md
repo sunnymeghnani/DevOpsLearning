@@ -20,7 +20,7 @@ Safety: changes state: postconf's `-e` rewrites `/etc/postfix/main.cf`; `postmap
 **In one line:** `postconf` reads or sets Postfix parameters in `main.cf`; `postmap` compiles a text lookup table, here the relay credentials, into the indexed file Postfix actually reads.
 
 **Start with:** `postconf -n`
-Every setting that differs from Postfix's defaults, one `name = value` per line: read `relayhost` and the `smtp_sasl_*` and `smtp_tls_*` lines before you change them. No root needed; on Debian type `/usr/sbin/postconf -n`.
+Each non-default setting as `name = value`: read `relayhost`, `smtp_sasl_*`, `smtp_tls_*`. No root needed (Debian: `/usr/sbin/postconf -n`); command not found: Postfix is not installed (package `postfix`).
 
 **Read the command:** `sudo postconf -e 'relayhost = [smtp.example.com]:587' 'smtp_sasl_auth_enable = yes' 'smtp_tls_security_level = encrypt'`
 
@@ -32,7 +32,7 @@ Every setting that differs from Postfix's defaults, one `name = value` per line:
 | `postconf -n` · `postconf relayhost` | every non-default setting · one value |
 | `sudo postmap /etc/postfix/sasl_passwd` | build `sasl_passwd.db` for the `hash:` table named in `smtp_sasl_password_maps` |
 
-**What the output tells you:** both are silent on success. The verdict is in the mail log (`/var/log/mail.log` on Ubuntu; elsewhere `sudo journalctl -u 'postfix*'`): `status=sent (250 …)`, or `SASL authentication failed` and `status=deferred` with the reason.
+**What the output tells you:** both are silent on success. The verdict is in the mail log (`/var/log/mail.log` on Ubuntu; on Debian, Rocky and Fedora `sudo journalctl -u 'postfix*'`, and Rocky also keeps `/var/log/maillog`): `status=sent (250 …)`, or `SASL authentication failed` and `status=deferred` with the reason.
 
 **Why it is effective:** Postfix then handles TLS, authentication, queueing and retries, so tools that can only send to `localhost:25` (Wazuh's maild, cron) reach an external provider.
 
@@ -50,7 +50,7 @@ Safety: read-only for `-ll` (needs root) · changes state: `-F` flushes unused m
 **In one line:** `multipath -ll` prints the device-mapper multipath maps: each `mpathX` device with the WWID, vendor and product it was built from, and the paths (sdX) under it.
 
 **Start with:** `sudo multipath -ll`
-One block per map: its name and WWID with vendor and product, a `size=` line, then each path (sdX) and its state; no output means no multipath maps.
+One block per map: name, WWID, vendor and product, `size=`, then each path (sdX) and its state; no output: no maps. Only Ubuntu has it: package `multipath-tools` (Debian, Alpine), `device-mapper-multipath` (Rocky, Fedora).
 
 **Read the command:** `sudo multipath -ll | head -2`
 
@@ -116,7 +116,7 @@ Safety: read-only for `buildah info` and `nixpacks plan` · changes state: `buil
 **In one line:** Buildah builds OCI images from a Dockerfile without a daemon, so CI jobs need no Docker socket; Nixpacks (Dokploy's default builder) reads the source code and writes the build plan itself.
 
 **Start with:** `buildah info`
-JSON about the host and the storage: find `"GraphDriverName"` (`overlay` or `vfs`) and `"rootless"` (`true` when a normal user runs it).
+JSON about the host and the storage (package `buildah`): find `"GraphDriverName"` (`overlay` or `vfs`) and `"rootless"` (`true` when a normal user runs it).
 
 **Read the command:** `buildah info | grep -E '"GraphDriverName"|"rootless"'`
 

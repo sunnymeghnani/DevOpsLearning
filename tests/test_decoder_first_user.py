@@ -213,6 +213,9 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("packages-and-supply-chain.md", "apt / apt-get"): "C2 and Ruling 4: no apk or dnf first-day card; the apt card "
                                                        "carries the one Alpine/dnf line (doas apk update, apk list "
                                                        "--upgradable, apk info -W)",
+    ("packages-and-supply-chain.md", "apt install / remove / purge"): "C F33: its Next step gives the other "
+                                                                      "families' install line, Alpine `doas apk add "
+                                                                      "nginx`",
     ("more-apps-and-services.md", "postconf / postmap"): "C F44 (from memory, VERIFY): Alpine's Postfix may have no "
                                                          "hash: tables; postconf default_database_type names lmdb",
 }
