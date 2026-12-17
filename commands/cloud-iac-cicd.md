@@ -99,7 +99,7 @@ Safety: read-only for `describe-*` and `get-console-output` · changes state: `r
 **In one line:** the `describe-*` calls show an instance as AWS sees it, and `get-console-output` returns its boot log, so you can diagnose a server that SSH can't reach.
 
 **Start with:** `aws ec2 describe-instance-status --instance-ids i-0a1b2c3d4e5f60011`
-JSON for the instance if it runs: `InstanceState.Name`, then `SystemStatus.Status` (AWS's side) and `InstanceStatus.Status` (your OS), `ok` when healthy. An empty list: stopped, or another region (Trap).
+JSON for the instance: `InstanceState.Name`, then `SystemStatus.Status` (AWS's side) and `InstanceStatus.Status` (your OS), `ok` when healthy. An empty list: not running. An error that the ID does not exist: wrong ID or region.
 
 **Read the command:** `aws ec2 describe-instance-status --instance-ids i-0a1b2c3d4e5f60011 --include-all-instances --query 'InstanceStatuses[].[InstanceId,InstanceState.Name,SystemStatus.Status,InstanceStatus.Status,Events[0].Code]' --output table`
 
@@ -127,7 +127,7 @@ System check `ok`: AWS's host and network are fine. Instance check `impaired`: y
 
 **Compared with `ssh` and `ping`:** enough when they succeed; when they fail, they can't say whether the instance even runs.
 
-**Trap:** an empty result can mean "stopped" (no `--include-all-instances`) or "another region". A reboot stays on the same host; a stop and start moves it, changes the public IP unless it is an Elastic IP, and wipes instance-store disks.
+**Trap:** an empty result means "not running" (no `--include-all-instances`); an error that the ID does not exist usually means another region. A reboot stays on the same host; a stop and start moves it, changes the public IP unless it is an Elastic IP, and wipes instance-store disks.
 
 **Next step:** instance check impaired → the EC2 serial console, fix fstab (`nofail`). System check impaired → stop and start. Both `ok`, SSH times out → security groups, NACLs and routes, or `aws ssm start-session`.
 
@@ -262,7 +262,7 @@ Safety: read-only for `tail`, `filter-log-events` and `describe-*` · Logs Insig
 **In one line:** CloudWatch Logs keeps events in log groups (one per app or source), split into streams (one per instance or container); `aws logs tail` follows or searches a whole group.
 
 **Start with:** `aws logs tail /aws/lambda/myfn`
-The group's events of the last 10 minutes, then the prompt returns: timestamp, stream, message. Nothing printed: nothing logged in that window, or the wrong group or region. Needs AWS CLI v2.
+The group's events of the last 10 minutes, then the prompt returns: timestamp, stream, message. Nothing printed: no events in that window. An error that the group does not exist: wrong name or region. Needs AWS CLI v2.
 
 **Read the command:** `aws logs tail /aws/lambda/myfn --since 1h --filter-pattern ERROR`
 
@@ -595,6 +595,9 @@ Safety: changes state: creates, changes and destroys real infrastructure and wri
 
 **In one line:** `terraform apply` carries out a plan through the provider APIs and records each result in the state; given a saved plan file, it applies exactly that file.
 
+**Start with:** `terraform show tfplan`
+The saved plan once more: read the `Plan:` line and every `-` and `-/+` before the Read line, which applies this file without asking. No such file: `terraform plan -out=tfplan` (plan card).
+
 **Read the command:** `terraform apply tfplan`
 
 | Part | Meaning |
@@ -836,7 +839,7 @@ Safety: read-only for `ping`, `setup`, `debug` and read-only commands · changes
 **In one line:** an ad-hoc command runs one module against a host pattern from the inventory, in parallel, and prints each host's result.
 
 **Start with:** `ansible all -m ansible.builtin.ping`
-One line per inventory host: `SUCCESS` with `"ping": "pong"` means Ansible logged in over SSH and ran Python there (not ICMP); `UNREACHABLE!` is the SSH step (below). Unprivileged, changes nothing.
+One result per host: `SUCCESS` with `"ping": "pong"` means Ansible logged in over SSH and ran Python there (not ICMP); `UNREACHABLE!` is the SSH step (below). Only a warning that the host list is empty: no inventory.
 
 **Read the command:** `ansible all -b -m ansible.builtin.shell -a 'ss -ltnp | grep -E ":(80|443|81|444) " || true'`
 
@@ -984,7 +987,7 @@ Packer serves the autoinstall files on 8802 and waits for SSH. Ending in `Timeou
 
 **Compared with a hand-built template:** quicker once, but not reproducible, and a forgotten cleanup gives every clone the same machine-id and DHCP lease.
 
-**Trap:** since Packer 1.10 no plugins are bundled: `Missing plugins` means `packer init` never ran or the template lacks `required_plugins` (JSON templates can't declare it: `hcl2_upgrade` first). `-on-error=ask` needs a terminal; in CI use `abort` and delete the leftover machine yourself.
+**Trap:** since Packer 1.10 no plugins are bundled: `Missing plugins` means `packer init` never ran or the template lacks `required_plugins` (JSON templates can't declare it: `hcl2_upgrade` first). `-on-error=ask` needs a terminal; in CI use `abort` and delete the leftover machine yourself. On Rocky 9, `/usr/sbin/packer` is cracklib's dictionary tool: check `packer version`, or call HashiCorp's binary by its full path.
 
 **Next step:** watch the VM's console during the build. HTTP port blocked → a fixed `http_port_min`/`http_port_max` and a firewall rule. Template built → test two clones: two IPs, two machine-ids.
 
@@ -1130,6 +1133,7 @@ Every ACL entry: the path, the role, and the user, group or token it is granted 
 **What the output tells you:**
 
 ```
+$ pveum user token list terraform@pve
 │ tokenid │ comment │ expire │ privsep │
 ╞═════════╪═════════╪════════╪═════════╡
 │ ci      │         │      0 │ 1       │
@@ -1164,7 +1168,7 @@ The state of store1's last garbage collection, with what it removed and what is 
 | `prune-job list` | the retention jobs (keep-daily, keep-weekly…) per datastore |
 | `task list --limit 5` | the five latest tasks; a GC task's log reports pending removals |
 
-**What the output tells you:**
+**What the output tells you:** a line of the GC task's log (`proxmox-backup-manager task log UPID`, the UPID from `task list`):
 
 ```
 2026-10-03T04:00:12+00:00: Pending removals: 812.4 GiB (in 391022 chunks)
@@ -1266,6 +1270,9 @@ Safety: changes state: moves the current branch; `--hard` also overwrites the in
 
 **In one line:** `git reset TARGET` moves the current branch to another commit; the mode decides whether the changes in between stay staged (`--soft`), stay as unstaged edits (`--mixed`, the default) or are thrown away (`--hard`).
 
+**Start with:** `git status`
+Uncommitted changes are listed here: `--soft` keeps them, but commit or stash them before any `--hard`. `git log --oneline -3` shows what `HEAD~1` is: the commit below the top one.
+
 **Read the command:** `git reset --soft HEAD~1`
 
 | Part | Meaning |
@@ -1274,7 +1281,7 @@ Safety: changes state: moves the current branch; `--hard` also overwrites the in
 | `--soft` | keep index and working tree: the undone commit's changes stay staged |
 | `HEAD~1` | the first parent of HEAD: one commit back |
 | `--mixed` (default) | also reset the index: changes kept, but unstaged |
-| `--hard rescue` | branch, index and working tree all become what `rescue` points at |
+| `--hard rescue` | branch, index and working tree all become what `rescue` points at: **uncommitted work is lost, no undo** |
 | `ORIG_HEAD` | where HEAD was before the last reset, merge or rebase |
 
 **What the output tells you:** `--soft` prints nothing, so check the result:
@@ -1349,11 +1356,11 @@ Every commit, on any branch, that touched the file: hash and subject. These are 
 |---|---|
 | `--path deploy/harbor.env` | select this path in every commit |
 | `--invert-paths` | keep everything **except** the selected paths: delete that file from all history |
-| `git clone git@gitlab.example.com:shop/api.git api-clean` | rewrite in a fresh clone (`cd api-clean`): in any other, filter-repo stops (its safety check) |
+| `git clone git@gitlab.example.com:shop/api.git api-clean` | rewrite in a fresh clone (`cd api-clean`): in a clone you have worked in, filter-repo normally stops (its safety check) |
 | `--force` | skip that check: only with a backup, as the rewrite can then destroy unpushed work |
 | `--replace-text replacements.txt` | rewrite text in every file; lines such as `glpat-OLDVALUE==>REDACTED` |
 | `git remote add origin git@gitlab.example.com:shop/api.git` | filter-repo removed `origin` on purpose; add it back |
-| `git push --force origin main feature/new-deploy` | publish the rewritten branches (no remote-tracking refs are left for `--force-with-lease`) |
+| `git push --force origin main feature/new-deploy` | publish the rewritten branches: **overwrites the remote branches** (no remote-tracking refs are left for `--force-with-lease`) |
 
 **What the output tells you:**
 
@@ -1419,8 +1426,8 @@ Safety: changes state: `register` adds an entry, token included, to `/etc/gitlab
 
 **In one line:** `gitlab-runner` polls GitLab for jobs and runs them through an executor; `register` connects it with a runner token, and `verify` asks GitLab whether each configured token is still valid.
 
-**Start with:** `sudo gitlab-runner list`
-Each runner in `/etc/gitlab-runner/config.toml` with its executor, URL and token: do not paste it. Nothing listed: none registered. `sudo gitlab-runner verify` then asks GitLab about each (below).
+**Start with:** `sudo gitlab-runner verify`
+One line per runner in `/etc/gitlab-runner/config.toml`: `is valid` means GitLab accepts its token, `is removed` that GitLab no longer knows it (below). No runner line: none registered. Changes nothing.
 
 **Read the command:** `sudo gitlab-runner register --non-interactive --url "https://gitlab.example.com" --token "$RUNNER_TOKEN" --executor "docker" --docker-image "alpine:3.22" --name "ci-01-docker"`
 
