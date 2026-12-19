@@ -9,7 +9,7 @@ Everything in this family ends up in one kernel packet filter, netfilter: ufw, f
 | `iptables -L` | `sudo iptables -L CHAIN -n -v --line-numbers` | no DNS lookups, per-rule counters, and the positions that `-I` and `-D` need |
 | an empty-looking `iptables -L` | `sudo nft list ruleset`, `sudo iptables-legacy -S`, `sudo ip6tables -S` | native nftables tables, legacy rules and IPv6 rules are invisible to it |
 | `iptables -F` or `nft flush ruleset` "to test" | one narrow temporary rule, deleted afterwards | a flush can lock you out and deletes Docker's NAT, so every container loses its network |
-| `ufw enable` over SSH | `sudo ufw allow OpenSSH` (Ubuntu's profile; `22/tcp` anywhere), then `sudo ufw enable` (answer `y` to the SSH warning) | the default deny incoming cuts every new SSH session; test a second login before you close the first |
+| `ufw enable` over SSH | `sudo ufw allow OpenSSH` (Ubuntu's profile; elsewhere `sudo ufw allow 22/tcp`), then `sudo ufw enable` (answer `y` to the SSH warning) | the default deny incoming cuts every new SSH session; test a second login before you close the first |
 | timeouts from one address only | `sudo fail2ban-client status sshd`, `sudo cscli decisions list --ip IP` | an automatic ban drops one source while everyone else connects |
 
 ### ufw status — which rules are active, in what order, behind which default policy?
@@ -306,7 +306,7 @@ $ sudo ip6tables -S | head -3
 
 **Why it is effective:** "no rule, yet traffic is dropped", rules that vanish or apply twice, and "closed over IPv4, open over IPv6" each come down to one of these sets, and two line counts expose it.
 
-**Compared with `iptables -L`:** it lists one backend and IPv4 only. iptables-nft does warn `iptables-legacy tables present` (possibly even after the Start alone: listing may load the legacy tables), but nothing warns about IPv6.
+**Compared with `iptables -L`:** it lists one backend and IPv4 only. iptables-nft warns `iptables-legacy tables present` whenever a legacy table exists, even an empty one, and the Start line can load one; nothing warns about IPv6.
 
 **Trap:** without sudo both counts print 0: `2>/dev/null` hides the refusal, so 0 and 0 means "not allowed to look", not "no rules". An allow in one backend does not help if the other drops. Switching backends (`sudo update-alternatives --set iptables /usr/sbin/iptables-nft`, likewise `ip6tables`) leaves Docker's and kube-proxy's rules in the old set until they restart: plan a maintenance window and reboot. ufw writes IPv6 rules only with `IPV6=yes` in `/etc/default/ufw`.
 
@@ -488,7 +488,7 @@ Safety: `list`, `inspect`, `metrics`, `explain` and `status` only read · change
 **In one line:** CrowdSec turns attack patterns in logs into decisions ("ban 198.51.100.23 for 4 h") kept by its Local API, and separate bouncers (the host firewall, a Traefik plugin) enforce them; `cscli` shows each link: lines parsed, alerts, decisions, and when each bouncer last pulled.
 
 **Start with:** `sudo cscli decisions list`
-Every active decision: the IP, the scenario that fired, the action (`ban`) and the time left; empty means no local decision now (`-a` adds the community blocklist).
+Every active local decision: the IP, the scenario that fired, the action (`ban`) and the time left; empty means no local decision now (`-a` adds the community blocklist).
 
 **Read the command:** `sudo cscli decisions list --ip 198.51.100.23 -o raw`
 

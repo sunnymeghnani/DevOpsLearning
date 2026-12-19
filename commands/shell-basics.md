@@ -57,7 +57,7 @@ Safety: changes state: all three overwrite an existing target without asking · 
 **In one line:** `cp -a` copies with owner, mode and times, the backup before any change; `install` copies and sets the mode in one step; `mv` within a filesystem renames: readers see the old file or the new, never half.
 
 **Start with:** `ls -l /etc/dokploy/traefik/dynamic/`
-The files already in the target directory, with mode and owner: if legacy-apache.yml is listed, the mv below replaces it without asking, so keep a copy first (`cp -a`, table).
+The files already in the target directory, with mode and owner (sudo if the directory is closed to you): if legacy-apache.yml is listed, the mv below replaces it without asking, so keep a copy first (`cp -a`, table).
 
 **Read the command:** `sudo install -m 600 ~/case-web01/legacy-apache.yml /etc/dokploy/traefik/legacy-apache.yml.tmp && sudo mv /etc/dokploy/traefik/legacy-apache.yml.tmp /etc/dokploy/traefik/dynamic/legacy-apache.yml`
 
@@ -145,7 +145,7 @@ The first runs. `/bin` links to `/usr/bin` on current Ubuntu (one file); `/snap/
 
 **Compared with `which`:** paths only, blind to aliases, functions and builtins: on Ubuntu `which cd` finds nothing, yet `cd` works.
 
-**Trap:** sudo has its own `secure_path` (`sudo sh -c 'command -v docker'`), and `sudo cd` fails: `cd` is a builtin. bash caches paths (`hash -r`). History is per terminal, saved at exit, editable: no audit log. Alpine: the shell is BusyBox ash, whose `type` may not take `-a`: `which -a docker` lists every copy.
+**Trap:** sudo has its own `secure_path` (`sudo sh -c 'command -v docker'`), and `sudo cd` fails: `cd` is a builtin. bash caches paths (`hash -r`). History is per terminal, saved at exit, editable: no audit log. Alpine: the shell is BusyBox ash, whose `type -a` prints bare paths without saying alias, builtin or file (dash rejects `-a`): `which -a docker` lists every copy.
 
 **Next step:** wrong copy first → remove it (`dpkg -S`, `snap list`) or fix `PATH`. Not found → `apt-file search bin/NAME`.
 
@@ -258,7 +258,7 @@ The error, the line from the ERR trap, and a non-zero status for cron or CI.
 
 **Compared with no options:** the default suits typing: errors print and the next command runs anyway.
 
-**Trap:** `-e` ignores failures inside `if`, `&&` and `local x=$(cmd)`, yet stops on expected ones: `grep` finding nothing, `(( n++ ))` while n is 0 (add `|| true`). `set -x` prints secrets into CI logs. `-E` and `trap … ERR` are bash only, and dash (Ubuntu's `sh`) or BusyBox ash may lack `pipefail`: run such scripts with bash (Alpine: `doas apk add bash`).
+**Trap:** `-e` ignores failures inside `if`, `&&` and `local x=$(cmd)`, yet stops on expected ones: `grep` finding nothing, `(( n++ ))` while n is 0 (add `|| true`). `set -x` prints secrets into CI logs. dash (Ubuntu's `sh`) has no `pipefail` and rejects `trap … ERR` (BusyBox ash has both): run such scripts with bash (Alpine: `doas apk add bash`).
 
 **Next step:** stops silently → `bash -x script.sh`. Lint → `shellcheck`. Unattended → `flock`, a systemd timer with `OnFailure=`.
 

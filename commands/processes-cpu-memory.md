@@ -1055,7 +1055,7 @@ $ kill %1; wait %1; echo "exit=$?"
 exit=143
 ```
 
-`[1]` is the job number, `+` the current job (what `fg` picks), `-` the previous one, then the PID, the state (Running, Stopped, Done) and the command.
+`[1]` is the job number, `+` the current job (what `fg` picks), `-` the previous one, then the PID, the state (Running, Stopped, Done, Terminated) and the command.
 
 **Why it is effective:** in labs and scripts you often start a load or a capture in the background, measure, then stop it; `wait` gives the real exit status instead of a guessed `sleep`, and `jobs` shows what is still running before you log out.
 

@@ -1,6 +1,6 @@
 # systemd, logs, time, kernel & boot
 
-systemd starts and supervises every service, journald keeps what they print, and the kernel, the clock and the boot chain sit underneath. Work in that order: what state is the unit in (`systemctl status`, `systemctl --failed`), why (`journalctl`), how is it configured (`systemctl cat`, `show`), then change it safely (`edit`, `daemon-reload`, `restart`). When the service itself is fine, go down a layer: kernel messages, tunables, time and boot. Alpine has no systemd or journal: services run under OpenRC (`rc-status`, `doas rc-service nginx status`), and logs normally go to `/var/log/messages`.
+systemd starts and supervises every service, journald keeps what they print, and the kernel, the clock and the boot chain sit underneath. Work in that order: what state is the unit in (`systemctl status`, `systemctl --failed`), why (`journalctl`), how is it configured (`systemctl cat`, `show`), then change it safely (`edit`, `daemon-reload`, `restart`). When the service itself is fine, go down a layer: kernel messages, tunables, time and boot. Alpine has no systemd or journal: services run under OpenRC (`rc-status`, `doas rc-service nginx status`), and logs normally go to `/var/log/messages` (read it with doas).
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
@@ -51,7 +51,7 @@ Read Loaded (unit file, enabled at boot?), Active (running, failed or auto-resta
 
 **Compared with `ps aux | grep nginx`:** ps proves a process exists and shows its arguments. It cannot show a crash loop between two restarts, an exit code, the unit file, or whether the service returns after a reboot.
 
-**Trap:** the 10 log lines can be older than the latest restart, and are cut short without `-l`. `active (running)` only means the main process is alive (with `Type=simple`, from the moment it was forked): it is not a health check. A `Warning: ... changed on disk` line means systemd still runs the old unit definition.
+**Trap:** the 10 log lines can be older than the latest restart, and are cut short without `-l`; without read access to the journal (sudo, or a reader group such as systemd-journal) there are none, often only a warning that journal files were not opened. `active (running)` only means the main process is alive (with `Type=simple`, from the moment it was forked): it is not a health check. A `Warning: ... changed on disk` line means systemd still runs the old unit definition.
 
 **Next step:** exit code or crash loop → `sudo journalctl -u UNIT -b -n 50`. `203`, `217` or `200` → `systemctl cat UNIT` and fix the path or user. Running but not answering → `sudo ss -ltnp`, `curl -v`. "changed on disk" → `sudo systemctl daemon-reload`.
 
@@ -93,7 +93,7 @@ Each line: time, host, identifier[PID], message. With `-p warning` you see syste
 
 **Trap:** `-- No entries --` usually means a wrong unit name (`ssh` vs `sshd`), a time-zone mismatch in `--since`, a volatile journal (no earlier boots) or no permission ("not seeing messages from other users"). `-k` implies the current boot: add `-b -1` for the boot that crashed. `--vacuum-size=` removes only archived files, never the active one.
 
-**Next step:** error found → `systemctl status UNIT` (exit code), then the app's own log. No earlier boots → create `/var/log/journal`. Journal too big → `--disk-usage`, then `SystemMaxUse=`. Alpine: no journal; read `/var/log/messages`.
+**Next step:** error found → `systemctl status UNIT` (exit code), then the app's own log. No earlier boots → create `/var/log/journal`. Journal too big → `--disk-usage`, then `SystemMaxUse=`. Alpine: no journal; `doas tail -n 50 /var/log/messages` (closed to a normal user).
 
 ### systemctl list-units / list-unit-files — what is loaded, running or failed on this host?
 Match: systemctl list-units, systemctl list-unit-files
@@ -257,7 +257,7 @@ Safety: read-only
 **In one line:** `show` prints systemd's own view of a unit as `Key=value` properties, after all drop-ins and defaults, including runtime values such as the main PID, the restart counter and timestamps.
 
 **Start with:** `systemctl show -p NRestarts apache2`
-One line, `NRestarts=N`: how often systemd restarted the service by itself; 0 is calm, a rising number is a crash loop. A mistyped name still prints a value (Trap).
+One line, `NRestarts=N`: how often systemd restarted the service by itself; 0 is calm, a rising number is a crash loop. Rocky and Fedora: `httpd`. A mistyped name still prints a value (Trap).
 
 **Read the command:** `systemctl show apache2 -p ActiveEnterTimestamp -p NRestarts -p UnitFileState -p FragmentPath`
 
@@ -421,7 +421,7 @@ Check before you bounce it: Active says whether it runs now, the last log lines 
 |---|---|
 | `stop` | run `ExecStop=` if set, SIGTERM to the remaining processes, SIGKILL after `TimeoutStopSec=` (90 s by default) |
 | `nginx` | short for `nginx.service` |
-| `sudo systemctl stop docker.socket docker` | stop the socket too, or the next client of `/run/docker.sock` starts Docker again |
+| `sudo systemctl stop docker.socket docker` | stop the socket too, or the next client of `/run/docker.sock` starts Docker again; **stops every container** (unless live-restore is on) |
 | `start` | start now; does **not** enable it at boot |
 | `restart` | stop then start: new PID, open connections dropped; starts the unit if it was stopped |
 | `wg-quick@wg0` | an instance of a template unit (`wg-quick@.service` with `wg0` as `%i`) |
@@ -485,7 +485,7 @@ Safety: changes state: creates or removes boot symlinks; with --now also starts 
 **In one line:** `enable` creates the symlinks named in the unit's `[Install]` section (for example in `multi-user.target.wants/`) so it starts at boot; `disable` removes them. Neither changes the running state unless you add `--now`.
 
 **Start with:** `systemctl is-enabled backup-volumes.timer`
-One word: `disabled` means enable has work to do, `enabled` that it is done already; an error means no such unit file here (use your own unit).
+One word: `disabled` means enable has work to do, `enabled` that it is done already; `not-found` (newer systemd) or a 'Failed to get unit file state' error means no such unit file here (use your own unit).
 
 **Read the command:** `sudo systemctl enable --now backup-volumes.timer`
 
@@ -521,7 +521,7 @@ Safety: changes state: links the unit to /dev/null so nothing can start it (--no
 **In one line:** `mask` puts a link to `/dev/null` in `/etc/systemd/system` in place of the unit, so it cannot be started by anyone or anything: not you, not a dependency, not a socket, not a package script. `unmask` removes the link.
 
 **Start with:** `systemctl is-enabled apache2`
-One word: `enabled` or `disabled` is the state mask replaces, `masked` means it is done already; an error means no such unit here (Rocky and Fedora call it `httpd`).
+One word: `enabled` or `disabled` is the state mask replaces, `masked` means it is done already; `not-found` or an error means no such unit here (Rocky and Fedora call it `httpd`).
 
 **Read the command:** `sudo systemctl mask --now apache2`
 
@@ -695,7 +695,7 @@ Safety: changes state: runs a command (as root under sudo), now or later; read t
 **In one line:** `systemd-run` starts a command as a **transient** unit: supervised, logged to the journal under a name, inside its own cgroup with any limits you set, and if you like delayed by a one-shot timer, all without writing a unit file.
 
 **Start with:** `sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello`
-It prints the unit name it ran as (`hello.service`): the command ran as its own unit, and `sudo journalctl -u hello` shows its log. Nothing is delayed or disabled.
+It prints the unit name it ran as (`hello.service`): the command ran as its own unit, and `sudo journalctl -u hello` shows its log. Nothing is delayed or disabled; `sudo rm /var/tmp/hello` removes the empty file it left.
 
 **Read the command:** `sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw disable`
 
@@ -844,7 +844,7 @@ Safety: read-only for crontab -l, atq, run-parts --test · changes state: cronta
 **In one line:** `crontab` lists or edits one user's recurring jobs, `run-parts` runs (or with `--test` lists) the scripts in a directory such as `/etc/cron.daily`, and `at` queues a command to run once later; `atq` lists and `atrm` cancels those.
 
 **Start with:** `crontab -l`
-Your own jobs, one per line (fields below); a "no crontab" message means you have none. "command not found": cron is a package on Debian (`cron`) and Fedora (`cronie`).
+Your own jobs, one per line (fields below); a "no crontab" message (BusyBox: "can't open 'USER'") means you have none. "command not found": cron is a package on Debian (`cron`) and Fedora (`cronie`).
 
 **Read the command:** `sudo crontab -l -u www-data`
 
@@ -1022,7 +1022,7 @@ Safety: read-only · core dumps contain process memory, possibly secrets: treat 
 **In one line:** when systemd-coredump is the crash handler, every crash is stored with metadata; `coredumpctl` lists them, shows the details with a short stack trace, and opens a dump in gdb.
 
 **Start with:** `sudo coredumpctl list`
-One row per stored crash: TIME, PID, UID, SIG, COREFILE, EXE; without sudo only your own. A "no coredumps" message: none stored. "command not found": package systemd-coredump (Ubuntu, Debian).
+One row per stored crash: TIME, PID, UID, SIG, COREFILE, EXE; without sudo at most your own (Rocky 9: none, its journal is closed to you). "No coredumps": none stored. Not found: package systemd-coredump (Ubuntu, Debian).
 
 **Read the command:** `sudo coredumpctl info 1234`
 
@@ -1208,7 +1208,7 @@ Correctable ECC errors that keep coming point to a failing DIMM; "AC lost" on on
 
 **Trap:** VMs have no real sensors or BMC (`No sensors found!`, `Could not open device at /dev/ipmi0…`): virtual, not broken. `sensors` may need `sensors-detect` once. dmidecode data comes from firmware and can be blank or generic.
 
-**Next step:** VM → look at the hypervisor (host load, steal time in `top`). ECC or PSU events → vendor support with the SEL. Hot CPU → fans, airflow, throttling with `turbostat`. Wrong NIC driver → `sudo modinfo DRIVER`, firmware. Related: `lsusb` lists USB devices, `sudo lshw -short` one line per device, and `mcelog` decodes CPU and memory machine-check errors where still used (newer hosts: rasdaemon).
+**Next step:** VM → look at the hypervisor (host load, steal time in `top`). ECC or PSU events → vendor support with the SEL. Hot CPU → fans, airflow, throttling with `sudo turbostat`. Wrong NIC driver → `sudo modinfo DRIVER`, firmware. Related: `lsusb` lists USB devices, `sudo lshw -short` one line per device, and `mcelog` decodes CPU and memory machine-check errors where still used (newer hosts: rasdaemon).
 
 ### timedatectl / hwclock — is the clock synchronised, and in which time zone?
 Match: timedatectl, hwclock
@@ -1224,10 +1224,10 @@ Safety: read-only for the status views · changes state: set-ntp, set-timezone, 
 | `System clock synchronized` | `yes`: an NTP client is disciplining the clock now |
 | `NTP service` | `active`: the NTP client timedatectl manages (usually systemd-timesyncd) is enabled |
 | `timesync-status` | systemd-timesyncd details: server, offset, poll interval |
-| `set-ntp true` | enable and start that NTP client |
-| `set-timezone Asia/Kolkata` | change the zone; find names with `list-timezones` |
+| `sudo timedatectl set-ntp true` | **changes state**: enable and start that NTP client |
+| `sudo timedatectl set-timezone Asia/Kolkata` | **changes state**: set the zone; find names with `timedatectl list-timezones` |
 | `sudo hwclock --show` | read the hardware clock (RTC) directly |
-| `sudo hwclock --systohc` | copy the (correct) system time into the RTC |
+| `sudo hwclock --systohc` | **changes state**: copy the (correct) system time into the RTC |
 
 **What the output tells you:**
 
@@ -1360,7 +1360,7 @@ Safety: read-only with -r l · in interactive or automatic mode it can restart s
 **In one line:** after an apt upgrade, running daemons keep the old libraries in memory until they restart; `needrestart` finds them, and compares the running kernel with the newest installed one.
 
 **Start with:** `sudo needrestart -r l`
-List mode, in plain words: whether the running kernel is the newest installed one, and which services still run old libraries; it restarts nothing. `-b` (below) is for scripts.
+List mode: whether the running kernel is the newest installed one, and which services still run old libraries; it restarts nothing. Not found: package needrestart (Debian, Fedora); Rocky: `needs-restarting -r` (Related).
 
 **Read the command:** `sudo needrestart -r l -b`
 
@@ -1401,7 +1401,7 @@ Safety: changes state: stops every service and restarts the host · needs root (
 **In one line:** on Linux `reboot` asks systemd to stop all services in order, unmount filesystems and restart; on Windows, shutdown's `/r` option does the same, with options for a delay or the recovery menu.
 
 **Start with:** `who`
-Who else is logged in, one line per session (your own included): warn them, or wait, before the reboot below ends every session.
+Who else is logged in, one line per session (your own included; Alpine's BusyBox `who` prints nothing, so use `ps -ef | grep sshd` there): warn them, or wait, before the reboot below ends every session.
 
 **Read the command:** `sudo reboot`
 

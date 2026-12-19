@@ -124,7 +124,7 @@ tail: '/var/log/app.log' has been replaced;  following new file
 
 **Trap:** last written is not most relevant: on a busy log, health checks push your error out of the last 10 lines. `tail -f … | grep X | awk …` looks dead because grep buffers (`--line-buffered`). A journal-only service has no file to tail.
 
-**Next step:** error seen → `grep -n` it and read around it (`less +G`). Journal-only → `sudo journalctl -u UNIT -f`. Container → `docker logs -f --tail 50 NAME`. Nothing new at all → where does it write? `sudo ls -l /proc/PID/fd`. Related: `sudo multitail /var/log/nginx/*.log` (if installed) follows several files in split windows.
+**Next step:** error seen → `grep -n` it and read around it (`less +G`). Journal-only → `sudo journalctl -u UNIT -f`. Container → `docker logs -f --tail 50 NAME`. Nothing new at all → where does it write? `sudo ls -l /proc/PID/fd`. Related: `sudo sh -c 'multitail /var/log/nginx/*.log'` (if installed) follows several files in split windows (the glob must expand as root: Rocky and Fedora close /var/log/nginx).
 
 ### head — the first lines of files, or the top N of a ranking
 Match: head
@@ -698,7 +698,7 @@ df's table on screen, and the same lines in disk.txt in this directory, overwrit
 
 **Compared with `sudo cmd > FILE`:** it works only where your own user may write: your shell opens the `>` before sudo starts, so in `/root` or `/etc` it fails with `Permission denied` (`sudo echo x > /etc/file` too). `sudo sh -c 'cmd > FILE'` works, but its extra quoting is easy to break.
 
-**Trap:** without `-a`, tee empties the file first: one line piped into `sudo tee /etc/hosts` leaves a one-line hosts file. A pipeline returns tee's status, so `bash install.sh 2>&1 | tee log && next-step` continues after a failed install unless `set -o pipefail` (or, in bash, check `${PIPESTATUS[0]}`).
+**Trap:** without `-a`, tee empties the file first: one line piped into `sudo tee /etc/hosts` leaves a one-line hosts file. A pipeline returns tee's status, so `bash install.sh 2>&1 | tee log && next-step` continues after a failed install unless `set -o pipefail` (or, in bash, check `${PIPESTATUS[0]}`). Alpine: `ss` is the package iproute2-ss (`doas apk add iproute2-ss`).
 
 **Next step:** installer failed under tee → read its log from the first error. Before and after differ → explain every line. Saved `environ` or `docker inspect` output → keep it root-only: it can hold secrets.
 
@@ -818,7 +818,7 @@ No leading `/`: the archive unpacks relative to whatever `-C` names, so you can 
 
 **Trap:** `-x` overwrites without asking and leaves files added since the backup. With absolute paths GNU tar strips the leading `/` (with a warning) and a restore lands relative to your current directory: use `-C /`. A live database directory archives inconsistently: dump it instead. A listing proves readable, not complete. Alpine: BusyBox tar has no `--zstd`.
 
-**Next step:** archive made → `sha256sum`, then copy it off the host (`rsync`). Restore → first into a scratch directory (`mkdir /tmp/restore && sudo tar -xzpf FILE -C /tmp/restore`), `sudo diff -r /tmp/restore/etc/apache2 /etc/apache2`, then for real.
+**Next step:** archive made → `sha256sum`, then copy it off the host (`rsync`). Restore → first into a scratch directory (`d=$(mktemp -d) && sudo tar -xzpf FILE -C "$d"`, a private directory), `sudo diff -r "$d/etc/apache2" /etc/apache2`, then for real.
 
 ### gzip / gunzip — compress a stream as it is written, restore without unpacking to disk
 Match: gzip, gunzip

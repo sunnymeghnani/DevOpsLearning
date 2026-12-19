@@ -21,7 +21,7 @@ Safety: read-only for SELECT and meta-commands · changes state: other SQL runs 
 **In one line:** `psql` is PostgreSQL's client; `-c` runs one statement and exits, turning the server's own views, such as `pg_stat_activity`, into one-line checks.
 
 **Start with:** `sudo -u postgres psql`
-A `postgres=#` prompt: `\l` lists the databases, `\conninfo` shows who and where you are, `\q` quits. sudo calls the user postgres unknown: no PostgreSQL server on this host.
+A `postgres=#` prompt: `\l` lists the databases, `\conninfo` shows who and where you are, `\q` quits. Unknown user postgres: no PostgreSQL server here. Socket error on Rocky or Fedora: `sudo postgresql-setup --initdb`, then start it.
 
 **Read the command:** `sudo -u postgres psql -c "SELECT pid, now()-query_start AS runtime, state, wait_event_type, left(query,70) AS query FROM pg_stat_activity WHERE state <> 'idle' ORDER BY runtime DESC LIMIT 8;"`
 
@@ -64,7 +64,7 @@ Safety: read-only for the data, but every dumped table keeps an ACCESS SHARE loc
 **In one line:** `pg_dump` exports **one database** from a single snapshot while the application keeps writing; `pg_dumpall --globals-only` adds what it leaves out: roles, passwords and tablespaces.
 
 **Start with:** `sudo -u postgres pg_dump appdb > appdb.sql`
-Your database (here `appdb`) as SQL in `appdb.sql` in the current directory, written by you (the redirect is yours); a 'could not change directory' warning is harmless. `tail -n 5 appdb.sql` shows `dump complete`.
+Your database (here `appdb`) as SQL in `./appdb.sql`, written by you (the redirect is yours); PostgreSQL 15 and older may also print a harmless 'could not change directory' warning. `tail -n 5 appdb.sql` shows `dump complete`.
 
 **Read the command:** `sudo -u postgres pg_dump -Fc -f /var/backups/db/appdb-$(date +%F_%H%M).dump appdb`
 
@@ -145,7 +145,7 @@ Safety: read-only on the source (a checkpoint, a replication connection, read lo
 **In one line:** `pg_basebackup` copies the **whole cluster** (every database) over a replication connection, with the WAL written meanwhile, so the copy starts consistently: the base for PITR or a new standby.
 
 **Start with:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P`
-Make the target's parent first (`sudo install -d -o postgres /srv/basebackup`). Copies the whole cluster: a progress line counting up to `100%`, after a wait of up to minutes for a checkpoint (`-c fast` below skips it).
+Make the target's parent first (`sudo install -d -o postgres /srv/basebackup`). Copies the whole cluster: an approximate progress line (may not end at exactly `100%`), after up to minutes of checkpoint wait (`-c fast` below skips it).
 
 **Read the command:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P -c fast -v`
 
@@ -329,7 +329,7 @@ pgbench: error: could not create connection for client 97
 
 **Why it is effective:** it turns "it breaks under load" into an experiment you control (clients, duration, direct or through the pooler) while you watch `pg_stat_activity`, WAL growth or replica lag.
 
-**Trap:** with a scale factor below the client count, clients fight over the same `pgbench_branches` rows: you measure lock contention, not the server. Its transaction is not your application's; never quote its tps as capacity. `-i` drops and recreates its tables without asking.
+**Trap:** with a scale factor below the client count, clients fight over the same `pgbench_branches` rows: you measure lock contention, not the server. Its transaction is not your application's; never quote its tps as capacity. `-i` drops and recreates its tables without asking. Rocky, Fedora: package postgresql-contrib; `Ident authentication failed`: pg_hba.conf says `ident` for TCP (set `scram-sha-256`, give `app` a password, reload).
 
 **Next step:** connection errors → pool sizing, PgBouncer. Latency rising with clients → waits in `pg_stat_activity`, `iostat -xz 1`.
 
@@ -341,7 +341,7 @@ Safety: read-only for SELECT and SHOW · changes state: `SET GLOBAL`, `SET PERSI
 **In one line:** the `mysql` client runs SQL against MySQL or MariaDB; `-e` runs one statement and exits, so the processlist, status counters and variables become one-line checks.
 
 **Start with:** `sudo mysql`
-A `mysql>` or `MariaDB [(none)]>` prompt as root: `SHOW PROCESSLIST;` lists connections, `SHOW DATABASES;` databases, `exit` quits. Socket error: no server installed or running. Package `mariadb-client` (Rocky, Fedora: `mysql`).
+A `mysql>` or `MariaDB [(none)]>` root prompt: `SHOW PROCESSLIST;` connections, `SHOW DATABASES;` databases, `exit` quits. Socket error (ERROR 2002): usually no server installed or running. Package `mariadb-client` (Rocky, Fedora: `mysql`).
 
 **Read the command:** `sudo mysql -e "SELECT id, user, time, state, left(info,70) AS query FROM information_schema.processlist WHERE command <> 'Sleep' ORDER BY time DESC LIMIT 8;"`
 
@@ -435,7 +435,7 @@ Each binary log file with its size, oldest first; the last one is being written.
 | `/var/lib/mysql/binlog.000003` | the file (`SHOW BINARY LOGS;` lists them); closed to normal users, hence sudo |
 | `| less` | page through it: `/DELETE` searches, `q` quits |
 | `--start-position=48211907 --stop-position=51200433` | replay from the backup's coordinates up to, not including, the bad transaction |
-| `… | sudo mysql` | execute the selected events |
+| `… | sudo mysql` | **changes state**: execute the selected events |
 
 **What the output tells you:**
 
@@ -503,7 +503,7 @@ Safety: read-only · parsing a multi-gigabyte log costs minutes of CPU: run it o
 **In one line:** both read MySQL's slow query log, replace literal values so identical queries collapse into one fingerprint, and rank the fingerprints, by total time unless asked otherwise.
 
 **Start with:** `sudo pt-query-digest /var/log/mysql/mysql-slow.log`
-An overall summary, then the `# Profile` table ranking query shapes by total time, then one section per shape; long, so add `| less`. No such file: the slow log is off. Package `percona-toolkit` (Ubuntu, Debian only).
+A summary, then the `# Profile` table ranking query shapes by total time, then one section per shape; long, so add `| less`. No such file: the slow log is off or named differently (Trap). Package `percona-toolkit` (Ubuntu, Debian only).
 
 **Read the command:** `sudo pt-query-digest --since '2026-10-03 14:00:00' --limit 3 /var/log/mysql/mysql-slow.log`
 
@@ -819,7 +819,7 @@ Safety: read-only for `alert query` and `silence query` · changes state: `silen
 **In one line:** `amtool` is Alertmanager's command line: list what is firing and whether it is silenced, add and expire silences with an author and a reason, and inject a test alert to prove routing end to end.
 
 **Start with:** `amtool alert query --alertmanager.url=http://127.0.0.1:9093`
-Read-only: each firing alert with its start time, summary and state (the table below). Run it on the Alertmanager host, or set the URL once in amtool's config file. Package `prometheus-alertmanager` (Ubuntu, Debian), else `alertmanager`.
+Read-only: each firing alert with its start time, summary and state (the table below). Run it on the Alertmanager host or set the URL in amtool's config. Package `prometheus-alertmanager` (Ubuntu, Debian), else `alertmanager` (Rocky: EPEL).
 
 **Read the command:** `amtool silence add instance=lab-vm1 --duration=2h --author="$USER" --comment="resize LV, CHG-0042"`
 

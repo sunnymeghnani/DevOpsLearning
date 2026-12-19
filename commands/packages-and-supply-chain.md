@@ -7,7 +7,7 @@ Packages reach a host from repositories that apt trusts through signing keys; dp
 | `apt update && apt upgrade -y` | `sudo apt update` (read its `W:` and `E:` lines), `apt list --upgradable`, `apt-get -s upgrade` (`-s` simulates) | a broken repository, and a plan that removes or restarts things, show up before anything changes |
 | `apt show nginx` for "which version will I get?" | `apt-cache policy nginx` | installed and candidate side by side, with the repository and priority behind every version |
 | guessing a binary's package from its name | `dpkg -S /usr/sbin/nginx`, then `dpkg -V nginx` | the real owner of the file, and which of its files were edited |
-| `rm /var/lib/dpkg/lock*` | wait for the holder, or `apt-get -o DPkg::Lock::Timeout=600` | another dpkg is running; two writers corrupt the status database |
+| `rm /var/lib/dpkg/lock*` | wait for the holder, or `sudo apt-get -o DPkg::Lock::Timeout=600 install PKG` | another dpkg is running; two writers corrupt the status database |
 | `apt-key add` or `[trusted=yes]` | a key file in `/etc/apt/keyrings` named by `signed-by` | the key vouches for one repository only, and verification stays on |
 | a scan gate that fails on every finding | `trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` | it stops only on what a rebuild can fix today |
 | trusting an image tag | `cosign verify --key cosign.pub IMAGE@sha256:…` | proves your pipeline signed exactly that content |
@@ -47,7 +47,7 @@ The suite after `/` is the source: `-security` a security fix (unattended-upgrad
 
 **Trap:** the list is as fresh as the last `sudo apt update`; on 22.04+ it can show a phased update that `upgrade` keeps back. `Could not get lock /var/lib/dpkg/lock-frontend`: another apt or unattended-upgrade is running; wait, never delete the lock files.
 
-**Next step:** not yet → `sudo apt-mark hold PKG`. Which repository → `apt-cache policy PKG`. Lock held → `sudo fuser -v /var/lib/dpkg/lock-frontend`; in scripts, `apt-get -o DPkg::Lock::Timeout=600 …` waits instead of failing. Other families: Rocky and Fedora `dnf check-update`, `sudo dnf install PKG`, `rpm -qf FILE`; Alpine `doas apk update`, then `apk list --upgradable`, `doas apk add PKG`, `apk info -W FILE`. In a Dockerfile, `RUN apk add --no-cache curl bind-tools` keeps no package index in the image (`bind-tools` brings `dig`).
+**Next step:** not yet → `sudo apt-mark hold PKG`. Which repository → `apt-cache policy PKG`. Lock held → `sudo fuser -v /var/lib/dpkg/lock-frontend`; in scripts, `sudo apt-get -o DPkg::Lock::Timeout=600 install PKG` waits instead of failing. Other families: Rocky and Fedora `dnf check-update`, `sudo dnf install PKG`, `rpm -qf FILE`; Alpine `doas apk update`, then `apk list --upgradable`, `doas apk add PKG`, `apk info -W FILE`. In a Dockerfile, `RUN apk add --no-cache curl bind-tools` keeps no package index in the image (`bind-tools` brings `dig`).
 
 ### apt update / upgrade — are the package lists fresh, and what will an upgrade change?
 Match: apt update, apt-get update, apt upgrade, apt-get upgrade, apt full-upgrade, apt-get full-upgrade, apt dist-upgrade, apt-get dist-upgrade
@@ -252,7 +252,7 @@ First letter: what was asked (`i` install, `r` remove, `h` hold); second: the re
 
 **Trap:** on usr-merged Ubuntu (22.04+) a package may have registered `/sbin/X`, so `dpkg -S /usr/sbin/X` finds nothing: try `dpkg -S '*bin/X'` before concluding "not packaged". `-i` installs without dependencies; `--configure -a` re-runs the failing script, so fix its cause first.
 
-**Next step:** `iF` or `iU` → `sudo dpkg --configure -a`, fix the first error, repeat, then `sudo apt-get -f install`. A changed binary (no `c`) → `sudo apt install --reinstall PKG`; suspect tampering. Inventory → `dpkg-query -W -f='${Package} ${Version}\n' PKG`. Related: `debsums -c` (package debsums) lists packaged files whose checksum changed, like `dpkg --verify` and `rpm -Va`.
+**Next step:** `iF` or `iU` → `sudo dpkg --configure -a`, fix the first error, repeat, then `sudo apt-get -f install`. A changed binary (no `c`) → `sudo apt install --reinstall PKG`; suspect tampering. Inventory → `dpkg-query -W -f='${Package} ${Version}\n' PKG`. Related: `sudo debsums -c` (package debsums) lists packaged files whose checksum changed, like `dpkg --verify` and `rpm -Va`.
 
 ### gpg — which key does apt trust for this repository?
 Match: gpg, apt-key
@@ -370,9 +370,9 @@ The update is already installed.
 
 **Compared with `ssh -V` and version scanners:** they show the upstream version, not the backport; the package revision (`dpkg-query -W openssh-server`) and the advisory decide.
 
-**Trap:** without `--dry-run`, `fix` installs packages on the spot. "Resolved" covers files, not running processes: restart sshd and libssl users, reboot for the kernel (`needrestart -b`). Canonical covers universe only through ESM Apps; containers and `/opt` are invisible here.
+**Trap:** without `--dry-run`, `fix` installs packages on the spot. "Resolved" covers files, not running processes: restart sshd and libssl users, reboot for the kernel (`sudo needrestart -r l` lists both). Canonical covers universe only through ESM Apps; containers and `/opt` are invisible here.
 
-**Next step:** not installed → `sudo pro fix CVE-ID` in a window, then restart. Only in Pro → attach it or record an exception. No fix yet → the Ubuntu CVE tracker and a dated exception. Related: `canonical-livepatch status` shows whether the running kernel is covered and its livepatches applied (`sudo pro enable livepatch` turns it on).
+**Next step:** not installed → `sudo pro fix CVE-ID` in a window, then restart. Only in Pro → attach it or record an exception. No fix yet → the Ubuntu CVE tracker and a dated exception. Related: `sudo canonical-livepatch status` shows whether the running kernel is covered and its livepatches applied (`sudo pro enable livepatch` turns it on).
 
 ### update-alternatives — which of several installed programs does this command name run?
 Match: update-alternatives
@@ -433,7 +433,7 @@ One row per transaction: ID, the command that ran it, date, actions (`I` install
 | `check-update` · `sudo dnf install PKG` | what an upgrade would bring (exit code 100: updates waiting; no root) · **changes state**: install |
 | `sudo dnf config-manager --set-disabled REPO` · `sudo dnf config-manager setopt REPO.enabled=0` | **changes state**: switch a broken repository off: dnf 4 on Rocky 9 (dnf-plugins-core) · dnf5 on Fedora |
 | `rpm -qf /usr/sbin/nginx`, `rpm -ql` / `-qc PKG` | the file's owner / a package's files, or its config files |
-| `rpm -V nginx`, `rpm -Va` | compare one or every package's files with the rpm database |
+| `sudo rpm -V nginx`, `sudo rpm -Va` | compare one or every package's files with the rpm database (without sudo, files you cannot read show `?`) |
 
 **What the output tells you:**
 

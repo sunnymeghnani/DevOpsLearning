@@ -32,13 +32,13 @@ Each non-default setting as `name = value`: read `relayhost`, `smtp_sasl_*`, `sm
 | `postconf -n` · `postconf relayhost` | every non-default setting · one value |
 | `sudo postmap /etc/postfix/sasl_passwd` | build `sasl_passwd.db` for the `hash:` table named in `smtp_sasl_password_maps` |
 
-**What the output tells you:** both are silent on success. The verdict is in the mail log (`/var/log/mail.log` on Ubuntu; on Debian, Rocky and Fedora `sudo journalctl -u 'postfix*'`, and Rocky also keeps `/var/log/maillog`): `status=sent (250 …)`, or `SASL authentication failed` and `status=deferred` with the reason.
+**What the output tells you:** both are silent on success. The verdict is in the mail log (`/var/log/mail.log` on Ubuntu; on Debian, Rocky and Fedora `sudo journalctl -u 'postfix*'`, and Rocky's rsyslog also writes `/var/log/maillog`): `status=sent (250 …)`, or `SASL authentication failed` and `status=deferred` with the reason.
 
 **Why it is effective:** Postfix then handles TLS, authentication, queueing and retries, so tools that can only send to `localhost:25` (Wazuh's maild, cron) reach an external provider.
 
 **Compared with editing `main.cf` by hand:** the same result, but a second line for the same parameter further down the file silently wins over the one you edited; the `-e` option changes the parameter itself.
 
-**Trap:** after every edit of `sasl_passwd`, run `sudo postmap /etc/postfix/sasl_passwd` again, then `sudo systemctl reload postfix`. Its key must match `relayhost` exactly, brackets and port included, or no password is sent. Before the first `-e`, keep a copy: `sudo cp -a /etc/postfix/main.cf /etc/postfix/main.cf.bak`. Alpine: its Postfix may have no `hash:` tables; `postconf default_database_type` names the type to use (`lmdb`: the file is `sasl_passwd.lmdb`).
+**Trap:** after every edit of `sasl_passwd`, run `sudo postmap /etc/postfix/sasl_passwd` again, then `sudo systemctl reload postfix`. Its key must match `relayhost` exactly, brackets and port included, or no password is sent. Before the first `-e`, keep a copy: `sudo cp -a /etc/postfix/main.cf /etc/postfix/main.cf.bak`. Alpine: its Postfix has no `hash:` tables; `postconf default_database_type` names the type to use (`lmdb`: the file is `sasl_passwd.lmdb`), and with no systemctl it reloads with `doas postfix reload`.
 
 **Next step:** mail stuck → `mailq`, then `postqueue -f` to retry now. Authentication refused → the provider's rules (app password, allowed sender address).
 
@@ -197,10 +197,10 @@ Send it one request (`curl http://127.0.0.1:5000/`): a few seconds later its spa
 | `opentelemetry-bootstrap -a install` | install the instrumentations; `-a requirements` only prints them |
 | `OTEL_SERVICE_NAME=shop` | the service name you pick in Jaeger or Tempo |
 | `…PROTOCOL=http/protobuf` with `…ENDPOINT=…:4318` | OTLP over HTTP on 4318; gRPC uses 4317: protocol and port must match |
-| `OTEL_TRACES_EXPORTER=console` | print spans on stdout instead: proves instrumentation without any collector (`OTEL_METRICS_EXPORTER=none`: no metrics export errors meanwhile) |
+| `OTEL_TRACES_EXPORTER=console` | print spans on stdout instead: proves instrumentation without any collector (`OTEL_METRICS_EXPORTER=none`: no metrics exporter meanwhile) |
 | `flask --app app run …` | the usual start command, unchanged |
 
-**What the output tells you:** the app answers as before, and traces appear under `shop`, with a span per incoming request and outgoing call. Export errors (wrong port or protocol) show on the app's stderr while every request still succeeds.
+**What the output tells you:** the app answers as before, and traces appear under `shop`, with a span per incoming request and outgoing call. Export errors (wrong port or protocol) may show on the app's stderr while every request still succeeds.
 
 **Why it is effective:** the slow dependency becomes a span with its own duration, without touching the application's code.
 

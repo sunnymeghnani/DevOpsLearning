@@ -98,7 +98,7 @@ HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev
 ### traceroute / tracepath — which routers does the path cross, and where does the MTU shrink?
 Match: traceroute, tracepath
 Instead of: ping
-Safety: read-only · sends probes with a rising TTL; `traceroute -T` needs root
+Safety: read-only · sends probes with a rising TTL; `traceroute -T` (and `-I` on Debian) needs root
 
 **In one line:** both send probes with a growing TTL, so each router on the way answers "time exceeded" and the hops appear in order. `tracepath` needs no root and also reports the **path MTU**; `traceroute` can probe with ICMP or TCP when UDP is filtered.
 
@@ -951,7 +951,7 @@ Safety: read-only · vnstat reads the database that its daemon (`vnstatd`) must 
 **In one line:** `nload` draws the live incoming and outgoing rate of one interface; `vnstat` keeps history in 5-minute, hourly and daily buckets, so you can see when a link was full even after the fact.
 
 **Start with:** `vnstat`
-Short totals per interface (received, sent, total) for the current and previous periods; a period far above the others is where to look, and `-5` below finds the hour.
+Short totals per interface (received, sent, total) for the current and previous periods; a period far above the others is where to look: `-h` below narrows it to the hour, `-5` to five minutes.
 
 **Read the command:** `vnstat -i eno1 -5`
 

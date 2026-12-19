@@ -342,7 +342,8 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("disk-and-storage.md", "swapon / swapoff / mkswap"): "B F37, facts-verify row 47 (VM): BusyBox swapon has no "
                                                           "--show; /proc/swaps is readable on all five",
     ("services-logs-boot.md", "journalctl"): "facts.md (Task 1 table, journal_persistent): Alpine has no journald; "
-                                             "logs normally go to /var/log/messages",
+                                             "logs normally go to /var/log/messages, root:wheel 0640 (facts-verify "
+                                             "row 26, VM): the card reads it with doas",
     ("services-logs-boot.md", "dmesg"): "B F44, G1 and facts.md: BusyBox dmesg has no -T and no --level",
     ("services-logs-boot.md", "reboot / shutdown"): "B F60 and facts.md: Alpine has no shutdown; reboot and poweroff "
                                                     "are there",
@@ -363,10 +364,12 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("text-and-files.md", "rsync"): "C F20 and availability.tsv: rsync is a package on Debian 12 and Alpine",
     ("text-and-files.md", "date"): "C F21 and facts.md: BusyBox date -d takes absolute times only (@EPOCH works)",
     ("text-and-files.md", "mktemp / basename"): "C F22 and facts.md: BusyBox mktemp needs six X",
-    ("shell-basics.md", "cd / pwd / type / which / history"): "Task 9 dispatch (Ruling 9): Alpine's shell is BusyBox "
-                                                              "ash; its type may lack -a (not VM-checked)",
-    ("shell-basics.md", "set -euo pipefail / trap / exit"): "C F29 and Ruling 9: -E and the ERR trap are bash; dash "
-                                                            "and BusyBox ash may lack pipefail (not VM-checked)",
+    ("text-and-files.md", "tee"): "availability.tsv: ss is the package iproute2-ss on Alpine (the card's Read line "
+                                  "feeds sudo ss -tulpn into tee; Task 9 minor)",
+    ("shell-basics.md", "cd / pwd / type / which / history"): "Task 9 dispatch (Ruling 9), facts-verify row 80 (VM): "
+                                                              "BusyBox ash type -a prints bare paths; which -a works",
+    ("shell-basics.md", "set -euo pipefail / trap / exit"): "C F29, facts-verify row 81 (VM): dash has no pipefail and "
+                                                            "no ERR trap; BusyBox ash has both; bash is a package",
     ("shell-basics.md", "python3"): "availability.tsv: python3 is a package on Alpine (the card's Start and Read lines)",
     ("shell-basics.md", "script / nano"): "availability.tsv: script is the package util-linux-misc and nano the "
                                           "package nano on Alpine (the card's Start line)",
@@ -382,8 +385,8 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
                                                         "flags (facts.md)",
     ("docker-and-containers.md", "ctr / nerdctl"): "availability.tsv: ctr is the package containerd-ctr on Alpine (the "
                                                     "card's Start line names it)",
-    ("more-apps-and-services.md", "postconf / postmap"): "C F44 (from memory, VERIFY): Alpine's Postfix may have no "
-                                                         "hash: tables; postconf default_database_type names lmdb",
+    ("more-apps-and-services.md", "postconf / postmap"): "C F44, facts-verify row 95 (aports APKBUILD): Alpine's "
+                                                         "Postfix is built without hash: tables, default type lmdb",
     ("kubernetes.md", "k3s"): "availability.tsv: k3s is a package on Alpine, which has OpenRC, not systemd: the card's "
                               "`sudo systemctl stop k3s` is `doas rc-service k3s stop` there",
 }
@@ -514,7 +517,10 @@ DNF_CHANGING_PAIRS = {("history", "undo"), ("history", "redo"), ("history", "rol
                       ("versionlock", "exclude")}
 # packages (batch 10): apk writes /etc/apk and /var/cache/apk (Alpine: doas); info, search, list, policy, version read.
 # dpkg and rpm: the install/remove/configure modes write the package database; the query and verify modes read it.
-# pro: attaching, enabling and fixing change the host (`pro fix --dry-run`, `status`, `security-status` read).
+# pro: attaching, enabling and fixing change the host (`pro fix --dry-run`, `status`, `security-status` read;
+# facts-verify row 89: the dry run works as a normal user). dnf makecache/clean stay root: as a normal user dnf
+# builds and cleans a private per-user cache (row 91), so the plain form runs but never repairs the system cache
+# the card's "corrupt metadata" step is about (17c policy).
 # postconf -e/-X/-# rewrite main.cf; update-alternatives --set/--config/... repoint links in /etc/alternatives.
 APK_CHANGING = {"add", "del", "upgrade", "update", "fix", "cache"}
 DPKG_CHANGING = {"-i", "--install", "-r", "--remove", "-P", "--purge", "--configure", "--unpack", "--triggers-only",
@@ -1679,9 +1685,9 @@ class Reader(unittest.TestCase):
                    "postconf -e 'relayhost = [smtp.example.com]:587'", "postmap /etc/postfix/sasl_passwd",
                    "update-alternatives --set iptables /usr/sbin/iptables-nft", "update-alternatives --config java",
                    "dnf versionlock add nginx", "dnf config-manager setopt fedora.enabled=0", "dnf clean all",
-                   "dnf reinstall nginx", "yum install nginx", "apt-get install -y nginx", "apt purge nginx",
-                   "apt autoremove", "apt full-upgrade", "apt-mark unhold kubelet", "snap revert aws-cli",
-                   "unattended-upgrade --dry-run --debug",
+                   "dnf makecache", "dnf reinstall nginx", "yum install nginx", "apt-get install -y nginx",
+                   "apt purge nginx", "apt autoremove", "apt full-upgrade", "apt-mark unhold kubelet",
+                   "snap revert aws-cli", "unattended-upgrade --dry-run --debug",
                    # databases and backups (batch 11): heads from Task 2, and restic on a system path
                    "filebeat test output", "mysqldump --single-transaction appdb", "xtrabackup --backup --target-dir=/srv/x",
                    "mysqlbinlog /var/lib/mysql/binlog.000003", "restic restore latest --target /srv/restore-test",
