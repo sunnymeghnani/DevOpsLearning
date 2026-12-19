@@ -1081,3 +1081,21 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - Losses: one unreadable folder (git's branch-history logs, no commits in it) and one uncommitted piece of work, which was redone.
   - The copy: everything was copied to `/home/sunny/Projects/Devops/troubleshooting` and checked. 2,759 files are checksum-equal, `git fsck --full` is clean, and the refs match a bundle made before the copy.
   - Where work continues: from that folder. Heavy jobs on a USB stick now run one at a time.
+
+## 42. First-user commands: plain form first, in the modules and the Command Decoder (16–19 December 2026)
+
+- **Why:** the owner's ping vs mtr chat (17 December). A beginner should meet `mtr 8.8.8.8` first, not `mtr -rwbzc 100 8.8.8.8`; flags come after, each explained in one plain line. The owner asked for every command to be checked this way.
+- **Branch:** `first-user-commands`, local only, not pushed, not merged.
+- **Modules (plan `docs/superpowers/plans/2026-12-16-first-user-commands.md`, Tasks 1–9):**
+  - `sudo` on every root-only command and on `journalctl` for system units, never inside sample output.
+  - mtr: plain `mtr HOST` watched live first (read Loss% on the last row; loss at a middle hop that does not continue is usually ICMP rate limiting), then the ticket form `mtr -rwbc 100 HOST` with one line per flag (owner's choice, same as chapter 02).
+  - `kubectl events` in place of `kubectl get events --sort-by=.lastTimestamp`, with a note for kubectl older than 1.26.
+  - `iostat -xyz 1 N` in runnable commands (`-y` skips the since-boot report).
+  - Guard: `tests/test_first_user.py`. Task 10 (VM checks + deferred minors for the modules) is still open; its ledger is `.superpowers/sdd/2026-12-16-first-user-commands/progress.md`.
+- **Command Decoder (plan `docs/superpowers/plans/2026-12-17-decoder-first-user.md`, Tasks 1–18, all done):**
+  - An audit of all 616 places in `commands/*.md` by five reviewers: 259 fine, 218 to change, 139 wrong (mostly missing `sudo`).
+  - Owner decisions (17 December): a new card line **Start with:** (the plain command plus one line on how to read its output) above **Read the command:**, which keeps the flagged form as the lesson; `sudo` on every line that needs root (`sudo -u postgres` for PostgreSQL tools; Docker keeps one docker-group note; Proxmox: root on the node); mtr ticket form `mtr -rwbc 100`; one Alpine line per affected card.
+  - Code: `command_decoder.py` checks and renders the pair (`labelled`, `start_problems`, `start_break`); guard `tests/test_decoder_first_user.py` now covers every family file plus `INTRO.md`.
+  - Content: 13 reviewed batches (network first), 308 cards now start with a plain command. A VM and doc pass checked 166 claims (126 confirmed, 25 refuted, 15 unconfirmed) and the fix wave (17a–17d) applied the 35 changes.
+  - Final build (Task 18): Docker gate 708 tests OK (5 skipped); `index.html` 15,853,894 bytes and `artifact.html` 15,853,240 (limit 15,950,000; about 96 KB of room); prepublish scan 0 personal/secret findings, 0 external loads, the same six public IPv4 addresses as before. Browser check in both themes: the mtr card (Start with on its own line, Read `mtr -rwbc 100 8.8.8.8`, the `-z` row), `ss`, `journalctl`, `tar`, `kubectl get`, `Get-WinEvent`, and the mtr card inside chapter 02's "Decode the commands" box.
+  - Every task was built by one agent and reviewed by a separate one; ledger `.superpowers/sdd/2026-12-17-decoder-first-user/progress.md`.

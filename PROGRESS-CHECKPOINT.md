@@ -1,4 +1,14 @@
-# Progress checkpoint, 16 December 2026 (late)
+# Progress checkpoint, 19 December 2026
+
+Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
+
+## Update, 19 December: read this first
+
+- **The repo lives at `/home/sunny/external/programming/troubleshooting`** (the `/home/sunny/Projects/...` path named below no longer exists). A copy is kept on the USB stick at `Devops/troubleshooting`; keep both identical, and run heavy jobs one at a time when working on the stick.
+- **Branch `first-user-commands` (local, not pushed, not merged):** the owner's plain-command-first rule. Modules: Tasks 1–9 done and reviewed. Command Decoder: all 18 tasks done and reviewed, 308 cards now open with a **Start with:** line. Full record: `recent_updated.md` §42.
+- **Next:** Task 10 of the modules plan (VM checks of Rulings 16 and 20 plus the deferred minors in `.superpowers/sdd/2026-12-16-first-user-commands/progress.md`); a whole-branch review; the owner's OK to merge into `main` and later to push. Also open: the chapters 27–57 command audit (Ruling 22 items), the `decoder-full-commands` branch's final review, the Anatomy DNS figure pilot.
+- **Owner question still open:** may the page size limit (15,950,000 bytes) be raised as a last resort? Not needed so far: about 96 KB of room.
+
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
