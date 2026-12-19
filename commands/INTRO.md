@@ -13,13 +13,13 @@ A troubleshooting command is only useful if you know **what question it answers*
 | **Trap** | how the output can mislead you |
 | **Next step** | where the answer sends you next |
 
-**How to read any command line:** `sudo ss -tlnp 'sport = :443' | grep -v 127.0.0.1`
+**How to read any command line:** `sudo ss -ltnp 'sport = :443' | grep -v 127.0.0.1`
 
 | Piece | Role |
 |---|---|
 | `sudo` | run as root: needed here to see *which process* owns each socket |
 | `ss` | the program (here: socket statistics) |
-| `-tlnp` | short flags bundled: `-t` TCP, `-l` listening, `-n` numeric (no DNS lookups), `-p` show the process |
+| `-ltnp` | short flags bundled: `-l` listening, `-t` TCP, `-n` numeric (no DNS lookups), `-p` show the process (the part that needs root) |
 | `'sport = :443'` | an argument: the filter "source port 443", quoted so the shell passes it as one word |
 | `| grep -v 127.0.0.1` | a pipe: the next program filters the output (drop lines bound to loopback only) |
 

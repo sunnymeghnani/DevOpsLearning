@@ -474,7 +474,8 @@ ROOT_HEADS: dict[str, str] = {
     **dict.fromkeys(("update-initramfs", "dracut", "dmidecode", "ipmitool", "hwclock"), "boot and hardware"),
     # k3s (batch 13): its data, kubeconfig (/etc/rancher/k3s/k3s.yaml) and bundled crictl socket are root's by
     # default; kubeadm: rules below (version and the config printers read nothing of the node); etcdctl and etcdutl:
-    # rules below (root when they read the node's certificates or data files)
+    # rules below (root when they read the node's certificates or data files). By hand: `containerd config dump` is
+    # written with sudo (config.toml's mode is not documented, sudo is harmless: facts-verify change 25), no rule
     **dict.fromkeys(("nsenter", "crictl", "ctr", "dockerd", "k3s"), "node tools"),
     **dict.fromkeys(("postmap", "filebeat", "mysqldump", "mysqlbinlog", "xtrabackup", "gitlab-runner"), "apps"),
     # postgresql-common's cluster tools (Debian, Ubuntu) write /etc/postgresql and the cluster's systemd unit; the
@@ -639,6 +640,8 @@ def decoder_root(words: list[str]):
         return "softwareupdate -i (installs)" if install else None
     if head == "log":
         return "log collect" if first == "collect" else None
+    if head == "cloud-init":                 # clean removes /var/lib/cloud (and --logs, --machine-id); status reads
+        return "cloud-init clean (removes its state)" if first == "clean" else None
     if head == "mdutil":                     # -i on/off and -E change indexing; -s (status) reads
         return "mdutil -i/-E (changes indexing)" if any(w in MDUTIL_CHANGING for w in args) else None
     if head == "dscacheutil":
@@ -1201,18 +1204,23 @@ def start_findings(name: str, text: str = None, check_first=None) -> list[tuple[
 
 def note_findings(name: str, text: str = None) -> list[tuple[int, str]]:
     """(line, what) for the owner's decision 2: no sudo on docker lines and one "docker group" note in the docker
-    family's intro; the Proxmox note in the cloud family's intro; no sudo on a Proxmox tool's line, and "root on the
-    node" in the Safety line of every card that matches a Proxmox tool."""
+    family's intro; the Proxmox note in the cloud family's intro; no sudo on a Proxmox tool's line or prose span, and
+    "root on the node" in the Safety line of every card that matches a Proxmox tool. Docker prose is not read: the
+    intro's note names `sudo docker ps` as the alternative to the group, and the docker login Trap names `sudo
+    docker` to say that a registry login is per user; both are mentions, and no copyable docker span in prose has
+    sudo (17d)."""
     text = card_text(name) if text is None else text
     out = []
     if name == DOCKER_FILE and intro(text).count(DOCKER_NOTE) != 1:
         out.append((1, "the family intro says once that docker needs the docker group or sudo"))
     if name == CLOUD_FILE and PROXMOX_NOTE not in intro(text):
         out.append((1, "the family intro needs the note 'run these as root on the Proxmox node'"))
-    for n, _, _, cmd in places(name, text):
+    spans_ = [(n, cmd, False) for n, _, _, cmd in places(name, text)]
+    spans_ += [(n, cmd, True) for n, _, cmd in prose_places(name, text)]
+    for n, cmd, prose in sorted(spans_):
         for words, user in users(cmd):
             head = cd.normalize_head(words[0])
-            if head == "docker" and user and name == DOCKER_FILE:
+            if head == "docker" and user and name == DOCKER_FILE and not prose:
                 out.append((n, f"no sudo on docker lines (the intro has the note): {cmd}"))
             elif head in PROXMOX_TOOLS and user:
                 out.append((n, f"Proxmox tools run as root on the node, without sudo: {cmd}"))
@@ -1276,7 +1284,10 @@ def label_findings(name: str, text: str = None) -> list[tuple[int, str]]:
 def output_sudo_findings(name: str, text: str = None) -> list[tuple[int, str]]:
     """(line, line text) for sudo inside sample output: in a fence that is not a command language, a line that
     starts with `sudo ` but has no prompt. A command shown above its output keeps its `$ ` prompt; output itself
-    never gets sudo (plan: 'sudo only where root is needed; never inside sample output')."""
+    never gets sudo (plan: 'sudo only where root is needed; never inside sample output'). No allow-list on purpose
+    (17a review, decided in 17d): no sample output in the cards starts a line with `sudo `; should a real output do so
+    one day (a `ps -o args` column, a sudoers dump), add a dict keyed (file, card, line) with a reason, like
+    ALLOWED_SUDO, rather than a prompt that would make the output look like a command."""
     text = card_text(name) if text is None else text
     out = []
     for block in C._blocks(1, text):
@@ -1720,7 +1731,9 @@ class Reader(unittest.TestCase):
                    # review fixes: gdb attaching like strace -p; -V is no version flag for fsck and lsof; an
                    # absolute-path head is read as its name (Ruling 9 writes /usr/sbin forms)
                    "gdb -p 1234 -batch", "gdb --pid=1234", "fsck -V", "lsof -V", "/usr/sbin/fdisk -l",
-                   "/sbin/blkid /dev/sdb1", "sudo -u postgres /usr/sbin/iptables -S", "echo x | /usr/sbin/wipefs -n /dev/sdb")
+                   "/sbin/blkid /dev/sdb1", "sudo -u postgres /usr/sbin/iptables -S", "echo x | /usr/sbin/wipefs -n /dev/sdb",
+                   # fix wave (Task 17d): cloud-init clean (Task 14 minor; the qm and cloud-init cards say sudo)
+                   "cloud-init clean --machine-id", "cloud-init clean --logs --machine-id")
         clean = ("sudo ufw status", "doas ufw status", "apt list --upgradable", "apt-get -s upgrade",
                  "apt-mark showhold", "dnf history info 42", "snap list", "snap refresh --list",
                  "journalctl --user -u app", "systemctl status nginx", "systemctl --user restart app",
@@ -1809,7 +1822,9 @@ class Reader(unittest.TestCase):
                  "kubeadm config migrate --old-config old.yaml --new-config new.yaml", "kubeadm help",
                  "pg_lsclusters", "pg_createcluster --help", "lvs --version", "corosync-cfgtool -s",
                  "sudo pg_createcluster 16 pitr --port 5433", "sudo gdb -p 1234 -batch", "e2fsck -V", "sudo /usr/sbin/fdisk -l",
-                 "/usr/bin/ls /var/log")
+                 "/usr/bin/ls /var/log",
+                 # fix wave (Task 17d): cloud-init's status reads; the clean form under sudo
+                 "cloud-init status --wait", "sudo cloud-init clean --machine-id")
         for cmd in flagged:
             with self.subTest(cmd=cmd):
                 self.assertTrue(any(needs_root(w) and not r for w, r in runs(cmd)), "not flagged")
@@ -1915,6 +1930,12 @@ class Reader(unittest.TestCase):
         fixed = fixed.replace("sudo qm", "qm")
         self.assertEqual(note_findings(CLOUD_FILE, fixed), [])
         self.assertEqual([n for n, _ in note_findings(CLOUD_FILE, fixed.replace("Proxmox node", "node"))], [1])
+        # prose: a Proxmox span with sudo is flagged anywhere (Next step, Trap); a docker span with sudo in prose is a
+        # mention (the note, the per-user login Trap) and is not
+        prose = fixed + "\n**Next step:** → `sudo qm unlock 101`, `pct config 120`.\n"
+        self.assertEqual([n for n, _ in note_findings(CLOUD_FILE, prose)], [13])
+        self.assertEqual(note_findings(DOCKER_FILE, docker.replace("sudo docker ps -a", "docker ps -a")
+                                       + "\n**Trap:** a login as `ops` does not help `sudo docker ps`.\n"), [])
 
     def test_mtr_findings(self):
         # the Prefer row (line 5) and the Read line (15) run the report with -z; the Next step's `-rwbzc 100` is no

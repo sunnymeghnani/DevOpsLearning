@@ -2,7 +2,7 @@
 
 These commands change infrastructure at a distance, so the order matters: first prove who and where you are (`aws sts get-caller-identity`, `terraform workspace show`, `ansible-inventory --graph`), then read the current state (`describe-*` calls, `terraform plan`, `--check --diff`, `qm config`, `pvecm status`), then change one thing through a reviewed plan, with Git as the record and `git revert` as the way back. Most of them can touch many machines in one run, so each card marks the forms that change state.
 
-A fresh system lacks most of these tools: `ansible-core` (ansible-lint is its own package), git, glab, gh and jq are packages (glab and gh from EPEL on Rocky; git is already there on Ubuntu, jq on Ubuntu, Rocky and Fedora), aws is a package everywhere but Ubuntu (vendor installer), terraform, packer and gitlab-runner come from their vendors (OpenTofu: a package on Fedora and Alpine), Multipass from Canonical. They run as your own user with your own credentials, without sudo (ansible's `-b` asks for root on the targets); `gitlab-runner` runs a system service, so its lines say sudo. The Proxmox tools (`qm`, `pct`, `pvecm`, `pveum`; `proxmox-backup-manager` on a Backup Server) come with Proxmox: run these as root on the Proxmox node (you log in as root there; sudo is not installed by default).
+A fresh system lacks most of these tools: `ansible-core` (ansible-lint is its own package, from EPEL on Rocky), git, glab, gh and jq are packages (glab and gh from EPEL on Rocky; git is already there on Ubuntu, jq on Ubuntu, Rocky and Fedora), aws is a package everywhere but Ubuntu (vendor installer), terraform, packer and gitlab-runner come from their vendors (gitlab-runner is a package on Alpine; OpenTofu one on Fedora and Alpine, EPEL on Rocky), Multipass from Canonical. They run as your own user with your own credentials, without sudo (ansible's `-b` asks for root on the targets); `gitlab-runner` runs a system service, so its lines say sudo. The Proxmox tools (`qm`, `pct`, `pvecm`, `pveum`; `proxmox-backup-manager` on a Backup Server) come with Proxmox: run these as root on the Proxmox node (you usually log in as root there; sudo may not be installed).
 
 | If you would reach for | Prefer | Because |
 |---|---|---|
@@ -170,7 +170,7 @@ The latest "version" is a delete marker, so `aws s3 ls` shows nothing, yet the 5
 
 **Trap:** before `delete-object --version-id`, copy the marker's ID and check `IsLatest: true`: on a real version it deletes for good. `get-bucket-versioning` printing nothing means versioning was never enabled. `sync` never deletes at the destination without `--delete`.
 
-**Next step:** marker found → `s3api delete-object --version-id MARKER_ID`. AccessDenied → `aws sts get-caller-identity`, then policy, ownership and the KMS key's permissions. MinIO and other S3 servers → the `aws` card.
+**Next step:** marker found → `aws s3api delete-object --bucket lab-backups-123456789012 --key pg/daily.sql.gz --version-id UIORUnfnd89493jJFJ.qwe3h3JKLiuuX` (**changes state:** the marker's ID from the sample; check `IsLatest` and the ID twice, a real version's ID deletes for good). AccessDenied → `aws sts get-caller-identity`, then policy, ownership and the KMS key's permissions. MinIO and other S3 servers → the `aws` card.
 
 ### aws ssm — can I reach this instance without SSH, and run a command on many?
 Match: aws ssm
@@ -179,8 +179,8 @@ Safety: read-only for `describe-*`, `list-*` and `get-parameter` · changes stat
 
 **In one line:** Systems Manager reaches a server through its agent's outbound HTTPS connection: a shell, a port forward or a fleet-wide command, with no inbound port, key pair or public IP.
 
-**Start with:** `aws ssm start-session --target i-0a1b2c3d4e5f60011`
-A shell on the instance as `ssm-user`; `exit` ends it. An error instead: no Session Manager plugin here, or `TargetNotConnected` (Trap). The `describe-instance-information` row lists the nodes that are `Online`.
+**Start with:** `aws ssm describe-instance-information`
+Changes nothing: one entry per node SSM manages; `"PingStatus": "Online"` under your instance ID means a session can open. Your instance missing or not `Online`: agent, role or network path (Trap).
 
 **Read the command:** `aws ssm start-session --target i-0a1b2c3d4e5f60011 --document-name AWS-StartPortForwardingSession --parameters 'portNumber=81,localPortNumber=8081'`
 
@@ -756,7 +756,7 @@ Safety: read-only, except `fmt` without `-check` (rewrites files) and `providers
 **In one line:** the subcommands around plan and apply: check style and syntax, list providers, read a saved plan as JSON, query outputs and expressions, confirm version and workspace.
 
 **Start with:** `terraform show tfplan`
-The saved plan in the readable form `terraform plan` printed: `+` create, `~` change, `-` destroy, then the summary. `terraform validate` checks the code itself first; the Read line gives one line per change.
+The plan file `terraform plan -out=tfplan` saved, in the readable form it printed: `+` create, `~` change, `-` destroy, then the summary. `terraform validate` checks the code itself first; the Read line gives one line per change.
 
 **Read the command:** `terraform show -json tfplan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "\(.change.actions | join(",")) \(.address)"'`
 
@@ -1030,7 +1030,7 @@ net0: virtio=BC:24:11:5A:6B:7C,bridge=vmbr0,tag=20
 
 **Trap:** `qm unlock` while the backup or migration still runs lets two operations write one disk: stop the task first. A CPU type change (`--cpu x86-64-v3`) needs `qm shutdown` then `qm start`; a reboot inside the guest is not enough. A template can't be started.
 
-**Next step:** guest frozen in a backup → `qm guest cmd 101 fsfreeze-status`, thaw, stop the task, unlock. Clones share an IP → `sudo cloud-init clean --machine-id` inside the template. VLAN VM offline → `bridge vlan show`, then the switch trunk.
+**Next step:** guest frozen in a backup → `qm guest cmd 101 fsfreeze-status`, thaw, stop the task, unlock. Clones share an IP → `sudo cloud-init clean --machine-id` inside the template (**changes state:** its next boot runs as a first boot). VLAN VM offline → `bridge vlan show`, then the switch trunk.
 
 ### pct — what may this LXC container do, and run a command inside it
 Match: pct
@@ -1427,7 +1427,7 @@ Safety: changes state: `register` adds an entry, token included, to `/etc/gitlab
 **In one line:** `gitlab-runner` polls GitLab for jobs and runs them through an executor; `register` connects it with a runner token, and `verify` asks GitLab whether each configured token is still valid.
 
 **Start with:** `sudo gitlab-runner verify`
-One line per runner in `/etc/gitlab-runner/config.toml`: `is valid` means GitLab accepts its token, `is removed` that GitLab no longer knows it (below). No runner line: none registered. Changes nothing.
+Changes nothing. One line per runner in `config.toml`: `is valid` means GitLab accepts its token, `is not valid` that it no longer knows it (legacy registration-token runners: `is alive` / `is removed`). No runner line: none registered.
 
 **Read the command:** `sudo gitlab-runner register --non-interactive --url "https://gitlab.example.com" --token "$RUNNER_TOKEN" --executor "docker" --docker-image "alpine:3.22" --name "ci-01-docker"`
 
@@ -1444,10 +1444,10 @@ One line per runner in `/etc/gitlab-runner/config.toml`: `is valid` means GitLab
 
 ```
 Verifying runner... is valid               runner=t3_Kd9aQ
-ERROR: Verifying runner... is removed      runner=t3_Kd9aQ
+Verifying runner... is not valid           runner=t3_Kd9aQ
 ```
 
-`is valid`: the token works and GitLab answers over TLS. `is removed`: GitLab no longer knows the token (runner deleted, token reset or expired; the journal shows `403 Forbidden` on `jobs/request`), so a restart changes nothing.
+`is valid`: the token works and GitLab answers over TLS. `is not valid` (`is removed` for legacy tokens): GitLab no longer knows the token (runner deleted, token reset or expired; the journal shows `403 Forbidden` on `jobs/request`), so a restart changes nothing.
 
 **Why it is effective:** verify says in one line whether this host can serve jobs at all, before you debug tags or YAML.
 
@@ -1455,7 +1455,7 @@ ERROR: Verifying runner... is removed      runner=t3_Kd9aQ
 
 **Trap:** since GitLab 16, tags, "run untagged" and protection are set in the UI: `--tag-list`, `--locked` or `--run-untagged` with a `glrt-` token fails as "reserved", and an old registration token gets `410 Gone`. `list` prints each runner's token.
 
-**Next step:** `is removed` → create the runner again in the UI, `verify --delete`, register. Valid but jobs pending → job `tags:` versus the runner's, and `concurrent` in config.toml. `x509` errors → `/etc/gitlab-runner/certs/HOST.crt`.
+**Next step:** `is not valid` or `is removed` → create the runner again in the UI, `sudo gitlab-runner verify --delete`, register. Valid but jobs pending → job `tags:` versus the runner's, and `concurrent` in config.toml. `x509` errors → `/etc/gitlab-runner/certs/HOST.crt`.
 
 ### glab / gh — query GitLab or GitHub from the terminal
 Match: glab, gh

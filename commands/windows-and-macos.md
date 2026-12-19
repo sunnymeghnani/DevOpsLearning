@@ -21,7 +21,7 @@ Safety: read-only · run PowerShell as Administrator so every owning process can
 **In one line:** lists TCP sockets with addresses, state and owning PID as objects, so one pipeline goes from port to PID to process name, sorted and filtered by property.
 
 **Start with:** `Get-NetTCPConnection -State Listen`
-One row per listening socket: LocalAddress and LocalPort, then OwningProcess, the PID (`Get-Process -Id PID` names it). `0.0.0.0` or `::` = every address. The Read line puts the name in the same table.
+One row per listening socket with LocalAddress, LocalPort and OwningProcess, the PID (`Get-Process -Id PID` names it). `0.0.0.0` or `::` = every address. The Read line puts the name in the same table.
 
 **Read the command:** `Get-NetTCPConnection -State Listen | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, OwningProcess, @{n='Process'; e={ (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName }} | Format-Table -AutoSize`
 
@@ -99,7 +99,7 @@ Safety: read-only for `tasklist` · `taskkill` changes state: `/F` ends processe
 **In one line:** the cmd process list (image name, PID, memory) with filters; `/svc` names the services inside each process, which is how you see through `svchost.exe`.
 
 **Start with:** `tasklist`
-Every program: Image Name, PID, its session and Mem Usage. Find the PID from netstat or Get-NetTCPConnection; the Read line's `/svc` names the services inside it.
+Every program with its PID, session and memory use. Find the PID from netstat or Get-NetTCPConnection; the Read line's `/svc` names the services inside it.
 
 **Read the command:** `tasklist /svc /fi "PID eq 1188"`
 
@@ -133,12 +133,12 @@ PID 1188 is Remote Desktop Services and 3120 Windows Update: names that `sc.exe 
 ### Get-CimInstance — the full command line, parent, services and boot time behind a PID
 Match: get-ciminstance, wmic, systeminfo, get-computerinfo
 Instead of: wmic, systeminfo
-Safety: read-only · run elevated, or other users' command lines come back empty
+Safety: read-only · run elevated: other users' command lines may come back empty
 
 **In one line:** queries WMI, Windows' live inventory: `Win32_Process` gives a process's command line and parent, `Win32_Service` the services in a process, `Win32_OperatingSystem` the last boot and free memory.
 
 **Start with:** `(Get-CimInstance Win32_Process -Filter "ProcessId = 9412").CommandLine`
-One line: the program and the arguments it was started with (put your PID for 9412). Empty: the process has exited, or it belongs to another user and the prompt is not elevated.
+One line: the program and the arguments it was started with (put your PID for 9412). Empty: the process has exited, or it may belong to another user (try an elevated prompt).
 
 **Read the command:** `Get-CimInstance Win32_Process -Filter "ProcessId = 9412" | Select-Object ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine | Format-List`
 
@@ -187,7 +187,7 @@ Safety: read-only · one TCP connection attempt, plus a ping when it fails; `-Tr
 | `-TraceRoute` | ping plus the hop list (a silent hop shows as `0.0.0.0`) |
 | `Test-Connection host -Count 4` | PowerShell's ping, as objects |
 
-**What the output tells you:**
+**What the output tells you:** shortened (ComputerName and the ping details left out):
 
 ```
 WARNING: TCP connect to (10.0.1.20 : 443) failed
@@ -573,7 +573,7 @@ CPU 35% with a queue of 1 on 4 CPUs: not CPU-bound. 388 MB free of 8 GB at 2,400
 ### logman — record performance counters around the clock, so "slow at 2 a.m." leaves evidence
 Match: logman, relog
 Instead of: Get-Counter
-Safety: changes state: `create` and `start` add a collector that writes to disk until it is stopped or deleted · read-only: `query` · run `create`, `start`, `stop` and `delete` elevated (or as a member of Performance Log Users)
+Safety: changes state: `create` and `start` add a collector that writes to disk until it is stopped or deleted · read-only: `query` · run `create`, `start`, `stop` and `delete` elevated
 
 **In one line:** creates and controls Performance Monitor data collectors from the command line; a capped circular log keeps days of history without filling the disk, and `relog` exports the slow window.
 
@@ -592,7 +592,7 @@ One line per data collector set with its Type and Status (`Running`, `Stopped`).
 | `start`, `query`, `stop`, `delete SlowCatch` | run it, show its status, stop it, remove it |
 | `relog FILE.blg -f csv -o slow.csv -b … -e …` | export one time window to CSV |
 
-**What the output tells you:** `logman query SlowCatch`, shortened:
+**What the output tells you:** `logman query SlowCatch`, shortened; the columns may differ by Windows version:
 
 ```
 Name:                 SlowCatch
@@ -809,7 +809,7 @@ Safety: read-only for `/query` and the `Get-` cmdlets · changes state: `schtask
 **In one line:** Task Scheduler is Windows' cron with more triggers (boot, logon, events); these commands list each task's state, account, command, last run and result: the answer to "something runs every night" or "it came back".
 
 **Start with:** `schtasks /query`
-Per folder: TaskName, Next Run Time and Status (`Ready`, `Running`, `Disabled`); it is long, so add `| more`. Run elevated to see every task.
+Per folder: TaskName, Next Run Time and Status (`Ready`, `Running`, `Disabled`); it is long, so add `| more`. A task you expect is missing: run elevated and look again.
 
 **Read the command:** `schtasks /query /fo LIST /v`
 
@@ -1018,11 +1018,11 @@ Safety: read-only · `sudo log collect` and `sudo sysdiagnose` write large archi
 | `sudo log collect --output app.logarchive` | an archive that Console or `log show` can open |
 | `sudo sysdiagnose` | Apple's full diagnostic bundle; takes minutes |
 
-**What the output tells you:** with `--style compact`:
+**What the output tells you:** with `--style compact`; the `myapp` line is from a second search, `--predicate 'process == "myapp"'`:
 
 ```
 Timestamp               Ty Process[PID:TID]
-2026-10-03 10:42:11.512 Df sshd[812:2f41c] Accepted publickey for deploy from 192.0.2.50 port 51712 ssh2
+2026-10-03 10:42:11.512 Df sshd-session[812:2f41c] Accepted publickey for deploy from 192.0.2.50 port 51712 ssh2
 2026-10-03 10:42:19.004 E  myapp[3311:9a12] connection to 10.0.1.20:5432 refused
 ```
 
@@ -1130,7 +1130,8 @@ Safety: read-only for `listlocalsnapshots`, `status`, `latestbackup`, `listbacku
 | `sudo tmutil thinlocalsnapshots / 20000000000 4` | **deletes local snapshots, no undo**: until about 20 GB (the bytes) are free; urgency 1–4, 4 the most aggressive |
 | `sudo tmutil deletelocalsnapshots 2026-08-08-120000` | **deletes the snapshot with that date, no undo** |
 | `status` | whether a backup runs, its phase and progress |
-| `sudo tmutil latestbackup`, `sudo tmutil listbackups`, `compare -s` | the newest backup, all backups (root and Full Disk Access); what differs from the newest |
+| `sudo tmutil latestbackup`, `sudo tmutil listbackups` | the newest backup; all backups (root and Full Disk Access) |
+| `compare -s` | what differs from the newest backup |
 | `stopbackup` | **changes state**: stop the running backup (it resumes at the next scheduled run) |
 
 **What the output tells you:**
@@ -1199,7 +1200,7 @@ Listed by owning process:
 ### networkQuality / wdutil — how fast is this link under load, and how good is the Wi-Fi radio?
 Match: networkquality, wdutil
 Instead of: a speed-test website, ping
-Safety: read-only · networkQuality loads the link to Apple's servers during the test; `wdutil` needs sudo
+Safety: read-only · networkQuality loads the link to Apple's servers during the test; `wdutil` is written with sudo (its man page marks `diagnose` and `log` as needing it)
 
 **In one line:** `networkQuality` measures capacity in both directions and, at the same time, latency under that load ("responsiveness"), which exposes bufferbloat; `sudo wdutil info` shows the Wi-Fi radio: RSSI, noise, channel, rate.
 
@@ -1215,15 +1216,17 @@ Safety: read-only · networkQuality loads the link to Apple's servers during the
 **What the output tells you:**
 
 ```
+$ networkQuality
 Uplink capacity: 21.344 Mbps
 Downlink capacity: 286.120 Mbps
 Responsiveness: Medium (146.341 milliseconds | 410 RPM)
 Idle Latency: 24.500 milliseconds
+$ sudo wdutil info
     RSSI                 : -73 dBm
     Noise                : -91 dBm
 ```
 
-RPM is round trips per minute under load (60000 ÷ RPM = ms): higher is better. 24.5 ms idle rising to 146 ms under load is bufferbloat: calls and SSH lag whenever someone uploads. The last two lines come from `wdutil`: RSSI minus noise is the SNR, 18 dB here, which is weak; about 25 dB or more is comfortable.
+RPM is round trips per minute under load (60000 ÷ RPM = ms): higher is better. 24.5 ms idle rising to 146 ms under load is bufferbloat: calls and SSH lag whenever someone uploads. The last two lines are two of the many `wdutil` prints: RSSI minus noise is the SNR, 18 dB here, which is weak; about 25 dB or more is comfortable.
 
 **Why it is effective:** a speed test gives Mbps only; responsiveness shows how interactive traffic feels on a busy link, and `wdutil` shows whether the radio is the bottleneck.
 
