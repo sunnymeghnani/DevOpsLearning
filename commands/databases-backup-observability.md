@@ -21,7 +21,7 @@ Safety: read-only for SELECT and meta-commands · changes state: other SQL runs 
 **In one line:** `psql` is PostgreSQL's client; `-c` runs one statement and exits, turning the server's own views, such as `pg_stat_activity`, into one-line checks.
 
 **Start with:** `sudo -u postgres psql`
-A `postgres=#` prompt: `\l` lists the databases, `\conninfo` shows who and where you are, `\q` quits. Unknown user postgres: no PostgreSQL server here. Socket error on Rocky or Fedora: `sudo postgresql-setup --initdb`, then start it.
+A `postgres=#` prompt: `\l` lists databases, `\conninfo` who and where you are, `\q` quits. Unknown user postgres: no PostgreSQL server here. Socket error on a fresh Rocky or Fedora install: `sudo postgresql-setup --initdb`, then start it.
 
 **Read the command:** `sudo -u postgres psql -c "SELECT pid, now()-query_start AS runtime, state, wait_event_type, left(query,70) AS query FROM pg_stat_activity WHERE state <> 'idle' ORDER BY runtime DESC LIMIT 8;"`
 
@@ -329,7 +329,7 @@ pgbench: error: could not create connection for client 97
 
 **Why it is effective:** it turns "it breaks under load" into an experiment you control (clients, duration, direct or through the pooler) while you watch `pg_stat_activity`, WAL growth or replica lag.
 
-**Trap:** with a scale factor below the client count, clients fight over the same `pgbench_branches` rows: you measure lock contention, not the server. Its transaction is not your application's; never quote its tps as capacity. `-i` drops and recreates its tables without asking. Rocky, Fedora: package postgresql-contrib; `Ident authentication failed`: pg_hba.conf says `ident` for TCP (set `scram-sha-256`, give `app` a password, reload).
+**Trap:** with a scale factor below the client count, clients fight over the same `pgbench_branches` rows: you measure lock contention, not the server. Its transaction is not your application's; never quote its tps as capacity. `-i` drops and recreates its tables without asking. Rocky, Fedora: package postgresql-contrib; `Ident authentication failed`: pg_hba.conf says `ident` for TCP (set `scram-sha-256`; on PostgreSQL 13, Rocky 9's default, first set `password_encryption = scram-sha-256`; then give `app` a password, reload).
 
 **Next step:** connection errors → pool sizing, PgBouncer. Latency rising with clients → waits in `pg_stat_activity`, `iostat -xz 1`.
 

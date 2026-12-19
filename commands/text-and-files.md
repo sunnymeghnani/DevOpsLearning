@@ -818,7 +818,7 @@ No leading `/`: the archive unpacks relative to whatever `-C` names, so you can 
 
 **Trap:** `-x` overwrites without asking and leaves files added since the backup. With absolute paths GNU tar strips the leading `/` (with a warning) and a restore lands relative to your current directory: use `-C /`. A live database directory archives inconsistently: dump it instead. A listing proves readable, not complete. Alpine: BusyBox tar has no `--zstd`.
 
-**Next step:** archive made → `sha256sum`, then copy it off the host (`rsync`). Restore → first into a scratch directory (`d=$(mktemp -d) && sudo tar -xzpf FILE -C "$d"`, a private directory), `sudo diff -r "$d/etc/apache2" /etc/apache2`, then for real.
+**Next step:** archive made → `sha256sum`, then copy it off the host (`rsync`). Restore → first into a scratch directory (`d=$(mktemp -d) && sudo tar -xzpf FILE -C "$d"`, a private directory), `sudo diff -r "$d/etc/apache2" /etc/apache2` in the same shell, `sudo rm -r "$d"` afterwards, then for real.
 
 ### gzip / gunzip — compress a stream as it is written, restore without unpacking to disk
 Match: gzip, gunzip
