@@ -515,7 +515,7 @@ The running containers: find the NAME you mean before you stop it. A name like `
 | `start` | run a stopped container again: same config, same writable layer, logs kept |
 | `restart` | stop + start; the container ID and log history stay |
 | `rm -f` | **deletes data, no undo:** kill if running, then delete the container, its writable layer and its logs (named volumes stay) |
-| `kill --signal=HUP` | send just this signal to the main process; the container keeps running if the app handles it: Prometheus, for example, reloads its config on SIGHUP |
+| `kill --signal=HUP` | send just this signal to the main process (Docker does not stop the container; what happens is the app's choice): Prometheus, for example, reloads its config on SIGHUP |
 
 **What the output tells you:** each prints the container name. The way it ended shows later in `docker ps -a`: `Exited (0)` or `Exited (143)` after a clean SIGTERM exit, `Exited (137)` when the timeout ran out and Docker had to SIGKILL.
 
@@ -532,7 +532,7 @@ Match: docker images, docker image, docker history
 Instead of: docker system df
 Safety: read-only · except docker image prune, which deletes images
 
-**In one line:** `docker images` lists local images with tag, ID, age and size; `docker image inspect` shows one image's platform, config and digests; `docker history` lists its layers with the instruction and size of each.
+**In one line:** `docker images` lists local images with tag, ID and size; `docker image inspect` shows one image's platform, config and digests; `docker history` lists its layers with the instruction and size of each.
 
 **Start with:** `docker images`
 Name and tag, ID and size per image (Docker 29: columns IMAGE, ID, DISK USAGE, CONTENT SIZE, EXTRA; older engines: REPOSITORY, TAG, IMAGE ID, CREATED, SIZE); `<none>` rows (Docker 29: with `-a`) are leftovers of rebuilds.

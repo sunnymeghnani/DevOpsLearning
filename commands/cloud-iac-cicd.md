@@ -193,7 +193,7 @@ Changes nothing: one entry per node SSM manages; `"PingStatus": "Online"` under 
 | `send-command --instance-ids ID --document-name AWS-RunShellScript --parameters 'commands=["df -h"]'` | Run Command: a script on the targets; returns a command ID |
 | `list-command-invocations --command-id ID --details` | each target's status and output |
 
-**What the output tells you:**
+**What the output tells you:** the first line is the `describe-instance-information` row with `--output table`; the rest is the Read line:
 
 ```
 |  i-0a1b2c3d4e5f60011  |  Online  |  Ubuntu  |  24.04  |  3.3.2299.0  |
