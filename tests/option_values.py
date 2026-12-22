@@ -1,0 +1,48 @@
+"""Options that take a value of their own, for the command pieces (site_ui.py, cmdPieces): "program" or "program action" -> options, as
+the "Read the command" lines of the cards use them. Only after one of these is the next word called a "value"; after any other option it is
+the operand. Each is documented on the page that research/2026-12-22-command-pieces-sources.md gives for it: look a new one up there or on
+its official page, then add it to both. An option without a dash is the last letter of joined ones (tar -czpf FILE)."""
+
+TAKES = {
+    "Get-CimInstance": "-Filter", "Get-Counter": "-MaxSamples -SampleInterval", "Get-NetTCPConnection": "-State", "Get-WinEvent": "-MaxEvents",
+    "Invoke-Command": "-ComputerName", "New-NetFirewallRule": "-Action -Direction -DisplayName -LocalPort -Protocol -RemoteAddress",
+    "Resolve-DnsName": "-Server", "Select": "-First", "Select-Object": "-First", "Test-NetConnection": "-Port",
+    "[pscustomobject]@{": "-EA -LiteralPath", "ab": "-H -c -n", "ansible": "-a -m", "ansible-inventory": "--host -i",
+    "ansible-playbook": "--limit --tags", "ansible-vault rekey": "--new-vault-id --vault-id", "argocd add": "--name --password --type --username",
+    "arping": "-I -c", "atopsar": "-b -e -r", "auditctl": "-k -p -w", "ausearch": "--start -k", "aws": "--endpoint-url --region",
+    "aws describe-events": "--duration --output --query --source-identifier --source-type",
+    "aws describe-instance-status": "--instance-ids --output --query", "aws describe-target-health": "--output --query --target-group-arn",
+    "aws get-caller-identity": "--output --query", "aws get-cost-and-usage": "--granularity --group-by --metrics --output --query --time-period",
+    "aws get-metric-statistics": "--dimensions --end-time --metric-name --namespace --output --period --start-time --statistics",
+    "aws list-object-versions": "--bucket --prefix --query", "aws lookup-events": "--lookup-attributes --max-results --output --query",
+    "aws simulate-principal-policy": "--action-names --output --policy-source-arn --query --resource-arns",
+    "aws start-session": "--document-name --parameters --target", "aws tail": "--filter-pattern --since", "aws update-kubeconfig": "--name --region",
+    "certbot": "--cert-name -d", "conntrack": "--dport -p", "cosign verify": "--key", "crictl ps": "--name", "crontab": "-u",
+    "cscli decisions": "--ip -o", "ctr": "-n", "curl": "--resolve -m -o -w", "curl.exe": "-o -w", "date": "-d", "df": "-x", "docker build": "-t",
+    "docker deploy": "-c", "docker events": "--filter --since", "docker history": "--format", "docker info": "--format", "docker login": "-u",
+    "docker logs": "--tail", "docker ls": "-f", "docker ps": "--format", "docker run": "--env-file --log-opt --name --restart -p",
+    "docker stats": "--format", "docker stop": "-t", "docker swarm": "--advertise-addr --default-addr-pool --default-addr-pool-mask-length",
+    "docker top": "-o", "docker update": "--availability --memory-swap -m", "dockerd": "--config-file", "du": "-d", "etcdctl": "-w",
+    "etcdutl snapshot": "--data-dir", "find": "-printf -size -type", "findmnt": "-T o", "flux get": "--status-selector", "fs_usage": "-f -t",
+    "fuser": "m", "gdb": "-ex -p", "git": "-C", "git branch": "--contains", "git filter-repo": "--path", "git log": "--since",
+    "gitlab-runner register": "--docker-image --executor --name --token --url", "haproxy": "-f", "head": "-n", "helm": "-n", "helm pull": "--version",
+    "helm upgrade": "--timeout -f", "iftop": "-i -s", "install": "-m", "iotop": "-d -n", "iperf3": "-c",
+    "iptables": "--ctdir --ctorigdstport -I -L -i -j -m -p -s -t", "journalctl": "--since -p -u", "k6 run": "--duration --vus",
+    "kubeadm token": "--ttl", "kubectl": "-n", "kubectl apply": "-f", "kubectl auth": "-n", "kubectl create": "-o",
+    "kubectl get": "--field-selector -l -n -o", "kubectl logs": "-c", "kubectl patch": "-p", "kubectl top": "-n", "kubectl view": "-o", "last": "-n",
+    "log show": "--last --predicate", "logger": "-p -t", "logman create": "-c -f -max -o -si", "lsblk": "-o", "ltrace": "-e -so", "lvextend": "-l",
+    "mongosh": "--authenticationDatabase --eval -u", "mpstat": "-P", "mtr": "c", "multipass launch": "--cpus --disk --memory --name", "mysql": "-e",
+    "nc": "-w", "needrestart": "-r", "netstat": "-p", "nettop": "-m", "networksetup": "-getdnsservers", "nmap": "-p", "nmcli": "-f", "node": "-e",
+    "nsenter": "-c -ni -t", "openssl": "-ext", "openssl s_client": "-connect -servername", "openssl verify": "-CAfile -untrusted",
+    "openssl x509": "-ext -in", "opentelemetry-instrument": "--app --port", "pathping": "-q", "patronictl": "-c", "perf record": "-F -o -p",
+    "perf top": "-p", "pg_basebackup": "-D -c", "pg_dump": "-f", "pg_isready": "-h -p", "pg_restore": "-d -j", "pgbench": "-T -U -c -h -j",
+    "ping": "-c -i", "pm2 restart": "--only", "podman ps": "--format", "psql": "-c", "pt-query-digest": "--limit --since",
+    "pveum aclmod": "-role -token", "pvs": "-o", "py-spy record": "--duration --pid -o", "python3": "-m", "qm set": "--boot --ide2 --serial0 --vga",
+    "redis-cli": "-h -p", "renice": "-n", "restic backup": "--exclude --tag", "restic restore": "--include --tag --target",
+    "restic snapshots": "--latest", "runuser": "-u", "sar": "-e -f -s", "semanage fcontext": "-t", "set": "o", "smem": "-s", "sqlcmd": "-Q -S",
+    "ssh": "-o", "ssh-copy-id": "-i", "ssh-keygen": "-t", "stat": "-c", "strace": "-p -s", "stress-ng": "--timeout --vm --vm-bytes", "sudo": "-u",
+    "syft scan": "-o", "sysctl": "-w", "systemctl show": "-p", "systemd-cgtop": "--depth -d -n", "tail": "-n", "tar": "-C f", "tcpdump": "-c -i",
+    "top": "-d -n -o", "trivy image": "--severity", "truncate": "-s", "tshark": "-T -Y -e -r", "turbostat": "--interval --show",
+    "update-alternatives": "--display", "useradd": "--home-dir --shell", "usermod": "G", "velero restore": "--from-backup --namespace-mappings",
+    "visudo": "f", "vnstat": "-i", "wget": "-T", "zabbix_get": "-k -s", "zfs list": "-o"
+}

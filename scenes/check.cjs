@@ -44,7 +44,7 @@ const helper = titles => {
           const R = [...document.querySelectorAll(".cv-tag")].map(e => e.getBoundingClientRect());
           R.forEach((a, i) => { if (a.left < W.left - 1 || a.right > W.right + 1 || a.bottom > W.bottom + 1) out.push("tag " + (i + 1) + " outside"); R.slice(i + 1).forEach((q, j) => { if (a.left < q.right && q.left < a.right && a.top < q.bottom && q.top < a.bottom) out.push("tags overlap " + (i + 1) + "," + (i + j + 2)); }); });
           for (const e of document.querySelectorAll(".cv-lb")) { const a = e.getBoundingClientRect(); [...document.querySelectorAll(".cv-tag,.cv-lb")].forEach(o => { if (o === e) return; const q = o.getBoundingClientRect(); if (a.left < q.right - 1 && q.left < a.right - 1 && a.top < q.bottom - 1 && q.top < a.bottom - 1) out.push("label " + e.textContent + " covers " + o.textContent); }); if (a.left < W.left || a.right > W.right || a.top < W.top) out.push("label outside " + e.textContent); }
-          if (/undefined|\{[TP]/.test(root.textContent)) out.push("raw placeholder");
+          if (/undefined|\{\w\}/.test(root.textContent)) out.push("raw placeholder");
           return { out, low };
         });
         if (w === 390) (await p.evaluate(([i, k, T]) => {
@@ -63,13 +63,14 @@ const helper = titles => {
     if (w === 1280 && reducedMotion === "reduce" && theme === "light") {
       for (let i = 0; i < N.length; i++) {
         await p.evaluate(i => pick(i), i);
-        const u = await p.evaluate(i => { const y = CV_PLAYS[i], f = t => t.replace(/\{T\}/g, y.def.T).replace(/\{P\}/g, y.def.P); return [y.line, ...y.steps.map(s => s.l).filter(Boolean)].map(f).flatMap(l => { const r = cv.read(l); return r.ok ? r.unknown.map(x => l + " -> " + x) : [l + " -> not parsed"]; }); }, i);
+        const u = await p.evaluate(i => { const y = CV_PLAYS[i], f = (t, d) => t.replace(/\{(\w)\}/g, (_, k) => ({ ...y.def, ...d })[k]); return [f(y.line), ...y.steps.filter(s => s.l).map(s => f(s.l, s.def))].flatMap(l => { const r = cv.read(l); return r.ok ? r.unknown.map(x => l + " -> " + x) : [l + " -> not parsed"]; }); }, i);
         u.forEach(x => bad.push("own line has an unknown piece: " + x));
       }
-      for (const [id, t, want] of [["ss", "ss -ltnpZ", "-Z"], ["nc", "nc -zv -w3 db.test 5432", "db.test"], ["dig", "dig db.test MX +short", "db.test"], ["ufw", "sudo ufw insert 1 deny from 192.0.2.7 to any port 443 proto tcp", "192.0.2.7"], ["tcpdump", "sudo tcpdump -ni any host 192.0.2.7 and udp", "192.0.2.7"], ["openssl", "openssl s_client -connect db.test:8443", "db.test:8443"], ["curl", "curl -v -L https://db.test:8443/a?b=c", "db.test"], ["ssh", "ssh -N -R 8080:localhost:80 me@db.test", "db.test"], ["kubectl", "kubectl rollout undo deploy/api", "deploy/api"], ["kill", "kill -9 4242", "4242"], ["systemctl", "sudo systemctl stop redis", "redis"], ["tracepath", "traceroute -n 192.0.2.7", "192.0.2.7"]]) {
+      /* a line plays only a step that is true for all of it (tests/test_scenes.py has the long list, without a browser): [scene, line, step or 0, what must be on screen] */
+      for (const [id, t, step, want] of [["kubectl", "kubectl delete deploy/api", 0, "not your command"], ["kill", "kill -0 4242", 0, "not your command"], ["nft", "sudo nft flush ruleset", 0, "not your command"], ["ss", "sudo ss -ltnp 'sport = :22'", 0, "on this card 'sport = :443'"], ["curl", "curl -v https://db.test:8443/", 0, "not your command"], ["kill", "kill -9 4242", 2, "4242"], ["ssh", "ssh -N -L 9000:db.internal:3306 me@db.test", 1, "port 9000 opens"], ["systemctl", "sudo systemctl stop redis", 1, "of redis"], ["dig", "dig db.test", 1, "db.test"], ["mtr", "ping 1.1.1.1", 0, "It explains mtr"]]) {
         await p.evaluate(id => pick(CV_PLAYS.findIndex(x => x.id === id)), id); await p.fill(".vz input", t); await p.press(".vz input", "Enter");
-        const r = await p.evaluate(() => { const c = document.querySelector(".vz"); return { all: c.querySelector("[role=status]").innerText + c.querySelector(".cv-st").innerText, no: [...c.querySelectorAll("li.cv-no code")].map(x => x.textContent), at: c.querySelector(".cv-side small").textContent }; });
-        console.log(id, "|", t, "|", r.all.includes(want) ? "target shown" : "TARGET MISSING", "| not explained:", r.no.join(" ") || "none", "|", r.at);
+        const r = await p.evaluate(() => { const c = document.querySelector(".vz"); return { all: c.innerText, not: !c.querySelector(".cv-own").hidden, moves: c.querySelectorAll(".cv-mv li").length, pre: !c.querySelector("pre").hidden, at: +c.querySelector(".cv-side small").textContent.split(" ")[1] }; });
+        if (!r.all.includes(want) || (step ? r.not || r.at !== step || !r.moves : !r.not || r.moves || r.pre)) bad.push("typed line: " + t + " " + JSON.stringify({ ...r, all: "" }));
       }
     }
     if (reducedMotion !== "reduce" && theme === "light") {
@@ -80,7 +81,7 @@ const helper = titles => {
       await p.evaluate(() => cv.show(1)); await p.focus(".cv-st"); await p.keyboard.press("ArrowRight"); await p.keyboard.press(" ");
       console.log(w, "keys", await p.evaluate(() => [document.querySelector(".cv-side small").textContent, document.querySelector(".cv-nav button:nth-child(2)").textContent, getComputedStyle(document.activeElement).outlineStyle]));
       await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(400); await p.screenshot({ path: `${shots}/moving-${w}.png` }); await p.waitForTimeout(5500);
-      console.log(w, "after 6 s", await p.evaluate(() => [document.querySelectorAll(".cv-lb").length, document.querySelector(".cv-nav button:nth-child(2)").disabled]));
+      console.log(w, "after 6 s", await p.evaluate(() => [document.querySelectorAll(".cv-lb").length, document.querySelector(".cv-nav button:nth-child(2)").getAttribute("aria-disabled"), document.activeElement.className]));
     }
     await c.close();
   }

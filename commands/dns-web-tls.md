@@ -371,7 +371,7 @@ Certificate chain
 Verify return code: 0 (ok)
 ```
 
-`0` is the leaf, `s:` its subject, `i:` its issuer; each `i:` should match the next `s:`. A lone `0` means the server does not send its intermediate. Return codes: `0` ok; `10` expired (or a wrong clock); `18` self-signed leaf, such as `TRAEFIK DEFAULT CERT`; `19` or `20` the chain ends at a CA this machine does not trust (a private CA), or an intermediate is missing; `21` only the leaf was sent; `62` name mismatch (with `-verify_hostname`).
+`0` is the leaf, `s:` its subject, `i:` its issuer; each `i:` should match the next `s:`. A lone `0`: if `s:` and `i:` differ, the server does not send its intermediate; if they are the same, the certificate is self-signed. Return codes: `0` ok; `10` expired (or a wrong clock); `18` self-signed leaf, such as `TRAEFIK DEFAULT CERT`; `19` or `20` the chain ends at a CA this machine does not trust (a private CA), or an intermediate is missing; `21` only the leaf was sent; `62` name mismatch (with `-verify_hostname`).
 
 **Why it is effective:** it tests one IP and one name at a time, so you can compare what Traefik and Apache each serve for `shop.example.com`, and it exposes missing intermediates that browsers paper over.
 

@@ -9,7 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
 
+import cards_tree  # noqa: E402
 import site_ui  # noqa: E402
 from explained_output import OUTPUT, OUTPUT_CSS, OUTPUT_JS  # noqa: E402
 from page_slim import minify_css  # noqa: E402
@@ -60,6 +62,26 @@ class ExplainedOutput(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         data, kind = run.stdout.rsplit(" ", 1)
         self.assertEqual((json.loads(data), kind.strip()), ({k: list(v) for k, v in OUTPUT.items()}, "function"))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_line_is_marked_and_the_sample_stays_whole(self):
+        """The page's script on the seven built cards (card_dom.js): the text of every block, the marked line, the sentence, the scrolling."""
+        cards = cards_tree.page_cards(OUTPUT)
+        self.assertEqual(set(cards), set(OUTPUT))
+        script = "\n".join(s.strip().removeprefix("<script>").removesuffix("</script>") for s in (site_ui.OUTPUT_SCRIPT, site_ui.PIECES_SCRIPT))
+        wide = list(cards).index("df")
+        got = cards_tree.run(script=script, cards=list(cards.values()), wide={"card": wide}, moduleBox=True)
+
+        def blocks(node):
+            return [] if isinstance(node, str) else [cards_tree.text(node)] if node[0] == "pre" else [b for k in node[2:] for b in blocks(k)]
+        for (name, card), seen in zip(cards.items(), got["output"]):
+            line, words, say = OUTPUT[name]
+            with self.subTest(card=name):
+                self.assertEqual(seen["pre"], blocks(card))
+                self.assertEqual((seen["lines"], seen["words"]), ([line], words))
+                self.assertEqual((seen["notes"], seen["under"]), (["The marked line: " + say], ["pre"]))
+        self.assertEqual(got["scrolled"], [316, 1, 1])                 # 300 + 16 to the last telling word; a second look marks nothing twice
+        self.assertEqual(got["moduleBox"], [False, True])              # a card in a module box waits until the box is opened
 
 
 if __name__ == "__main__":

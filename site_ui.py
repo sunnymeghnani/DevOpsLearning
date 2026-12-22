@@ -1075,15 +1075,16 @@ function cmdPieces(text, rows, name) {
   var SUB = /^(kubectl|ip|tc|git|docker|helm|aws|systemctl|nmcli|restic|npm|vault)$/;
   var DEEP = /^(aws|ip|compose|volume|system|node|service|stack|config|repo|qdisc)$/;
   var STOP = /^(\|\|?|&&|;|&|--|\$\(|\{|\})$/;
-  /* these options take no value of their own: the word after them is the operand */
-  var BARE = /^(docker -it|route -n|terraform -json)$| -[A-Za-z]\d+$/;
+  /* after these options the next word is the operand, not a value: "program action option" (tests/option_values.py holds the ones that do take one) */
+  var FLAG = /^(chage|chown|fdisk|gpg|grep|iostat|kill|mapfile|mdadm|pidstat|pmset|postconf|pstree|restorecon|route|sed|sh|sops|ss|terraform|trace\w+) |( logs -f|-it|^renice .*-p| -[A-Za-z]\d+)$|=/;
+  function takes(t, o) { return !FLAG.test(t.q + " " + t.a + " " + o); }
   function cut(t) {
     var re = /&>>?|\d?>&\d|\d?>>?|(?:\$\((?:[^()]|\([^()]*\))*\)|"(?:\\.|[^"\\])*"|'[^']*'|`[^`]*`|\\\S?|[^\s|;&<>"'])+|\|\|?|&&?|[;<]|["'`]/g, m, out = [];
     while ((m = re.exec(t))) out.push({ t: m[0], s: m.index, e: m.index + m[0].length, r: -1 });
     return out;
   }
   function plain(s) { return s.replace(/^(["'])([\s\S]*)\1$/, "$2"); }
-  function opt(s) { return /^[-+]{1,2}[A-Za-z0-9?#%]/.test(s); }
+  function opt(s) { return /^[-+]{1,2}[\w?#%]/.test(s); }
   function hole(s) { return /^(<.+>|\[.+\]|(NAME|FILE|SRC|DEST|HOST|VALUE|N)(=VALUE)?|['"]?(\u2026|\.\.\.)['"]?)$/.test(s); }
   function same(f, t) {
     if (f === t || plain(f) === plain(t)) return true;
@@ -1092,21 +1093,20 @@ function cmdPieces(text, rows, name) {
         d.every(x => { at = u.indexOf(x, at); return at >= 0; })) return true;
     return q > 0 && hole(f.slice(q + 1)) && t.slice(0, q + 1) === f.slice(0, q + 1);
   }
-  var T = cut(text), seg = 0, prog = "", start = true, words = 0, out = [];
+  var T = cut(text), seg = 0, prog = "", act = "", start = true, words = 0, out = [];
   T.forEach((t, i) => {
     var p = i ? T[i - 1] : {}, w = t.t;
-    t.g = seg;
-    t.q = prog;
+    t.g = seg; t.q = prog; t.a = act;          /* its command, program and action */
     if (STOP.test(w) && !(prog === "nft" && /[{}]/.test(w))) { t.k = "part"; seg++; start = true; }
     else if (/^(\d|&)?[<>]/.test(w)) t.k = "part";
     else if (start && /^\w+=/.test(w)) t.k = "value";
     else if (start && opt(w)) t.k = "option";
     else if (start && p.k === "option" && /^-[ugCnp]$/.test(p.t)) t.k = "value";
-    else if (start) { t.k = "program"; prog = w; words = 0; start = /^(sudo|env|time|nohup|watch|nice|ionice|timeout|xargs|exec)$/.test(w); }
+    else if (start) { t.k = "program"; prog = w; act = ""; words = 0; start = /^(sudo|env|time|nohup|watch|nice|ionice|timeout|xargs|exec)$/.test(w); }
     else if (SUB.test(prog) && !words && /^(-[nCcfrH]|--context|--namespace)$/.test(p.t) && !opt(w)) t.k = "value";
     else if (opt(w) || (WIN.test(prog) && /^\/[a-z?_]+(:.*)?$/i.test(w))) t.k = "option";
-    else if (/^[a-z][a-z-]+$/.test(w) && !ARG.test(prog) && (words ? words < 2 && p.k === "action" && (DEEP.test(prog) || DEEP.test(p.t)) : p.k === "program" || SUB.test(prog))) { t.k = "action"; words++; }
-    else t.k = (p.k === "option" && /^\d/.test(w) && !BARE.test(prog + " " + p.t)) || /^[\w.-]+=/.test(w) ? "value" : "target";
+    else if (/^[a-z][a-z-]+$/.test(w) && !ARG.test(prog) && (words ? words < 2 && p.k === "action" && (DEEP.test(prog) || DEEP.test(p.t)) : p.k === "program" || SUB.test(prog))) { t.k = "action"; act = w; words++; }
+    else t.k = (p.k === "option" && /^\d/.test(w) && takes(t, p.t)) || /^[\w.-]+=/.test(w) ? "value" : "target";
   });
 
   var F = [];
@@ -1114,7 +1114,7 @@ function cmdPieces(text, rows, name) {
     cell.forEach(f => {
       f = f.trim().replace(/[;,]+$/, "");
       var w = cut(f);
-      if (w.length) F.push({ f: f, w: w, r: r });
+      if (w.length) F.push({ f, w, r });
     });
   });
   function claim(a, n, f) {
@@ -1122,7 +1122,7 @@ function cmdPieces(text, rows, name) {
       var t = T[a + j], o = j ? f.w[j - 1].t : "";
       /* "-p NAME" is the general row: a row for this very name explains the name better */
       if (!(j && hole(f.w[j].t) && F.some(x => x.w.length < 2 && x.f === t.t))) t.r = f.r;
-      if (opt(o) && t.k !== "part" && !BARE.test(t.q + " " + o) && (!opt(t.t) || (o[0] === "-" && t.t[0] === "+"))) t.k = "value";
+      if (opt(o) && t.k !== "part" && takes(t, o) && (!opt(t.t) || (o[0] === "-" && t.t[0] === "+"))) t.k = "value";
     }
     f.hit = 1;
   }
@@ -1155,12 +1155,10 @@ function cmdPieces(text, rows, name) {
     });
   });
   /* 3. joined short options: -rwbc 100 is -r -w -b -c 100 */
-  var one = /^-[A-Za-z0-9]+-?$/;
+  var one = /^-\w+-?$/;
   T.forEach((t, i) => {
-    if (t.r >= 0 || t.k !== "option" || !/^-[A-Za-z0-9]{2,8}-?$/.test(t.t) || /^-\d+$/.test(t.t)) return;
-    var pr = "";
-    for (var b = i; b >= 0 && T[b].g === t.g; b--) if (T[b].k === "program") { pr = T[b].t; break; }
-    if (/^(openssl|find|terraform|tofu|java|jcmd|nmcli|dism|xinput)$|^[A-Z][a-z]+-[A-Z]/.test(pr)) return;
+    if (t.r >= 0 || t.k !== "option" || !/^-\w{2,8}-?$/.test(t.t) || /^-\d+$/.test(t.t)) return;
+    if (/^(openssl|find|terraform|tofu|java|jcmd|nmcli|dism|xinput)$|^[A-Z][a-z]+-[A-Z]/.test(t.q)) return;
     var hits = {}, n = 0;
     F.forEach(f => {
       var a = f.w[0].t, L = t.t.slice(1), nx = T[i + 1];
@@ -1169,7 +1167,7 @@ function cmdPieces(text, rows, name) {
       if (!ls.every(c => L.indexOf(c) >= 0 && !hits[c])) return;
       if (f.w.length === 2) {
         var v = f.w[1].t, z = ls[ls.length - 1];
-        if (nx && L.slice(-1) === z && nx.r < 0 && (same(v, nx.t) || (hole(v) && !opt(nx.t)))) { nx.r = f.r; nx.k = "value"; }
+        if (nx && L.slice(-1) === z && nx.r < 0 && (same(v, nx.t) || (hole(v) && !opt(nx.t)))) { nx.r = f.r; if (takes(nx, t.t)) nx.k = "value"; }
         else return;
       }
       ls.forEach(c => { hits[c] = f; n++; });
@@ -1193,25 +1191,25 @@ function cmdPieces(text, rows, name) {
 
   /* no row: the name of the card, or a kind that cannot be anything else (a program, a known tool's action, an
      address or a path that does not follow an option or a redirect) */
-  var tool = "";
   /* a target is only what looks like one: an address, a path, user@host, kind/name, or the unit of a systemctl action */
   function aim(t, i) {
-    return /^["']?((https?|s3):\/\/|~?\/|\.\/|[A-Z]:(\\|$))\S*$|^@?([\w-]+@)?[\w-]+(\.[\w-]+)+(:\d+)?(:?\/\S*)?$|^[\w-]+@[\w.-]+(:\S*)?$|^[a-z][\w-]+\/[\w.\/-]*$|^(PID|POD|CONTAINER)$/.test(t.t) ||
-      (tool === "systemctl" && T.some((a, j) => j < i && a.g === t.g && a.k === "action") && !/=/.test(t.t));
+    /* setsid, flock, systemd-run: the next word is a program */
+    if (/^(setsid|flock|systemd-run)$/.test(t.q) && T[i - 1].k !== "part" || /^[a-z][^:"]*=/.test(t.t)) return false;
+    return /^"?((https?|s3):\/\/|~?\/|\.\/|[A-Z]:(\\|$))\S*$|^([\w-]+@)?[a-z\d-]+(\.[\w-]+)+(:\d+)?(:?\/\S*)?$|^[\w-]+@[\w.-]+(:\S*)?$|^[a-z][\w-]+\/[\w.\/-]*$|^(PID|POD|CONTAINER)$/.test(t.t) ||
+      (t.q === "systemctl" && t.a && !/=/.test(t.t));
   }
   function sure(t, i) {
     var w = t.t, p = T[i - 1] || {}, mine = own.indexOf(w.toLowerCase()) >= 0;
     /* "docker exec CONTAINER mongosh": the card's tool, run by another one; "openssl s_client": its action */
     if (mine && t.k === "target" && p.k !== "option") t.k = p.k === "program" ? "action" : "program";
     if (t.k === "program" ? /^(for|do)$|[^\w.-]/.test(w) : t.k !== "action") {
-      return t.k === "target" && !/-Object$|^(for|do)$/.test(tool) && p.k !== "part" && !(p.k === "option" && p.t.indexOf("=") < 0) && aim(t, i) ? -2 : -1;
+      return t.k === "target" && !/-Object$|^(for|do)$/.test(t.q) && p.k !== "part" && !(p.k === "option" && p.t.indexOf("=") < 0) && aim(t, i) ? -2 : -1;
     }
-    return mine ? "i" : t.k === "program" || SUB.test(tool) ? -2 : -1;
+    return mine ? "i" : t.k === "program" || SUB.test(t.q) ? -2 : -1;
   }
   T.forEach((t, i) => {
-    if (t.k === "program") tool = t.t;
     var r = t.r < 0 && !t.h && !t.p ? sure(t, i) : t.r;
-    if (t.k === "target" && !aim(t, i)) t.k = "";
+    if (t.k === "target" ? !aim(t, i) : /^(for|do|done|while|if|then|fi)$/.test(t.t)) t.k = "";
     if (t.h) {
       out.push({ s: t.s, e: t.s + 1, k: "part", r: -1, n: t.e });
       for (var j = 1; j < t.t.length; j++) out.push({ s: t.s + j, e: t.s + j + 1, k: "option", r: t.h[t.t[j]] ? t.h[t.t[j]].r : -1 });
@@ -1251,7 +1249,7 @@ PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card
     var p = para(/^Read the command/), line = para(/^In one line/), head = card.querySelector("h3,h4");
     var code = p && p.querySelector("code"), tab = p && p.nextElementSibling;
     while (tab && tab.tagName !== "TABLE") tab = tab.tagName === "P" && /^What the/.test(tab.textContent) ? null : tab.nextElementSibling;
-    if (tab && window.cvAdd) cvAdd(card, tab);     /* the button of its moving scene (scenes/player.js) */
+    if (tab && window.cvAdd) cvAdd(card, tab, cmdPieces);     /* the button of its moving scene (scenes/player.js) */
     if (!tab || code.querySelector(".cp")) return;
     var trs = tab.tBodies[0].rows, text = code.textContent, at = 0, first = true, frag = D.createDocumentFragment();
     var rows = A(trs, tr => A(tr.cells[0].querySelectorAll("code"), c => c.textContent));
@@ -1340,10 +1338,12 @@ UI_CSS += PIECES_CSS + OUTPUT_CSS
 
 
 def squeeze(js):
-    """Drop the spaces around operators in PIECES_JS and PIECES_DOM (comments already gone). Strings and regular
-    expressions are kept as they are; the code there never divides, so a "/" always starts a regular expression."""
+    """Drop the spaces around operators in PIECES_JS and PIECES_DOM (comments already gone), and the ";" before a "}": the code
+    has no empty loop and no such string. Strings and regular expressions are kept as they are; the code there never divides, so a "/" always
+    starts a regular expression."""
+    js = re.sub(r"(?<=[\w\])]) - (?=\w)", "-", js)
     return re.sub(r'''("(?:\\.|[^"\\])*"|/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n\[])+/[gi]*)|\s*([=<>&|?:;,{}()!+]+)\s*''',
-                  lambda m: m.group(1) or m.group(2), js)
+                  lambda m: m.group(1) or m.group(2), js).replace(";}", "}")
 
 
 PIECES_SCRIPT = squeeze(minify_script('<script>(function () {\n"use strict";\n' + PIECES_JS + PIECES_DOM + "})();</script>")

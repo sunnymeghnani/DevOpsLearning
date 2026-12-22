@@ -564,6 +564,7 @@ DECODER_SCRIPT = r"""<script>
       copy.removeAttribute('id');
       copy.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
       copy.querySelectorAll('.cmd-used, .cv-go, .cv-host').forEach(function (n) { n.remove(); });
+      copy.querySelectorAll('.cv-hit').forEach(function (n) { n.classList.remove('cv-hit'); });
       var h3 = copy.querySelector('h3');
       if (h3) {                      /* an h4 inside the box keeps the page outline and search clean */
         var h4 = document.createElement('h4');

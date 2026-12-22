@@ -257,8 +257,12 @@
   "card": "ufw allow / deny / insert / delete",
   "steps": [
    {
-    "from": 4,
+    "from": 0,
     "lines": [
+     "Rule inserted",
+     "$ sudo ufw status numbered",
+     "Status: active",
+     "",
      "     To                         Action      From",
      "     --                         ------      ----",
      "[ 1] 443/tcp                    DENY IN     198.51.100.23",
@@ -269,8 +273,12 @@
     "bad": "[ 1] 443/tcp                    DENY IN     198.51.100.23"
    },
    {
-    "from": 4,
+    "from": 0,
     "lines": [
+     "Rule inserted",
+     "$ sudo ufw status numbered",
+     "Status: active",
+     "",
      "     To                         Action      From",
      "     --                         ------      ----",
      "[ 1] 443/tcp                    DENY IN     198.51.100.23",

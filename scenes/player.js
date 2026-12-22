@@ -61,89 +61,87 @@ function dot(g, p, k) {
 }
 
 /* ---------- reading a command line ---------- */
-const split = t => (t.match(/(?:'[^']*'?|"[^"]*"?|[^\s'"|;]|\|(?!\s))+|[|;]/g) || []);
-const bare = t => t.replace(/^['"]|['"]$/g, "");
-const isVal = t => /[\d.:@\/=]|^[A-Z]{2,}$|^['"]/.test(t);
-/* The card's rows become a dictionary: key -> {row, val: takes a value}. */
-function learn(rows, prog, names) {
-  const d = new Map(), put = (k, row, val) => { if (!d.has(k)) d.set(k, { row, val }); else if (val) d.get(k).val = true; };
-  const codes = c => [...c.querySelectorAll("code")].map(e => e.textContent);
-  rows.forEach(([part, mean], row) => {
+/* pack.cjs reads a quote as the start of a string, so the regular expressions write \x22 and \x27 */
+const words = t => t.match(/(?:\x27[^\x27]*\x27|\x22[^\x22]*\x22|\S)+/g) || [];
+const bare = t => t.replace(/^([\x22\x27])(.*)\1$/, "$2");
+/* The table of the card as forms for cmdPieces (site_ui.py), the reader of the "Read the command" line: [text, row, own].
+   First the card's own words, then the same words for any value (own = what the card writes there), then options and names from the
+   meanings. A plain word out of a longer form gets no row: "allow" alone is not "allow 443/tcp". */
+function forms(rows, prog, names, typed) {
+  const F = [[], [], []], codes = c => [...c.querySelectorAll("code")].map(e => e.textContent), alone = rows.flatMap(r => codes(r[0])), T = words(typed);
+  const val = x => /[\d.:@\/=]|^[A-Z]{2,}$|^[\x22\x27]/.test(x), opt = x => /^[-+]/.test(x);
+  rows.forEach(([part, mean], r) => {
     for (const c of codes(part)) {
-      let t = split(c);
-      if (t[0] === "sudo") t.shift();
-      if (names.includes(t[0])) { if (t[0] !== prog) continue; put(t.shift(), row); }
-      t.forEach((w, i) => {
-        const n = t[i + 1];
-        if (/^[-+]/.test(w)) put(w.split("=")[0], row, w[0] === "-" && !w.includes("=") && n != null && !/^[-+<>|]/.test(n));
-        else if (/^[a-z][\w-]*$/.test(w)) put(w, row, n != null && isVal(n));
-        else put(w, row);
+      F[0].push([c, r]);
+      const w = words(c), put = x => F[1].push([x, r, c]);
+      /* the last place in the typed line with these words, where N is any value */
+      const find = f => { for (let i = T.length - f.length; i >= 0; i--) if (f.every((x, j) => x === "N" ? !opt(T[i + j]) && (val(T[i + j]) || j && opt(f[j - 1])) : x === T[i + j])) { put(T.slice(i, i + f.length).join(" ")); return; } };
+      if (w[0] === "sudo") w.shift();
+      if (w[0] === "|" || names.includes(w[0]) && w.shift() !== prog) continue;
+      if (/^@/.test(w[0])) T.forEach(x => x[0] === "@" && put(x));
+      if (/^\x27.*\d/.test(c)) put(c.replace(/\d+/g, "\u2026"));
+      const any = w.map((x, i) => opt(x) ? x : val(x) || i && (x === "host" || opt(w[i - 1])) ? "N" : x);
+      if (any.length > 1) find(any);
+      any.forEach((x, i) => {
+        const more = any[i + 1] === "N";
+        if (opt(x)) { if (more) put(x + " N"); put(x.split("=")[0]); } else if (more && x !== "N" && !alone.includes(x)) find([x, "N"]);
       });
     }
+    const one = /^\w+$/.test(codes(part).join());
+    for (const c of codes(mean)) if (/^([-+][\w-]+|[A-Z]+)$/.test(c) || one && /^[a-z]+$/.test(c)) F[2].push([c, r]);
   });
-  rows.forEach(([, mean], row) => { for (const c of codes(mean)) if (/^([-+][\w-]+|[A-Za-z]+)$/.test(c)) put(c, row); });
-  return d;
+  return F.flat();
 }
-const WORD = { unknown: "not in this card", root: "run as root", shell: "shell part" };
-/* -> {ok, prog, bits: [{t: text, k: program|option|value|target|action|unknown, row}], unknown: [], args: [], opts: Map} */
-function read(text, play, rows) {
-  const w = split(text.trim()), out = { bits: [], unknown: [], args: [], opts: new Map() };
-  if (w[0] === "sudo") out.bits.push({ t: w.shift(), k: "root" });
-  const names = play.names || [play.id], head = play.head ? play.head.split(" ") : [];
-  out.prog = w[0] || "";
-  if (!names.includes(out.prog)) return out;
-  out.ok = true;
-  const d = learn(rows, out.prog, names), hit = (t, k, key) => out.bits.push({ t, k, row: (d.get(key) || {}).row });
-  const no = t => { out.bits.push({ t, k: "unknown" }); out.unknown.push(t); };
-  hit(w.shift(), "program", out.prog);
-  let want = null;
-  for (let i = 0; i < w.length; i++) {
-    const t = w[i], key = t.split("=")[0], e = d.get(t) || d.get(key);
-    if (want && want[0] !== "-" && play.args && !out.args.length) { out.args.push(bare(t)); hit(t, "target", want); want = null; continue; }
-    if (want) { out.opts.set(want, bare(t)); hit(t, "value", want); want = null; continue; }
-    if (/^([|;&]|\d?[<>])/.test(t)) {
-      const rest = t === "|" ? w.slice(i).join(" ") : t, f = t === "|" ? rows.findIndex(r => r[0].textContent.includes(w.slice(i, i + 3).join(" "))) : (d.get(t) || { row: -1 }).row;
-      if (f >= 0 && i + 1 < w.length + (t !== "|")) out.bits.push({ t: rest, k: "shell", row: f }); else no(rest);
-      if (t === "|") break;
-      continue;
-    }
-    if (/^[-+]./.test(t)) {
-      if (e) { hit(t, "option", d.has(t) ? t : key); out.opts.set(key, t.slice(key.length + 1)); if (e.val && !t.includes("=")) want = key; continue; }
-      if (/^-[A-Za-z]/.test(t) && d.has(t.slice(0, 2))) {          /* -rwbc 100, -c100 */
-        for (let j = 1; j < t.length; j++) {
-          const o = "-" + t[j], m = d.get(o), rest = t.slice(j + 1);
-          if (!m) { no(o); continue; }
-          hit(o, "option", o); out.opts.set(o, "");
-          if (m.val) { if (rest) { out.opts.set(o, rest); hit(rest, "value", o); } else want = o; break; }
-        }
-      } else no(t);
-      continue;
-    }
-    if (head.includes(t) && !e) { out.bits.push({ t, k: "action" }); continue; }
-    if (e && /^[a-z]/.test(t) && !isVal(t)) { hit(t, !play.kind ? "action" : ["action", "option"].find(x => (play.kind[x] || "").split(" ").includes(t)) || "value", t); out.opts.set(t, ""); if (e.val) want = t; continue; }
-    if (out.args.length < (play.args || []).length && (!play.strict || isVal(t)) && (t.includes("://") || !/[=<>()$`]/.test(t))) { out.args.push(bare(t)); hit(t, "target", t); continue; }
-    if (e) hit(t, "value", t); else no(t);
+const WORD = { unknown: "not in this card", part: "shell sign" };
+/* -> {ok, prog, bits: [{t: text, k: kind, row, own}], unknown: []}; T: the word a scene takes as its target; unknown words are listed, never guessed */
+function read(text, play, rows, cut, title, T) {
+  const names = play.names || [play.id], w = words(text), prog = w[w[0] === "sudo" ? 1 : 0] || "", out = { prog, bits: [], unknown: [], ok: names.includes(prog) };
+  if (!out.ok) return out;
+  const F = forms(rows, prog, names, text), get = t => cut(t, F.map(f => [f[0]]), title), stop = q => q.k === "part" && !q.n && q.r < 0 && /^[|&;]/.test(text.slice(q.s));
+  let q = get(text), rest = q.find(stop), dash = 0, skip = 0;
+  if (rest) q = get(text.slice(0, rest.s));                      /* what follows && or ; is another command */
+  for (const x of q) {
+    if (x.n) { dash = x.n; continue; }
+    const f = F[x.r] || [], b = { t: (x.e <= dash ? "-" : "") + text.slice(x.s, x.e), k: x.k, row: f[1], own: f[2], f: x.r, s: x.s, e: x.e };
+    if (b.t === T && b.k !== "value") b.k = "target";
+    else if (x.r === -2 && x.k === "action") x.r = -1;
+    if (x.r === -1 && b.t !== T) {                              /* no row: an address, a number or a name in capitals is the target, unless an unknown option may own it */
+      if (!skip && /^[\w.]\S*[.:@\/]\S*$|^\d+$|^[A-Z]{3,}$/.test(b.t)) b.k = "target"; else { b.k = "unknown"; out.unknown.push(b.t); }
+      skip = /^-/.test(b.t);
+    } else skip = 0;
+    out.bits.push(b);
   }
+  if (rest) { rest = text.slice(rest.s); out.bits.push({ t: rest, k: "unknown" }); out.unknown.push(rest); }
   return out;
 }
-/* The words a scene shows for {T} (target) and {P} (port), taken from the typed line. */
-function names(play, r) {
-  const v = { ...play.def };
-  let t = play.from && r.opts.get(play.from) || r.args[0];
-  if (t && !play.raw) {
-    const m = t.replace(/^[a-z]+:\/\//, "").replace(/^[^@]*@/, "").split("/")[0].match(/^(\[.*\]|[^:]*:[^:]*:.*|[^:]*)(?::(\d+))?$/);
-    if (m) { t = m[1]; if (m[2]) v.P = m[2]; }
+/* One spelling for one meaning: the options apart, sorted, each with its value ("-c=100"), then the other words as they stand.
+   play.v: the options that take a value; play.one: options are whole words (-connect). */
+function canon(text, play) {
+  const w = words(text), o = [], p = [], has = x => (play.v || "").split(" ").includes(x), root = w[0] === "sudo" ? w.shift() + " " : "";
+  for (let i = 1; i < w.length; i++) {
+    const t = w[i], next = x => "=" + bare(x || w[++i] || "");
+    if (!/^[-+]./.test(t)) p.push(bare(t));
+    else if (has(t)) o.push(t + next());
+    else if (play.one || !/^-[A-Za-z]/.test(t)) o.push(t);
+    else for (let j = 1; j < t.length; j++) { const n = "-" + t[j]; if (has(n)) { o.push(n + next(t.slice(j + 1))); break; } o.push(n); }
   }
-  if (t) v.T = t;
-  if (play.args && play.args[1] === "port" && r.args[1]) v.P = r.args[1];
-  for (const k in play.vars || {}) if (r.opts.get(play.vars[k])) v[k] = r.opts.get(play.vars[k]);
-  return v;
+  return root + [w[0], ...[...new Set(o)].sort(), ...p].join(" ");
+}
+/* A step is true for its own command line and for the lines of q.w, from the first word to the last. -> what stands at {T} and the
+   other holes, or nothing: when in doubt there is no scene. */
+function fits(q, text, play) {
+  for (let p of [canon(q.l || play.line, play).replace(/\{(\w)\}|[.*+?^$()|[\]\\{}]/g, (m, k) => k ? m : "\\" + m), ...q.w || []]) {
+    const seen = {};
+    p = p.replace(/\{(\w)\}/g, (m, k) => seen[k] ? `\\k<${k}>` : (seen[k] = 1, `(?<${k}>${(play.c || {})[k] || (/[PQ]/.test(k) ? "\\d+" : "\\w[\\w.-]*")})`));
+    const m = RegExp(`^(sudo )?${p}$`).exec(canon(text, play));
+    if (m) return { ...play.def, ...q.def, ...m.groups };
+  }
 }
 
 /* ---------- the player ---------- */
-function mount(host, play, rows, out) {
-  let vars = { ...play.def }, typed = "", cur = 0, clock = 0, last = 0, run = false, raf = 0, parts = [];
-  const fill = t => t.replace(/\{(\w)(?::(\d+))?\}/g, (_, k, n) => (vars[k] || "").padEnd(+n || 0));
+function mount(host, play, rows, out, cut, title) {
+  let vars = { ...play.def }, typed = "", cur = 0, clock = 0, last = 0, run = false, raf = 0, off = false;
+  const fill = t => t.replace(/\{(\w)\}/g, (_, k) => vars[k] || ""), look = (t, T) => read(t, play, rows, cut, title, T);
   const rich = (p, t) => { p.replaceChildren(); t.split("`").forEach((x, i) => i % 2 ? h("code", 0, fill(x), p) : p.append(fill(x))); return p; };
   const btn = (x, f, p, c) => { const b = h("button", c, x, p); b.type = "button"; b.onclick = f; return b; };
   const root = h("div", "vz", null, host);
@@ -152,12 +150,12 @@ function mount(host, play, rows, out) {
   const wrap = h("div", "cv-box", null, root), form = h("form", 0, null, wrap), id = "cv" + Math.random();
   const lab = h("label", 0, "Type the command (simulation, example numbers: nothing is run or sent)", wrap), inp = h("input", 0, null, form);
   lab.htmlFor = inp.id = id; wrap.prepend(lab);
-  Object.assign(inp, { value: fill(play.line), maxLength: 200, autocomplete: "off", spellcheck: false, autocapitalize: "off" });
+  Object.assign(inp, { value: fill(play.line), autocomplete: "off", spellcheck: false, autocapitalize: "off" });
   h("button", 0, "Play it", form);
   const say = h("div", 0, null, wrap); say.setAttribute("role", "status");
 
   /* scene */
-  const main = h("div", 0, null, root), cmd = h("div", "cv-cmd", null, main), stage = h("div", "cv-st", null, main);
+  const main = h("div", 0, null, root), unlike = h("p", "cv-no cv-own", null, main), cmd = h("div", "cv-cmd", null, main), stage = h("div", "cv-st", null, main);
   stage.tabIndex = 0; stage.setAttribute("role", "group"); stage.setAttribute("aria-label", "Scene. Arrow keys: step. R: replay. Space: pause.");
   const pts = play.nodes.map(n => iso(n[0] * U, n[1] * U)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   let x0 = Math.min(...xs) - 95, W = Math.max(...xs) + 95 - x0; const y0 = Math.min(...ys) - (host.clientWidth <= 640 ? 195 : 150), H = Math.max(...ys) + 150 - y0;
@@ -171,7 +169,7 @@ function mount(host, play, rows, out) {
   const tags = pts.map(p => { const e = h("div", "cv-tag", null, stage); at(e, [p[0], p[1] + 54]); return e; });
   const lbs = h("div", 0, null, stage), key = h("ol", "cv-key", null, main), mv = h("ol", "cv-mv", null, main);
   lbs.setAttribute("aria-hidden", "true");
-  const ctl = h("div", "cv-nav", null, main), pause = (btn("Replay", () => start(), ctl), btn("Pause", () => toggle(), ctl));
+  const ctl = h("div", "cv-nav", null, main), pause = (btn("Replay", () => show(cur), ctl), btn("Pause", () => toggle(), ctl));
   const pre = h("pre", 0, null, main); pre.tabIndex = 0; pre.setAttribute("aria-label", "Example output");
   const dots = h("div", "cv-dots", null, main);
   play.steps.forEach((q, i) => btn(i + 1, () => show(i), dots).setAttribute("aria-label", `Step ${i + 1}: ${q.h}`));
@@ -185,7 +183,7 @@ function mount(host, play, rows, out) {
 
   const name = i => { const q = play.steps[cur].m, v = q && q[i] || play.nodes[i].slice(4); return v.map(x => fill(x || "")); };
   /* a flight: [path, kind, label, words]; kinds a/g/x/l, path "012" = node indexes */
-  const flights = () => play.steps[cur].f || [];
+  const flights = () => !off && play.steps[cur].f || [];
   const where = (f, u) => { const p = f[0], end = p.length - (f[1] === "l" ? 1.5 : 1), v = Math.min(u, end), i = Math.min(Math.floor(v), p.length - 2); return [mix(pts[p[i]], pts[p[i + 1]], v - i), v >= end, i]; };
   const label = (f, i, done) => { const m = /^TTL (\d)$/.exec(f[2]); return done && f[3] ? f[3] : m ? "TTL " + (m[1] - i) : f[2]; };
   function put(f, u, seen) {
@@ -206,23 +204,27 @@ function mount(host, play, rows, out) {
     if (t >= tot) { run = false; F.forEach(f => put(f, 99, seen)); }
     else { now = 0; while (now < F.length - 1 && t >= span(F[now])) t -= span(F[now++]); put(F[now], t / LEG, seen); }
     [...mv.children].forEach((e, i) => e.className = i === now ? "now" : "");
-    pause.disabled = !run && now < 0; pause.textContent = run || now < 0 ? "Pause" : "Play";
+    pause.setAttribute("aria-disabled", !run && now < 0); pause.textContent = run || now < 0 ? "Pause" : "Play";
   }
   function tick(t) { if (!run || !root.isConnected) return; clock += Math.max(0, Math.min(t - last, 60)); last = t; draw(); if (run) raf = requestAnimationFrame(tick); }
   function play_() { cancelAnimationFrame(raf); run = true; last = performance.now(); raf = requestAnimationFrame(tick); draw(); }
   function start() { clock = 0; if (still.matches || !flights().length) { cancelAnimationFrame(raf); draw(true); } else play_(); }
-  function toggle() { if (pause.disabled) return; if (run) { run = false; cancelAnimationFrame(raf); draw(); } else play_(); }
+  function toggle() { if (pause.getAttribute("aria-disabled") === "true") return; if (run) { run = false; cancelAnimationFrame(raf); draw(); } else play_(); }
   const go = d => { if (cur + d >= 0) show((cur + d) % play.steps.length); };
 
+  /* the command above the picture: the typed one only where this step is true for it, else the card's, and the line says so */
   function pieces(q) {
-    const mine = typed && (!q.l || q.o && parts.opts.has(q.o)), r = mine ? parts : read(fill(q.l || play.line), play, rows);
+    const got = typed && fits(q, typed, play); vars = got || { ...play.def, ...q.def };
+    const own = fill(q.l || play.line), r = look(got ? typed : own, vars.T);
+    unlike.hidden = !typed || !!got; rich(unlike, "This scene shows `" + own + "`, not your command.");
     cmd.replaceChildren();
-    for (const b of r.bits) { const e = h("span", b.k + (WORD[b.k] ? "" : " on"), null, cmd); e.setAttribute("data-k", b.k); h("b", 0, b.t, e); h("small", 0, WORD[b.k] || b.k, e); }
+    for (const b of r.bits) { const e = h("span", b.k === "unknown" ? b.k : "on", null, cmd); e.setAttribute("data-k", b.k); h("b", 0, b.t, e); if (b.k) h("small", 0, WORD[b.k] || b.k, e); }
     rows.forEach(([c], i) => c.parentNode.classList.toggle("cv-hit", r.bits.some(b => b.row === i)));
   }
-  const sub = l => play.sw ? l.replace(new RegExp(play.sw.replace(/\./g, "\\.") + "( *)", "g"), (m, sp) => sp.length > 1 ? vars.T.padEnd(m.length - 1) + " " : vars.T + sp) : l;
-  function show(i) {
-    cur = i; const q = play.steps[i], N = play.steps.length;
+  const sub = l => play.sw ? l.replace(new RegExp(play.sw.replace(/\./g, "\\.") + "( *)", "g"), (m, sp) => sp.length > 1 ? vars[play.sv || "T"].padEnd(m.length - 1) + " " : vars[play.sv || "T"] + sp) : l;
+  /* quiet: no movement and no output, for a typed line that has no scene */
+  function show(i, quiet) {
+    cur = i; off = !!quiet; const q = play.steps[i], N = play.steps.length;
     pieces(q);
     n.textContent = `Step ${i + 1} of ${N}`; ttl.textContent = fill(q.h);
     txt.replaceChildren(...q.t.map(t => rich(h("p"), t))); rich(idea, q.k); dob.hidden = !q.d; rich(todo, q.d || "");
@@ -236,50 +238,58 @@ function mount(host, play, rows, out) {
     wires.forEach((w, j) => w.setAttribute("class", play.links[j].some(k => (q.dim || "").includes(k)) ? "dim" : ""));
     mv.replaceChildren(...flights().map(f => h("li", 0, `${DOT[f[1]][1]}: ${[...f[0]].map(j => name(j)[0]).join(" → ")}${f[2] ? ", " + fill(f[2]) : ""}${f[3] ? ". " + fill(f[3]) : ""}`)));
     /* r: [first line, last line, marked good line, marked bad line, cut at column] of the card's sample output; x: one line from its text */
-    pre.replaceChildren(); pre.hidden = !q.r && !q.x;
+    pre.replaceChildren(); pre.hidden = off || !q.r && !q.x;
     const [a, b, hi, bad, cut] = q.r || [0, 0, 0];
     pre.className = play.grid ? "grid" : "";
-    let ls = (q.x ? [q.x] : out.split("\n").slice(a, b + 1)).map(sub);
+    let ls = (pre.hidden ? [] : q.x ? [q.x] : out.split("\n").slice(a, b + 1)).map(sub);
     if (host.clientWidth <= 640) {                                     /* narrow: drop the columns that are blank in every row, so the rows stay lined up */
       const T = ls.filter(l => l && l[0] !== "$"), gap = i => T.every(l => !l[i] || l[i] === " ");
       if (T.length > 1) ls = ls.map(l => T.includes(l) ? [...l].filter((_, i) => !(gap(i) && gap(i + 1))).join("") : l);
     }
     ls.forEach((l, j) => {
+      if (q.u && l[0] === "$") return;                                 /* u: rows of two samples, without the second command */
       j += a; const c = j === hi ? "hi" : j === bad ? "bad" : "";
       h("span", c, (c === "hi" ? "> " : c ? "! " : "  ") + l.slice(0, cut || 999), pre);
     });
     [...dots.children].forEach((b, j) => j === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
-    back.disabled = !i; next.textContent = i === N - 1 ? "Start again" : "Next: " + fill(play.steps[i + 1].h);
+    back.setAttribute("aria-disabled", !i); next.textContent = i === N - 1 ? "Start again" : "Next: " + fill(play.steps[i + 1].h);
     start();
   }
   form.onsubmit = e => {
     e.preventDefault(); say.replaceChildren();
-    const r = read(inp.value, play, rows);
-    if (!r.ok) { h("p", "cv-no", r.prog ? `This card does not explain ${r.prog}. It explains ${(play.names || [play.id]).join(", ")}.` : "Type a command first.", say); return; }
-    typed = inp.value; parts = r; vars = names(play, r);
-    const ul = h("ul");
+    typed = inp.value.trim();
+    const ul = h("ul"), ok = play.steps.map(q => fits(q, typed, play)), r = look(typed, (ok.find(x => x) || {}).T);
+    if (!r.ok) h("p", "cv-no", r.prog ? `This card does not explain ${r.prog}. It explains ${(play.names || [play.id]).join(", ")}.` : "Type a command first.", say);
     r.bits.forEach((b, i) => {
-      if (b.k === "unknown" || b.k === "value" && b.row === r.bits[i - 1].row || b.row == null && b.k !== "target") return;
-      const li = h("li", 0, null, ul), v = r.bits[i + 1]; h("code", 0, b.t + (v && v.k === "value" && v.row === b.row ? " " + v.t : ""), li);
-      li.append(" " + (b.row == null ? "the target" : rows[b.row][1].textContent));
+      const p = r.bits[i - 1], has = b.row != null;
+      if (b.k === "unknown" || has && p && p.f === b.f || !has && b.k !== "target") return;
+      const li = h("li", 0, null, ul);
+      let j = i; while (has && r.bits[j + 1] && r.bits[j + 1].f === b.f) j++;       /* one row, one line: "-c 100" */
+      const t = j > i ? b.t + typed.slice(b.e, r.bits[j].e) : b.t;
+      h("code", 0, t, li);
+      if (has && b.own && b.own !== t) { li.append(" on this card "); h("code", 0, b.own, li); li.append(": " + rows[b.row][1].textContent); }
+      else li.append(" " + (has ? rows[b.row][1].textContent : "the target"));
     });
     r.unknown.forEach(u => { const li = h("li", "cv-no", "this card does not explain ", ul); h("code", 0, u, li); li.append(" in its table"); });
     say.append(ul);
-    const k = play.steps.findIndex(q => q.o && r.opts.has(q.o)); show(k < 0 ? 0 : k);
+    /* the step whose sample is the output of this very line, else the first step that is true for it */
+    let k = play.steps.findIndex((q, i) => ok[i] && q.r && canon(out.split("\n")[q.r[0]].slice(2), play) === canon(typed, play));
+    if (k < 0) k = ok.findIndex(x => x);
+    show(k < 0 ? 0 : k, k < 0);
   };
   root.addEventListener("keydown", e => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target === inp || e.target === pre) return;
     const k = e.key;
-    if (k === "ArrowRight") go(1); else if (k === "ArrowLeft") go(-1); else if (k === "r" || k === "R") start(); else if (k === " " && e.target === stage) toggle(); else return;
+    if (k === "ArrowRight") go(1); else if (k === "ArrowLeft") go(-1); else if (k === "r" || k === "R") show(cur); else if (k === " " && e.target === stage) toggle(); else return;
     e.preventDefault();
   });
   show(0);
-  return { show, read: t => read(t, play, rows) };
+  return { show, read: look };
 }
 
 /* ---------- the button on a card ---------- */
 const CARDS = "CV_CARDS".split("|");      /* card names in the order of the scenes, filled in by build.py */
-window.cvAdd = (card, tab) => {
+window.cvAdd = (card, tab, cut) => {
   const i = CARDS.indexOf(card.querySelector("h3,h4").textContent.split(" \u2014 ")[0]), rows = [...tab.tBodies[0].rows];
   if (i < 0 || card.querySelector(".cv-go")) return;
   const b = h("button", "cv-go"), name = on => { b.textContent = on ? "Hide the scene" : "Show it move"; rows.forEach(r => r.classList.remove("cv-hit")); };
@@ -290,7 +300,7 @@ window.cvAdd = (card, tab) => {
     let out = [...card.children].find(e => e.tagName === "P" && /^What the output/.test(e.textContent));
     while (out && out.tagName !== "PRE") out = out.nextElementSibling;
     const host = h("div", "cv-host"); b.after(host); name(1);
-    host.cv = mount(host, window.cvPlays()[i], rows.map(r => [...r.cells]), out ? out.querySelector("code").textContent.trimEnd() : "");
+    host.cv = mount(host, window.cvPlays()[i], rows.map(r => [...r.cells]), out ? out.querySelector("code").textContent.trimEnd() : "", cut, CARDS[i]);
   };
 };
 })();

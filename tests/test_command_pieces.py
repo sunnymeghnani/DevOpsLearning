@@ -9,9 +9,11 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import command_decoder  # noqa: E402
 import site_ui  # noqa: E402
+from option_values import TAKES  # noqa: E402
 from page_slim import minify_css  # noqa: E402
 
 BUDGET = 11000            # bytes of script and CSS, docs/superpowers/specs/2026-12-22-command-visuals-design.md part A
@@ -66,7 +68,7 @@ class Markup(unittest.TestCase):
     def test_budget(self):
         """The one-line calls to the scenes and to the explained output count in the budgets of those two."""
         script = site_ui.PIECES_SCRIPT
-        for call in ("if(tab&&window.cvAdd)cvAdd(card,tab);", "if(window.cvExplain)cvExplain(card);"):
+        for call in ("if(tab&&window.cvAdd)cvAdd(card,tab,cmdPieces);", "if(window.cvExplain)cvExplain(card);"):
             self.assertEqual(script.count(call), 1)
             script = script.replace(call, "")
         size = len(script.encode()) + len(minify_css(site_ui.PIECES_CSS).encode())
@@ -90,6 +92,9 @@ class Markup(unittest.TestCase):
         for kind in ("program", "action", "option", "value", "target"):
             self.assertIn(f"[data-k={kind}]", site_ui.PIECES_CSS)
         self.assertIn(".cp:focus-visible", site_ui.PIECES_CSS)
+
+    def test_joined_options_stay_on_one_line(self):
+        self.assertRegex(site_ui.PIECES_CSS, r"\.cp-w \{ white-space: nowrap; \}")
 
     def test_the_figure_is_linked_from_its_six_cards(self):
         _, cards = command_decoder.load_cards(ROOT)
@@ -171,6 +176,39 @@ class Matching(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(kinds(cmd, row)[piece], kind)
 
+    def test_a_value_only_after_an_option_that_takes_one(self):
+        """The word after any other option is what the command works on. option_values.py is the list, with its official pages."""
+        cards, seen = built_cards(), set()
+        for card, pieces in zip(cards, split(cards)):
+            prog = act = ""
+            for i, (text, kind, row, s, _) in enumerate(pieces):
+                if kind == "program":
+                    prog, act = text, ""
+                elif kind == "action":
+                    act = text
+                elif kind == "value" and i and pieces[i - 1][1] == "option" and row != -1 and s > pieces[i - 1][4]:
+                    where, option = f"{prog} {act}".strip(), pieces[i - 1][0]
+                    seen.add((where, option))
+                    with self.subTest(card=card["id"], option=option, value=text):
+                        self.assertIn(option, TAKES.get(where, "").split(), f"{where}: does {option} take a value? See option_values.py")
+        self.assertEqual(seen, {(where, o) for where, os_ in TAKES.items() for o in os_.split()}, "option_values.py lists only what the cards use")
+
+    def test_the_operand_is_not_a_value(self):
+        """Second review of 22 December 2026, findings 5 and 8: the cards it named, as they are built."""
+        cards = {c["id"]: c for c in built_cards()}
+        for card, piece, kind in (
+                ("cmd-traceroute-tracepath", "203.0.113.10", "target"), ("cmd-pstree", "1343", ""), ("cmd-mdadm", "/dev/md0", "target"),
+                ("cmd-fdisk-parted-sgdisk", "/dev/sda", "target"), ("cmd-passwd-s-chage-l-faillock", "deploy", ""),
+                ("cmd-semanage-restorecon", "/srv/www", "target"), ("cmd-gpg", "/etc/apt/keyrings/example.gpg", "target"),
+                ("cmd-sops-age", "secrets/prod.yaml", "target"), ("cmd-vault-kv", "shop/harbor", "target"), ("cmd-wc", "state", ""),
+                ("cmd-declare-mapfile-getopts-shopt", "failed", ""), ("cmd-docker-compose", "svc", ""),
+                ("cmd-for-while-read-case", "done", ""), ("cmd-sleep-seq", "done", ""), ("cmd-java-jcmd-keytool", "GC.heap_info", ""),
+                ("cmd-kubectl-label-annotate", "pod-security.kubernetes.io/enforce=restricted", ""),
+                ("cmd-tmux-screen-setsid-disown", "./long.sh", ""), ("cmd-flock-lslocks", "/usr/local/bin/backup.sh", ""), ("cmd-systemd-run", "/usr/sbin/ufw", "")):
+            with self.subTest(card=card, piece=piece):
+                self.assertEqual([p[1] for p in split([cards[card]])[0] if p[0] == piece][:1], [kind])
+        self.assertEqual(marked("kill -9 4242", "kill", "-9")[-1][:2], ("-9", "option"))                 # 4242 is no value of -9
+
     def test_a_row_for_the_bare_command_is_not_shown_for_a_longer_one(self):
         """The six cards whose name lit a row that is untrue of the command shown ("no argument: ...")."""
         cards = {c["id"]: c for c in built_cards()}
@@ -211,7 +249,8 @@ class Matching(unittest.TestCase):
     def test_the_page_dresses_and_answers(self):
         """The page's own script on a stand-in document (pieces_dom.js): lazy, text kept, rows, hover, keys."""
         cards = [{"name": "mtr", "cmd": "mtr -rwc 100 8.8.8.8", "rows": [[["-r"], "report"], [["-w"], "wide"], [["-c 100"], "cycles"], [["-u"], "udp"]]},
-                 {"name": "redis-cli", "cmd": "sudo redis-cli  INFO memory | tee /tmp/x", "rows": [[["INFO memory"], "one part"], [["| tee /tmp/x"], "keep it"]]}]
+                 {"name": "redis-cli", "cmd": "sudo redis-cli  INFO memory | tee /tmp/x", "rows": [[["INFO memory"], "one part"], [["| tee /tmp/x"], "keep it"]]},
+                 {"name": "mtr", "cmd": "mtr 8.8.8.8 -u and a plain end", "rows": [[["-u"], "UTC"]]}]                       # no piece at the end: the text must still be there
         res = subprocess.run(["node", os.path.join(ROOT, "tests", "pieces_dom.js")], input=json.dumps({"script": site_ui.PIECES_SCRIPT, "cards": cards}),
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -233,8 +272,10 @@ class Matching(unittest.TestCase):
                 for i, lit in enumerate(seen["fromRow"]):
                     self.assertEqual(lit, [p["t"] for p in pieces if p["r"] == str(i)])
                 self.assertEqual(seen["off"], {"rows": [], "line": False, "pieces": []})
+                self.assertTrue(seen["focusLit"]["pieces"])
+                self.assertEqual(seen["leftLit"], seen["off"])                                          # the light goes with the focus
                 self.assertEqual(seen["keys"], [[1, 1], [2, 1], [1, 1], [n - 1, 1], [n - 1, 1], [0, 1], [0, 1]])
-        mtr, redis = got["cards"]
+        mtr, redis, _ = got["cards"]
         self.assertEqual(mtr["words"], ["-rwc"])                                                        # the dash never stands alone
         self.assertEqual((mtr["key"], redis["key"]), (["program", "option", "value", "target"], ["program", "shell sign", "target"]))
         info = [p for p in redis["pieces"] if p["t"] == "INFO"][0]
