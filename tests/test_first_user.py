@@ -75,9 +75,9 @@ NC_VALUE_LETTERS = set("IiMmOPpqsTVWwXx")
 NC_NAMES = ("nc", "ncat", "netcat")
 FORM_HEADS = NC_NAMES + ("dnf", "dnf5", "yum", "iostat")          # the commands form_fault knows
 INLINE_RE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")                  # `inline code` in prose and tables
-TIMEOUT_NC_RE = re.compile(r"\btimeout\s+(?:-\S+\s+)*(?P<d>\d\S*)\s+(?P<nc>nc|ncat|netcat)\b")   # `timeout 3 nc` = `nc -w 3`
+TIMEOUT_NC_RE = re.compile(r"\btimeout\s+(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*(?P<d>\d\S*)\s+(?P<nc>nc|ncat|netcat)\b")   # `timeout 3 nc` = `nc -w 3`
 # a full nc command in any fence line (decision trees, samples): options, then a host and a port word
-TREE_NC_RE = re.compile(r"\b(?:nc|ncat|netcat)((?: +-[A-Za-z][A-Za-z0-9]*(?: +\d+)?)+) +[\w.<>:-]+ +[\w<>-]*\d*[\w<>-]*\b")
+TREE_NC_RE = re.compile(r"\b(?:nc|ncat|netcat)((?: +-[A-Za-z][A-Za-z0-9]*(?: +\d+)?)+) +[\w.<>$:-]+ +(?:\d+(?:-\d+)?|\$\w+|<[\w-]+>|[A-Z]*PORT\b|ssh\b|https?\b)(?![\w.])(?: +-[A-Za-z][A-Za-z0-9]*(?: +\d+)?)*")
 MACOS_PAGE = "20-macos.md"                          # every nc there is macOS nc, where -G is the connect limit
 MACOS_NC = {("25-playbook-site-down.md", "nc -vz -G 3 192.0.2.10 443"),          # the macOS column of a table
             ("commands/network.md", "nc -zv -G 3 192.0.2.10 443")}              # "macOS:" in the nc card
@@ -408,7 +408,7 @@ def rollback_findings(md_text: str) -> list[tuple[int, str]]:
                     out.append((n, "the rollback and another command on one line"))
                     break
                 seen = True
-            elif seen and ARMED_CHECK_RE.match(line):
+            elif seen and ARMED_CHECK_RE.match(line) and not joined(line):
                 checked = True
             elif seen:
                 out.append((n, "in the same block as the rollback it depends on: only the check may follow"))
@@ -530,7 +530,8 @@ class Reader(unittest.TestCase):
                      "nc -zv -w 3 HOST 22", "nc -vz -w3 HOST 22", "nc -zw2 db 5432", "nc -z -w1 HOST 9000",
                      "nc -l 9000", "nc -u -w2 HOST 5353", "timeout 3 nc -z HOST 22", "sudo timeout 5 nc -zv HOST 22",
                      "timeout 3 nc -z HOST 22 || echo closed",
-                     "docker exec web nc -z -w 2 db 5432", "ssh web01 'nc -zw3 10.0.1.20 5432'", "ssh web01 uptime"):
+                     "docker exec web nc -z -w 2 db 5432", "ssh web01 'nc -zw3 10.0.1.20 5432'", "ssh web01 uptime",
+                     "timeout -s KILL 3 nc -z HOST 22", "timeout -k 2 3 nc -z HOST 22", "nc -zv HOST 22 -w 3"):
             with self.subTest(accepted=line):
                 self.assertFalse(faulty(line))
         self.assertEqual(form_findings("20-macos.md", "## A\n\n```bash\nnc -zv -G 3 HOST 22\n```\n"), [])
@@ -542,6 +543,8 @@ class Reader(unittest.TestCase):
                 "```\n$ nc -vz 10.0.2.9 443\nConnection refused\n```\n\n```bash\nnc -z HOST 22\n```\n\n"
                 "```\n├─ nc -zv -w 3 HOST 22 → timed out: a firewall drops it\n$ timeout 3 nc -zv HOST 22\n```\n")
         self.assertEqual([n for n, _, _ in form_findings("x.md", tree)], [5, 9, 14])
+        words = "## A\n\n```\nnc -z is a port test\nuse nc -zv for port 5432 checks\n```\n"   # prose in a plain fence
+        self.assertEqual(form_findings("x.md", words), [])
 
     def test_rollback_blocks(self):
         arm = "sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable   # the switch"
@@ -562,6 +565,7 @@ class Reader(unittest.TestCase):
                 "arm && enable": [[arm.split("   #")[0] + " && sudo ufw --force enable"], [cancel]],
                 "arm; enable": [[arm.split("   #")[0] + "; sudo ufw --force enable"], [cancel]],
                 "enable && cancel": [[arm, check], ["sudo ufw --force enable && " + cancel]],
+                "check && enable": [[arm, check.split("   #")[0] + " && sudo ufw --force enable"], [cancel]],
                 "no check": [[arm], ["sudo ufw --force enable"], [cancel]]}.items():
             with self.subTest(faulty=name):
                 self.assertTrue(faults(*blocks))

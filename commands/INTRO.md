@@ -34,7 +34,7 @@ On Alpine type `doas` where a command says `sudo`.
 | If you would reach for | Prefer | Because |
 |---|---|---|
 | `ping 8.8.8.8` | `mtr 8.8.8.8` | ping gives one end-to-end loss figure; mtr shows the hop where loss starts (it runs live: `q` quits) |
-| `ping host` for "is the service up?" | `nc -zv -w 3 host 443`, `curl -v https://host` | ICMP is often blocked; the service lives on a TCP port and needs an HTTP answer; `-w 3` gives up after 3 s, not about two minutes |
+| `ping host` for "is the service up?" | `nc -zv -w 3 host 443`, `curl -v https://host` | ICMP is often blocked; the service lives on a TCP port and needs an HTTP answer; `-w 3` gives up after 3 s, not about two minutes (macOS: `-G 3`) |
 | `netstat -tulpn` | `sudo ss -tulpn` | same letters and answer, faster, with filters (`'sport = :443'`); sudo fills the process column |
 | `ifconfig` | `ip -br addr`, `ip route get IP` | shows every address and *which route and source IP* a packet will use |
 | `nslookup name` | `dig name`, `dig @server name`, `resolvectl query name` | dig shows TTLs and status codes and can ask one server at a time |
