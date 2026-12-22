@@ -144,15 +144,14 @@ Safety: read-only on the source (a checkpoint, a replication connection, read lo
 
 **In one line:** `pg_basebackup` copies the **whole cluster** (every database) over a replication connection, with the WAL written meanwhile, so the copy starts consistently: the base for PITR or a new standby.
 
-**Start with:** `sudo ls -l /srv/basebackup`
-Changes nothing: the copies already there; the Read line needs a new name. `No such file or directory`: make it first with `sudo install -d -o postgres /srv/basebackup`, on a disk with room for the whole cluster.
+**Start with:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P`
+Make the target's parent first (`sudo install -d -o postgres /srv/basebackup`). Copies the whole cluster: an approximate progress line (may not end at exactly `100%`), after up to minutes of checkpoint wait (`-c fast` below skips it).
 
 **Read the command:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base2 -P -c fast -v`
 
 | Part | Meaning |
 |---|---|
-| `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P` | **writes a full copy**: the plain form; an approximate progress line (may not end at exactly `100%`), after up to minutes of checkpoint wait |
-| `-D /srv/basebackup/base2` | target directory: empty or absent; postgres must be able to create it (`sudo install -d -o postgres /srv/basebackup`); each run needs a new directory |
+| `-D /srv/basebackup/base2` | target directory: empty or absent; postgres must be able to create it (`sudo install -d -o postgres /srv/basebackup`); each run needs a new directory, on a disk with room for the whole cluster |
 | `-Fp` | the default: plain files, a data directory you can start (`-Ft`: tar) |
 | `-Xs` | `-X stream`, the default: stream the WAL during the copy, so the backup is self-contained |
 | `-P`, `-v` | progress, and each step |
@@ -305,14 +304,13 @@ Safety: changes state: `-i` drops and recreates the `pgbench_*` tables; the defa
 
 **In one line:** `pgbench` runs many concurrent clients through a small TPC-B-like transaction (`-S`: selects only) and reports throughput and latency: a repeatable load for labs, connection limits and poolers.
 
-**Start with:** `sudo -u postgres psql -l`
-Changes nothing: the databases on this server and their owners. Use only a scratch one, here `benchdb` (`sudo -u postgres createdb -O app benchdb`, `app` being your role), and fill it with `-i` (below) before the Read line.
+**Start with:** `pgbench -h 127.0.0.1 -U app -i benchdb`
+`-i` drops and recreates the `pgbench_*` tables: use a scratch database only (made first: `sudo -u postgres createdb -O app benchdb`, `app` being your role). Prints `done in …`; asks for the password unless `~/.pgpass` has it.
 
 **Read the command:** `pgbench -h 127.0.0.1 -U app -c 120 -j 4 -T 20 benchdb`
 
 | Part | Meaning |
 |---|---|
-| `pgbench -h 127.0.0.1 -U app -i benchdb` | **changes state**: fills the scratch database with the `pgbench_*` tables, then prints `done in …`; it asks for the password unless `~/.pgpass` has it |
 | `-h 127.0.0.1 -U app benchdb` | TCP as role `app` to the scratch database `benchdb` (`-p 6432`: through PgBouncer) |
 | `-c 120` | 120 concurrent client connections |
 | `-j 4` | 4 pgbench threads drive them |

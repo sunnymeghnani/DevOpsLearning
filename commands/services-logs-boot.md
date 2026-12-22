@@ -912,14 +912,13 @@ Safety: changes state: adds one log entry (harmless)
 
 **In one line:** `logger` sends a message down the normal syslog path, so it lands in the journal, in rsyslog's files and in any remote forwarding: a known string that proves the log pipeline end to end.
 
-**Start with:** `sudo journalctl -n 5`
-Changes nothing: the newest 5 log lines, so you know the log is readable and current before you add a test line to it.
+**Start with:** `logger -t myapp hello`
+Prints nothing; `sudo journalctl -t myapp -n 1` should then show your `hello` line under the tag myapp, which proves the local log path works.
 
 **Read the command:** `logger -p local0.err -t myapp "test error"`
 
 | Part | Meaning |
 |---|---|
-| `logger -t myapp hello` | **changes state** (one harmless line): the plain form; `sudo journalctl -t myapp -n 1` then shows `hello` under the tag myapp |
 | `-p local0.err` | facility.priority: `local0` (free for local apps), priority `err` |
 | `-t myapp` | the tag (`SYSLOG_IDENTIFIER`); find it with `sudo journalctl -t myapp` |
 | `"test error"` | the message |

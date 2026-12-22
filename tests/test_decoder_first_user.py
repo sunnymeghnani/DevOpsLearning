@@ -149,7 +149,31 @@ CHECK_FIRST: dict[tuple[str, str, str], str] = {
 # (file, card name, Start or Read command) -> why a card that changes state may lead with this command (final review,
 # decoder M12). Everywhere else the first command on such a card is a read-only look.
 LOOK_FIRST_STANDS: dict[tuple[str, str, str], str] = {
-    # Starts that write something small
+    # Ruling 23 (first-user ledger): the Start stays the card's own tool in its simplest form when that form is harmless
+    ("docker-and-containers.md", "docker run", "docker run --rm hello-world"):
+        "Ruling 23: a throwaway container that --rm deletes, with no port, volume or name; it leaves only a tiny image",
+    ("docker-and-containers.md", "docker build", "docker build -t shop-api:dev ."):
+        "Ruling 23: it makes a local image under a dev tag; no container is started, replaced or restarted",
+    ("packages-and-supply-chain.md", "apt update / upgrade", "sudo apt update"):
+        "Ruling 23: it refreshes the package lists and installs nothing; the reading line says so",
+    ("services-logs-boot.md", "logger", "logger -t myapp hello"):
+        "Ruling 23: it adds one log line under a made-up tag, and the reading line shows how to find it",
+    ("text-and-files.md", "tee", "df -h | tee disk.txt"):
+        "Ruling 23: it writes one file in the current directory, and the reading line says a file of that name is "
+        "overwritten; `ls` would not teach tee",
+    ("text-and-files.md", "tar", "tar -czf profile-d.tgz /etc/profile.d"):
+        "Ruling 23: it writes one small archive in the current directory and only reads /etc/profile.d",
+    ("text-and-files.md", "gzip / gunzip", "gzip -k big.log"):
+        "Ruling 23: -k keeps the original and writes a new file beside it; the reading line says what happens without -k",
+    ("cloud-iac-cicd.md", "terraform init", "terraform init"):
+        "Ruling 23: it prepares the current directory (.terraform/, the lock file) and changes no infrastructure",
+    ("databases-backup-observability.md", "pg_basebackup",
+     "sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P"):
+        "Ruling 23: it writes a new copy and refuses a directory that is not empty; the running cluster is only read",
+    ("databases-backup-observability.md", "pgbench", "pgbench -h 127.0.0.1 -U app -i benchdb"):
+        "Ruling 23: it fills a scratch database made for it; the reading line says -i drops and recreates the "
+        "pgbench_* tables, so a scratch database only",
+    # other Starts that write something small
     ("services-logs-boot.md", "systemd-run", "sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello"):
         "a harmless touch whose reading line says how to remove the file (decoder ledger, Task 8); the Read line arms "
         "a firewall timer, so practising the tool on an empty file is the safer first step",
