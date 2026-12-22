@@ -11,7 +11,7 @@ Work up the layers: is the link up, does the host answer, which path do packets 
 | `arp -a` | `ip neigh`, then `sudo arping -c 3 -I IFACE IP` | neighbour states (`REACHABLE`, `FAILED`) and a direct layer-2 question, even when ICMP is blocked |
 | `scp` or a download as a speed test | `iperf3 -c host` (with `iperf3 -s` on the other end), then `-R` | measures the network alone, in each direction, without disks, TLS or the application |
 | `netstat -s` | `nstat -n`, wait, then `nstat` | the change in each TCP counter while the problem happens, not totals since boot |
-| `netplan apply` over SSH | `sudo netplan try` | rolls the change back by itself if you lose the connection |
+| `netplan apply` over SSH | `sudo netplan try` | rolls the live change back by itself if you lose the connection; the edited file stays |
 
 ### ping — is the host answering, and how steady is the round trip?
 Match: ping, ping6
@@ -535,7 +535,7 @@ Hosts/Net: 4094                  Class A, Private Internet
 
 **Trap:** Ubuntu's `ipcalc` (this output) and RHEL's `ipcalc` are different programs with different options and output. The "Class A" label is historical; only the prefix matters. It checks arithmetic, not the host: `ip route get` shows what the kernel really does, and clouds reserve extra addresses (AWS keeps 5 per subnet).
 
-**Next step:** compare with `ip -br addr` and `ip route` on the host. Overlap with a Docker pool → `default-address-pools` in daemon.json. Wrong prefix in production → fix the netplan file and apply it with `sudo netplan try`.
+**Next step:** compare with `ip -br addr` and `ip route` on the host. Overlap with a Docker pool → `default-address-pools` in daemon.json. Wrong prefix in production → fix the netplan file and apply it with `sudo netplan try` (copy the file first: a revert leaves the edit in it).
 
 ### ss — who owns this port, and what state are its connections in?
 Match: ss
@@ -1127,9 +1127,9 @@ $ sudo netplan generate
 
 **Compared with `netplan apply`:** apply is the final step; it is fine from a console (IPMI, Proxmox noVNC, a cloud serial console), or after `try` has proved the change.
 
-**Trap:** `try` protects you only if you test before confirming: open a second SSH session to the new address first. A revert restores the live network, not the YAML: copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`) and put them back after a revert (delete a file you added), or the next `sudo netplan apply` or reboot uses the bad file. Files are merged in name order, and on cloud images cloud-init rewrites `50-cloud-init.yaml` at boot, so put changes in a later file or disable cloud-init's network config. Changes made with `ip` commands are not in netplan and vanish at reboot.
+**Trap:** `try` protects you only if you test before confirming: open a second SSH session to the new address first. A revert restores the live network, not the YAML: copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`) and after a revert put each one back by name (`sudo cp /root/NAME.yaml /etc/netplan/`; `/root/*.yaml` fails, because your shell cannot read /root) and delete a file you added. Do that before you edit or copy again: a second copy would replace the good one with the bad one. Otherwise the next `sudo netplan apply` or reboot uses the bad file. Files are merged in name order, and on cloud images cloud-init rewrites `50-cloud-init.yaml` at boot, so put changes in a later file or disable cloud-init's network config. Changes made with `ip` commands are not in netplan and vanish at reboot.
 
-**Next step:** generate errors → fix the indentation (spaces only) and run it again. Applied but no connectivity → `ip -br addr`, `ip route`, `networkctl status IFACE`. Locked out → the out-of-band console, restore the backup, `sudo netplan apply`. Related, Proxmox VE and Debian with ifupdown2: `sudo ifreload -a` applies `/etc/network/interfaces` without a reboot, changing only what differs (**changes state**), and `ifquery -a -c` compares the running state with the file. There is no `try`-style rollback: keep a console open when you change the bridge that carries the management address, and arm one before the change: `sudo cp /etc/network/interfaces /root/interfaces.before`, then `sudo systemd-run --on-active=5min --unit=undo-net /bin/sh -c 'cp /root/interfaces.before /etc/network/interfaces && ifreload -a'`, check it with `systemctl list-timers undo-net.timer` (`already loaded`: `sudo systemctl stop undo-net.timer` and `sudo systemctl reset-failed undo-net` first; look again after a long edit), and `sudo systemctl stop undo-net.timer` once a new login works (on Proxmox, logged in as root, leave out `sudo`).
+**Next step:** generate errors → fix the indentation (spaces only) and run it again. Applied but no connectivity → `ip -br addr`, `ip route`, `networkctl status IFACE`. Locked out → the out-of-band console, restore the backup, `sudo netplan apply`. Related, Proxmox VE and Debian with ifupdown2: `sudo ifreload -a` applies `/etc/network/interfaces` without a reboot, changing only what differs (**changes state**), and `ifquery -a -c` compares the running state with the file. There is no `try`-style rollback: keep a console open when you change the bridge that carries the management address, and arm one before the change: `sudo cp /etc/network/interfaces /root/interfaces.before`, then `sudo systemd-run --on-active=5min --unit=undo-net /bin/sh -c 'cp /root/interfaces.before /etc/network/interfaces && ifreload -a'`, check it with `systemctl list-timers undo-net.timer` (`already loaded`: `sudo systemctl stop undo-net.timer` and `sudo systemctl reset-failed undo-net` first; look again after a long edit, and if little time is left stop it and run only the `systemd-run` command again, not the `cp`), and `sudo systemctl stop undo-net.timer` once a new login works (on Proxmox, logged in as root, leave out `sudo`).
 
 ### networkctl — what does systemd-networkd think each interface is doing?
 Match: networkctl
@@ -1165,7 +1165,7 @@ OPERATIONAL: `routable` (an address and a route out), `degraded` (only link-loca
 
 **Trap:** a link stuck in `configuring` (no cable, a bridge without ports) makes `systemd-networkd-wait-online` hold the boot for two minutes; mark it `optional: true` in netplan. `unmanaged` is normal for Docker's bridges, and on desktops where NetworkManager owns everything (then use `nmcli`). `reconfigure` touches a live link.
 
-**Next step:** `configuring` → cable or DHCP server, or `optional: true`. Wrong DNS → `resolvectl status IFACE`. Wrong address or gateway → fix the netplan YAML and `sudo netplan try`.
+**Next step:** `configuring` → cable or DHCP server, or `optional: true`. Wrong DNS → `resolvectl status IFACE`. Wrong address or gateway → fix the netplan YAML and `sudo netplan try` (copy the file first: a revert leaves the edit in it).
 
 ### nmcli — what does NetworkManager manage, and what did it apply?
 Match: nmcli

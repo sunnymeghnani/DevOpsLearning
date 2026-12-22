@@ -310,9 +310,14 @@ nmcli device status             # which devices NM manages, their state
 nmcli connection show           # profiles
 nmcli device show eth0          # IP/DNS/routes NM applied
 sudo netplan get                # Ubuntu netplan config
-sudo netplan try                # auto-rollback in 120s (safe for remote!); the edited YAML stays: keep a copy
 cat /etc/network/interfaces     # Debian legacy
 ```
+
+```bash
+sudo netplan try                # auto-rollback in 120s (safe for remote!); the edited YAML stays: keep a copy
+```
+
+`netplan try` waits for Enter, so it ends its block. Press Enter only after a login from a NEW terminal works.
 
 ---
 

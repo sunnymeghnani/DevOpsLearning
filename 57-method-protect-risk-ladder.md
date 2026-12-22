@@ -327,7 +327,7 @@ short timer (lease, TTL, proxy route), find stragglers in the old side's log, re
 |---|---|---|---|
 | New server built | any DIFF on a local record | fix on the new server; no client moved | nothing to undo |
 | DHCP hands out new | REFUSED or SERVFAIL from it for 5 minutes | DHCP back to `OLD_IP` only | one short lease |
-| Static hosts, stacks | a host or stack cannot resolve | `netplan try` reverts; previous compose file | minutes per host |
+| Static hosts, stacks | a host or stack cannot resolve | `netplan try` reverts, then the old YAML back; previous compose file | minutes per host |
 | Old address retired | queries to `OLD_IP` time out | address off the new host, back on the old, old container started | minutes |
 | DHCP handover (window) | no lease, or two offers | off on the new, on again on the old (static leases exported first) | one renewal |
 

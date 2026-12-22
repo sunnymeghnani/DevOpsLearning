@@ -4231,7 +4231,7 @@ bridges are `unmanaged` — Docker owns them, not netplan.
 **Step 1 — Convert DHCP to static** using your VM's current IP/gateway (from
 `ip -br a` and `ip route`): write the YAML above with your values, `sudo chmod 600`
 it, move the old file aside (`sudo mv /etc/netplan/50-cloud-init.yaml /root/`), then
-`sudo netplan try` and confirm with Enter.
+`sudo netplan try` and confirm with Enter. If it reverts, your new file stays: fix it before you reboot.
 
 **Step 2 — Break it twice.** (a) Indent a line with a **tab** and run
 `sudo netplan generate` — netplan rejects the YAML and names the file, line and column.
@@ -4688,7 +4688,7 @@ sudo adduser ops                          # Debian, Ubuntu: asks for a password 
 ```
 
 `adduser` asks questions, so it ends its block. On Rocky and Fedora it asks nothing and leaves the
-account without a password, so `sudo` would refuse ops: set one there (this command asks too):
+password locked, and `sudo` needs one: set it there (this command asks too):
 
 ```bash
 sudo passwd ops                           # Rocky, Fedora only
@@ -4704,7 +4704,7 @@ sudo usermod -aG sshusers "$USER"         # don't lock yourself out
 ```
 
 **Step 2 — Harden with the safe procedure.** Write the drop-in (the editor opens; paste the block
-above and save; sshd does not use it until the reload):
+above and save; the running sshd does not use it until you reload it):
 
 ```bash
 sudoedit /etc/ssh/sshd_config.d/00-hardening.conf
@@ -5186,7 +5186,7 @@ sudo systemctl stop undo-fw.timer
 
 If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
 enable it again. For a network change the same idea is built in: `sudo netplan try` puts the
-old settings back by itself unless you confirm (chapter 42 shows it, and the timer form for a
+old settings back by itself unless you confirm, but not the edited file (chapter 42 shows it, and the timer form for a
 server without `netplan try`).
 
 **How it breaks**

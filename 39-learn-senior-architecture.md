@@ -443,6 +443,9 @@ instead of `netplan apply`, which gives no second chance if you cut yourself off
 ```bash
 sudo resolvectl revert ens18
 sudo cp /etc/netplan/50-cloud-init.yaml /root/50-cloud-init.yaml.before    # your file may have another name: ls /etc/netplan
+```
+
+```bash
 sudoedit /etc/netplan/50-cloud-init.yaml
 ```
 
@@ -469,7 +472,7 @@ sudo netplan try
 
 `netplan try` waits for Enter, so it ends its block. Log in from a NEW terminal and run
 `resolvectl dns` there. Only when the login works and both servers are listed, press Enter in the
-first terminal. If it reverts, the edited file stays: put the copy back, or the next
+first terminal. If it reverts, the edited file stays: put the copy back (`sudo cp /root/50-cloud-init.yaml.before /etc/netplan/50-cloud-init.yaml`), or the next
 `netplan apply` or reboot uses it.
 
 On VMs built from a cloud image, cloud-init may rewrite `50-cloud-init.yaml` at boot unless its

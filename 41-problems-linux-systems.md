@@ -1006,7 +1006,7 @@ sudo netplan try          # applies with automatic rollback if you lose access
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
-If it reverts, the edited file stays: put the copy back, or the next
+If it reverts, the edited file stays: put the copy back (`sudo cp /root/50-cloud-init.yaml /etc/netplan/`; delete a file you added), or the next
 `netplan apply` or reboot uses it.
 Alternative: wait only for the interface that matters:
 

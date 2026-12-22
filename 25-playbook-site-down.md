@@ -494,7 +494,7 @@ one line.
 
 **Next step:** route looks right → Step 5. Wrong interface or overlapping subnet
 → fix routing (see [Network](02-network.md) section 8, use `sudo netplan try` for
-safe changes). Loss persisting to the last hop → path problem, escalate with the
+safe changes; copy the file first: a revert leaves the edit in it). Loss persisting to the last hop → path problem, escalate with the
 mtr report (see [Network speed playbook](24-playbook-network-speed.md)).
 `FAILED` ARP → the server or its NIC is down; get console access.
 
@@ -1423,7 +1423,10 @@ curl: (6) Could not resolve host
 Add the resolvers to netplan, then apply with the automatic rollback timer:
 
 ```bash
-sudo cp /etc/netplan/50-cloud-init.yaml /root/50-cloud-init.yaml.bak   # your file name may differ
+sudo cp /etc/netplan/50-cloud-init.yaml /root/50-cloud-init.yaml.bak   # once; your file name may differ
+```
+
+```bash
 sudoedit /etc/netplan/50-cloud-init.yaml
 ```
 
@@ -1443,10 +1446,17 @@ network:
 
 ```bash
 sudo netplan try                      # applies, reverts after 120 s unless you press Enter
+```
+
+`netplan try` waits for Enter, so it ends its block. Log in from a NEW terminal and check there:
+
+```bash
 resolvectl status ens18               # DNS Servers: 192.0.2.53 192.0.2.54
 getent ahosts app.example.com         # expected IP
 curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.com/
 ```
+
+Only when the login and the checks work, press Enter in the first terminal.
 
 **Rollback**
 

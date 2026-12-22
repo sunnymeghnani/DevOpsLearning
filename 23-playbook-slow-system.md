@@ -2537,27 +2537,43 @@ Server slow, resources fine?
 
 **Fix & verify:**
 
+Dead resolver on Ubuntu (netplan): copy the file once, then correct `nameservers` in the editor:
+
 ```bash
-# Dead resolver on Ubuntu (netplan): sudo cp /etc/netplan/*.yaml /root/, edit nameservers in the file, then
+sudo cp /etc/netplan/50-cloud-init.yaml /root/     # your file name may differ: ls /etc/netplan
+```
+
+```bash
+sudoedit /etc/netplan/50-cloud-init.yaml
+```
+
+```bash
 sudo netplan try            # applies and rolls back automatically unless you confirm within 120 s
-# glibc hosts with a static resolv.conf: fail over faster (RHEL: set via NetworkManager, not by hand)
-#   options timeout:1 attempts:2 rotate
+```
+
+`netplan try` waits for Enter, so it ends its block. Log in from a NEW terminal and run
+`time getent ahosts api.example.com` there. Only when both work, press Enter in the first terminal.
+
+On glibc hosts with a static resolv.conf, fail over faster with `options timeout:1 attempts:2 rotate`
+(RHEL: set it via NetworkManager, not by hand). The other two fixes, each only if you found that fault:
+
+```bash
 # sudo slow because the host's own name does not resolve:
 grep -q "$(hostname)" /etc/hosts || echo "127.0.1.1 $(hostname)" | sudo tee -a /etc/hosts
+```
 
+```bash
 # Conntrack: raise the limit now and persist it (each entry costs roughly 300 bytes of RAM)
 sudo sysctl -w net.netfilter.nf_conntrack_max=524288
 echo 'net.netfilter.nf_conntrack_max = 524288' | sudo tee /etc/sysctl.d/90-conntrack.conf
 # If the value is back to the default after a reboot, nf_conntrack loaded after systemd-sysctl ran:
 echo nf_conntrack | sudo tee /etc/modules-load.d/conntrack.conf
-
 # Verify
-time getent ahosts api.example.com
 cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max
 ```
 
 **Rollback:** `netplan try` reverts by itself if you do not confirm, but the edited file stays: in
-both cases restore the backup of the YAML file and run `sudo netplan apply`. Conntrack:
+both cases `sudo cp /root/50-cloud-init.yaml /etc/netplan/ && sudo netplan apply`. Conntrack:
 `sudo sysctl -w net.netfilter.nf_conntrack_max=262144` and delete
 `/etc/sysctl.d/90-conntrack.conf` (and `/etc/modules-load.d/conntrack.conf` if you added it). Remove the `/etc/hosts` line if it was wrong.
 
@@ -3590,26 +3606,45 @@ Slow boot
 **Fix & verify** (mark the unused interface optional):
 
 ```bash
-sudo cp /etc/netplan/50-cloud-init.yaml /root/50-cloud-init.yaml.bak
+sudo cp /etc/netplan/50-cloud-init.yaml /root/50-cloud-init.yaml.bak   # once, before the first edit
+```
+
+```bash
 sudo nano /etc/netplan/50-cloud-init.yaml
-#   network:
-#     version: 2
-#     ethernets:
-#       ens3:
-#         addresses: [192.0.2.10/24]
-#         routes:
-#           - to: default
-#             via: 192.0.2.1
-#         nameservers:
-#           addresses: [192.0.2.53]
-#       ens4:
-#         dhcp4: false
-#         optional: true
-#   If cloud-init still manages networking, it can regenerate 50-cloud-init.yaml at the next boot:
-#   put "network: {config: disabled}" in /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+```
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    ens3:
+      addresses: [192.0.2.10/24]
+      routes:
+        - to: default
+          via: 192.0.2.1
+      nameservers:
+        addresses: [192.0.2.53]
+    ens4:
+      dhcp4: false
+      optional: true
+```
+
+If cloud-init still manages networking, it can regenerate `50-cloud-init.yaml` at the next boot: put
+`network: {config: disabled}` in `/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg`. Then:
+
+```bash
 sudo chmod 600 /etc/netplan/50-cloud-init.yaml      # netplan warns about world-readable files
-sudo netplan generate && sudo netplan try           # auto-reverts after 120 s unless you confirm
-# After the next planned reboot:
+sudo netplan generate                               # must print nothing
+```
+
+```bash
+sudo netplan try                                    # auto-reverts after 120 s unless you confirm
+```
+
+`netplan try` waits for Enter, so it ends its block. Log in from a NEW terminal. Only when that works, press
+Enter in the first terminal. After the next planned reboot:
+
+```bash
 systemd-analyze
 systemctl status systemd-networkd-wait-online.service --no-pager
 ```

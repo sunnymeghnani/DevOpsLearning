@@ -1223,9 +1223,10 @@ sudo netplan try             # apply with automatic rollback after 120 s unless 
 ```
 
 > Over SSH, always use `netplan try`, never `netplan apply`. A wrong gateway
-> or address cuts your own session. With `try`, the old settings come
-> back if you can't confirm, but the edited file stays: copy it before you edit
-> (`sudo cp /etc/netplan/*.yaml /root/`) and put it back before a reboot.
+> or address cuts your own session. With `try`, log in from a NEW terminal and press Enter only when that works.
+> If you can't confirm, the old settings come back, but the edited file stays: copy it before you edit
+> (`sudo cp /etc/netplan/*.yaml /root/`) and put it back after a revert (`sudo cp /root/NAME.yaml /etc/netplan/`;
+> delete a file you added).
 
 **Hands-on lab (test VM only)**: a broken return path.
 

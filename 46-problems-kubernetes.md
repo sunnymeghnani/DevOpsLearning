@@ -494,7 +494,7 @@ sudo netplan try
 ```
 
 From another terminal, log in to 10.20.0.10 over SSH. Only when that works, press Enter on the
-console. If it reverts, the edited file stays: put the copy back, or the next
+console. If it reverts, the edited file stays: put the copy back (`sudo cp /root/50-cloud-init.yaml /etc/netplan/`; delete a file you added), or the next
 `netplan apply` or reboot uses it. Then:
 
 ```bash

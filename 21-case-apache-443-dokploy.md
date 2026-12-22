@@ -1571,8 +1571,8 @@ Give the server a second address (192.0.2.11), bind Apache to `192.0.2.10:443` a
 `192.0.2.11:443`, and point the new names at the new IP. Specific addresses do not conflict.
 
 ```yaml
-# /etc/netplan/50-cloud-init.yaml (fragment) — copy it first, then: sudo netplan try
-# (if that reverts, put the copy back: the edited file stays)
+# /etc/netplan/50-cloud-init.yaml (fragment) — copy it to /root first, then: sudo netplan try
+# (if that reverts, the edited file stays: sudo cp /root/50-cloud-init.yaml /etc/netplan/)
 network:
   version: 2
   ethernets:

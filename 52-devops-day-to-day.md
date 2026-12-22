@@ -845,7 +845,7 @@ sudo netplan try                 # do NOT press Enter yet: it reverts by itself 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run
 `resolvectl query harbor.example.com`. Only when both work, press Enter in the first terminal.
-If it reverts, the edited file stays: put the copy back, or the next
+If it reverts, the edited file stays: put the copy back (`sudo cp /root/50-cloud-init.yaml /etc/netplan/`; delete a file you added), or the next
 `netplan apply` or reboot uses it. Then:
 
 ```bash
@@ -853,7 +853,7 @@ sudo resolvectl flush-caches
 # Containers copy resolver settings when they start: recreate the affected ones
 ```
 
-**Why this fix works:** `netplan try` applies the change with an automatic undo, so a mistake can't lock you out. Flushing removes the cached failure, and recreated containers pick up the new upstream. Don't paste IPs into /etc/hosts across the fleet (it drifts and hides the real fault), and don't point containers at 8.8.8.8, which cannot see internal names.
+**Why this fix works:** `netplan try` applies the change and undoes it on the live network unless you confirm, so a mistake doesn't lock you out; the file you put back yourself. Flushing removes the cached failure, and recreated containers pick up the new upstream. Don't paste IPs into /etc/hosts across the fleet (it drifts and hides the real fault), and don't point containers at 8.8.8.8, which cannot see internal names.
 
 **Prevent it:** two internal resolvers, netplan managed by Ansible, blackbox DNS probes for the critical names, and lower TTLs a day before planned moves.
 

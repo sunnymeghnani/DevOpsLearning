@@ -437,6 +437,28 @@ def rollback_findings(md_text: str) -> list[tuple[int, str]]:
     return out
 
 
+def _is_netplan_try(words: list[str]) -> bool:
+    return cd.normalize_head(words[0]) == "netplan" and next((w for w in words[1:] if not w.startswith("-")), "") == "try"
+
+
+def netplan_try_findings(md_text: str) -> list[tuple[int, str]]:
+    """(line number, command line) for each command after `netplan try` in its block, on a later line or the same
+    one: `netplan try` waits for Enter, so a pasted line after it is lost, or its newline confirms the change."""
+    out = []
+    for block in C._blocks(1, md_text):
+        if block.lang in C.WINDOWS_LANGS + tuple(C.OUTPUT_LANGS):
+            continue
+        tried = False
+        for n, line, _ in block_lines(block):
+            late = tried
+            for words, _ in runs(line):
+                late = late or tried
+                tried = tried or _is_netplan_try(words)
+            if late:
+                out.append((n, line))
+    return out
+
+
 def sudo_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
     """(line number, command line, what is root-only) for each command line with a root-only command that
     neither its own sudo/doas nor a root prompt covers, before ALLOWED."""
@@ -602,6 +624,21 @@ class Reader(unittest.TestCase):
             with self.subTest(accepted=name):
                 self.assertFalse(faults(*blocks))
 
+    def test_netplan_try_block(self):
+        def late(*lines, lang="bash"):
+            return [n for n, _ in netplan_try_findings("\n".join(["## A", "", f"```{lang}", *lines, "```"]))]
+        self.assertEqual(late("sudo netplan try", "ip -br addr"), [5])
+        self.assertEqual(late("sudo netplan try --timeout 120   # wait", "", "# then", "ip a", "ip r"), [7, 8])
+        self.assertEqual(late("netplan --debug try", "ip a"), [5])
+        self.assertEqual(late("sudo netplan generate && sudo netplan try && ip a"), [4])
+        self.assertEqual(late("sudo netplan try; ip a"), [4])
+        self.assertEqual(late("$ sudo netplan try", "$ ip a"), [5])
+        self.assertEqual(late("sudo netplan generate && sudo netplan try", "# log in from a NEW terminal"), [])
+        self.assertEqual(late("sudo netplan generate", "sudo netplan try"), [])
+        self.assertEqual(late("sudo netplan apply", "ip a"), [])
+        self.assertEqual(late("# sudo netplan try", "ip a"), [])
+        self.assertEqual(late("echo 'netplan try'", "ip a"), [])
+
     def test_output_and_prompts(self):
         md = "\n".join([
             "## Path", "", "```bash", "mtr host", "```", "", "Example:", "```", "$ mtr -rwc 50 host", "HOST: x",
@@ -649,6 +686,12 @@ class Rules(unittest.TestCase):
             for n, why in rollback_findings(module_text(name)):
                 with self.subTest(file=name, line=n):
                     self.fail(f"{name}:{n}: {why}")
+
+    def test_netplan_try_ends_its_block(self):
+        for name in all_files():
+            for n, line in netplan_try_findings(module_text(name)):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: comes after `netplan try` in the same block, which waits for Enter: {line}")
 
     def test_no_bare_sshd_unit(self):
         for name in GUARDED:

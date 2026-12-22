@@ -822,7 +822,7 @@ the AWS equivalent next to each box, using the table. Keep the drawing; sections
 /etc/netplan/50-cloud-init.yaml /root/`), add a static DNS server in
 `/etc/netplan/50-cloud-init.yaml`, then run `sudo netplan try` alone: it applies the change and
 puts the old one back after 120 seconds unless you press Enter. Log in from a NEW terminal; only
-when that works, press Enter in the first one. If it reverts, the edited file stays: put the copy back, or the next
+when that works, press Enter in the first one. If it reverts, the edited file stays: put the copy back (`sudo cp /root/50-cloud-init.yaml /etc/netplan/`; delete a file you added), or the next
 `netplan apply` or reboot uses it.
 Then reboot and check whether your change survived.
 

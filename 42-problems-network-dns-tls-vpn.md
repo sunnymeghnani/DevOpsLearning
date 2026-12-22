@@ -114,10 +114,10 @@ network:
 sudo chmod 600 /etc/netplan/*.yaml
 sudo netplan generate                 # must print nothing
 sudo netplan try --timeout 120        # applies, then rolls back unless you press ENTER
-# In a second SSH session to the NEW address, confirm it works, then press ENTER in the first one
 ```
 
-If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+Log in from a NEW terminal, to the new address. Only when that works, press Enter in the first terminal.
+If it reverts, the edited file stays: put the copy back (`sudo cp /root/NAME.yaml /etc/netplan/`, with your file's name; delete a file you added), or the next
 `netplan apply` or reboot uses it.
 
 <div class="env" data-env="onprem" markdown="1">
@@ -146,7 +146,7 @@ If you cancel nothing, the timer puts the whole folder back: files you changed a
 
 </div>
 
-**Why this fix works:** `netplan try` keeps the old configuration ready and restores it automatically if you don't confirm, so a mistake costs two minutes instead of a trip to the data centre. Fixing the YAML and the permissions removes the error and the warnings without changing behaviour. Do not "fix" a lockout by editing systemd-networkd files directly: netplan regenerates them on the next apply or reboot.
+**Why this fix works:** `netplan try` keeps the old configuration ready and restores the live network if you don't confirm, so a mistake costs two minutes instead of a trip to the data centre, as long as you also put the old file back. Fixing the YAML and the permissions removes the error and the warnings without changing behaviour. Do not "fix" a lockout by editing systemd-networkd files directly: netplan regenerates them on the next apply or reboot.
 
 **Prevent it:** always use `netplan try` (or a console) for remote changes, keep a copy of /etc/netplan before editing, validate with `netplan generate` in your config-management pipeline, and template netplan files with Ansible so a typo can't reach only one host.
 
@@ -205,7 +205,7 @@ sudo netplan try
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run `ip route | grep -c '^default'` there (expect `1`).
-Only when both work, press Enter in the first terminal. If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+Only when both work, press Enter in the first terminal. If it reverts, the edited file stays: put the copy back (`sudo cp /root/NAME.yaml /etc/netplan/`, with your file's name; delete a file you added), or the next
 `netplan apply` or reboot uses it.
 
 <div class="env" data-env="cloud" markdown="1">
@@ -335,7 +335,7 @@ sudo netplan try
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run `ip rule ; ip route show table 102` there. Only when
-both work, press Enter in the first terminal. If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+both work, press Enter in the first terminal. If it reverts, the edited file stays: put the copy back (`sudo cp /root/NAME.yaml /etc/netplan/`, with your file's name; delete a file you added), or the next
 `netplan apply` or reboot uses it. Then:
 
 ```bash
@@ -482,7 +482,7 @@ sudo netplan try --timeout 180
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
-If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+If it reverts, the edited file stays: put the copy back (`sudo cp /root/NAME.yaml /etc/netplan/`, with your file's name; delete a file you added), or the next
 `netplan apply` or reboot uses it.
 
 Proxmox: `ifreload -a` has no rollback of its own. Before you edit `/etc/network/interfaces`, keep the
@@ -569,7 +569,7 @@ network:
 | Proxmox: bridge port does not exist | `vmbr0: bridge port eno8 does not exist` after an upgrade | new name in /etc/network/interfaces, `ifreload -a` | [145727](https://forum.proxmox.com/threads/no-networking-after-upgrade-to-8-2.145727/) |
 | Ubuntu: cloud-init rewrites 50-cloud-init.yaml | static config gone after reboot | `network: {config: disabled}` in cloud.cfg.d, own file (entry 1.2) | [cloud-init docs](https://docs.cloud-init.io/en/latest/reference/network-config.html) |
 | Ubuntu: `dhcp4: true` next to `addresses:` | two IPv4s, the DHCP route wins | `dhcp4: false`; check `netplan get` and /run/netplan | [netplan(5)](https://manpages.ubuntu.com/manpages/noble/man5/netplan.5.html) |
-| Ubuntu: `netplan try` not confirmed | new IP gone after 120 s | confirm from a second session (entry 1.1) | entry 1.1 |
+| Ubuntu: `netplan try` not confirmed | new IP gone after 120 s, but still in the file: it comes back at the next apply or reboot | confirm from a second session (entry 1.1) | entry 1.1 |
 | Ubuntu: DUID, not MAC, as DHCP client id | pool address, not the reservation | `dhcp-identifier: mac` | [netplan YAML](https://netplan.readthedocs.io/en/stable/netplan-yaml/) |
 | Router ARP cache holds the old MAC | after a NIC swap, others can't reach the box | clear the entry, or `arping -U -I IFACE 192.0.2.10` | [Cisco community](https://community.cisco.com/t5/switching/arp-timeout-lt-mac-aging-timeout/td-p/2478506) (unverified) |
 | IP inside the DHCP pool, or a duplicate | works, then flaps; two MACs answer ARP | `arping -D -I IFACE -c3 192.0.2.10` first; statics outside the pool | [arping(8)](https://man7.org/linux/man-pages/man8/arping.8.html); no confirmed thread, rule it out |
@@ -2443,19 +2443,17 @@ curl: (28) Connection timed out after 5002 milliseconds
 
 **What the output tells you:** the host has a global address and a default route from router advertisements, IPv6 connections time out, IPv4 works, and the resolver returns the IPv6 address first: every sequential client waits for that timeout.
 
-**Fix:**
+**Fix:** repair IPv6 upstream (router, firewall, ISP prefix), or stop advertising a prefix that can't route.
+If this network has no working IPv6, stop accepting router advertisements on servers: copy the files
+(`sudo cp /etc/netplan/*.yaml /root/`), add `accept-ra: false` under `ens18:` in the netplan file, then:
 
 ```bash
-# Real fix: repair IPv6 upstream (router, firewall, ISP prefix), or stop advertising a prefix that can't route.
-# If this network has no working IPv6, stop accepting router advertisements on servers
-# (netplan; before you edit: sudo cp /etc/netplan/*.yaml /root/):
-#   ethernets: { ens18: { accept-ra: false } }
 sudo netplan try
 ```
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
-If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+If it reverts, the edited file stays: put the copy back (`sudo cp /root/NAME.yaml /etc/netplan/`, with your file's name; delete a file you added), or the next
 `netplan apply` or reboot uses it.
 Workarounds while the network is fixed (remove them afterwards):
 

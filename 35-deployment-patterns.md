@@ -2197,8 +2197,13 @@ sudo netplan try --timeout 120        # applies, reverts automatically unless yo
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run `ip -br addr show ens18` there. Only when both work, press
-Enter in the first terminal. If it reverts, the edited file stays: put the copy back, or the next
-`netplan apply` or reboot uses it.
+Enter in the first terminal. If it reverts, the edited file stays: put the copy back, or the next `netplan apply` or reboot uses it
+(keep the `/.`; the date is the day you made the copy; delete a file you added):
+
+```bash
+sudo cp -a /root/netplan.bak-$(date +%F)/. /etc/netplan/
+```
+
 `netplan try` prints the first lines below, `ip` the last one:
 
 ```
@@ -2282,7 +2287,7 @@ Server: Apache/2.4.58 (Ubuntu)
 
 **Verify:** `ss` shows only specific-address listeners on 80/443; `curl --resolve` against each IP returns the right server; `dig` returns the right public IP for each name.
 
-**Rollback:** restore the netplan backup and `sudo netplan try`; revert `ports.conf` and the Traefik publish; restart both.
+**Rollback:** restore the netplan backup (`sudo cp -a /root/netplan.bak-DATE/. /etc/netplan/`) and `sudo netplan try`; revert `ports.conf` and the Traefik publish; restart both.
 
 **Gotchas:**
 
