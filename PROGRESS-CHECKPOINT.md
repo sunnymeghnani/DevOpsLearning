@@ -6,9 +6,9 @@ Read this first when continuing on another machine. Everything listed below is c
 
 - **Live:** `main` on GitHub is at `5d3c79d` (pushed 22 December, about 14:08, with the owner's OK). Everything after it is local on `first-user-commands`. **The owner said: no push now.**
 - **Main copy:** the pendrive; the backup is the copy under the home folder (`.claude/checkpoint.sh`).
-- **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 757 tests OK; `index.html` 15,933,541 bytes, limit 16,050,000 bytes (raised from 15,950,000 by the owner on 22 December, to make room for the audit).
-- **Must be fixed before any push:** the typing box in the scenes shows false results for commands it does not match. Findings: `.scratch/visuals/review/SCENES.md` (1 Critical, 6 Important, 7 Minor). The fix is running.
-- **Next, in order:** fix what that review finds; then the audit of chapters 27-57, section 44: Task 0 first (the `at` rollback in 42, `dnf history`, `nc` without `-w`), then batches 1 to 11. Ledger: `.superpowers/sdd/2026-12-22-chapters-27-57-audit/progress.md`.
+- **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 772 tests OK; `index.html` 15,934,308 bytes, limit 16,050,000 bytes (raised from 15,950,000 by the owner on 22 December, to make room for the audit).
+- **Typing box fixed** in `61bbbe8` (all 14 findings of the scene review) and checked by hand with 53 commands.
+- **Next, in order:** the audit of chapters 27-57, section 44: Task 0 is running (the `at` rollback in 42, `dnf history`, `nc` without `-w`), then batches 1 to 11. Ledger: `.superpowers/sdd/2026-12-22-chapters-27-57-audit/progress.md`.
 - **Before any push:** the owner's word, then the prepublish scan, the GitHub-worm check and the ECC security review of the diff.
 - **Open for the owner:** more big figures or not.
 
