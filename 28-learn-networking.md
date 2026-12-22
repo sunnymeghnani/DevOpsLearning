@@ -2491,8 +2491,9 @@ per host, know which one owns the rules, and read the live ruleset with
 >   `sudo ufw allow OpenSSH` *before* `ufw enable`, and keep console access
 >   (IPMI/iDRAC, hypervisor console) available.
 > - For risky changes on a remote box, schedule an automatic rollback first:
->   `sudo systemd-run --on-active=5min /usr/sbin/ufw disable`. Cancel it with
->   `systemctl stop` on the transient timer when everything works.
+>   `sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable`.
+>   Check that `systemctl list-timers undo-fw.timer` lists it before you enable the firewall,
+>   and cancel it with `sudo systemctl stop undo-fw.timer` when a new login works.
 
 **Key terms**
 

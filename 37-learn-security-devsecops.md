@@ -191,7 +191,7 @@ safety habits used throughout:
 
 - **Keep a second root session open** whenever you change SSH, sudo, PAM or the firewall, and test with a *new* connection before closing the old one.
 - **Validate before reload:** `sudo sshd -t`, `sudo visudo -c`, `sudo nft -c -f FILE`, `sudo apachectl configtest`.
-- **Use a dead-man switch** for remote firewall changes: schedule an automatic rollback with `at` before you apply, cancel it once you have confirmed access (section 3).
+- **Use a dead-man switch** for remote firewall changes: schedule an automatic rollback with `systemd-run --on-active=` before you apply, cancel it once you have confirmed access (section 3).
 - **Snapshot first** on VMs, and record what you changed in the five-line note.
 
 ---
@@ -1977,30 +1977,30 @@ the next topic come from.
 rollback. If you lock yourself out, it disables itself five minutes later.
 
 ```bash
-sudo apt-get install -y at
-echo 'ufw --force disable' | sudo at now + 5 minutes        # the dead-man switch
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable   # the dead-man switch
+systemctl list-timers undo-fw.timer                        # must list the timer before you go on
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow from 192.168.56.0/24 to any port 22 proto tcp comment 'SSH from admin net'
 sudo ufw allow 80,443/tcp comment 'public web'
 sudo ufw --force enable
 # in a NEW terminal: ssh alice@192.168.56.21 true && echo still-in
-sudo atq                                                   # shows the job number, e.g. 3
-sudo atrm 3                                                # cancel the rollback only after the new login worked
+sudo systemctl stop undo-fw.timer                          # cancel the rollback only after the new login worked
 ```
 
 **Step 2 — Break it: lock yourself out on purpose.** Schedule the dead-man switch again, then
 "move" SSH to a VPN subnet that does not exist yet:
 
 ```bash
-echo 'ufw --force disable' | sudo at now + 5 minutes
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer                        # must list the timer before you go on
 sudo ufw delete allow from 192.168.56.0/24 to any port 22 proto tcp
 sudo ufw allow from 10.8.0.0/24 to any port 22 proto tcp comment 'SSH from VPN only'
 ```
 
 Your current session survives (its packets are `ESTABLISHED`), but a new `ssh` from your
 workstation now times out. That is the classic remote lockout: everything looks fine until you
-disconnect. Wait for the `at` job, and UFW switches off by itself.
+disconnect. Wait for the timer (5 to 6 minutes), and UFW switches off by itself.
 
 **Step 3 — Fix and verify.** Re-add the admin-network rule *before* removing anything, list the
 rules with numbers, and test from a new terminal before cancelling the switch:
@@ -2217,7 +2217,8 @@ for a set of sources (the Dokploy UI on 3000 is the usual case) → Step 5.
 
 ```bash
 ip route show default                                   # find the external interface name
-echo 'iptables -F DOCKER-USER' | sudo at now + 5 minutes # dead-man switch
+sudo systemd-run --on-active=5min --unit=undo-docker-user /usr/sbin/iptables -F DOCKER-USER   # dead-man switch
+systemctl list-timers undo-docker-user.timer             # must list the timer before you go on
 sudo iptables -I DOCKER-USER 1 -i eth0 -p tcp -m conntrack --ctorigdstport 3000 --ctdir ORIGINAL \
   ! -s 192.168.56.0/24 -j DROP
 sudo iptables -L DOCKER-USER -n -v --line-numbers
@@ -2225,7 +2226,13 @@ sudo iptables -L DOCKER-USER -n -v --line-numbers
 
 ```
 default via 192.168.56.1 dev eth0 proto static
-job 4 at Fri Oct  2 11:47:00 2026
+Running timer as unit: undo-docker-user.timer
+Will run service as unit: undo-docker-user.service
+NEXT                            LEFT LAST PASSED UNIT                   ACTIVATES
+Tue 2026-12-22 11:26:33 UTC 4min 59s -         - undo-docker-user.timer undo-docker-user.service
+
+1 timers listed.
+Pass --all to see loaded but inactive timers, too.
 Chain DOCKER-USER (1 references)
 num   pkts bytes target     prot opt in     out     source               destination
 1        0     0 DROP       tcp  --  eth0   *      !192.168.56.0/24      0.0.0.0/0            ctorigdstport 3000 ctdir ORIGINAL
@@ -2236,7 +2243,7 @@ admin network is dropped before Docker's own rules accept it. Traffic from the a
 traffic between containers (which does not arrive on `eth0`), is untouched.
 
 **Why this step (now):** you have proven the path and chosen the fix, so this is the first
-change, and it is made on the chain Docker promises not to touch. The `at` job protects you if
+change, and it is made on the chain Docker promises not to touch. The timer protects you if
 the rule is wrong; matching on `-i eth0` keeps container-to-container traffic out of scope. If
 the host has IPv6 enabled for Docker, repeat the rule with `ip6tables`.
 
@@ -2252,7 +2259,7 @@ switch flushes the chain in five minutes.
 nmap -Pn -p 3000 192.168.56.21
 # from the admin network:
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.56.21:3000/
-sudo atq && sudo atrm 4                                  # cancel the dead-man switch
+sudo systemctl stop undo-docker-user.timer               # cancel the dead-man switch
 ```
 
 ```
@@ -9837,7 +9844,9 @@ the forensic workstation 10.8.0.6 and log shipping to the log host 10.20.0.15:
 
 ```bash
 # WARNING: apply from the hypervisor console or from 10.8.0.6; any other SSH session is cut.
-# Safer first step: schedule a rollback with `at` (section 3), then apply.
+# Safer first step: schedule the undo, see it waiting, then apply (cancel: sudo systemctl stop undo-quarantine.timer):
+#   sudo systemd-run --on-active=5min --unit=undo-quarantine /usr/sbin/nft delete table inet quarantine
+#   systemctl list-timers undo-quarantine.timer
 sudo nft -f - <<'EOF'
 table inet quarantine {
   chain input {
@@ -9919,7 +9928,7 @@ new lands next to it.
 **Hands-on lab (sec-target, snapshot first)**
 
 **Step 1 — Build.** Run a test container with a published port on sec-target. From sec-scan,
-confirm SSH and the web port answer. Prepare a rollback with `at` (section 3).
+confirm SSH and the web port answer. Prepare a rollback with `systemd-run` (section 3).
 
 **Step 2 — Break it: contain the wrong way.** Add `sudo ufw insert 1 deny from 192.168.56.22` (at
 the top, so no earlier allow rule matches first) and test from
@@ -9937,7 +9946,7 @@ snapshot.
 |---|---|---|---|
 | UFW used for isolation | published container ports still reachable | `sudo nft list ruleset | grep -c DOCKER` | section 3 |
 | Isolation also cut logging | the host goes dark in central logs | allow the log host in the quarantine table | this topic |
-| Responder locked out | the isolation dropped your own session | hypervisor console; the `at` rollback | section 3 |
+| Responder locked out | the isolation dropped your own session | hypervisor console; the rollback timer | section 3 |
 | Quarantined pod still talks | another NetworkPolicy allows it by a remaining label | `kubectl get networkpolicy -n NS -o yaml` | section 7 |
 | Scaled to zero to "contain" | container and writable layer gone | (prevent: pause or isolate instead) | Evidence preservation |
 

@@ -119,7 +119,7 @@ sudo netplan try --timeout 120        # applies, then rolls back unless you pres
 
 <div class="env" data-env="onprem" markdown="1">
 
-**Already locked out on-prem:** use the out-of-band console (IPMI or iDRAC, the Proxmox noVNC console, the VMware remote console), fix the YAML there and run `sudo netplan apply` from the console. If the server is in a remote room with no console, the only rollback is a scheduled one you set up before the change, for example `echo 'cp /root/netplan-backup/*.yaml /etc/netplan/ && netplan apply' | sudo at now + 10 minutes`.
+**Already locked out on-prem:** use the out-of-band console (IPMI or iDRAC, the Proxmox noVNC console, the VMware remote console), fix the YAML there and run `sudo netplan apply` from the console. If the server is in a remote room with no console, the only rollback is a scheduled one you set up before the change, for example `sudo cp -a /etc/netplan /root/netplan-backup`, then `sudo systemd-run --on-active=10min --unit=undo-net /bin/sh -c 'cp /root/netplan-backup/*.yaml /etc/netplan/ && netplan apply'`. Check that `systemctl list-timers undo-net.timer` lists it before you change anything, and cancel it with `sudo systemctl stop undo-net.timer` once you can still log in. It puts back the files you changed; it does not remove a file you added.
 
 </div>
 
@@ -826,14 +826,18 @@ sudo journalctl -k --since '10 min ago' | grep 'UFW BLOCK' | tail -3
 ```bash
 sudo ufw delete 1
 sudo ufw insert 1 allow proto tcp from 198.51.100.0/24 to any port 22
-# Safe first-time enable on a remote host: allow SSH, set a rollback, enable, then cancel the rollback
+# Safe first-time enable on a remote host: allow SSH, schedule a rollback, see that it is waiting, then enable
 sudo ufw allow OpenSSH
-echo 'ufw disable' | sudo at now + 5 minutes
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer      # must list undo-fw.timer; "0 timers listed" = no rollback: stop here
 sudo ufw enable
-sudo atq            # note the job number, then remove it once you know you can still log in: sudo atrm JOB
+# Now log in from a NEW terminal. Only when that works, cancel the rollback:
+sudo systemctl stop undo-fw.timer
 ```
 
-**Why this fix works:** inserting the allow at position 1 makes it the first match, and the `at` job is a dead-man switch that turns the firewall off if your new session can't reach the server. If you are already locked out, the console route from entry 1.1 is the way back. Don't run `ufw reset` on a production host to "start over": it removes every rule, including the ones for services you forgot about.
+**On Alpine** (no systemd, and ufw is a package) schedule the rollback with `doas sh -c 'nohup sh -c "sleep 300; ufw --force disable" >/dev/null 2>&1 & echo $! > /run/undo-fw.pid'`, see it waiting with `ps -o pid,args | grep '[u]fw --force'`, and cancel it with `doas sh -c 'kill $(cat /run/undo-fw.pid)'`.
+
+**Why this fix works:** inserting the allow at position 1 makes it the first match, and the timer is a dead-man switch: if your new session can't reach the server, you cancel nothing, and the firewall turns itself off after five minutes (the timer may run up to a minute late). If you are already locked out, the console route from entry 1.1 is the way back. Don't run `ufw reset` on a production host to "start over": it removes every rule, including the ones for services you forgot about.
 
 **Prevent it:** manage UFW rules with Ansible (the community.general.ufw module) so the order is reviewed and reproducible; keep a numbered, commented list of rules per host; remember that UFW does not see Docker-published ports (entry 3.1).
 

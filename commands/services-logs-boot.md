@@ -724,7 +724,7 @@ These names are what you use next: `systemctl list-timers fw-rollback.timer` sho
 
 **Why it is effective:** it turns a risky remote change into a reversible one (a dead man's switch: arm the rollback, make the change, cancel it if you can still log in), and gives ad-hoc jobs the logging and limits of real services.
 
-**Compared with `nohup cmd &` or `sleep 300 && cmd &`:** a background job inherits your shell, can die with your SSH session, logs nowhere and has no limits. `at now + 5 minutes` also works as a dead man's switch, but needs `atd` and mails its output instead of journaling it.
+**Compared with `nohup cmd &` or `sleep 300 && cmd &`:** a background job inherits your shell, can die with your SSH session, logs nowhere and has no limits. `at now + 5 minutes` also works as a dead man's switch, but only after you install the package `at` (no fresh system has it) and start `atd`; it mails its output instead of journaling it.
 
 **Trap:** a forgotten switch fires anyway: cancel with `sudo systemctl stop fw-rollback.timer` once the change is confirmed. A failed transient unit keeps its name until `sudo systemctl reset-failed NAME`. Without `--scope` the command runs in systemd's clean environment: none of your shell's variables, PATH additions or current directory.
 
@@ -858,7 +858,7 @@ Your own jobs, one per line (fields below); a "no crontab" message (BusyBox: "ca
 | `-u www-data` | of this user; other users' crontabs need root |
 | `2>/dev/null` | hide "no crontab for www-data" when looping over all users; it hides a permission error too, so keep sudo |
 | `run-parts --test /etc/cron.daily` | which scripts would run; names with a dot (`backup.sh`) are skipped |
-| `echo 'ufw --force disable' | sudo at now + 5 minutes` | run once in 5 minutes: a dead man's switch for risky remote changes |
+| `echo 'ufw --force disable' | sudo at now + 5 minutes` | run once in 5 minutes. No fresh system has `at` (package `at`, service `atd`): check `sudo atq` before you rely on it, or use a `systemd-run` timer (its card), which needs no package |
 | `atq` · `atrm 3` | list pending at jobs · cancel job 3 |
 
 **What the output tells you:**

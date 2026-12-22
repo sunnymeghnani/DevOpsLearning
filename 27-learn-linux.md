@@ -5085,7 +5085,7 @@ locks you out, the undo runs by itself; if all is well, you cancel it.
 
 | Command | Purpose |
 |---------|---------|
-| `echo "CMD" | at now + 5 minutes` | Schedule (package `at`, service `atd`) |
+| `echo "CMD" | at now + 5 minutes` | Schedule (package `at`, service `atd`; no fresh system has it, so install it first) |
 | `atq` / `atrm N` | List / cancel |
 | `systemd-run --on-active=5min --unit=NAME CMD` | Transient timer + service |
 | `systemctl stop NAME.timer` | Cancel the transient timer |
@@ -5093,8 +5093,8 @@ locks you out, the undo runs by itself; if all is well, you cancel it.
 **See it on a real system**
 
 ```bash
-atq
 systemctl list-timers --all | grep -i rollback
+atq                                        # only where the package at is installed
 ```
 
 **Hands-on lab (test VM only)**
@@ -5105,19 +5105,20 @@ systemctl list-timers --all | grep -i rollback
 **Step 1 — Arm the safety net, then make the risky change.**
 
 ```bash
-sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw disable
-systemctl list-timers fw-rollback.timer
+sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable
+systemctl list-timers fw-rollback.timer    # must list the timer before you go on
 sudo ufw default deny incoming
 sudo ufw --force enable                    # forgot to allow SSH → existing session may survive, new ones fail
 ```
 
 **Step 2 — Break confirmed.** From a new terminal, `ssh labuser@VM_IP` times out. Do
-nothing. After 5 minutes `fw-rollback.service` runs `ufw disable` and SSH works again:
+nothing. After 5 to 6 minutes `fw-rollback.service` turns UFW off and SSH works again:
 `journalctl -u fw-rollback` shows it.
 
 **Step 3 — Do it right.** Arm the rollback again, `sudo ufw allow OpenSSH`,
 `sudo ufw --force enable`, test a new SSH session, then cancel:
-`sudo systemctl stop fw-rollback.timer`. The same pattern with `at`:
+`sudo systemctl stop fw-rollback.timer`. The same pattern with `at` (install the package
+first, and check with `sudo atq` that the job is waiting before you make the change):
 `echo 'mv /etc/netplan/01-static.yaml /root/ && cp /root/50-cloud-init.yaml /etc/netplan/ && netplan apply' | sudo at now + 5 minutes`,
 then `sudo atrm JOB` once you've confirmed access.
 
@@ -7213,7 +7214,8 @@ Oct 03 10:41:07 web01 kernel: [UFW BLOCK] IN=ens18 OUT= MAC=... SRC=198.51.100.2
 **Step 1 — Enable UFW safely** (rollback timer armed, console open):
 
 ```bash
-sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw disable
+sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable
+systemctl list-timers fw-rollback.timer    # must list the timer before you go on
 sudo ufw default deny incoming && sudo ufw default allow outgoing
 sudo ufw allow OpenSSH
 sudo ufw allow 80,443/tcp
