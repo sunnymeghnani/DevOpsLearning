@@ -3484,12 +3484,21 @@ Apache listening?" across the whole estate in one line: on web01 it is on 81 and
 **Step 1 — Build the inventory** for ctrl, target1, target2 and runner01; copy your SSH key with
 `ssh-copy-id ops@192.168.56.51`; run `ansible all -m ansible.builtin.ping` until all are green.
 
-**Step 2 — Break it.** Change target2's `ansible_host` to a wrong IP, and on target1 remove `ops`
-from sudoers. Run `ansible all -b -m ansible.builtin.ping`: one `UNREACHABLE` (network) and one
+**Step 2 — Break it.** Change target2's `ansible_host` to a wrong IP. On target1, before you take
+`ops` out of sudoers, keep a way back: in a second terminal log in to target1, open a root shell and
+check it:
+
+```bash
+sudo -i
+```
+
+In that root shell, `id -u` must print `0`; keep the shell open until Step 3 is done. Go on only
+then. In your first terminal, remove `ops` from sudoers on target1.
+Run `ansible all -b -m ansible.builtin.ping`: one `UNREACHABLE` (network) and one
 `FAILED` with `Missing sudo password` (privilege).
 
-**Step 3 — Fix it** and write down the difference: unreachable means Ansible never got in; failed
-means it got in and the task failed.
+**Step 3 — Fix it** (put `ops` back from the root shell you kept open) and write down the
+difference: unreachable means Ansible never got in; failed means it got in and the task failed.
 
 **How it breaks**
 
@@ -4030,11 +4039,19 @@ snapshots (check mode will fail at Docker-dependent tasks on a fresh host; that 
 why the verify tasks have `when: not ansible_check_mode`), then for real. Run again: `changed=0`.
 
 **Step 2 — Break it.** On target2 edit `/etc/docker/daemon.json` by hand to use `8.8.8.8` and restart
-Docker (simulating drift), and on target1 block outbound HTTPS to `download.docker.com` with UFW.
+Docker (simulating drift), and on target1 block outbound HTTPS with UFW (UFW takes addresses and
+ports, not names such as `download.docker.com`). If `sudo ufw status` says inactive, turn it on with
+SSH allowed and the rollback timer first, as in step 1 of the UFW lab in
+[Learn security](37-learn-security-devsecops.md) section 3. Then:
+
+```bash
+sudo ufw deny out 443/tcp
+```
+
 Run the playbook: target2 is corrected and restarted; target1 fails at the key download with a
 timeout.
 
-**Step 3 — Fix and convert.** Remove the UFW block (or point the repo at an internal apt mirror),
+**Step 3 — Fix and convert.** Remove the UFW block (`sudo ufw delete deny out 443/tcp`, or point the repo at an internal apt mirror),
 convert the playbook into `roles/docker`, add `ansible-lint` and `ansible-playbook --syntax-check` as
 a CI job, and commit it. You now have the first role of your infrastructure repository.
 

@@ -1108,7 +1108,7 @@ terminal** while the first session stays open. Only then set `PasswordAuthentica
 drop-in under `/etc/ssh/sshd_config.d/` whose name sorts before any file already there, such as
 cloud-init's `50-cloud-init.conf`, because sshd keeps the first value it reads), check the syntax
 with `sudo sshd -t`, confirm the effective value with `sudo sshd -T | grep -i passwordauthentication`,
-and reload the SSH service (`sudo systemctl reload ssh`, `sshd` on RHEL). Keeping the first session open is what saves you if you lock yourself out. Handbook:
+and reload the SSH service (`sudo systemctl reload ssh`, `sshd` on RHEL). Then log in again from a new terminal, and close the first session only after that works. Keeping the first session open is what saves you if you lock yourself out. Handbook:
 [09](09-ssh-remote-access.md).
 
 **Q10. What is the difference between `git revert` and `git reset`?** [L0 · Fresher]

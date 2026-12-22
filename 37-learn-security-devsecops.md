@@ -631,13 +631,21 @@ through a drop-in file, always with `visudo` so a typo cannot lock everyone out:
 ```bash
 sudo adduser --disabled-password --gecos '' deploy
 echo 'deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart apache2, /usr/bin/less /var/log/apache2/*' \
-  | sudo tee /etc/sudoers.d/deploy >/dev/null
-sudo chmod 440 /etc/sudoers.d/deploy
-sudo visudo -cf /etc/sudoers.d/deploy
+  > ~/deploy.sudoers
+sudo visudo -cf ~/deploy.sudoers
 ```
 
+The last line prints the file it checked, here as user `reader`:
+
 ```
-/etc/sudoers.d/deploy: parsed OK
+/home/reader/deploy.sudoers: parsed OK
+```
+
+The rule is written to your home folder first: a broken file in `/etc/sudoers.d/` stops `sudo`
+for everyone, `visudo` included. Only when it says `parsed OK`, install it:
+
+```bash
+sudo install -m 440 -o root -g root ~/deploy.sudoers /etc/sudoers.d/deploy
 ```
 
 **Step 2 — Break it: escape through the pager.** As `deploy`, open a log with the allowed
@@ -662,10 +670,14 @@ at all on Ubuntu: the `adm` group can read `/var/log/apache2` and most of `/var/
 `systemd-journal` group can read the whole journal.
 
 ```bash
-sudo tee /etc/sudoers.d/deploy >/dev/null <<'EOF'
-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart apache2
-EOF
-sudo visudo -cf /etc/sudoers.d/deploy
+echo 'deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart apache2' > ~/deploy.sudoers
+sudo visudo -cf ~/deploy.sudoers
+```
+
+Only when it says `parsed OK`:
+
+```bash
+sudo install -m 440 -o root -g root ~/deploy.sudoers /etc/sudoers.d/deploy
 sudo usermod -aG adm deploy
 sudo -iu deploy less /var/log/apache2/access.log    # works, as deploy, no sudo
 ```
@@ -775,14 +787,31 @@ open in a second terminal (`sudo -i`) for the whole lab.
 
 ```bash
 sudo adduser --gecos '' alice                    # set a strong password: sudo will ask for it
+```
+
+`adduser` asks for the password, so it stands alone. Then give alice sudo and your key (the
+`cp` line copies the `authorized_keys` of the account you are logged in as):
+
+```bash
 sudo usermod -aG sudo alice
 sudo install -d -m 700 -o alice -g alice /home/alice/.ssh
 sudo cp ~/.ssh/authorized_keys /home/alice/.ssh/ && sudo chown alice: /home/alice/.ssh/authorized_keys
-# test in a NEW terminal: ssh alice@192.168.56.21, then sudo -v  (asks for alice's password)
-sudo rm /etc/sudoers.d/90-cloud-init-users       # only after alice's sudo works
-sudo usermod -L -s /usr/sbin/nologin ubuntu
+```
+
+In a NEW terminal run `ssh alice@192.168.56.21`, then `sudo -v` (it asks for alice's password).
+Go on only when both work. The next block closes the old way in: if you are logged in as `ubuntu`,
+it locks your own account, so run it from alice's session. Skip a line whose file or user your VM
+does not have.
+
+```bash
+sudo rm /etc/sudoers.d/90-cloud-init-users
+sudo usermod -L -e 1 -s /usr/sbin/nologin ubuntu  # lock and expire: the expiry also stops key logins
 sudo gpasswd -d ubuntu lxd
 ```
+
+To undo it on a lab VM: `sudo usermod -U -e '' -s /bin/bash ubuntu`. It may warn that unlocking
+would leave a passwordless account and keep the password locked; key logins work again anyway,
+because the expiry is gone.
 
 **Step 2 — Break it: a sudoers typo written without visudo.**
 
@@ -903,12 +932,29 @@ per connection, X11 and TCP forwarding on. No `allowgroups` line means everyone 
 > Keep your current SSH session open for the whole lab and test every change from a **new**
 > terminal. If the new login fails, fix it from the old session. Snapshot first.
 
-**Step 1 — Build the hardened drop-in.**
+**Step 1 — Build the hardened drop-in.** First put every account that logs in over SSH into the
+group the drop-in will allow, your own included:
 
 ```bash
 sudo groupadd -f sshusers
 sudo usermod -aG sshusers alice
-sudo usermod -aG sshusers ops
+sudo usermod -aG sshusers "$USER"     # your own login; run this from your normal shell, not a root shell
+getent group sshusers
+```
+
+Your login name and alice must both be in that line, and a key login must already work for both.
+Then arm a rollback that removes the drop-in again, and see that it waits:
+
+```bash
+sudo systemd-run --on-active=5min --unit=undo-sshd /bin/sh -c 'rm -f /etc/ssh/sshd_config.d/10-hardening.conf; systemctl reload ssh || systemctl reload sshd'
+systemctl list-timers undo-sshd.timer    # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: an older one still waits, or it failed;
+`sudo systemctl stop undo-sshd.timer`, `sudo systemctl reset-failed undo-sshd`, one of the two may
+answer `not loaded`, then arm it again). Now write the drop-in and reload:
+
+```bash
 sudo tee /etc/ssh/sshd_config.d/10-hardening.conf >/dev/null <<'EOF'
 # Loaded before 50-cloud-init.conf; the first value of a keyword wins.
 PermitRootLogin no
@@ -927,8 +973,17 @@ ClientAliveInterval 300
 ClientAliveCountMax 2
 LogLevel VERBOSE
 EOF
-sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -t && sudo systemctl reload ssh     # Rocky, Fedora: sshd
 ```
+
+Log in from a NEW terminal, as yourself and as alice. Only when both work, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-sshd.timer
+```
+
+If it answers `not loaded`, the timer fired already and removed the drop-in: write it again with
+the rollback armed.
 
 `LogLevel VERBOSE` adds the fingerprint of every key *tried*, which you want during an
 investigation. `AllowTcpForwarding no` breaks port tunnels and editor remote sessions; keep it
@@ -987,7 +1042,9 @@ reload, and confirm with `sshd -T`.
 `50-redhat.conf`, and changing `Port` also needs an SELinux label
 (`sudo semanage port -a -t ssh_port_t -p tcp 2222`). On Ubuntu 24.04, a `Port` change needs
 `sudo systemctl daemon-reload && sudo systemctl restart ssh.socket` because of socket
-activation. Moving SSH off port 22 only reduces log noise; it is not a security control.
+activation. Before a `Port` change, open the new port in the firewall (`sudo ufw allow 2222/tcp`,
+or `sudo firewall-cmd --permanent --add-port=2222/tcp` and `sudo firewall-cmd --reload`), and
+close 22 only after a login on the new port works. Moving SSH off port 22 only reduces log noise; it is not a security control.
 
 **How it breaks**
 
@@ -1102,16 +1159,22 @@ alice_id_ed25519-cert.pub:
                 permit-user-rc
 ```
 
-On sec-target, trust the CA and remove alice's `authorized_keys` to prove the certificate alone
-works:
+On sec-target, trust the CA:
 
 ```bash
 sudo install -m 644 user_ca.pub /etc/ssh/user_ca.pub
 echo 'TrustedUserCAKeys /etc/ssh/user_ca.pub' | sudo tee /etc/ssh/sshd_config.d/20-user-ca.conf
 sudo sshd -t && sudo systemctl reload ssh
+```
+
+Copy `alice_id_ed25519-cert.pub` next to alice's private key on the workstation, then log in from
+there with `ssh alice@192.168.56.21 id`. On sec-target, `sudo journalctl -u ssh -n 5 --no-pager`
+must show `ED25519-CERT` in the `Accepted publickey` line (sign again if the 10 minutes ran out).
+Only then remove alice's `authorized_keys` to prove the certificate alone works, and run the same
+`ssh` line on the workstation again:
+
+```bash
 sudo mv /home/alice/.ssh/authorized_keys /home/alice/.ssh/authorized_keys.off
-# copy alice_id_ed25519-cert.pub next to alice's private key on the workstation, then:
-ssh alice@192.168.56.21 id
 ```
 
 **Step 3 — Break it: let the certificate expire.** Wait 11 minutes and log in again. The client
@@ -1124,9 +1187,13 @@ Oct 02 10:52:03 sec-target sshd[4388]: error: Certificate invalid: expired
 **Step 4 — Fix it the way production does.** Sign a new certificate. In production this is a
 short command or a small service (`step ssh`, Vault's SSH secrets engine, Teleport and similar
 tools do it after SSO) that issues 8-hour certificates each morning. Offboarding then needs no
-change on any server. For an emergency revocation, add the key to a KRL
-(`sudo ssh-keygen -k -f /etc/ssh/revoked_keys alice_id_ed25519.pub`; add `-u` to update an existing
-KRL) and point `RevokedKeys` at it.
+change on any server. At the end of the lab, give alice her keys back:
+`sudo mv /home/alice/.ssh/authorized_keys.off /home/alice/.ssh/authorized_keys`. For an emergency
+revocation, add the key to a KRL
+(`sudo ssh-keygen -k -f /etc/ssh/revoked_keys alice_id_ed25519.pub`; without `-u` it replaces an
+existing list, so add `-u` to update one), check that the file exists
+(`ls -l /etc/ssh/revoked_keys`), and only then point `RevokedKeys` at it: if sshd cannot read that
+file, it refuses public keys for every user.
 
 Also verify **host** keys properly once: read the fingerprint on the console
 (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) and compare it with what the client shows
@@ -1207,7 +1274,8 @@ it (`sudo fail2ban-client get sshd journalmatch`).
 
 **Hands-on lab (test VM only)**
 
-**Step 1 — Build a jail with a safe ignore list.**
+**Step 1 — Build a jail with a safe ignore list.** Put the address you connect from in `ignoreip`
+(the first word of `echo $SSH_CLIENT` shows it; the lab uses 192.168.56.1), or the jail can ban you:
 
 ```bash
 sudo tee /etc/fail2ban/jail.d/sshd.local >/dev/null <<'EOF'
@@ -2000,6 +2068,9 @@ works, cancel the rollback:
 sudo systemctl stop undo-fw.timer
 ```
 
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again.
+
 **Step 2 — Break it: lock yourself out on purpose.** Schedule the dead-man switch again, then
 "move" SSH to a VPN subnet that does not exist yet:
 
@@ -2008,7 +2079,8 @@ sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
 systemctl list-timers undo-fw.timer                        # must list it with almost 5min under LEFT
 ```
 
-Only when it is listed:
+Only when it is listed with almost 5 minutes left (`already loaded`: `sudo systemctl stop undo-fw.timer`,
+then arm it again):
 
 ```bash
 sudo ufw delete allow from 192.168.56.0/24 to any port 22 proto tcp
@@ -2026,7 +2098,8 @@ sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
 systemctl list-timers undo-fw.timer                        # must list it with almost 5min under LEFT
 ```
 
-Re-add the admin-network rule *before* removing anything, and list the rules with numbers:
+Go on only if it is listed with almost 5 minutes left (`already loaded`: stop the old timer and arm
+again). Re-add the admin-network rule *before* removing anything, and list the rules with numbers:
 
 ```bash
 sudo ufw allow from 192.168.56.0/24 to any port 22 proto tcp comment 'SSH from admin net'
@@ -2039,6 +2112,9 @@ Log in from a NEW terminal. Only when that works, cancel the switch:
 ```bash
 sudo systemctl stop undo-fw.timer
 ```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again.
 
 `ufw insert 1 RULE` puts a rule at the top when order matters; `ufw delete NUMBER` removes one.
 
@@ -2246,7 +2322,8 @@ for a set of sources (the Dokploy UI on 3000 is the usual case) → Step 5.
 
 ```bash
 ip route show default                                   # find the external interface name
-sudo systemd-run --on-active=5min --unit=undo-docker-user /usr/sbin/iptables -F DOCKER-USER   # dead-man switch
+sudo systemd-run --on-active=5min --unit=undo-docker-user /usr/sbin/iptables -D DOCKER-USER -i eth0 -p tcp \
+  -m conntrack --ctorigdstport 3000 --ctdir ORIGINAL ! -s 192.168.56.0/24 -j DROP   # dead-man switch: deletes only this rule
 systemctl list-timers undo-docker-user.timer             # must list it with almost 5min under LEFT
 ```
 
@@ -2261,8 +2338,10 @@ Tue 2026-12-22 11:26:33 UTC 4min 59s -         - undo-docker-user.timer undo-doc
 Pass --all to see loaded but inactive timers, too.
 ```
 
-The timer waits, so the change has a way back. (`already loaded` instead: an older timer is still
-waiting. `sudo systemctl stop undo-docker-user.timer`, then arm it again.) Now add the rule:
+The timer waits, so the change has a way back. (`already loaded` instead: an older one still waits,
+or it failed. `sudo systemctl stop undo-docker-user.timer`, `sudo systemctl reset-failed undo-docker-user`
+(one of the two may answer `not loaded`, that is fine), then arm it again.) The switch deletes only
+the rule you add next, never the whole chain: other tools may keep their rules there. Now add the rule:
 
 ```bash
 sudo iptables -I DOCKER-USER 1 -i eth0 -p tcp -m conntrack --ctorigdstport 3000 --ctdir ORIGINAL \
@@ -2286,7 +2365,7 @@ the rule is wrong; matching on `-i eth0` keeps container-to-container traffic ou
 the host has IPv6 enabled for Docker, repeat the rule with `ip6tables`.
 
 **Next step:** → Step 6 to verify from both sides; if the verification fails, the dead-man
-switch flushes the chain in five minutes.
+switch deletes the rule in five minutes.
 
 **Step 6 — Verify from both sides and make it persistent**
 
@@ -2627,13 +2706,19 @@ ping -c 2 10.8.0.1                                # from the workstation
 
 ```bash
 sudo ufw allow in on wg0 to any port 22 proto tcp comment 'SSH via VPN'
+```
+
+From the workstation, test the tunnel BEFORE you remove the old rule:
+`ssh alice@10.8.0.1 true && echo 'ssh over VPN works'`. Only when that prints the line, arm the
+switch:
+
+```bash
 sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
 systemctl list-timers undo-fw.timer                       # must list it with almost 5min under LEFT
 ```
 
-From the workstation, test the tunnel BEFORE you remove the old rule:
-`ssh alice@10.8.0.1 true && echo 'ssh over VPN works'`. Only when that prints the line and the timer
-is listed, remove the old rule:
+Go on only if the timer is listed with almost 5 minutes left (`already loaded`: stop the old timer
+and arm again). Then remove the old rule:
 
 ```bash
 sudo ufw delete allow from 192.168.56.0/24 to any port 22 proto tcp
@@ -2645,12 +2730,28 @@ Log in through the tunnel once more, from a NEW terminal. Only when that works, 
 sudo systemctl stop undo-fw.timer
 ```
 
-**Step 3 — Break it: a wrong AllowedIPs on the server.** Change the server's peer to
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again.
+
+**Step 3 — Break it: a wrong AllowedIPs on the server.** SSH now reaches the server only through
+the tunnel, so this break also cuts your own session. Keep a copy of the good file and arm a switch
+that puts it back:
+
+```bash
+sudo cp -p /etc/wireguard/wg0.conf /root/wg0.conf.good
+sudo systemd-run --on-active=5min --unit=undo-net /bin/sh -c 'cp -p /root/wg0.conf.good /etc/wireguard/wg0.conf && systemctl restart wg-quick@wg0'
+systemctl list-timers undo-net.timer                      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-net.timer`,
+`sudo systemctl reset-failed undo-net`, then arm it again). Then change the server's peer to
 `AllowedIPs = 10.8.0.20/32` and restart `wg-quick@wg0`. The handshake still succeeds (keys are
 fine), but pings and SSH time out: the server drops packets whose source, 10.8.0.2, is not in that
 peer's `AllowedIPs`. `sudo wg show` shows "latest handshake" recent but "received" not growing.
 
-**Step 4 — Fix and add a bastion pattern.** Restore `10.8.0.2/32`. For more servers, do not
+**Step 4 — Fix and add a bastion pattern.** Wait for the switch: 5 to 6 minutes later the good
+file is back and `ssh alice@10.8.0.1` works again (a server you can still reach another way: restore
+`10.8.0.2/32` yourself and cancel with `sudo systemctl stop undo-net.timer`). For more servers, do not
 run a VPN endpoint on each one: terminate WireGuard on one hardened host and jump from it, with an
 SSH client config such as this:
 
@@ -4958,13 +5059,16 @@ trivy image --exit-code 0 --severity HIGH,CRITICAL --format json --output trivy-
 ```
 
 **Step 2 — Break it the way CI breaks.** Block the scan host's outbound access to the DB registry
-(on the lab, a temporary UFW `deny out 443` on sec-scan with your SSH session already open) and scan:
+(on the lab, a temporary `sudo ufw deny out 443/tcp` on sec-scan; it works only while UFW is on, and
+if `sudo ufw status` says inactive, first do step 1 of the UFW topic in section 3 on sec-scan:
+rollback timer, SSH rule, login test) and scan:
 
 ```
 FATAL	Fatal error	init error: DB error: failed to download vulnerability DB: ...
 ```
 
-→ The pipeline is now red for a reason unrelated to the code. Remove the UFW rule. The fixes: cache
+→ The pipeline is now red for a reason unrelated to the code. Remove the UFW rule
+(`sudo ufw delete deny out 443/tcp`). The fixes: cache
 the DB between jobs (`--cache-dir .trivycache/` plus a GitLab `cache:` entry), scan once with the
 download and then with `--skip-db-update` for further images in the same job, and on networks
 without internet access pull the DB through a Harbor proxy-cache project with `--db-repository`.
@@ -5188,11 +5292,27 @@ The finding is Grafana on NodePort 31300: an admin UI reachable on every node's 
 
 **Hands-on lab (homelab only)**
 
-**Step 1 — Firewall the control plane.** With the dead-man switch from section 3 armed, allow
+**Step 1 — Firewall the control plane.** Arm the dead-man switch from section 3 on the
+control-plane node and see that it waits:
+
+```bash
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed. Then add the rules, SSH first: SSH (22) from your admin network,
 6443 from your admin network and the nodes, 2379–2380 only from control-plane nodes, 10250 from
 the control plane, and the Calico ports between nodes (see the port table in
-[Learn Kubernetes](31-learn-kubernetes.md) section 3). Then change the Grafana service to
-`ClusterIP` and publish it through the Traefik ingress with authentication instead.
+[Learn Kubernetes](31-learn-kubernetes.md) section 3). Enable UFW (`sudo ufw enable`, answer `y`),
+log in from a NEW terminal and check `kubectl get nodes` from your workstation. Only when both work,
+cancel the switch:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+Then change the Grafana service to `ClusterIP` and publish it through the Traefik ingress with
+authentication instead.
 
 **Step 2 — Break it.** On w1, deny 10250 from cp1, inserted above any allow rule
 (`sudo ufw insert 1 deny from 192.168.56.10 to any port 10250 proto tcp`). Then, from your workstation:
@@ -9259,7 +9379,9 @@ feature, depending on your version) so monitoring, the office NAT and the VPN ar
 
 **Step 1 — Build.** Install CrowdSec and the iptables firewall bouncer from CrowdSec's repository on
 sec-target, run `sudo cscli collections install crowdsecurity/traefik`, add the acquisition file,
-enable Traefik's access log, and reload CrowdSec (`sudo systemctl reload crowdsec`). Leave the
+enable Traefik's access log, and reload CrowdSec (`sudo systemctl reload crowdsec`). Before the
+bouncer starts, add your own address (the first word of `echo $SSH_CLIENT`), your VPN and your
+monitoring ranges to the allowlist: a ban on `INPUT` also stops your SSH from that address. Leave the
 bouncer on `INPUT` only for now.
 
 **Step 2 — Break it, both ways.** (a) From sec-scan, probe paths on your own lab site until a
@@ -9271,8 +9393,8 @@ it is the ingress mesh address, so every visitor is now banned.
 
 **Step 3 — Fix it.** Add `DOCKER-USER` to `iptables_chains` and restart the bouncer; for (b),
 publish Traefik's ports in host mode. Repeat the probe: the decision now names sec-scan's real
-address and blocks the published port too. Unban with `sudo cscli decisions delete --ip ADDRESS`,
-and add your VPN and monitoring ranges to the allowlist.
+address and blocks the published port too. Unban with `sudo cscli decisions delete --ip ADDRESS`
+(from the console, if the ban hit your own address).
 
 **How it breaks**
 
@@ -9795,7 +9917,15 @@ Underestimating the scope is the most common reason an incident comes back a wee
 # first, one minute of volatile state to the evidence share (full collection follows in Step 5)
 ps -fu deploy | sudo tee /mnt/evidence/SEC-2026-007/web01-ps-deploy.txt >/dev/null
 sudo ss -tnp | sudo tee /mnt/evidence/SEC-2026-007/web01-ss.txt >/dev/null
-# then lock AND expire the account (expiry is what stops key logins), and end its sessions
+whoami         # must print your own account, not deploy
+```
+
+Go on only if `whoami` does not print `deploy`: the next block ends every session of `deploy`, and
+yours too if you are logged in as `deploy`. If `deploy` is the only admin login on the host, get the
+hypervisor console first and work from there.
+
+```bash
+# lock AND expire the account (expiry is what stops key logins), and end its sessions
 sudo usermod -L -e 1 deploy
 sudo loginctl terminate-user deploy
 ```
@@ -9908,7 +10038,10 @@ systemctl list-timers undo-quarantine.timer    # must list it with almost 5min u
 Go on only if the timer is listed. `already loaded` means an older one still waits, or it failed because
 the table was gone already: `sudo systemctl stop undo-quarantine.timer`,
 `sudo systemctl reset-failed undo-quarantine` (one of the two may answer `not loaded`, that is fine),
-then arm it again. Then apply the quarantine:
+then arm it again. If the forensic workstation reaches this host through a WireGuard tunnel that
+ends **on this host** (section 3), the table must also let the tunnel's own UDP packets through, or it
+cuts you off: the two `51820` lines below do that. If the tunnel does not end on this host, delete
+those two lines. Then apply the quarantine:
 
 ```bash
 sudo nft -f - <<'EOF'
@@ -9918,6 +10051,7 @@ table inet quarantine {
     iif lo accept
     ip saddr 10.8.0.6 accept
     ip saddr 10.20.0.15 tcp sport 6514 ct state established accept
+    udp dport 51820 accept     # the WireGuard tunnel to 10.8.0.6, if it ends on this host
   }
   chain forward {
     type filter hook forward priority -10; policy drop;
@@ -9927,6 +10061,7 @@ table inet quarantine {
     oif lo accept
     ip daddr 10.8.0.6 accept
     ip daddr 10.20.0.15 tcp dport 6514 accept
+    udp sport 51820 accept     # the same tunnel
   }
 }
 EOF
@@ -9942,11 +10077,7 @@ table inet quarantine {
 
 → The host keeps running, with memory, processes and disk intact, but it can reach only the
 forensic workstation and the log host, and forwarded container traffic is dropped. Keeping the log
-stream open means you still see what happens on the host while it is isolated. If the forensic
-workstation reaches this host through a WireGuard tunnel that ends **on this host** (section 3),
-the table also drops the tunnel's own UDP packets and cuts you off: add
-`udp dport 51820 accept` to the input chain and `udp sport 51820 accept` to the output chain (or
-allow the workstation's public endpoint address) before you apply it.
+stream open means you still see what happens on the host while it is isolated.
 
 Cancel the undo only when you can still log in from 10.8.0.6; if you do not, the quarantine ends by
 itself after five minutes:
