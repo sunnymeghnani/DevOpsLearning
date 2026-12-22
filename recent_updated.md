@@ -1085,7 +1085,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 ## 42. First-user commands: plain form first, in the modules and the Command Decoder (16–19 December 2026)
 
 - **Why:** the owner's ping vs mtr chat (17 December). A beginner should meet `mtr 8.8.8.8` first, not `mtr -rwbzc 100 8.8.8.8`; flags come after, each explained in one plain line. The owner asked for every command to be checked this way.
-- **Branch:** `first-user-commands`, local only, not pushed, not merged.
+- **Branch:** `first-user-commands`; pushed and merged into `main` on 22 December (up to `5d3c79d`).
 - **Modules (plan `docs/superpowers/plans/2026-12-16-first-user-commands.md`, Tasks 1–9):**
   - `sudo` on every root-only command and on `journalctl` for system units, never inside sample output.
   - mtr: plain `mtr HOST` watched live first (read Loss% on the last row; loss at a middle hop that does not continue is usually ICMP rate limiting), then the ticket form `mtr -rwbc 100 HOST` with one line per flag (owner's choice, same as chapter 02).
@@ -1110,4 +1110,17 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
 ## 43. Command visuals (started 22 December 2026)
 
 - **Design:** `docs/superpowers/specs/2026-12-22-command-visuals-design.md`. The owner chose: coloured command pieces on every card, moving scenes on about 30 cards with a box to type the command, explained sample output for `df`, `free` and similar, and big figures made with the anatomy skill on a separate offline page.
-- **Now:** the first big figure (a Linux server) is being built in `.scratch/anatomy/linux-server/`, for the owner to judge before anything goes into the handbook.
+- **Built (commits `3a20be1..970617c`, local only until the owner says push):**
+  - **Coloured pieces** on all 460 cards: the "Read the command" line is split into linked pieces, each with its kind in words (program, action, option, value, target). Where the kind is not certain the piece shows only its meaning.
+  - **Scenes:** "Show it move" on 16 cards (mtr, traceroute, ping, ss, nc, tcpdump, dig, resolvectl, ufw, nft, openssl, curl, ssh, kubectl rollout, kill, systemctl), with a typing box marked as a simulation. Source in `scenes/`; rebuild with `python3 scenes/build.py`.
+  - **Explained output** on 7 cards (df, free, vmstat, iostat, journalctl, systemctl status, kubectl describe): the telling line marked, one sentence under it (`explained_output.py`).
+  - **Linux server figure:** `figures/linux-server.html`, a separate offline page linked from the Command Decoder. More figures: the owner decides.
+- **Reviews:** a fact review of the scenes (21 findings, all fixed; sources in `research/2026-12-22-command-scenes-sources.md`) and a review of the pieces (3 Important, 3 Minor, all fixed). A review of the merged scenes is running.
+- **Gate:** 757 tests OK (6 skipped), no warnings; `index.html` 15,933,541 bytes (16,459 bytes of room); prepublish scan 0 personal, 0 external.
+- **Not tested:** browsers other than Chrome, a real screen reader.
+
+## 44. Audit of chapters 27-57 (planned 22 December 2026)
+
+- **Design and plan:** `docs/superpowers/specs/2026-12-22-chapters-27-57-audit-design.md`, `docs/superpowers/plans/2026-12-22-chapters-27-57-audit.md`.
+- **Reading done, nothing changed yet:** proposals for chapters 27, 28, 29, 32, 35, 41, 42, 43 and 49 in `.superpowers/sdd/2026-12-22-chapters-27-57-audit/` (git-ignored; it is in the backup). Only 41 and 42 were read nearly in full; the agent that applies a batch reads the rest.
+- **First to fix:** chapter 42 sets its firewall rollback with `at`, which is on no fresh system (`availability.tsv`), so a reader can be locked out.

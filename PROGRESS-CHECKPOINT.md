@@ -2,13 +2,15 @@
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 22 December: read this first
+## Update, 22 December, 15:20: read this first
 
-- **The main copy is the one on the owner's pendrive** (`Devops/troubleshooting`); the copy under the home folder is its backup. After each checkpoint run `.claude/checkpoint.sh` from the pendrive. One heavy job at a time. Paths in the older notes below are out of date.
-- **Branch `first-user-commands` is finished and reviewed, local only.** GitHub has it, and `main`, at `a804bca`; everything after that waits for the owner's word to push. Before the push: the prepublish scan, the GitHub-worm check and an ECC security review of the diff. Record: `recent_updated.md` §42.
-- **In progress:** command visuals (`recent_updated.md` §43 and its design). First the Linux server figure, for the owner to judge.
-- **After that:** the chapters 27–57 command audit.
-- The page size limit stays at 15,950,000 bytes (owner, 22 December); about 66 KB of room.
+- **Live:** `main` on GitHub is at `5d3c79d` (pushed 22 December, about 14:08, with the owner's OK). Everything after it is local on `first-user-commands`. **The owner said: no push now.**
+- **Main copy:** the pendrive; the backup is the copy under the home folder (`.claude/checkpoint.sh`).
+- **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 757 tests OK; `index.html` 15,933,541 bytes, **only 16,459 bytes of room** under the limit of 15,950,000. The audit needs some of it.
+- **Running:** an independent review of the merged scenes; findings go to `.scratch/visuals/review/SCENES.md`.
+- **Next, in order:** fix what that review finds; then the audit of chapters 27-57, section 44: Task 0 first (the `at` rollback in 42, `dnf history`, `nc` without `-w`), then batches 1 to 11. Ledger: `.superpowers/sdd/2026-12-22-chapters-27-57-audit/progress.md`.
+- **Before any push:** the owner's word, then the prepublish scan, the GitHub-worm check and the ECC security review of the diff.
+- **Open for the owner:** more big figures or not; the page size limit if the audit needs more room.
 
 ## Update, 19 December
 
