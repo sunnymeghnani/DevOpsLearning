@@ -66,4 +66,4 @@ Each batch: read every hit, fix, run what a VM can run, gate, a separate review,
 
 ## Size
 
-The page may grow only within the 15,950,000-byte limit, and the command visuals use part of the same room. Each batch states its bytes; a batch that does not fit stops and goes to the owner.
+The page may grow only within the 16,050,000-byte limit, and the command visuals use part of the same room. Each batch states its bytes; a batch that does not fit stops and goes to the owner.

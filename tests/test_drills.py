@@ -567,7 +567,7 @@ class BuiltPages(unittest.TestCase):
                 self.assertIsNone(re.search(rf"(?i)(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", sec), name)
 
     def test_page_size(self):
-        self.assertLess(len(self.pages.get("index.html", "").encode("utf-8")), 15_950_000)
+        self.assertLess(len(self.pages.get("index.html", "").encode("utf-8")), 16_050_000)
 
     def test_read_time_counts_only_visible_text(self):
         # the hero estimate must not count the embedded drill JSON and debrief templates (was "≈ 63 min read"

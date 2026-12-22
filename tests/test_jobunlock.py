@@ -19,7 +19,7 @@ import build_site  # noqa: E402
 from page_slim import minify_css  # noqa: E402
 
 PAGES = ("index.html", "artifact.html")
-SIZE_LIMIT = 15_950_000
+SIZE_LIMIT = 16_050_000
 MILESTONES = {"milestone-fresher": "L0", "milestone-junior": "L1", "milestone-mid": "L2",
               "cka-exam": "L3", "milestone-senior": "L3", "milestone-lead": "L4"}
 TOOL = "https://github.com/ai-job-search-dev/ai-job-search"

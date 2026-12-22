@@ -6,18 +6,18 @@ Read this first when continuing on another machine. Everything listed below is c
 
 - **Live:** `main` on GitHub is at `5d3c79d` (pushed 22 December, about 14:08, with the owner's OK). Everything after it is local on `first-user-commands`. **The owner said: no push now.**
 - **Main copy:** the pendrive; the backup is the copy under the home folder (`.claude/checkpoint.sh`).
-- **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 757 tests OK; `index.html` 15,933,541 bytes, **only 16,459 bytes of room** under the limit of 15,950,000. The audit needs some of it.
+- **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 757 tests OK; `index.html` 15,933,541 bytes, limit 16,050,000 bytes (raised from 15,950,000 by the owner on 22 December, to make room for the audit).
 - **Must be fixed before any push:** the typing box in the scenes shows false results for commands it does not match. Findings: `.scratch/visuals/review/SCENES.md` (1 Critical, 6 Important, 7 Minor). The fix is running.
 - **Next, in order:** fix what that review finds; then the audit of chapters 27-57, section 44: Task 0 first (the `at` rollback in 42, `dnf history`, `nc` without `-w`), then batches 1 to 11. Ledger: `.superpowers/sdd/2026-12-22-chapters-27-57-audit/progress.md`.
 - **Before any push:** the owner's word, then the prepublish scan, the GitHub-worm check and the ECC security review of the diff.
-- **Open for the owner:** more big figures or not; the page size limit if the audit needs more room.
+- **Open for the owner:** more big figures or not.
 
 ## Update, 19 December
 
 - **The repo lives at `/home/sunny/external/programming/troubleshooting`** (the `/home/sunny/Projects/...` path named below no longer exists). A copy is kept on the USB stick at `Devops/troubleshooting`; keep both identical, and run heavy jobs one at a time when working on the stick.
 - **Branch `first-user-commands` (local, not pushed, not merged):** the owner's plain-command-first rule. Modules: Tasks 1–9 done and reviewed. Command Decoder: all 18 tasks done and reviewed, 308 cards now open with a **Start with:** line. Full record: `recent_updated.md` §42.
 - **Next:** Task 10 of the modules plan (VM checks of Rulings 16 and 20 plus the deferred minors in `.superpowers/sdd/2026-12-16-first-user-commands/progress.md`); a whole-branch review; the owner's OK to merge into `main` and later to push. Also open: the chapters 27–57 command audit (Ruling 22 items), the `decoder-full-commands` branch's final review, the Anatomy DNS figure pilot.
-- **Owner question still open:** may the page size limit (15,950,000 bytes) be raised as a last resort? Not needed so far: about 96 KB of room.
+- **Page size limit:** answered on 22 December: raised to 16,050,000 bytes.
 
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
@@ -416,7 +416,7 @@ Each step says why you run it now, what you look for, and where to go next ("if 
   - never force-push;
   - scan staged files before every push.
 - Rooms and drills come from community-reported incidents only.
-- `index.html` must stay at or under 15,950,000 bytes.
+- `index.html` must stay at or under 16,050,000 bytes.
 
 ## Build and test
 

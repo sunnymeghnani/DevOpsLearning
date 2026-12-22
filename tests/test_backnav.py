@@ -19,7 +19,7 @@ import backnav_site  # noqa: E402
 import build_site  # noqa: E402
 
 PAGES = ("index.html", "artifact.html")
-SIZE_LIMIT = 15_950_000
+SIZE_LIMIT = 16_050_000
 BUDGET = 6_500          # bytes of pill CSS + script in the page ("about 6 KB")
 
 

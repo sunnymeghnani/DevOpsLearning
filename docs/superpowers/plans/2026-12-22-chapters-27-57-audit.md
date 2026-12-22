@@ -17,7 +17,7 @@
 - Handbook commands run only in lab containers or the offline VMs.
 - Every changed fact has a VM run or an official page, saved with link and date in `research/2026-12-22-chapters-27-57-sources.md`.
 - Heading ids do not change. Sample output changes only with a new run.
-- `index.html` stays under 15,950,000 bytes; each task reports its bytes.
+- `index.html` stays under 16,050,000 bytes; each task reports its bytes.
 - Local commits only.
 
 ## Review Focus

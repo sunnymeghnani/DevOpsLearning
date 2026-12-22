@@ -11,7 +11,7 @@ Standing rules. Every design, plan and change is checked against this page. Only
 ## The product
 
 4. **One offline file.** `index.html` works from a USB drive with no network: no downloaded fonts, images, scripts or data. Effects that need WebGL are optional extras, never the only way to see something.
-5. **Size.** `index.html` stays under 15,950,000 bytes. Each project states its own byte budget and tests it.
+5. **Size.** `index.html` stays under 16,050,000 bytes. Each project states its own byte budget and tests it.
 6. **Links keep working.** Heading ids, `#mNN` anchors and saved URLs are not broken by a change. Old ids are mapped, not dropped.
 7. **Accessibility floor.** Text contrast at least 4.5:1 in both themes; everything works by keyboard with a visible focus ring; all motion is off under `prefers-reduced-motion`; colour never carries meaning alone.
 8. **No personal data.** No personal names, home paths, host names, emails or tokens in any committed file. Run `research/prepublish_scan.py` before publishing.

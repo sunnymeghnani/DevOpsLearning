@@ -5,7 +5,7 @@ An offline, single-page handbook: `build_site.py` turns the numbered modules, `c
 ## Gate
 
 - Build and test: `docker build --progress=plain --target handbook-build .` — done when it prints no warnings and the test run ends `OK`.
-- Export the page: `docker build --target export --output type=local,dest=. .` — `index.html` stays under 15,950,000 bytes.
+- Export the page: `docker build --target export --output type=local,dest=. .` — `index.html` stays under 16,050,000 bytes.
 - Progress lives in `PROGRESS-CHECKPOINT.md`, `recent_updated.md` and the SDD ledgers under `.superpowers/sdd/`.
 
 ## Owner's rules

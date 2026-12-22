@@ -20,7 +20,7 @@ from drills_site import load_drills  # noqa: E402
 from labs_site import load_rooms  # noqa: E402
 
 PAGES = ("index.html", "artifact.html")
-SIZE_LIMIT = 15_950_000          # index.html budget (raised 9 Nov 2026; the artifact page limit is 16 MB)
+SIZE_LIMIT = 16_050_000          # index.html budget (raised 9 Nov and 22 Dec 2026; the artifact page limit is 16 MiB)
 SITE_FIELDS = {"name", "url", "cost", "signup", "runs", "checked_on", "deep"}
 PANEL_TITLE = "Prove it: you've got it when you can do this on a broken system"
 

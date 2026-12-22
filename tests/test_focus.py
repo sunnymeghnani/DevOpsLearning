@@ -21,7 +21,7 @@ import backnav_site  # noqa: E402
 import focus_site  # noqa: E402
 
 PAGES = ("index.html", "artifact.html")
-SIZE_LIMIT = 15_950_000
+SIZE_LIMIT = 16_050_000
 BUDGET = 22_000          # bytes of focus CSS + script in the page
 
 

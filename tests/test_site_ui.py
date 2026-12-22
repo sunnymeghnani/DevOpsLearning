@@ -673,7 +673,7 @@ class BuiltPage(unittest.TestCase):
                 self.assertFalse(any("data-nolabel" in a for a in hits), (name, needle))
 
     def test_page_hard_cap(self):                                  # I5: the standing cap (15,680,000 was the refresh's own)
-        self.assertLessEqual(len(self.html.encode("utf-8")), 15_950_000)
+        self.assertLessEqual(len(self.html.encode("utf-8")), 16_050_000)
 
     def test_reading_progress_skips_hidden_modules(self):
         from site_ui import UI_SCRIPT
