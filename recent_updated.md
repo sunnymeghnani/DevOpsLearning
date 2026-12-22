@@ -1115,7 +1115,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - **Scenes:** "Show it move" on 16 cards (mtr, traceroute, ping, ss, nc, tcpdump, dig, resolvectl, ufw, nft, openssl, curl, ssh, kubectl rollout, kill, systemctl), with a typing box marked as a simulation. Source in `scenes/`; rebuild with `python3 scenes/build.py`.
   - **Explained output** on 7 cards (df, free, vmstat, iostat, journalctl, systemctl status, kubectl describe): the telling line marked, one sentence under it (`explained_output.py`).
   - **Linux server figure:** `figures/linux-server.html`, a separate offline page linked from the Command Decoder. More figures: the owner decides.
-- **Reviews:** a fact review of the scenes (21 findings, all fixed; sources in `research/2026-12-22-command-scenes-sources.md`) and a review of the pieces (3 Important, 3 Minor, all fixed). A review of the merged scenes is running.
+- **Reviews:** a fact review of the scenes (21 findings, all fixed; sources in `research/2026-12-22-command-scenes-sources.md`) and a review of the pieces (3 Important, 3 Minor, all fixed). A review of the merged scenes (22 December, 15:35) found 1 Critical fault: the typing box plays a scene for commands it does not match (`kubectl delete` ends in "successfully rolled out"). Also 6 Important and 7 Minor. **Being fixed; do not push before that.**
 - **Gate:** 757 tests OK (6 skipped), no warnings; `index.html` 15,933,541 bytes (16,459 bytes of room); prepublish scan 0 personal, 0 external.
 - **Not tested:** browsers other than Chrome, a real screen reader.
 

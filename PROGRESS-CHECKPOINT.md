@@ -7,7 +7,7 @@ Read this first when continuing on another machine. Everything listed below is c
 - **Live:** `main` on GitHub is at `5d3c79d` (pushed 22 December, about 14:08, with the owner's OK). Everything after it is local on `first-user-commands`. **The owner said: no push now.**
 - **Main copy:** the pendrive; the backup is the copy under the home folder (`.claude/checkpoint.sh`).
 - **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 757 tests OK; `index.html` 15,933,541 bytes, **only 16,459 bytes of room** under the limit of 15,950,000. The audit needs some of it.
-- **Running:** an independent review of the merged scenes; findings go to `.scratch/visuals/review/SCENES.md`.
+- **Must be fixed before any push:** the typing box in the scenes shows false results for commands it does not match. Findings: `.scratch/visuals/review/SCENES.md` (1 Critical, 6 Important, 7 Minor). The fix is running.
 - **Next, in order:** fix what that review finds; then the audit of chapters 27-57, section 44: Task 0 first (the `at` rollback in 42, `dnf history`, `nc` without `-w`), then batches 1 to 11. Ledger: `.superpowers/sdd/2026-12-22-chapters-27-57-audit/progress.md`.
 - **Before any push:** the owner's word, then the prepublish scan, the GitHub-worm check and the ECC security review of the diff.
 - **Open for the owner:** more big figures or not; the page size limit if the audit needs more room.
