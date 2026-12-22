@@ -2166,7 +2166,13 @@ If two servers both truly need **ports 80 and 443** (for example, a vendor appli
 
 #### Step 1 — Add the address with netplan
 
-**Goal:** a second address on the same interface, applied with an automatic safety net.
+**Goal:** a second address on the same interface, applied with an automatic safety net. Copy the files first:
+
+```bash
+sudo cp -a /etc/netplan /root/netplan.bak-$(date +%F)
+```
+
+Then edit:
 
 ```yaml
 # /etc/netplan/50-cloud-init.yaml (your file name may differ: ls /etc/netplan/)
@@ -2185,14 +2191,15 @@ network:
 ```
 
 ```bash
-sudo cp -a /etc/netplan /root/netplan.bak-$(date +%F)
 sudo netplan generate                 # syntax check only
 sudo netplan try --timeout 120        # applies, reverts automatically unless you confirm
 ```
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run `ip -br addr show ens18` there. Only when both work, press
-Enter in the first terminal. `netplan try` prints the first lines below, `ip` the last one:
+Enter in the first terminal. If it reverts, the edited file stays: put the copy back, or the next
+`netplan apply` or reboot uses it.
+`netplan try` prints the first lines below, `ip` the last one:
 
 ```
 Do you want to keep these settings?

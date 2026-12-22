@@ -782,7 +782,7 @@ $ bridge link
 
 A netplan VLAN definition looks like this (on a test VM, apply with
 `sudo netplan try`, which rolls back automatically after 120 s unless you
-confirm):
+confirm; the edited file stays, so copy it before you edit):
 
 ```yaml
 network:
@@ -1223,8 +1223,9 @@ sudo netplan try             # apply with automatic rollback after 120 s unless 
 ```
 
 > Over SSH, always use `netplan try`, never `netplan apply`. A wrong gateway
-> or address cuts your own session. With `try`, the old config comes back
-> automatically if you can't confirm.
+> or address cuts your own session. With `try`, the old settings come
+> back if you can't confirm, but the edited file stays: copy it before you edit
+> (`sudo cp /etc/netplan/*.yaml /root/`) and put it back before a reboot.
 
 **Hands-on lab (test VM only)**: a broken return path.
 
@@ -3368,8 +3369,8 @@ sudo resolvectl log-level info
 
 > Don't edit `/etc/resolv.conf` by hand on Ubuntu. Replacing the symlink with
 > a static file (`resolv.conf mode: foreign`) bypasses resolved, the per-link
-> servers and VPN split DNS. Configure DNS in netplan (`nameservers:`) and
-> apply with `sudo netplan try`.
+> servers and VPN split DNS. Configure DNS in netplan (`nameservers:`; copy
+> the file first) and apply with `sudo netplan try`.
 
 **How it breaks**
 

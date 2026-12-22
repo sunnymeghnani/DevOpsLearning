@@ -469,7 +469,8 @@ sudo netplan try
 
 `netplan try` waits for Enter, so it ends its block. Log in from a NEW terminal and run
 `resolvectl dns` there. Only when the login works and both servers are listed, press Enter in the
-first terminal.
+first terminal. If it reverts, the edited file stays: put the copy back, or the next
+`netplan apply` or reboot uses it.
 
 On VMs built from a cloud image, cloud-init may rewrite `50-cloud-init.yaml` at boot unless its
 network configuration is disabled (look in `/etc/cloud/cloud.cfg.d/`); reboot once to confirm

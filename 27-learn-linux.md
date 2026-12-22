@@ -4194,7 +4194,7 @@ network:
 |---------|---------|
 | `netplan get` | Show the merged configuration |
 | `netplan generate` | Render backend files (syntax check) |
-| `netplan try` | Apply, and **automatically roll back after 120 s** unless you press Enter |
+| `netplan try` | Apply, and **automatically roll back after 120 s** unless you press Enter; the edited file stays |
 | `netplan apply` | Apply for good |
 | `networkctl status IFACE` | networkd's view: state, addresses, gateway, DNS |
 | `/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg` | `network: {config: disabled}` stops cloud-init rewriting netplan |
@@ -4236,7 +4236,8 @@ it, move the old file aside (`sudo mv /etc/netplan/50-cloud-init.yaml /root/`), 
 **Step 2 — Break it twice.** (a) Indent a line with a **tab** and run
 `sudo netplan generate` — netplan rejects the YAML and names the file, line and column.
 (b) Set a wrong gateway (`via: 192.0.2.254`) and run `sudo netplan try` — you lose
-outside connectivity, do nothing, and after 120 s netplan rolls back by itself.
+outside connectivity, do nothing, and after 120 s netplan rolls back by itself. The wrong file
+stays: fix it (Step 3) before you reboot.
 
 **Step 3 — Fix** the YAML and apply. Restore the original file at the end if you prefer
 DHCP.

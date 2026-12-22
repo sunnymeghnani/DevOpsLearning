@@ -223,7 +223,7 @@ ten-line check for the moment before the command (rung 5 and above):
 | Nginx | `nginx -t` | `nginx -s reload` | previous file, reload | bad config on reload keeps the old one; on restart it stays down |
 | Apache | `apachectl configtest` | `apachectl graceful` | previous file, graceful | a clean syntax check does not promise a clean restart |
 | Traefik | none for the file provider | the file is watched: **saving is deploying** | previous file | edit a copy; test a spare hostname with `curl --resolve` |
-| Netplan | `netplan try` | confirm within 120 s | reverts by itself | check the revert happened; console first |
+| Netplan | `netplan try` | confirm within 120 s | reverts by itself; then put the old file back | check the revert happened; console first |
 | Compose | `docker compose config` | one stack at a time | previous file and tag | per-container settings need a recreate |
 | Swarm | read the update flags | `--update-parallelism 1 --update-order start-first --update-failure-action rollback` | `docker service rollback SERVICE` | previous spec only |
 | Docker daemon | which keys reload | `systemctl reload docker` | previous `daemon.json` | `dns` needs a restart; on a Swarm node dockerd refuses live-restore |

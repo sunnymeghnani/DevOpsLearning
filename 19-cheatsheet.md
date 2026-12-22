@@ -176,7 +176,7 @@ ping -c 3 -M do -s 1472 203.0.113.10           # fails = path MTU below 1500
 2. `nginx -t`, `sshd -t`, `visudo -c`, `findmnt --verify`, `logrotate -d` —
    **syntax-check before applying**, especially for anything that can lock you out.
 3. Changing sshd/firewall remotely? Keep a second session open until verified
-   (`netplan try` auto-rollbacks; for the rest schedule the undo first:
+   (`netplan try` rolls the live network back, not the file; for the rest schedule the undo first:
    `sudo systemd-run --on-active=5min --unit=undo CMD`, see it waiting with `systemctl list-timers undo.timer`,
    make the change, and only after a new login works cancel it: `sudo systemctl stop undo.timer`).
 4. `rsync -n`, `logrotate -d`, `fsck -n` — dry-run flags exist, use them.

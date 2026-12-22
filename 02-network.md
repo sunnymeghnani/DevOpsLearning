@@ -310,7 +310,7 @@ nmcli device status             # which devices NM manages, their state
 nmcli connection show           # profiles
 nmcli device show eth0          # IP/DNS/routes NM applied
 sudo netplan get                # Ubuntu netplan config
-sudo netplan try                # apply with auto-rollback in 120s (safe for remote!)
+sudo netplan try                # auto-rollback in 120s (safe for remote!); the edited YAML stays: keep a copy
 cat /etc/network/interfaces     # Debian legacy
 ```
 

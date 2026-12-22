@@ -2538,7 +2538,7 @@ Server slow, resources fine?
 **Fix & verify:**
 
 ```bash
-# Dead resolver on Ubuntu (netplan): edit nameservers in /etc/netplan/*.yaml, then
+# Dead resolver on Ubuntu (netplan): sudo cp /etc/netplan/*.yaml /root/, edit nameservers in the file, then
 sudo netplan try            # applies and rolls back automatically unless you confirm within 120 s
 # glibc hosts with a static resolv.conf: fail over faster (RHEL: set via NetworkManager, not by hand)
 #   options timeout:1 attempts:2 rotate
@@ -2556,8 +2556,8 @@ time getent ahosts api.example.com
 cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max
 ```
 
-**Rollback:** `netplan try` reverts by itself if you do not confirm; otherwise
-restore the backup of the YAML file and run `sudo netplan apply`. Conntrack:
+**Rollback:** `netplan try` reverts by itself if you do not confirm, but the edited file stays: in
+both cases restore the backup of the YAML file and run `sudo netplan apply`. Conntrack:
 `sudo sysctl -w net.netfilter.nf_conntrack_max=262144` and delete
 `/etc/sysctl.d/90-conntrack.conf` (and `/etc/modules-load.d/conntrack.conf` if you added it). Remove the `/etc/hosts` line if it was wrong.
 
@@ -3616,7 +3616,7 @@ systemctl status systemd-networkd-wait-online.service --no-pager
 
 **Rollback:** `sudo cp /root/50-cloud-init.yaml.bak /etc/netplan/50-cloud-init.yaml && sudo netplan apply`.
 `netplan try` already reverts automatically if the change cuts your
-connection and you cannot confirm.
+connection and you cannot confirm, but the edited file stays: run the line above then too.
 
 > ⚠️ Do not reboot a production server just to test boot time. Make the fix,
 > verify it with `netplan try` and `findmnt --verify` (for fstab), and measure

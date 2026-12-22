@@ -824,7 +824,7 @@ Address:   192.0.2.53:53
 
 **`resolvectl` not installed?** On any system: `getent hosts harbor.example.com` (like resolvectl query; Rocky and Alpine have no systemd-resolved: their DNS servers are in /etc/resolv.conf)
 
-**Fix:**
+**Fix:** copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`), then:
 
 ```yaml
 # /etc/netplan/50-cloud-init.yaml (excerpt): internal resolvers first, internal search domain
@@ -844,7 +844,9 @@ sudo netplan try                 # do NOT press Enter yet: it reverts by itself 
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run
-`resolvectl query harbor.example.com`. Only when both work, press Enter in the first terminal. Then:
+`resolvectl query harbor.example.com`. Only when both work, press Enter in the first terminal.
+If it reverts, the edited file stays: put the copy back, or the next
+`netplan apply` or reboot uses it. Then:
 
 ```bash
 sudo resolvectl flush-caches

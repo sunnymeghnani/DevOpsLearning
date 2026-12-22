@@ -986,7 +986,7 @@ Oct 04 07:12:44 web1 systemd-networkd-wait-online[611]: Timeout occurred while w
 
 **`networkctl` not installed?** On any system: `ip addr` (the kernel's view of every link, its state and addresses; no gateway, DNS or networkd setup state)
 
-**Fix:**
+**Fix:** copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`), then:
 
 ```yaml
 # /etc/netplan/50-cloud-init.yaml (or your netplan file): mark the spare NIC optional
@@ -1006,6 +1006,8 @@ sudo netplan try          # applies with automatic rollback if you lose access
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
+If it reverts, the edited file stays: put the copy back, or the next
+`netplan apply` or reboot uses it.
 Alternative: wait only for the interface that matters:
 
 ```bash

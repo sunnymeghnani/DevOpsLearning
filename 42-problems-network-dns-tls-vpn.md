@@ -92,7 +92,7 @@ ens18            UP             10.0.1.10/24 fe80::be24:11ff:fe5e:7a01/64
 
 **What the output tells you:** the NIC is ens18, the file has an indentation error at line 9 (the route list is not nested under `routes:`), and the file is world-readable, which is where the permissions warning comes from. Nothing was applied yet because generate failed.
 
-**Fix:**
+**Fix:** copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`), then:
 
 ```yaml
 # /etc/netplan/01-static.yaml  (chmod 600, spaces only, no tabs)
@@ -117,6 +117,9 @@ sudo netplan try --timeout 120        # applies, then rolls back unless you pres
 # In a second SSH session to the NEW address, confirm it works, then press ENTER in the first one
 ```
 
+If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+`netplan apply` or reboot uses it.
+
 <div class="env" data-env="onprem" markdown="1">
 
 **Already locked out on-prem:** use the out-of-band console (IPMI or iDRAC, the Proxmox noVNC console, the VMware remote console), fix the YAML there and run `sudo netplan apply` from the console. If the server is in a remote room with no console, the only rollback is a scheduled one you set up before the change. Run this before you touch any file (it replaces an older backup):
@@ -127,7 +130,7 @@ sudo systemd-run --on-active=10min --unit=undo-net /bin/sh -c 'cd /root/netplan-
 systemctl list-timers undo-net.timer     # must list it with almost 10min under LEFT
 ```
 
-If `systemd-run` said `already loaded`, an older one still waits, or it failed: `sudo systemctl stop undo-net.timer`, `sudo systemctl reset-failed undo-net` (one of the two may answer `not loaded`, that is fine), then run the block again. Now make the change. Only when you can log in from a NEW terminal, cancel the rollback:
+If `systemd-run` said `already loaded`, an older one still waits, or it failed: `sudo systemctl stop undo-net.timer`, `sudo systemctl reset-failed undo-net` (one of the two may answer `not loaded`, that is fine), then run the block again. Now make the change. A long edit uses up the 10 minutes: before you apply, run the `list-timers` line again. Under 3 minutes left, or not listed? `sudo systemctl stop undo-net.timer`, then the `systemd-run` line again (not the first line: it would save the edited files), and check that your edit is still there. Only when you can log in from a NEW terminal, cancel the rollback:
 
 ```bash
 sudo systemctl stop undo-net.timer
@@ -179,7 +182,7 @@ default via 10.0.1.1 dev ens18 proto dhcp src 10.0.1.10 metric 100
 
 **What the output tells you:** both NICs got a default route from DHCP with the same metric (netplan's DHCP default is 100), so whichever lease arrived first wins, which is why it works after one reboot and fails after the next. This time the backup NIC won, and `ip route get` shows the remote office is now reached through the backup network's router, which has no route back or drops the flow. The cloud-init header says edits to that file are temporary.
 
-**Fix:**
+**Fix:** copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`), then:
 
 ```yaml
 # Keep DHCP on the second NIC but refuse its default route and DNS
@@ -202,7 +205,8 @@ sudo netplan try
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run `ip route | grep -c '^default'` there (expect `1`).
-Only when both work, press Enter in the first terminal.
+Only when both work, press Enter in the first terminal. If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+`netplan apply` or reboot uses it.
 
 <div class="env" data-env="cloud" markdown="1">
 
@@ -304,7 +308,7 @@ net.ipv4.conf.ens19.rp_filter = 2
 
 **What the output tells you:** the request comes in on ens19, the reply goes out on ens18 through 10.0.1.1, and the client retransmits the SYN because the reply never arrives. There is no policy rule that sends traffic sourced from 10.0.2.10 back through 10.0.2.1.
 
-**Fix:**
+**Fix:** copy the files before you edit (`sudo cp /etc/netplan/*.yaml /root/`), then:
 
 ```yaml
 # Source-based routing: anything sourced from the second address uses its own table
@@ -331,7 +335,8 @@ sudo netplan try
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal and run `ip rule ; ip route show table 102` there. Only when
-both work, press Enter in the first terminal. Then:
+both work, press Enter in the first terminal. If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+`netplan apply` or reboot uses it. Then:
 
 ```bash
 # Loose reverse-path filtering for multi-homed hosts, if packets are dropped on the way in
@@ -469,7 +474,7 @@ Nov 10 07:02:11 pve1 ifreload[905]: error: vmbr0: bridge port enp3s0 does not ex
 
 **Step 4 — Apply through the owner, reboot, re-check.** **Goal:** a change that survives a reboot.
 
-Ubuntu (reverts unless confirmed, entry 1.1):
+Ubuntu (reverts unless confirmed, entry 1.1; copy the files before you edit: `sudo cp /etc/netplan/*.yaml /root/`):
 
 ```bash
 sudo netplan try --timeout 180
@@ -477,6 +482,8 @@ sudo netplan try --timeout 180
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
+If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+`netplan apply` or reboot uses it.
 
 Proxmox: `ifreload -a` has no rollback of its own. Before you edit `/etc/network/interfaces`, keep the
 console open, keep a copy and arm one (as root on Proxmox; elsewhere put sudo before each line):
@@ -2440,13 +2447,16 @@ curl: (28) Connection timed out after 5002 milliseconds
 
 ```bash
 # Real fix: repair IPv6 upstream (router, firewall, ISP prefix), or stop advertising a prefix that can't route.
-# If this network has no working IPv6, stop accepting router advertisements on servers (netplan):
+# If this network has no working IPv6, stop accepting router advertisements on servers
+# (netplan; before you edit: sudo cp /etc/netplan/*.yaml /root/):
 #   ethernets: { ens18: { accept-ra: false } }
 sudo netplan try
 ```
 
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
+If it reverts, the edited file stays: put the copy back (delete a file you added), or the next
+`netplan apply` or reboot uses it.
 Workarounds while the network is fixed (remove them afterwards):
 
 ```bash

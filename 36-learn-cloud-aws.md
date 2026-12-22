@@ -818,14 +818,17 @@ turn UFW on.
 the AWS equivalent next to each box, using the table. Keep the drawing; sections 3–8 build it.
 
 **Step 2 — Break it.** On a lab instance (section 4), first make sure the EC2 serial console works
-(section 4): it is your way back if the network change cuts SSH. Add a static DNS server by editing
+(section 4): it is your way back if the network change cuts SSH. Copy the file (`sudo cp
+/etc/netplan/50-cloud-init.yaml /root/`), add a static DNS server in
 `/etc/netplan/50-cloud-init.yaml`, then run `sudo netplan try` alone: it applies the change and
 puts the old one back after 120 seconds unless you press Enter. Log in from a NEW terminal; only
-when that works, press Enter in the first one. Then reboot and check whether your change survived.
+when that works, press Enter in the first one. If it reverts, the edited file stays: put the copy back, or the next
+`netplan apply` or reboot uses it.
+Then reboot and check whether your change survived.
 
 **Step 3 — Fix it.** Put the change in its own file, for example
 `/etc/netplan/60-dns.yaml` with `nameservers: addresses: [10.20.0.2]` under `ens5`, keep
-permissions at 600, and apply it with `sudo netplan try` and a login test in the same way. If you truly need to own networking, disable cloud-init's network rendering
+permissions at 600, and apply it with `sudo netplan try` and a login test in the same way (if it reverts, delete the new file). If you truly need to own networking, disable cloud-init's network rendering
 with a file in `/etc/cloud/cloud.cfg.d/` containing `network: {config: disabled}`, knowing that you
 now own every future NIC change.
 

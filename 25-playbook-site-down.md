@@ -1450,7 +1450,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.com/
 
 **Rollback**
 
-`netplan try` reverts on its own if you lose access. To undo afterwards:
+`netplan try` reverts on its own if you lose access, but the edited file stays. In both cases:
 `sudo cp /root/50-cloud-init.yaml.bak /etc/netplan/50-cloud-init.yaml && sudo netplan apply`.
 
 **Prevent it next time**
