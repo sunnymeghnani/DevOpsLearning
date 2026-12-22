@@ -2188,8 +2188,11 @@ network:
 sudo cp -a /etc/netplan /root/netplan.bak-$(date +%F)
 sudo netplan generate                 # syntax check only
 sudo netplan try --timeout 120        # applies, reverts automatically unless you confirm
-ip -br addr show ens18
 ```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal and run `ip -br addr show ens18` there. Only when both work, press
+Enter in the first terminal. `netplan try` prints the first lines below, `ip` the last one:
 
 ```
 Do you want to keep these settings?

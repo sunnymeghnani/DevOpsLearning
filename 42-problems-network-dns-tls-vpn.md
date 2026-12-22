@@ -198,8 +198,11 @@ network:
 
 ```bash
 sudo netplan try
-ip route | grep -c '^default'          # expect 1
 ```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal and run `ip route | grep -c '^default'` there (expect `1`).
+Only when both work, press Enter in the first terminal.
 
 <div class="env" data-env="cloud" markdown="1">
 
@@ -324,7 +327,13 @@ network:
 
 ```bash
 sudo netplan try
-ip rule ; ip route show table 102
+```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal and run `ip rule ; ip route show table 102` there. Only when
+both work, press Enter in the first terminal. Then:
+
+```bash
 # Loose reverse-path filtering for multi-homed hosts, if packets are dropped on the way in
 echo 'net.ipv4.conf.all.rp_filter = 2' | sudo tee /etc/sysctl.d/60-rp-filter.conf
 sudo sysctl --system
@@ -460,11 +469,45 @@ Nov 10 07:02:11 pve1 ifreload[905]: error: vmbr0: bridge port enp3s0 does not ex
 
 **Step 4 — Apply through the owner, reboot, re-check.** **Goal:** a change that survives a reboot.
 
+Ubuntu (reverts unless confirmed, entry 1.1):
+
 ```bash
-sudo netplan try --timeout 180     # Ubuntu: reverts unless confirmed (entry 1.1)
-sudo ifreload -a                   # Proxmox: no rollback, keep the console open
-# TrueNAS: console menu 1) Configure network interfaces, then 2) Configure network settings
-ip -br -4 addr ; ip route ; ping -c3 192.0.2.1    # after the change, and again after a reboot
+sudo netplan try --timeout 180
+```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
+
+Proxmox: `ifreload -a` has no rollback of its own, so keep the console open, keep a copy and arm one
+(as root on Proxmox; elsewhere put sudo before each line):
+
+```bash
+cp /etc/network/interfaces /root/interfaces.before
+systemd-run --on-active=5min --unit=undo-net /bin/sh -c 'cp /root/interfaces.before /etc/network/interfaces && ifreload -a'
+systemctl list-timers undo-net.timer       # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: `systemctl stop undo-net.timer`,
+`systemctl reset-failed undo-net`, then arm it again). Then apply:
+
+```bash
+ifreload -a
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+systemctl stop undo-net.timer
+```
+
+If it answers `not loaded`, the timer fired already and put the old file back: make the change again
+with the rollback armed.
+
+TrueNAS: console menu 1) Configure network interfaces, then 2) Configure network settings.
+On every system, after the change and again after a reboot:
+
+```bash
+ip -br -4 addr ; ip route ; ping -c3 192.0.2.1
 ```
 
 **What it means:** address and `default via` survive the reboot, so the config lives where its owner reads it. **Why this step:** a runtime `ip addr add`, or a hand-edited file on an appliance, lasts until the next boot. **Next step:** works → record NIC names and MACs, export a config backup; fails → the table. ESXi's console path is the DCUI: F2, Configure Management Network (adapters, IPv4, DNS), then Test Management Network.
@@ -2392,7 +2435,13 @@ curl: (28) Connection timed out after 5002 milliseconds
 # If this network has no working IPv6, stop accepting router advertisements on servers (netplan):
 #   ethernets: { ens18: { accept-ra: false } }
 sudo netplan try
-# Workarounds while the network is fixed (remove them afterwards):
+```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
+Workarounds while the network is fixed (remove them afterwards):
+
+```bash
 echo 'Acquire::ForceIPv4 "true";' | sudo tee /etc/apt/apt.conf.d/99force-ipv4
 echo 'precedence ::ffff:0:0/96  100' | sudo tee -a /etc/gai.conf      # prefer IPv4 for getaddrinfo callers
 ```
@@ -2437,11 +2486,25 @@ Connection to 2001:db8:10::10 5432 port [tcp/postgresql] succeeded!
 
 **Fix:**
 
+UFW: manage both families. Do this over IPv4: the reload puts IPv6 behind the default deny
+before any rule has an IPv6 twin.
+
 ```bash
-# UFW: manage both families, then reload so every rule gets its IPv6 twin
 sudo sed -i 's/^IPV6=no/IPV6=yes/' /etc/default/ufw
-sudo ufw disable && sudo ufw enable
+sudo ufw reload
+```
+
+Rules added while `IPV6=no` get no IPv6 twin from the reload: add each allow rule again
+(`sudo ufw show added` lists them). For SSH, `sudo ufw allow 22/tcp` answers `Skipping adding
+existing rule` and `Rule added (v6)`. Then check:
+
+```bash
 sudo ufw status | grep '(v6)' | head -3
+```
+
+The rest of the fix:
+
+```bash
 # nftables: write host rules in "table inet" (one ruleset for IPv4 and IPv6), see entry 3.3
 # Services: bind explicitly where possible (PostgreSQL: listen_addresses = '10.0.1.10')
 # WireGuard full tunnel: AllowedIPs = 0.0.0.0/0, ::/0

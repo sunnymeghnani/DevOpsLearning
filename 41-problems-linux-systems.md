@@ -1002,7 +1002,13 @@ network:
 
 ```bash
 sudo netplan try          # applies with automatic rollback if you lose access
-# Alternative: wait only for the interface that matters
+```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
+Alternative: wait only for the interface that matters:
+
+```bash
 sudo systemctl edit systemd-networkd-wait-online.service
 #   [Service]
 #   ExecStart=

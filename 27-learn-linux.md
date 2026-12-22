@@ -4683,22 +4683,57 @@ Goal: a sudo user with **key-only** SSH. Keep the hypervisor console open.
 **Step 1 — Build.**
 
 ```bash
-sudo adduser ops                          # set a password (needed for sudo, not for SSH)
-sudo usermod -aG sudo ops
+sudo adduser ops                          # asks for a password (needed for sudo, not for SSH)
+```
+
+`adduser` asks questions, so it ends its block. Then:
+
+```bash
+sudo usermod -aG sudo ops                 # Rocky, Fedora: wheel
 sudo groupadd -f sshusers && sudo usermod -aG sshusers ops
 sudo usermod -aG sshusers "$USER"         # don't lock yourself out
 # from your laptop:  ssh-copy-id -i ~/.ssh/id_ed25519.pub ops@VM_IP
 ```
 
-**Step 2 — Harden with the safe procedure.**
+**Step 2 — Harden with the safe procedure.** First arm a rollback that removes the drop-in again,
+and see that it waits:
 
 ```bash
-sudoedit /etc/ssh/sshd_config.d/00-hardening.conf     # paste the block above
-sudo sshd -t && sudo systemctl reload ssh
-# NEW terminal on the laptop, old one stays open:
-ssh ops@VM_IP 'sudo -v && echo KEY+SUDO OK'
-ssh -o PubkeyAuthentication=no ops@VM_IP              # must fail: Permission denied (publickey)
+sudo systemd-run --on-active=5min --unit=undo-sshd /bin/sh -c 'rm -f /etc/ssh/sshd_config.d/00-hardening.conf; systemctl reload ssh || systemctl reload sshd'
+systemctl list-timers undo-sshd.timer    # must list it with almost 5min under LEFT
 ```
+
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-sshd.timer`,
+`sudo systemctl reset-failed undo-sshd`, then arm it again). On Alpine there is no systemd-run:
+keep the console open while you change sshd. Write the drop-in (the editor opens; paste the block
+above and save):
+
+```bash
+sudoedit /etc/ssh/sshd_config.d/00-hardening.conf
+```
+
+Check it and reload:
+
+```bash
+sudo sshd -t && sudo systemctl reload ssh     # Rocky, Fedora: sshd
+```
+
+In a NEW terminal on the laptop (the old one stays open), log in as ops and use sudo (it asks
+for ops's password):
+
+```bash
+ssh -t ops@VM_IP 'sudo -v && echo KEY+SUDO OK'
+```
+
+`ssh -o PubkeyAuthentication=no ops@VM_IP` must fail with `Permission denied (publickey)`. Only
+when both checks pass, cancel the rollback in the old session:
+
+```bash
+sudo systemctl stop undo-sshd.timer
+```
+
+If it answers `not loaded`, the timer fired already and removed the drop-in: write it again with
+the rollback armed.
 
 **Step 3 — Break and fix.** Remove yourself from `sshusers`
 (`sudo gpasswd -d "$USER" sshusers`), open a new SSH session → refused; the journal says
