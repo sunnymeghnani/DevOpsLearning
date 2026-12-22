@@ -4039,8 +4039,7 @@ snapshots (check mode will fail at Docker-dependent tasks on a fresh host; that 
 why the verify tasks have `when: not ansible_check_mode`), then for real. Run again: `changed=0`.
 
 **Step 2 — Break it.** On target2 edit `/etc/docker/daemon.json` by hand to use `8.8.8.8` and restart
-Docker (simulating drift), and on target1 block outbound HTTPS with UFW (UFW takes addresses and
-ports, not names such as `download.docker.com`). If `sudo ufw status` says inactive, turn it on with
+Docker (simulating drift), and on target1 block outbound HTTPS with UFW. If `sudo ufw status` says inactive, turn it on with
 SSH allowed and the rollback timer first, as in step 1 of the UFW lab in
 [Learn security](37-learn-security-devsecops.md) section 3. Then:
 

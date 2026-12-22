@@ -1082,7 +1082,7 @@ PGDMP
 ```bash
 # Roles first (from the source server), then an empty target database owned by the app role
 (umask 077; pg_dumpall -h OLD_HOST -U postgres --globals-only > globals.sql)      # holds password hashes
-grep -vE '^(CREATE|ALTER) ROLE postgres[ ;]' globals.sql > globals-target.sql    # keep the target's own postgres password
+(umask 077; grep -vE '^(CREATE|ALTER) ROLE postgres[ ;]' globals.sql > globals-target.sql)    # keep the target's own postgres password
 psql -h 10.0.1.10 -U postgres -f globals-target.sql
 createdb -h 10.0.1.10 -U postgres -O shop shop
 # Custom format: pg_restore, in parallel, stopping at the first error

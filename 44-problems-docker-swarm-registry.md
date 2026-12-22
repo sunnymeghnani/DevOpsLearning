@@ -945,6 +945,8 @@ inside it. Only when both work, cancel the switch:
 sudo systemctl stop undo-docker-user.timer
 ```
 
+If it answers `not loaded`, the timer fired already and deleted the DROP line: `sudo iptables -L DOCKER-USER -n --line-numbers`, then add it again with the switch armed.
+
 Persist the rules in `/etc/ufw/after.rules`
 (a `*filter` block with `:DOCKER-USER`) or your Ansible role. If a firewall flush removed Docker's
 chains, let Docker recreate them:

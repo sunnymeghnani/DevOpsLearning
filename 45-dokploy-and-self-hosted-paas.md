@@ -2109,19 +2109,23 @@ allowusers ops
 
 **Fix:**
 
-First see which file holds the line, keep a copy, and arm a rollback that puts the copy back
-(keep this SSH session open):
+First see which file holds the line:
 
 ```bash
 sudo grep -rn '^AllowUsers' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/
+```
+
+If the line is in a file under `sshd_config.d/`, use that file in the next two blocks. Keep a copy,
+and arm a rollback that puts the copy back (keep this SSH session open):
+
+```bash
 sudo cp -a /etc/ssh/sshd_config /root/sshd_config.before
 sudo systemd-run --on-active=5min --unit=undo-sshd /bin/sh -c 'cp -a /root/sshd_config.before /etc/ssh/sshd_config && (systemctl reload ssh || systemctl reload sshd)'
 systemctl list-timers undo-sshd.timer      # must list it with almost 5min under LEFT
 ```
 
 Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-sshd.timer`,
-`sudo systemctl reset-failed undo-sshd`, then arm it again). If the line is in a file under
-`sshd_config.d/`, use that file in the copy, the rollback and the next block. Add the panel's root
+`sudo systemctl reset-failed undo-sshd`, then arm it again). On Alpine there is no systemd-run: keep a console open while you change sshd. Add the panel's root
 login to the list (root by key only, and only from the panel host); every name already there stays:
 
 ```bash
@@ -2135,6 +2139,8 @@ Log in from a NEW terminal as yourself. Only when that works, cancel the rollbac
 ```bash
 sudo systemctl stop undo-sshd.timer
 ```
+
+If it answers `not loaded`, the timer fired already and put the old file back: `sudo sshd -T | grep -i '^allowusers'`, then add the name again with the rollback armed.
 
 Then give the panel's key to root and lift the ban:
 

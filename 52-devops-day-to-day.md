@@ -842,8 +842,8 @@ network:
 sudo netplan try                 # do NOT press Enter yet: it reverts by itself after 120 s
 ```
 
-`netplan try` waits for Enter, so it ends its block: a line pasted after it can count as that Enter
-and keep the change before you tested it. Log in from a NEW terminal and run
+`netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
+after you press Enter. Log in from a NEW terminal and run
 `resolvectl query harbor.example.com`. Only when both work, press Enter in the first terminal. Then:
 
 ```bash

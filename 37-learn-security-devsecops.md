@@ -952,7 +952,7 @@ systemctl list-timers undo-sshd.timer    # must list it with almost 5min under L
 
 Go on only if the timer is listed (`already loaded`: an older one still waits, or it failed;
 `sudo systemctl stop undo-sshd.timer`, `sudo systemctl reset-failed undo-sshd`, one of the two may
-answer `not loaded`, then arm it again). Now write the drop-in and reload:
+answer `not loaded`, then arm it again). On Alpine there is no systemd-run: keep a console open while you change sshd. Now write the drop-in and reload:
 
 ```bash
 sudo tee /etc/ssh/sshd_config.d/10-hardening.conf >/dev/null <<'EOF'
@@ -2362,7 +2362,7 @@ traffic between containers (which does not arrive on `eth0`), is untouched.
 **Why this step (now):** you have proven the path and chosen the fix, so this is the first
 change, and it is made on the chain Docker promises not to touch. The timer protects you if
 the rule is wrong; matching on `-i eth0` keeps container-to-container traffic out of scope. If
-the host has IPv6 enabled for Docker, repeat the rule with `ip6tables`.
+the host has IPv6 enabled for Docker, the same port needs an ip6tables rule with an IPv6 admin range (not shown here, and not covered by the switch).
 
 **Next step:** → Step 6 to verify from both sides; if the verification fails, the dead-man
 switch deletes the rule in five minutes.
@@ -2390,6 +2390,8 @@ PORT     STATE    SERVICE
 ```bash
 sudo systemctl stop undo-docker-user.timer
 ```
+
+If it answers `not loaded`, the timer fired already and deleted the rule: `sudo iptables -L DOCKER-USER -n --line-numbers`, then add it again with the switch armed.
 
 Now persist the rule; Docker never flushes DOCKER-USER, but rules added by hand are lost at
 reboot. A small oneshot unit that runs after Docker is the simplest durable form:
@@ -2750,7 +2752,7 @@ fine), but pings and SSH time out: the server drops packets whose source, 10.8.0
 peer's `AllowedIPs`. `sudo wg show` shows "latest handshake" recent but "received" not growing.
 
 **Step 4 — Fix and add a bastion pattern.** Wait for the switch: 5 to 6 minutes later the good
-file is back and `ssh alice@10.8.0.1` works again (a server you can still reach another way: restore
+file is back and wg-quick@wg0 restarted with it; test `ssh alice@10.8.0.1` (a server you can still reach another way: restore
 `10.8.0.2/32` yourself and cancel with `sudo systemctl stop undo-net.timer`). For more servers, do not
 run a VPN endpoint on each one: terminate WireGuard on one hardened host and jump from it, with an
 SSH client config such as this:
@@ -5300,7 +5302,7 @@ sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
 systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
 ```
 
-Go on only if the timer is listed. Then add the rules, SSH first: SSH (22) from your admin network,
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-fw.timer`, then arm it again). Then add the rules, SSH first: SSH (22) from your admin network,
 6443 from your admin network and the nodes, 2379–2380 only from control-plane nodes, 10250 from
 the control plane, and the Calico ports between nodes (see the port table in
 [Learn Kubernetes](31-learn-kubernetes.md) section 3). Enable UFW (`sudo ufw enable`, answer `y`),
@@ -5310,6 +5312,8 @@ cancel the switch:
 ```bash
 sudo systemctl stop undo-fw.timer
 ```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then enable it again.
 
 Then change the Grafana service to `ClusterIP` and publish it through the Traefik ingress with
 authentication instead.

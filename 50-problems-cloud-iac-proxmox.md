@@ -1958,7 +1958,8 @@ iface vmbr0.10 inet static
 ```
 
 Before you change `/etc/network/interfaces` over SSH, keep a copy and arm a rollback that puts it
-back, and see that it waits:
+back, and see that it waits. On Proxmox you are root; on another Debian host with ifupdown2, put sudo
+before each line.
 
 ```bash
 cp /etc/network/interfaces /root/interfaces.before
@@ -1978,6 +1979,8 @@ Log in from a NEW terminal to the host's address. Only when that works, cancel t
 ```bash
 systemctl stop undo-net.timer
 ```
+
+If it answers `not loaded`, the timer fired already and put the old file back (`diff /root/interfaces.before /etc/network/interfaces` prints nothing): make the change again with the rollback armed.
 
 Then put the VM on VLAN 20:
 

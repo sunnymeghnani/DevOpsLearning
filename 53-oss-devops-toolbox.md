@@ -1649,6 +1649,8 @@ Log in through the VPN again from a NEW terminal. Only when that works, cancel t
 sudo systemctl stop undo-fw.timer
 ```
 
+If it answers `not loaded`, the timer fired already and SSH is open to Anywhere again: `sudo ufw status numbered`, then delete the rule again with the rollback armed.
+
 Admin web UIs that Traefik serves (the Dokploy panel, Grafana's admin pages) get an allow-list middleware in addition to their own login:
 
 ```yaml

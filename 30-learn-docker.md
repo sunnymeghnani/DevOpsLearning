@@ -5723,7 +5723,7 @@ sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
 systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
 ```
 
-Go on only if the timer is listed. Then enable, and answer `y`:
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-fw.timer`, then arm it again). Then enable, and answer `y`:
 
 ```bash
 sudo ufw enable
@@ -5734,6 +5734,8 @@ Log in to lab1 from a NEW terminal. Only when that works, cancel the rollback:
 ```bash
 sudo systemctl stop undo-fw.timer
 ```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then enable it again.
 
 Then join again from lab2:
 
