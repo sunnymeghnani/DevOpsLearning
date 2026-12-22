@@ -66,6 +66,15 @@ Runs that failed or were odd:
 | 57: a normal user gets no system messages from `journalctl`, no process names from `ss -ltnp`, "no hostkeys available" from `sshd -t` and "Permission denied" from `visudo -c`; with `sudo` all four work | VM, Ubuntu |
 | `sops -e` and `sops -d` need no change: both are still global flags and are not marked deprecated | https://raw.githubusercontent.com/getsops/sops/main/cmd/sops/main.go (flags "decrypt, d" and "encrypt, e", lines 1732 and 1736); https://github.com/getsops/sops/releases/tag/v3.9.0 (adds the `encrypt` and `decrypt` subcommands; deprecates only `--background`) |
 
+### `nc` with a time limit in chapters 01 to 26 and the cards
+
+| Fact | Proof |
+|---|---|
+| `nc -zv -w 3` on an open, a closed and a dropped port; `nc -zvu -w 3` is accepted | VM, all five; the timeout line of 02 is Ubuntu's; Fedora 45 says "failed: Connection timed out" |
+| a port range (`8000-8010`) works with the `nc` of Ubuntu, Debian and Fedora; with `-w 3` one dropped port in the range cost 3 s | VM. Rocky's ncat says "Invalid port number", Alpine's BusyBox nc "bad port" |
+| on macOS the limit for connecting is `-G 3`; `-w` there is for an idle connection | https://raw.githubusercontent.com/apple-oss-distributions/netcat/main/nc.1 ("-G conntimeout: TCP connection timeout in seconds") and netcat.c (sets `TCP_CONNECTIONTIMEOUT`). Read 22 December 2026, not run on a Mac |
+| `nc host 9000` in 02 stays without `-w`: the option also ends an idle connection | https://man.openbsd.org/nc.1 ("Connections which cannot be established or are idle timeout after timeout seconds"), read 22 December 2026 |
+
 ## Task 0, part C: `*` and `>` in folders only root may read
 
 The user's own shell expands `*` and opens `>` before `sudo` starts. Every changed line was run in its old and its new form

@@ -29,7 +29,7 @@ Interpretation:
 
 - **0% loss, low rtt** → L3 is fine; problem is higher (port/app/DNS).
 - **100% loss** → routing, firewall, or host down. Note: many clouds/firewalls
-  **block ICMP** — no ping ≠ host down. Always confirm with a TCP check (`nc -zv`).
+  **block ICMP** — no ping ≠ host down. Always confirm with a TCP check (`nc -zv -w 3 HOST PORT`).
 - **Partial loss / jittery rtt** → congestion or bad link → use `mtr`.
 
 ### `mtr` — ping + traceroute combined, live per-hop loss (best loss-locator)
@@ -185,23 +185,23 @@ netstat -s                     # protocol counters (retransmits, resets)
 ### `nc` (netcat) — test a TCP/UDP port without the app
 ```bash
 nc -zv -w 3 host 443           # TCP connect test:  succeeded / refused / timeout
-nc -zvu host 53                # UDP probe (less reliable by nature)
-nc -zv host 8000-8010          # scan a small range
+nc -zvu -w 3 host 53           # UDP probe (less reliable by nature)
+nc -zv -w 3 host 8000-8010     # scan a small range (Ubuntu, Debian, Fedora)
 nc -l 9000                     # LISTEN on 9000 (server side of a path test)
-nc host 9000                   # connect to it (client side) — proves the path
+nc host 9000                   # connect to it (client side) — proves the path; no -w: it would also end an idle connection
 ```
 The three possible outcomes — this split drives the whole diagnosis:
 ```
-$ nc -zv 10.0.1.20 5432
+$ nc -zv -w 3 10.0.1.20 5432
 Connection to 10.0.1.20 5432 port [tcp/postgresql] succeeded!    ← path AND service OK
 
-$ nc -zv 10.0.1.20 8080
+$ nc -zv -w 3 10.0.1.20 8080
 nc: connect to 10.0.1.20 port 8080 (tcp) failed: Connection refused
    ← packet ARRIVED, host replied "nothing here": service down or bound to
      127.0.0.1 only. The network path is fine!
 
 $ nc -zv -w 3 10.0.2.9 443
-nc: connect to 10.0.2.9 port 443 (tcp) timed out
+nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress
    ← packet silently DROPPED in transit: firewall / security group / NACL /
      routing. The host may be perfectly healthy.
 ```

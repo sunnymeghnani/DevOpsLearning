@@ -173,7 +173,7 @@ netstat -an | grep LISTEN          # listeners (or: sudo lsof -iTCP -sTCP:LISTEN
 sudo lsof -i :8080                 # who owns a port (no ss on macOS)
 ping -c 4 host ; traceroute host   # as Linux
 mtr host                           # via brew install mtr (run with sudo)
-nc -zv host 443                    # port test, as Linux
+nc -zv -G 3 host 443               # port test; -G 3 = give up after 3 s (Linux: -w 3)
 scutil --dns | head -20            # ★ the REAL resolver config (per-domain resolvers,
                                    #   VPN split-DNS shows up here)
 scutil --proxy                     # effective proxy config

@@ -1043,7 +1043,7 @@ Run it as root on the new machine; it ends with `This node has joined the cluste
 
 **Trap:** the join line is a credential: anyone holding it can add a machine to your cluster until it expires, so keep TTLs short and keep it out of tickets. An expired token fails with `could not find a JWS signature in the cluster-info ConfigMap for token ID`. A machine joined before fails preflight (`/etc/kubernetes/kubelet.conf already exists`, port 10250 in use): `sudo kubeadm reset` it first (**wipes that machine's Kubernetes state**). A control-plane join also needs `--control-plane` and a certificate key.
 
-**Next step:** join hangs → can the machine reach port 6443 (`nc -zv ENDPOINT 6443`), its clock, its container runtime. Joined but NotReady → the CNI (`kubectl describe node`).
+**Next step:** join hangs → can the machine reach port 6443 (`nc -zv -w 3 ENDPOINT 6443`), its clock, its container runtime. Joined but NotReady → the CNI (`kubectl describe node`).
 
 ### kubeadm — build, rebuild or reset a control plane
 Match: kubeadm

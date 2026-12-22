@@ -73,6 +73,9 @@ JOURNALCTL_VALUE_LETTERS = set("cDFgiMoSUpTt")   # the rest of the cluster is th
 IOSTAT_VALUE_LETTERS = set("fgjop")
 NC_VALUE_LETTERS = set("IiMmOPpqsTVWwXx")
 NC_NAMES = ("nc", "ncat", "netcat")
+FORM_HEADS = NC_NAMES + ("dnf", "dnf5", "yum", "iostat")          # the commands form_fault knows
+INLINE_RE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")                  # `inline code` in prose and tables
+TIMEOUT_NC_RE = re.compile(r"\btimeout\s[^|;&]*\b(nc|ncat|netcat)\b")   # `timeout 3 nc -z ...` has its limit
 ARMED_CHECK_RE = re.compile(r"(systemctl list-timers|(sudo )?atq|ps )")   # what may follow a scheduled rollback
 COMMENTED_ARM_RE = re.compile(r"\s*#.*(systemd-run .*--on-active|\| (sudo )?at now)")
 
@@ -95,12 +98,6 @@ def scope_modules() -> list[str]:
         if m and 1 <= int(m.group(1)) <= 26 and m.group(1) not in NOT_IN_SCOPE:
             out.append(p.name)
     return out
-
-
-def form_modules() -> list[str]:
-    """Modules 27 to 57: the files the command-form rule reads."""
-    return [p.name for p in sorted(ROOT.iterdir())
-            if (m := MODULE_RE.fullmatch(p.name)) and 27 <= int(m.group(1)) <= 57]
 
 
 def headings(md_text: str) -> list[str]:
@@ -308,27 +305,49 @@ def bare_sshd_unit(words: list[str]) -> bool:
 
 def form_fault(words: list[str]):
     """Why this form of a command misleads or fails on one of the listed systems, or None:
-    dnf history without a subcommand (dnf 5 on Fedora: "Missing command."); iostat -x without -y (the first
-    report is the average since boot); nc -z without -w (a filtered port hangs for minutes)."""
+    dnf history without a subcommand (dnf 5 on Fedora: "Missing command."); iostat -x with an interval but without
+    -y (the first report is the average since boot); nc -z to a host without -w, or -G on macOS (a filtered port
+    hangs for minutes). A bare `nc -zv` or `iostat -x` only names the tool."""
     head, args = cd.normalize_head(words[0]), words[1:]
-    if head == "dnf":
-        rest = [w for w in args if not w.startswith("-")]
-        return "dnf history needs a subcommand (list)" if rest == ["history"] else None
+    values = [w for w in args if not w.startswith("-")]
+    if head in ("dnf", "dnf5", "yum"):
+        return "dnf history needs a subcommand (list)" if values == ["history"] else None
     if head == "iostat":
         letters, _ = _letters(args, IOSTAT_VALUE_LETTERS)
-        return "iostat -x without -y (since-boot report first)" if "x" in letters and "y" not in letters else None
+        return "iostat -x without -y (since-boot report first)" if values and "x" in letters and "y" not in letters else None
     if head in NC_NAMES:
         letters, longs = _letters(args, NC_VALUE_LETTERS)
-        return "nc -z without -w (no time limit)" if "z" in letters and not ("w" in letters or "--wait" in longs) else None
+        limited = letters & {"w", "G"} or "--wait" in longs
+        return "nc -z without -w (no time limit)" if values and "z" in letters and not limited else None
     return None
 
 
+def form_runs(line: str, root: bool = False):
+    """The command words of runs(), and also the command that docker/kubectl exec or ssh starts elsewhere."""
+    for words, _ in runs(line, root):
+        yield words
+        if cd.normalize_head(words[0]) not in CONTAINER_TOOLS + ("ssh",):
+            continue
+        for i, w in enumerate(words[1:], 1):
+            if " " in w:
+                yield from form_runs(w)
+            elif cd.normalize_head(w) in FORM_HEADS:
+                yield words[i:]
+                break
+
+
 def form_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
-    """(line number, command line, reason) for each command line that has a command in a faulty form."""
+    """(line number, command, reason) for each command in a faulty form: command lines, and inline code in prose
+    and tables. There a bare `dnf history` names the tool, so only command lines are held to its subcommand."""
+    rows = [(n, line, root, False) for _, n, line, root in command_lines(md_text)]
+    rows += [(n, m.group(1).strip(), False, True) for n, line, outside, _ in C._walk(md_text) if outside
+             for m in INLINE_RE.finditer(line)]
     out = []
-    for _, n, line, root in command_lines(md_text):
-        why = next((w for words, _ in runs(line, root) if (w := form_fault(words))), None)
-        if why:
+    for n, line, root, inline in sorted(rows):
+        if TIMEOUT_NC_RE.search(line):
+            continue
+        why = next((w for words in form_runs(line, root) if (w := form_fault(words))), None)
+        if why and not (inline and line == "dnf history"):
             out.append((n, line, why))
     return out
 
@@ -469,15 +488,22 @@ class Reader(unittest.TestCase):
             return [n for n, _, _ in form_findings("x.md", f"## A\n\n```bash\n{line}\n```\n")] == [4]
         for line in ("dnf history", "dnf history | head", "sudo dnf -q history", "iostat -x 5 2",
                      "iostat -xm 1 3 nvme1n1", "iostat -x 2 2 | grep sda", "nc -vz HOST 22", "nc -z HOST 22",
-                     "java -version; nc -vz HOST 50000", "nc -6 -vz HOST 22"):
+                     "java -version; nc -vz HOST 50000", "nc -6 -vz HOST 22", "yum history", "dnf5 history",
+                     "docker exec web nc -z db 5432", "kubectl exec -it web -- nc -zv db 5432",
+                     "docker run --rm nicolaka/netshoot nc -vz db 5432", "ssh web01 'nc -z 10.0.1.20 5432'",
+                     "kubectl run t --rm -it --image=nicolaka/netshoot -- sh -c 'date; nc -vz db 53'"):
             with self.subTest(faulty=line):
                 self.assertTrue(faulty(line))
         for line in ("dnf history list", "dnf history list | head", "sudo dnf history undo last", "dnf history info 42",
                      "iostat -xy 5 2", "iostat -xym 1 3 nvme1n1", "iostat -xyz 1 3", "iostat -d 1", "iostat",
                      "nc -zv -w 3 HOST 22", "nc -vz -w3 HOST 22", "nc -zw2 db 5432", "nc -z -w1 HOST 9000",
-                     "nc -l 9000", "nc -u -w2 HOST 5353"):
+                     "nc -l 9000", "nc -u -w2 HOST 5353", "timeout 3 nc -z HOST 22", "nc -zv -G 3 HOST 22",
+                     "docker exec web nc -z -w 2 db 5432", "ssh web01 'nc -zw3 10.0.1.20 5432'", "ssh web01 uptime"):
             with self.subTest(accepted=line):
                 self.assertFalse(faulty(line))
+        prose = "| port | `nc -vz HOST 22` |\n\n`nc -zv`, `iostat -x` and `dnf history` name the tool; `iostat -x 5` does not.\n"
+        self.assertEqual([(n, line) for n, line, _ in form_findings("x.md", prose)],
+                         [(1, "nc -vz HOST 22"), (3, "iostat -x 5")])
 
     def test_rollback_blocks(self):
         arm = "sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable   # the switch"
@@ -541,8 +567,8 @@ class Rules(unittest.TestCase):
                     self.fail(f"{name}:{n}: {why} needs root: start it with sudo (or doas): {line}")
 
     def test_command_forms(self):
-        names = form_modules()
-        self.assertEqual([n[:2] for n in names], [str(i) for i in range(27, 58)])
+        names = all_files()
+        self.assertEqual([n[:2] for n in names if n[0].isdigit()], [f"{i:02}" for i in range(1, 58)])
         for name in names:
             for n, line, why in form_findings(name, module_text(name)):
                 with self.subTest(file=name, line=n):

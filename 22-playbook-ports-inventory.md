@@ -2797,7 +2797,7 @@ curl -sv -H 'Host: app.example.com' http://192.0.2.10:8080/ -o /dev/null 2>&1 | 
 #### Decision tree (unreachable from outside)
 
 ```
-client: nc -zv HOST PORT
+client: nc -zv -w 3 HOST PORT
 ├─ refused ──▶ server: ss -ltn ──▶ 127.0.0.1 / [::1] / wrong IP? ──▶ fix bind
 │                                └─ bind OK ──▶ REJECT rule? (nft list ruleset)
 ├─ timeout ──▶ server: curl LAN-IP:PORT works? ──no──▶ bind / app allow-list
@@ -2842,7 +2842,7 @@ For a bind change, restore the previous listen setting and restart the service.
 
 #### Prevent it next time (unreachable from outside)
 
-- The deploy checklist includes a test **from another machine** (`nc -zv` and `curl -v`), not just from the server.
+- The deploy checklist includes a test **from another machine** (`nc -zv -w 3` and `curl -v`), not just from the server.
 - Firewall rules are code: UFW rules in Ansible, Docker filtering in `DOCKER-USER` managed in one place, cloud security groups in Terraform.
 - Run a blackbox probe from outside (Uptime Kuma, Prometheus blackbox exporter) for every public endpoint, so you learn about a closed path before the client does.
 - Document every service's intended bind in the inventory: "127.0.0.1 by design" stops the next engineer from "fixing" it.
@@ -3100,7 +3100,7 @@ sudo ss -ltnp 'sport = :3001'                 # listener back
 
 **Level:** [L2 · Mid] for Docker NAT · [L3 · Senior] for IPVS, eBPF, namespaces and conntrack.
 
-**Situation:** from outside, `nc -zv 192.0.2.10 8081` succeeds (or a NodePort serves pages), but on the server `ss -ltnp` shows no listener on that port. Something answers without a visible socket. On Docker and Kubernetes hosts this is **normal**. The job is to name the mechanism.
+**Situation:** from outside, `nc -zv -w 3 192.0.2.10 8081` succeeds (or a NodePort serves pages), but on the server `ss -ltnp` shows no listener on that port. Something answers without a visible socket. On Docker and Kubernetes hosts this is **normal**. The job is to name the mechanism.
 
 ### Step 1 — Prove what answers and from where
 

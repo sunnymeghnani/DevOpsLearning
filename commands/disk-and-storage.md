@@ -1047,7 +1047,7 @@ $ sudo exportfs -v
 
 **Trap:** `nfsstat -c` counts since boot: compare two readings taken while the problem happens; rising `retrans` means a slow server or lost packets. `exportfs -ra` after deleting or recreating an export hits clients at once (a recreated directory gives them "Stale file handle"); `fsid=` on each export keeps handles stable across restores and failovers.
 
-**Next step:** client options wrong → fix fstab, then unmount and mount (not remount). Hangs → `findmnt -t nfs4`, dmesg "not responding", `nc -zv SERVER 2049`. Stale handles → remount the client. Slow transfers → `iperf3` between the hosts, then `iostat -xyz 1 3` on the server. From a client, `showmount -e SERVER` lists what an NFSv3 server exports (NFSv4-only servers may not answer it).
+**Next step:** client options wrong → fix fstab, then unmount and mount (not remount). Hangs → `findmnt -t nfs4`, dmesg "not responding", `nc -zv -w 3 SERVER 2049`. Stale handles → remount the client. Slow transfers → `iperf3` between the hosts, then `iostat -xyz 1 3` on the server. From a client, `showmount -e SERVER` lists what an NFSv3 server exports (NFSv4-only servers may not answer it).
 
 ### zfs — where ZFS space went: datasets, snapshots, quotas and reservations
 Match: zfs, zpool

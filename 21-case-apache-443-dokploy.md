@@ -4447,7 +4447,7 @@ domain works (Steps 41-42). Re-check after every Dokploy upgrade:
 
 ### Apache still reachable on its internal port
 
-**Symptom:** `nc -zv 192.0.2.10 8081` from another LAN host connects, bypassing Traefik (and its
+**Symptom:** `nc -zv -w 3 192.0.2.10 8081` from another LAN host connects, bypassing Traefik (and its
 TLS, logs and future access rules). **Cause:** Apache bound to 0.0.0.0, or the UFW rule allows more
 than docker_gwbridge, or UFW is inactive. **Fix:** bind the specific address (Step 28), keep UFW's
 default deny with only the interface-scoped allow (Step 25), and test from a second host: the

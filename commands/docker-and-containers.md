@@ -853,7 +853,7 @@ Find the `Swarm:` line: `inactive` means this engine is in no Swarm, so init is 
 
 **Trap:** the default `10.0.0.0/8` overlaps many company networks, and changing the pool later means leaving and recreating the Swarm: on a single-node Dokploy host `leave --force` takes every service with it. The Dokploy installer itself runs `docker swarm leave --force` before `init`, so installing it on a node of an existing Swarm silently pulls that node out. The join token is a credential; rotate it with `docker swarm join-token --rotate worker` if it leaks.
 
-**Next step:** `inactive` on a Dokploy host → `init` with an explicit `--advertise-addr`. Node will not join → `nc -zv MANAGER 2377`. Overlay subnet clash → `docker network inspect NETWORK --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'`, then plan a re-init in a maintenance window.
+**Next step:** `inactive` on a Dokploy host → `init` with an explicit `--advertise-addr`. Node will not join → `nc -zv -w 3 MANAGER 2377`. Overlay subnet clash → `docker network inspect NETWORK --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'`, then plan a re-init in a maintenance window.
 
 ### docker node — Swarm nodes: are they up, and may tasks run on them?
 Match: docker node

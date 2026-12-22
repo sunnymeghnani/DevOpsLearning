@@ -160,7 +160,7 @@ layer is the one that rung just skipped:
 | 3 | the server | `curl -v --resolve app.example.com:443:127.0.0.1 https://app.example.com/` | DNS, network, firewall |
 | 4 | the server | `curl -v -H 'Host: app.example.com' http://127.0.0.1/` | also TLS |
 | 5 | the server | `curl -v http://127.0.0.1:8000/health` | also the proxy (talks to the app) |
-| 6 | app's network namespace | `nc -vz db01.example.com 5432` | everything except the dependency |
+| 6 | app's network namespace | `nc -vz -w 3 db01.example.com 5432` | everything except the dependency |
 
 Read it in both directions: if rung 1 fails and rung 2 works, DNS is guilty. If
 rung 3 works and rung 2 fails, the problem is between your laptop and the

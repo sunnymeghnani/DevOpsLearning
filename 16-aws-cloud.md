@@ -242,7 +242,7 @@ aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::111122223333:
 
 ```
 Can't SSH to EC2:
-  nc -zv <ip> 22 timeout? → SG inbound 22 from YOUR current IP? subnet route/IGW? NACL?
+  nc -zv -w 3 <ip> 22 timeout? → SG inbound 22 from YOUR current IP? subnet route/IGW? NACL?
   refused/creds problems? → 09-ssh-remote-access.md (wrong username per AMI!)
   instance sick?          → describe-instance-status; get-console-output (fstab hang, panic)
   no luck?                → aws ssm start-session (bypasses network entirely)

@@ -1336,7 +1336,7 @@ firewall rules.
 #### Decision tree: container to host
 
 ```
-from inside the container (netshoot): nc -vz host.docker.internal PORT
+from inside the container (netshoot): nc -vz -w 3 host.docker.internal PORT
 ├── name does not resolve → extra_hosts: host.docker.internal:host-gateway (Swarm: use host LAN IP)
 ├── refused → ss -ltnp on host: bound to 127.0.0.1? → listen on bridge IP + app ACL (pg_hba)
 └── timeout → UFW BLOCK in kernel log / tcpdump shows SYN only → ufw allow in on br-X from SUBNET
@@ -1686,7 +1686,7 @@ database → it is missing the `backend` network. Otherwise → decision tree.
 
 ```
 "only the exposed port is reachable" — is it?
-├── netshoot on the same network: nc -vz NAME OTHERPORT succeeds → expose filters nothing
+├── netshoot on the same network: nc -vz -w 3 NAME OTHERPORT succeeds → expose filters nothing
 │   ├── port must stay private to the container → bind it to 127.0.0.1 inside the app
 │   └── service must be private to some apps → separate network with internal: true
 └── Traefik 502 after an image exposes a second port → it picked the lowest one

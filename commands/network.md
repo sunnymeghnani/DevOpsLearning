@@ -48,9 +48,9 @@ rtt min/avg/max/mdev = 0.31/0.52/4.10/0.38 ms
 
 **Compared with "it just times out":** an application error tells you only that something failed. A clean ping (0% loss, steady rtt) moves the investigation up to ports and the application; loss or jitter keeps it at the network layer.
 
-**Trap:** ping does report loss, but only end-to-end: it cannot tell you *where* on the path packets disappear. Many clouds and firewalls also drop ICMP, so **no reply does not mean the host is down**: confirm with a TCP check (`nc -zv host 443`). A reply does not mean the service works either.
+**Trap:** ping does report loss, but only end-to-end: it cannot tell you *where* on the path packets disappear. Many clouds and firewalls also drop ICMP, so **no reply does not mean the host is down**: confirm with a TCP check (`nc -zv -w 3 host 443`). A reply does not mean the service works either.
 
-**Next step:** loss or jitter → run `mtr` to find the hop where it starts. Clean ping but the app fails → `nc -zv host PORT`, then `curl -v`. "Frag needed" with `-M do` → an MTU problem (VPNs and tunnels are typical). Alpine: BusyBox ping has no `-M`; `doas apk add iputils` for the MTU test.
+**Next step:** loss or jitter → run `mtr` to find the hop where it starts. Clean ping but the app fails → `nc -zv -w 3 host PORT`, then `curl -v`. "Frag needed" with `-M do` → an MTU problem (VPNs and tunnels are typical). Alpine: BusyBox ping has no `-M`; `doas apk add iputils` for the MTU test.
 
 ### mtr — where along the path packets are lost
 Match: mtr
@@ -132,7 +132,7 @@ One line per hop with its round-trip time. `pmtu 1420` on `[LOCALHOST]`: the rou
 
 **Trap:** `no reply` or `* * *` in the middle is usually a router that ignores probes: if later hops answer, the path works. tracepath learns the MTU from the same ICMP "fragmentation needed" messages that a PMTUD black hole drops, so `pmtu 1500` all the way does not prove that 1500-byte packets arrive.
 
-**Next step:** path goes somewhere unexpected → `ip route get DEST`. Delay jumps at one hop and stays high → `mtr DEST`. Small pmtu or a suspected black hole → bisect with `ping -M do -s 1472`. Stars from one hop to the end → `sudo traceroute -T -p 443 DEST` or `nc -zv DEST 443`. Not installed by default: traceroute on Ubuntu, Rocky and Fedora (package `traceroute`), tracepath on Debian and Alpine (`iputils-tracepath`). Alpine: BusyBox traceroute has `-n` and `-I` but no `-T`.
+**Next step:** path goes somewhere unexpected → `ip route get DEST`. Delay jumps at one hop and stays high → `mtr DEST`. Small pmtu or a suspected black hole → bisect with `ping -M do -s 1472`. Stars from one hop to the end → `sudo traceroute -T -p 443 DEST` or `nc -zv -w 3 DEST 443`. Not installed by default: traceroute on Ubuntu, Rocky and Fedora (package `traceroute`), tracepath on Debian and Alpine (`iputils-tracepath`). Alpine: BusyBox traceroute has `-n` and `-I` but no `-T`.
 
 ### ip link — is the interface up, with a carrier, the right MTU and the right bridge?
 Match: ip link, ip l
@@ -635,7 +635,7 @@ Safety: read-only · `-z` opens and closes one connection per port; `-l` opens a
 | `-z` | connect and close at once, sending no data |
 | `-v` | print the result (otherwise only the exit status tells) |
 | `-w 3` | give up after 3 s, not the kernel's default of about two minutes |
-| `192.0.2.10 443` | host and port; `8000-8010` checks a range |
+| `192.0.2.10 443` | host and port; `8000-8010` checks a range (not with Rocky's or Alpine's nc) |
 | `-u` / `-6` | UDP (unreliable, see the trap) / IPv6 only |
 | `-l 9000` | listen on 9000 to test a path before the app exists (`-k` keeps listening) |
 | `-q 2` | quit 2 s after the input ends, so a piped request gets its answer (Ubuntu's netcat-openbsd) |
@@ -653,7 +653,7 @@ nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress
 
 **succeeded**: the handshake completed; path and listener are fine. **refused**: the packet arrived and the host (or a rejecting firewall rule) answered with a reset: the path works, but nothing listens on that address (service down, or bound to 127.0.0.1). **timed out**: no answer at all; something dropped the packets (firewall, security group, routing, wrong IP), and the host may be perfectly healthy.
 
-These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora. Rocky's `nc` (`sudo dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, nothing at all for a closed port (exit status 1), and `Operation timed out` for a filtered one. Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`.
+These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora (Fedora ends the last line with `failed: Connection timed out`). Rocky's `nc` (`sudo dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, nothing at all for a closed port (exit status 1), and `Operation timed out` for a filtered one. Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`.
 
 **Why it is effective:** it tests what users actually use, the TCP port, so it works where ICMP is blocked, and its three outcomes split "service problem" from "network or firewall problem" in a second.
 
@@ -1090,7 +1090,7 @@ A `TCP` or `UDP` line is a virtual service (here a NodePort on the node's addres
 
 **Trap:** on Kubernetes, kube-proxy rewrites this table continuously, so edits made with ipvsadm are overwritten; its state-changing options are for LVS and keepalived hosts. Empty output means IPVS is not in use (kube-proxy in iptables or nftables mode, or Cilium's replacement), not that the service is missing. In IPVS mode the ClusterIPs also appear as addresses on the `kube-ipvs0` dummy interface.
 
-**Next step:** no backends → `kubectl get endpointslices`, readiness probes. Backends listed but failing → test a pod IP with `nc -zv`. Not IPVS → `sudo iptables-save -t nat` or `sudo nft list ruleset`, searching for the port.
+**Next step:** no backends → `kubectl get endpointslices`, readiness probes. Backends listed but failing → test a pod IP with `nc -zv -w 3 IP PORT`. Not IPVS → `sudo iptables-save -t nat` or `sudo nft list ruleset`, searching for the port.
 
 ### netplan — validate and apply Ubuntu's network configuration without locking yourself out
 Match: netplan, ifreload

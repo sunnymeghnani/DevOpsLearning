@@ -453,7 +453,7 @@ Phase Offset: 0.0021088s                   ← >300s off = Kerberos logons fail
 | IP config | `ip addr` | `ipconfig /all`, `Get-NetIPConfiguration` |
 | Reachability | `ping -c 4` | `ping` (`-t` continuous) |
 | Route path | `traceroute` / `mtr` | `tracert` / `pathping` |
-| Port test | `nc -zv h p` | `Test-NetConnection h -Port p` |
+| Port test | `nc -zv -w 3 h p` | `Test-NetConnection h -Port p` |
 | Sockets+PID | `ss -tulpn` | `netstat -ano`, `Get-NetTCPConnection` |
 | DNS query | `dig` | `nslookup`, `Resolve-DnsName` |
 | Flush DNS | `sudo resolvectl flush-caches` | `ipconfig /flushdns` |

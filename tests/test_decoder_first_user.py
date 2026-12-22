@@ -56,7 +56,7 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "without -T there is no time, -f follows the threads and children where the lookup may run, and -so /dev/null "
         "keeps curl's own output out of the trace (audit B: fine)",
     ("more-linux-tools.md", "gdb"):
-        "plain `sudo gdb -p 1234` opens the interactive debugger and leaves every thread stopped until you type the "
+        "plain `sudo gdb -p 1234` opens gdb's own prompt and leaves every thread stopped until you type the "
         "right commands; -batch -ex \"thread apply all bt\" prints the stacks and detaches by itself, so it is the "
         "safest form for a beginner (audit B F61: keep the flags, add sudo)",
     ("more-apps-and-services.md", "zabbix_get"):
@@ -212,6 +212,8 @@ ROW_STANDS: dict[tuple[str, str], str] = {
     ("network.md", '`ping host` to ask "is the service up?"'):
         "nc -zv -w 3 is the nc card's own Read line and its plainest form: -z and -v are needed for any answer, -w 3 "
         "stops a two-minute hang on a filtered port (audit A: fine; READ_STANDS has the card)",
+    ("INTRO.md", '`ping host` for "is the service up?"'):
+        "the same row and command as in network.md above: without -w 3 a filtered port hangs for two minutes",
     ("more-apps-and-services.md", "`telnet AGENT 10050`"):
         "zabbix_get needs -s (the agent) and -k (the item) for any answer; there is no plainer zabbix_get, and the "
         "plainer port test (nc -zv) is what the row argues against (audit C: fine; READ_STANDS has the card)",

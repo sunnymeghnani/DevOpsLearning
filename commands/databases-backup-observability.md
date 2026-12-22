@@ -7,7 +7,7 @@ Data services fail in ways that look alike from the application: the server does
 | "the backup job is green" | a scheduled restore into a scratch database, then `count(*)` and `max(created_at)` | exit 0 proves a file was written; only a restore proves it is complete, fresh, and how long recovery takes |
 | `pg_restore -l` as the backup check | `sudo -u postgres pg_restore -f /dev/null FILE`, or a real restore | `-l` reads only the table of contents at the start; a truncated dump still lists fine |
 | `ps -u postgres` or `top` | `sudo -u postgres psql -c "… FROM pg_stat_activity …"` with `pg_blocking_pids()` | the process title shows a state, not the query, what it waits for or who blocks it |
-| `nc -zv db 5432` for "is the database up?" | `pg_isready -h db`, `mysqladmin ping`, `redis-cli -h db ping`, then a real login | the probes speak the protocol, but `pg_isready` and `mysqladmin ping` never log in: only a login proves the rest |
+| `nc -zv -w 3 db 5432` for "is the database up?" | `pg_isready -h db`, `mysqladmin ping`, `redis-cli -h db ping`, then a real login | the probes speak the protocol, but `pg_isready` and `mysqladmin ping` never log in: only a login proves the rest |
 | `restic snapshots` showing last night | `restic check --read-data-subset=5%`, then `restic restore` to a scratch path | a listing proves snapshots exist, not that their data can be read back |
 | `cp -a` of a running data directory | `pg_dump`, `pg_basebackup -X stream`, pgBackRest, XtraBackup | files change during the copy; these tools make a copy that starts |
 | `CONFIG SET stop-writes-on-bgsave-error no` against `MISCONF` | fix the disk or permissions, then `redis-cli BGSAVE` | the "fix" hides the error and leaves Redis without persistence |
@@ -221,7 +221,7 @@ After the upgrade the new cluster owns 5432 and the old one is stopped on 5433; 
 
 ### pg_isready / mysqladmin ping — is the database answering on that host and port?
 Match: pg_isready, mysqladmin
-Instead of: nc -zv HOST 5432
+Instead of: nc -zv -w 3 HOST 5432
 Safety: read-only · neither logs in · other `mysqladmin` commands (`shutdown`, `kill`, `flush-*`) change state
 
 **In one line:** both connect and read the server's reply in its own protocol, telling "the database answers and takes connections" apart from "something listens on the port".
@@ -251,11 +251,11 @@ mysqld is alive
 
 **Why it is effective:** cheap, credential-free and protocol-aware: it fails while the server recovers, when a port check would pass, which is why healthchecks and wait loops use it.
 
-**Compared with `nc -zv HOST 5432`:** nc proves that something accepts TCP on the port (docker-proxy, a load balancer), not that PostgreSQL answers or is ready.
+**Compared with `nc -zv -w 3 HOST 5432`:** nc proves that something accepts TCP on the port (docker-proxy, a load balancer), not that PostgreSQL answers or is ready.
 
 **Trap:** neither logs in: `accepting connections` also appears when every slot is taken (`too many clients`) or the password is wrong, and `mysqladmin ping` exits 0 even on `Access denied`. The official PostgreSQL image's first start runs a socket-only temporary server: probe with `-h 127.0.0.1`.
 
-**Next step:** `no response` → `nc -zv`, then `sudo ss -ltnp` and the firewall on the server. Accepting but the app fails → a real login (`psql -h HOST -U app -c 'SELECT 1'`). Rejecting → the server log.
+**Next step:** `no response` → `nc -zv -w 3 HOST 5432`, then `sudo ss -ltnp` and the firewall on the server. Accepting but the app fails → a real login (`psql -h HOST -U app -c 'SELECT 1'`). Rejecting → the server log.
 
 ### pgbackrest — is WAL reaching the repository, and which backups can I restore?
 Match: pgbackrest
@@ -579,7 +579,7 @@ Data uses 1.21 GB of a 1.5 GB limit; the process holds 1.43 GB of RAM. At the li
 
 ### redis-cli — reach Redis as the app does, find blocking commands, force a snapshot
 Match: redis-cli, redis-benchmark, redis-server
-Instead of: nc -zv HOST 6379
+Instead of: nc -zv -w 3 HOST 6379
 Safety: read-only for `PING` and `SLOWLOG GET` · changes state: `SET` writes, `BGSAVE` forks and writes a snapshot, `FLUSHALL` deletes every key, `redis-benchmark` writes test keys
 
 **In one line:** `redis-cli` sends a command to Redis or Valkey with the host, port and ACL user the app uses, so one `PING` tests reachability, protected mode, authentication and permissions.
@@ -611,7 +611,7 @@ PONG
 
 **Why it is effective:** every reply names the failing gate, from the client's own position; `SLOWLOG` finds the `KEYS *` that froze every client for a second.
 
-**Compared with `nc -zv HOST 6379`:** nc proves the port answers; it cannot see protected mode, authentication or ACLs, where most Redis connection errors live.
+**Compared with `nc -zv -w 3 HOST 6379`:** nc proves the port answers; it cannot see protected mode, authentication or ACLs, where most Redis connection errors live.
 
 **Trap:** `PONG` without credentials means the default user needs no password: anyone reaching the port can do what it may. SLOWLOG times execution only, not network or queueing. `BGSAVE` answers before the save ends: check `rdb_last_bgsave_status` in `INFO persistence`. `FLUSHALL` deletes everything without asking.
 
