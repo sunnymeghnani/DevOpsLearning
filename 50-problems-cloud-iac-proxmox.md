@@ -822,10 +822,12 @@ terraform {
 ```
 
 ```bash
-# Either tool: SSE-KMS on the state bucket, a policy limited to the CI roles, versioning on
+# Either tool: versioning first, then SSE-KMS and a policy limited to the CI roles.
+# Give the CI roles kms:Decrypt and kms:GenerateDataKey on this key BEFORE the second command:
+# without them the next apply can't write its state
+aws s3api put-bucket-versioning --bucket example-tfstate --versioning-configuration Status=Enabled
 aws s3api put-bucket-encryption --bucket example-tfstate --server-side-encryption-configuration \
   '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"aws:kms","KMSMasterKeyID":"alias/tfstate"}}]}'
-aws s3api put-bucket-versioning --bucket example-tfstate --versioning-configuration Status=Enabled
 # Then rotate every secret that was ever in Git, a public bucket or an artifact
 ```
 
@@ -1864,6 +1866,8 @@ Oct 03 07:02:11 pve1 pmxcfs[1187]: [main] crit: Unable to resolve node name 'pve
 **Fix:**
 
 ```bash
+# From the console or IPMI (the host is offline). Keep copies first: cp them back and run ifreload -a to undo
+cp /etc/hosts /root/hosts.before; cp /etc/network/interfaces /root/interfaces.before
 # 1. The node name must resolve to the LAN address
 sed -i 's/^127\.0\.1\.1\s\+pve1.*/192.0.2.11 pve1.example.lan pve1/' /etc/hosts
 # 2. Point the bridge at the NIC's current name and apply without a reboot (ifupdown2)
@@ -1935,7 +1939,7 @@ listening on enp3s0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
 # native VLAN 1, allowed VLANs 10,20,30. Then test again with tcpdump.
 
 # Target host layout: one VLAN-aware bridge, the host's own address on VLAN 10
-# (/etc/network/interfaces; apply with ifreload -a only with the console open)
+# (/etc/network/interfaces; apply with the console open and the rollback below armed)
 auto enp3s0
 iface enp3s0 inet manual
 
@@ -1952,6 +1956,30 @@ iface vmbr0.10 inet static
         address 192.0.2.11/24
         gateway 192.0.2.1
 ```
+
+Before you change `/etc/network/interfaces` over SSH, keep a copy and arm a rollback that puts it
+back, and see that it waits:
+
+```bash
+cp /etc/network/interfaces /root/interfaces.before
+systemd-run --on-active=5min --unit=undo-net /bin/sh -c 'cp /root/interfaces.before /etc/network/interfaces && ifreload -a'
+systemctl list-timers undo-net.timer       # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: `systemctl stop undo-net.timer`,
+`systemctl reset-failed undo-net`, then arm it again). Then edit the file and apply it:
+
+```bash
+ifreload -a
+```
+
+Log in from a NEW terminal to the host's address. Only when that works, cancel the rollback:
+
+```bash
+systemctl stop undo-net.timer
+```
+
+Then put the VM on VLAN 20:
 
 ```bash
 qm set 101 --net0 virtio=BC:24:11:5A:6B:7C,bridge=vmbr0,tag=20

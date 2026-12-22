@@ -483,8 +483,20 @@ network:
       nameservers: { addresses: [10.20.0.1] }
 ```
 
+Keep a copy of the file first (`sudo cp /etc/netplan/50-cloud-init.yaml /root/`). On a cloud image
+cloud-init can write this file again at boot: if so, put the change in a later file
+(`60-static.yaml`) or turn off cloud-init's network step, as the netplan card in Network commands says.
+The address your SSH session uses is about to change, so apply it from the server console, with
+`netplan try` alone (it puts the old settings back after 120 seconds unless you press Enter):
+
 ```bash
-sudo netplan apply
+sudo netplan try
+```
+
+From another terminal, log in to 10.20.0.10 over SSH. Only when that works, press Enter on the
+console. Then:
+
+```bash
 # Other links in the same chain:
 sudo swapoff -a && sudo sed -i '/\sswap\s/ s/^/#/' /etc/fstab     # swap came back
 sudo systemctl restart containerd kubelet

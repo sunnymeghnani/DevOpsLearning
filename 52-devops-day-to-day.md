@@ -839,7 +839,14 @@ network:
 ```bash
 # If the file's header says cloud-init generated it, also write /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
 # containing "network: {config: disabled}", or cloud-init may regenerate the file and drop your change
-sudo netplan try                 # reverts by itself after 120 s if you lose access
+sudo netplan try                 # do NOT press Enter yet: it reverts by itself after 120 s
+```
+
+`netplan try` waits for Enter, so it ends its block: a line pasted after it can count as that Enter
+and keep the change before you tested it. Log in from a NEW terminal and run
+`resolvectl query harbor.example.com`. Only when both work, press Enter in the first terminal. Then:
+
+```bash
 sudo resolvectl flush-caches
 # Containers copy resolver settings when they start: recreate the affected ones
 ```

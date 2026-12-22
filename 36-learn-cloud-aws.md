@@ -817,13 +817,15 @@ turn UFW on.
 **Step 1 — Build it.** Draw your current on-prem Apache/Dokploy/Harbor/PostgreSQL stack and write
 the AWS equivalent next to each box, using the table. Keep the drawing; sections 3–8 build it.
 
-**Step 2 — Break it.** On a lab instance (section 4), add a static DNS server by editing
-`/etc/netplan/50-cloud-init.yaml`, run `sudo netplan apply`, then reboot. Check whether your
-change survived.
+**Step 2 — Break it.** On a lab instance (section 4), first make sure the EC2 serial console works
+(section 4): it is your way back if the network change cuts SSH. Add a static DNS server by editing
+`/etc/netplan/50-cloud-init.yaml`, then run `sudo netplan try` alone: it applies the change and
+puts the old one back after 120 seconds unless you press Enter. Log in from a NEW terminal; only
+when that works, press Enter in the first one. Then reboot and check whether your change survived.
 
 **Step 3 — Fix it.** Put the change in its own file, for example
-`/etc/netplan/60-dns.yaml` with `nameservers: addresses: [10.20.0.2]` under `ens5`, and keep
-permissions at 600. If you truly need to own networking, disable cloud-init's network rendering
+`/etc/netplan/60-dns.yaml` with `nameservers: addresses: [10.20.0.2]` under `ens5`, keep
+permissions at 600, and apply it with `sudo netplan try` and a login test in the same way. If you truly need to own networking, disable cloud-init's network rendering
 with a file in `/etc/cloud/cloud.cfg.d/` containing `network: {config: disabled}`, knowing that you
 now own every future NIC change.
 
@@ -1759,7 +1761,9 @@ when your instances call them, the same way your on-prem firewall's public IP is
 
 **Step 1 — Build it.** Launch a t3.micro Ubuntu 24.04 instance in `private-a` with the
 `app-ec2-role` instance profile from section 2 and no public IP. With no NAT gateway yet, connect
-through the EC2 serial console or wait for section 4's SSM setup. Run `sudo apt-get update` and
+through the EC2 serial console or wait for section 4's SSM setup. The serial console asks for a
+password and an Ubuntu cloud image has none: for this lab, set one for `ubuntu` in the user data
+(section 4), or wait for SSM. Run `sudo apt-get update` and
 watch it hang on `Connecting to ap-south-1.ec2.archive.ubuntu.com`.
 
 **Step 2 — Break it, then fix it.** Create a NAT gateway in `public-a` with a new EIP and add
@@ -2951,8 +2955,10 @@ VM console.
 **Hands-on lab (test VM / sandbox account only)**
 
 **Step 1 — Build it.** Enable the serial console for the account
-(`aws ec2 enable-serial-console-access`). On a lab instance, set a root password for this lab only
-(`sudo passwd root`), because emergency mode will ask for it.
+(`aws ec2 enable-serial-console-access`; it is set per Region, so run it in the lab's Region). On a
+lab instance, set a root password for this lab only (`sudo passwd root`), because emergency mode will
+ask for it. Then log in once through the serial console as root. Go on only if that works: it is
+your way back in Step 3.
 
 **Step 2 — Break it.** Add the `/data` volume to `/etc/fstab` by UUID **without** `nofail`, stop the
 instance, detach the volume, start it again. Within a few minutes the instance check shows
@@ -3052,10 +3058,10 @@ the instance, so `curl -sI http://localhost:8081/` works with no SG rule at all.
 
 **Hands-on lab (test VM / sandbox account only)**
 
-**Step 1 — Build it.** Remove the SSH rule from the lab instance's SG. Make sure the instance
-profile has `AmazonSSMManagedInstanceCore`, install the Session Manager plugin locally, and open a
-shell with `aws ssm start-session --target INSTANCE_ID`. Run `whoami` (sessions start as
-`ssm-user`).
+**Step 1 — Build it.** Make sure the instance profile has `AmazonSSMManagedInstanceCore`, install
+the Session Manager plugin locally, and open a shell with `aws ssm start-session --target
+INSTANCE_ID`. Run `whoami` (sessions start as `ssm-user`). Only when that works, remove the SSH rule
+from the lab instance's SG: Session Manager is now your way in.
 
 **Step 2 — Break it.** Detach the instance profile and wait a few minutes. The instance turns
 `ConnectionLost` and `start-session` fails:
@@ -3403,7 +3409,9 @@ decryption, so it never breaks existing data.
 **Hands-on lab (test VM / sandbox account only)**
 
 **Step 1 — Build it.** Create a customer managed key with alias `lab-backups` whose key policy
-gives your admin role full control and `onprem-backup-role` only `kms:GenerateDataKey` (enough for
+keeps the default statement for the account root (`arn:aws:iam::ACCOUNT_ID:root`: without it, nobody
+can manage the key once the named roles are gone), gives your admin role full control and
+`onprem-backup-role` only `kms:GenerateDataKey` (enough for
 single-part SSE-KMS uploads; see the multipart note in Step 3). Set it as the bucket's default
 encryption with a bucket key, and give the role `s3:GetObject` on `pg/*` in its identity policy so
 that S3 itself allows the read and only KMS can refuse it.
@@ -5327,7 +5335,8 @@ the private route tables. Without a public IP, simulate on-prem with an EC2 inst
 strongSwan in `lab2` (source/destination check disabled).
 
 **Step 2 — Break it, three ways.** (a) Disable route propagation: tunnels stay `UP`, pings from
-on-prem to 10.20.17.25 die. (b) Bring down tunnel 1 on your side (`sudo swanctl --terminate --ike
+on-prem to 10.20.17.25 die. (b) Not over an SSH session that runs through the tunnel (you would cut
+yourself off): bring down tunnel 1 on your side (`sudo swanctl --terminate --ike
 aws-tunnel1`) with tunnel 2 not configured: total outage. (c) Copy a 200 MB file over SSH through the
 tunnel without MSS clamping: it stalls while ping works.
 
