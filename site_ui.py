@@ -22,9 +22,11 @@ index and the text that "copy" puts on the clipboard are unchanged:
 Motion respects prefers-reduced-motion; nothing loads from the network.
 """
 import html
+import json
 import re
 from html.parser import HTMLParser
 
+from explained_output import OUTPUT, OUTPUT_CSS, OUTPUT_JS
 from page_slim import minify_css, minify_script
 from site_icons import UI_ICONS, icon
 
@@ -1244,6 +1246,7 @@ PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card
     });
   }
   function dress(card) {
+    if (window.cvExplain) cvExplain(card);          /* the marked line of its sample output (explained_output.py) */
     var para = re => A(card.children).find(n => n.tagName === "P" && re.test(n.textContent));
     var p = para(/^Read the command/), line = para(/^In one line/), head = card.querySelector("h3,h4");
     var code = p && p.querySelector("code"), tab = p && p.nextElementSibling;
@@ -1333,7 +1336,7 @@ PIECES_CSS = r"""/* command pieces (Command Decoder cards): the kind is the line
 .cmd-card p.cp-on { background: var(--accent-soft); box-shadow: -4px 0 0 var(--accent); }
 @media (forced-colors: active) { .cp.on, #main .cp-on { outline: 2px solid Highlight; } }
 """
-UI_CSS += PIECES_CSS
+UI_CSS += PIECES_CSS + OUTPUT_CSS
 
 
 def squeeze(js):
@@ -1345,9 +1348,11 @@ def squeeze(js):
 
 PIECES_SCRIPT = squeeze(minify_script('<script>(function () {\n"use strict";\n' + PIECES_JS + PIECES_DOM + "})();</script>")
                         [len("<script>"):-len("</script>")])
+OUTPUT_SCRIPT = ('(function(){"use strict";var OUTPUT_DATA=' + json.dumps(OUTPUT, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/") + ";"
+                 + squeeze(minify_script("<script>" + OUTPUT_JS + "</script>")[len("<script>"):-len("</script>")]) + "})();")
 
 
 # the page is near the artifact size cap: comments and indentation go (page_slim.py)
 UI_CSS = minify_css(UI_CSS) + "\n"
 UI_SCRIPT = minify_script(UI_SCRIPT + "</script>")
-UI_SCRIPT = UI_SCRIPT[:-len("</script>")] + PIECES_SCRIPT + "\n</script>"
+UI_SCRIPT = UI_SCRIPT[:-len("</script>")] + PIECES_SCRIPT + "\n" + OUTPUT_SCRIPT + "\n</script>"
