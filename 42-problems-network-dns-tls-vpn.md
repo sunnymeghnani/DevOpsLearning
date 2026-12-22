@@ -478,8 +478,8 @@ sudo netplan try --timeout 180
 `netplan try` waits for Enter, so it ends its block: a line pasted after it is lost, or runs only
 after you press Enter. Log in from a NEW terminal. Only when that works, press Enter in the first terminal.
 
-Proxmox: `ifreload -a` has no rollback of its own, so keep the console open, keep a copy and arm one
-(as root on Proxmox; elsewhere put sudo before each line):
+Proxmox: `ifreload -a` has no rollback of its own. Before you edit `/etc/network/interfaces`, keep the
+console open, keep a copy and arm one (as root on Proxmox; elsewhere put sudo before each line):
 
 ```bash
 cp /etc/network/interfaces /root/interfaces.before
@@ -488,7 +488,15 @@ systemctl list-timers undo-net.timer       # must list it with almost 5min under
 ```
 
 Go on only if the timer is listed (`already loaded`: `systemctl stop undo-net.timer`,
-`systemctl reset-failed undo-net`, then arm it again). Then apply:
+`systemctl reset-failed undo-net`, then arm it again). Then edit the file (the live name in the `iface`
+and `bridge-ports` lines). The editor uses up the same 5 minutes, so look at the timer again before you apply:
+
+```bash
+systemctl list-timers undo-net.timer
+```
+
+Under 3 minutes left, or not listed? `systemctl stop undo-net.timer`, run the `systemd-run` line again
+(not the `cp` line: the file is already edited), and check that your edit is still in the file. Then apply it:
 
 ```bash
 ifreload -a
@@ -526,7 +534,7 @@ ip -br -4 addr ; ip route ; ping -c3 192.0.2.1
 **Fix:**
 
 - **TrueNAS:** console option 1 on the interface that exists now (DHCP no, Alias = IP/prefix, save), option 2 for gateway and DNS, reboot, Step 4 checks. Don't edit /etc, and don't pick "Reset configuration to defaults": it wipes users, shares and pool config, not just the network.
-- **Proxmox:** the new name in the `iface` and `bridge-ports` lines, then `ifreload -a`; full walk-through in [50 §7.2](50-problems-cloud-iac-proxmox.md#72-web-ui-dead-after-an-ip-hostname-or-nic-change).
+- **Proxmox:** copy the file and arm the rollback as in Step 4, then the new name in the `iface` and `bridge-ports` lines, then `ifreload -a`; full walk-through in [50 §7.2](50-problems-cloud-iac-proxmox.md#72-web-ui-dead-after-an-ip-hostname-or-nic-change).
 - **Ubuntu:** fix the interface key in netplan, or match the NIC by MAC so its name stops mattering:
 
 ```yaml
@@ -2486,8 +2494,8 @@ Connection to 2001:db8:10::10 5432 port [tcp/postgresql] succeeded!
 
 **Fix:**
 
-UFW: manage both families. Do this over IPv4: the reload puts IPv6 behind the default deny
-before any rule has an IPv6 twin.
+UFW: manage both families. Do this over IPv4 (`echo $SSH_CLIENT` starts with an IPv4 address): the
+reload puts IPv6 behind the default deny before any rule has an IPv6 twin.
 
 ```bash
 sudo sed -i 's/^IPV6=no/IPV6=yes/' /etc/default/ufw

@@ -2747,7 +2747,10 @@ systemctl list-timers undo-net.timer                      # must list it with al
 
 Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-net.timer`,
 `sudo systemctl reset-failed undo-net`, then arm it again). Then change the server's peer to
-`AllowedIPs = 10.8.0.20/32` and restart `wg-quick@wg0`. The handshake still succeeds (keys are
+`AllowedIPs = 10.8.0.20/32`. The editor uses up the same 5 minutes, so run the `list-timers` line again:
+under 3 minutes left, or not listed, means `sudo systemctl stop undo-net.timer`, the `systemd-run` line
+again (not the `cp` line: the file is already edited), and a look that your edit is still in the file.
+Then restart `wg-quick@wg0`. The handshake still succeeds (keys are
 fine), but pings and SSH time out: the server drops packets whose source, 10.8.0.2, is not in that
 peer's `AllowedIPs`. `sudo wg show` shows "latest handshake" recent but "received" not growing.
 

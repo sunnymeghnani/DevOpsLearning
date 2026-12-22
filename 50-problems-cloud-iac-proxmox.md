@@ -1968,7 +1968,14 @@ systemctl list-timers undo-net.timer       # must list it with almost 5min under
 ```
 
 Go on only if the timer is listed (`already loaded`: `systemctl stop undo-net.timer`,
-`systemctl reset-failed undo-net`, then arm it again). Then edit the file and apply it:
+`systemctl reset-failed undo-net`, then arm it again). Then edit the file. The editor uses up the same 5 minutes, so look at the timer again before you apply:
+
+```bash
+systemctl list-timers undo-net.timer
+```
+
+Under 3 minutes left, or not listed? `systemctl stop undo-net.timer`, run the `systemd-run` line again
+(not the `cp` line: the file is already edited), and check that your edit is still in the file. Then apply it:
 
 ```bash
 ifreload -a

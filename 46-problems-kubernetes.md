@@ -469,7 +469,7 @@ enp0s8           UP             10.20.0.14/24
 
 **What the output tells you:** containerd and the kubelet run, swap is off and the disk has room. etcd exits because the node now has 10.20.0.14 (DHCP gave it a new lease) while every manifest and certificate says 10.20.0.10; without etcd, the API server exits too.
 
-**Fix:**
+**Fix:** keep a copy before you edit the file (`sudo cp /etc/netplan/50-cloud-init.yaml /root/`), then:
 
 ```yaml
 # /etc/netplan/50-cloud-init.yaml: give the control plane its address back (or a DHCP reservation)
@@ -483,7 +483,7 @@ network:
       nameservers: { addresses: [10.20.0.1] }
 ```
 
-Keep a copy of the file first (`sudo cp /etc/netplan/50-cloud-init.yaml /root/`). On a cloud image
+On a cloud image
 cloud-init can write this file again at boot: if so, put the change in a later file
 (`60-static.yaml`) or turn off cloud-init's network step, as the netplan card in Network commands says.
 The address your SSH session uses is about to change, so apply it from the server console, with

@@ -4683,10 +4683,17 @@ Goal: a sudo user with **key-only** SSH. Keep the hypervisor console open.
 **Step 1 — Build.**
 
 ```bash
-sudo adduser ops                          # asks for a password (needed for sudo, not for SSH)
+sudo adduser ops                          # Debian, Ubuntu: asks for a password (needed for sudo, not for SSH)
 ```
 
-`adduser` asks questions, so it ends its block. Then:
+`adduser` asks questions, so it ends its block. On Rocky and Fedora it asks nothing and leaves the
+account without a password, so `sudo` would refuse ops: set one there (this command asks too):
+
+```bash
+sudo passwd ops                           # Rocky, Fedora only
+```
+
+Then:
 
 ```bash
 sudo usermod -aG sudo ops                 # Rocky, Fedora: wheel
@@ -4695,8 +4702,14 @@ sudo usermod -aG sshusers "$USER"         # don't lock yourself out
 # from your laptop:  ssh-copy-id -i ~/.ssh/id_ed25519.pub ops@VM_IP
 ```
 
-**Step 2 — Harden with the safe procedure.** First arm a rollback that removes the drop-in again,
-and see that it waits:
+**Step 2 — Harden with the safe procedure.** Write the drop-in (the editor opens; paste the block
+above and save; sshd does not use it until the reload):
+
+```bash
+sudoedit /etc/ssh/sshd_config.d/00-hardening.conf
+```
+
+Arm a rollback that removes the drop-in again, and see that it waits:
 
 ```bash
 sudo systemd-run --on-active=5min --unit=undo-sshd /bin/sh -c 'rm -f /etc/ssh/sshd_config.d/00-hardening.conf; systemctl reload ssh || systemctl reload sshd'
@@ -4705,14 +4718,7 @@ systemctl list-timers undo-sshd.timer    # must list it with almost 5min under L
 
 Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-sshd.timer`,
 `sudo systemctl reset-failed undo-sshd`, then arm it again). On Alpine there is no systemd-run:
-keep the console open while you change sshd. Write the drop-in (the editor opens; paste the block
-above and save):
-
-```bash
-sudoedit /etc/ssh/sshd_config.d/00-hardening.conf
-```
-
-Check it and reload:
+keep the console open while you change sshd. Check the drop-in and reload:
 
 ```bash
 sudo sshd -t && sudo systemctl reload ssh     # Rocky, Fedora: sshd
