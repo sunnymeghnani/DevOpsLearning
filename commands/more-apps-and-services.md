@@ -26,7 +26,7 @@ Each non-default setting as `name = value`: read `relayhost`, `smtp_sasl_*`, `sm
 
 | Part | Meaning |
 |---|---|
-| `-e 'name = value' …` | edit `main.cf`: each argument sets one parameter, the rest of the file stays |
+| `-e '… = …' …` | edit `main.cf`: each argument sets one parameter, the rest of the file stays |
 | `[smtp.example.com]:587` | brackets: use this host as named, no MX lookup; 587 is the submission port |
 | `smtp_tls_security_level = encrypt` | never send to the relay without TLS |
 | `postconf -n` · `postconf relayhost` | every non-default setting · one value |
@@ -123,6 +123,7 @@ JSON about the host and the storage (package `buildah`): find `"GraphDriverName"
 | Part | Meaning |
 |---|---|
 | `info` | JSON about the host and the storage: driver, rootless or not, paths |
+| `grep -E '"GraphDriverName"|"rootless"'` | keep only these two lines; `-E` lets `|` mean "or" |
 | `STORAGE_DRIVER=vfs` · `BUILDAH_ISOLATION=chroot` | in an unprivileged CI container: copy layers instead of nesting overlay · run `RUN` steps in a plain chroot, not a full container |
 | `buildah build -t IMAGE .` · `buildah push IMAGE` | build from the Dockerfile here · upload it |
 | `nixpacks plan .` | print the JSON plan: providers, install and build phases, start command |
@@ -199,6 +200,8 @@ Send it one request (`curl http://127.0.0.1:5000/`): a few seconds later its spa
 | `…PROTOCOL=http/protobuf` with `…ENDPOINT=…:4318` | OTLP over HTTP on 4318; gRPC uses 4317: protocol and port must match |
 | `OTEL_TRACES_EXPORTER=console` | print spans on stdout instead: proves instrumentation without any collector (`OTEL_METRICS_EXPORTER=none`: no metrics exporter meanwhile) |
 | `flask --app app run …` | the usual start command, unchanged |
+| `--app app` | Flask: the module that holds the application, here `app` |
+| `--port 8002` | Flask: listen on this port |
 
 **What the output tells you:** the app answers as before, and traces appear under `shop`, with a span per incoming request and outgoing call. Export errors (wrong port or protocol) may show on the app's stderr while every request still succeeds.
 
@@ -301,6 +304,7 @@ It asks for the password; a prompt ending in `test>` means the login worked, `Au
 
 | Part | Meaning |
 |---|---|
+| `docker exec -it MONGO` | run it inside the container `MONGO`; `-it` gives you a terminal, needed to type the password |
 | `-u root -p` | the user; `-p` without a value prompts for the password |
 | `--authenticationDatabase admin` | the database that holds this user (`authSource` in a connection string) |
 | `--quiet` · `--eval '…'` | no banner · run this and exit |

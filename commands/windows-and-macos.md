@@ -500,7 +500,7 @@ The newest 30 System events, newest first: TimeCreated, Id, LevelDisplayName, Me
 
 | Part | Meaning |
 |---|---|
-| `-FilterHashtable @{…}` | conditions applied by the event log service itself: fast on big logs |
+| `-FilterHashtable` `@{…}` | conditions applied by the event log service itself: fast on big logs |
 | `LogName='System'` | the log: `Application`, `Security`, or a full name such as `Microsoft-Windows-…/Operational` |
 | `Level=1,2,3` | Critical, Error, Warning (4 = Information) |
 | `StartTime=(Get-Date).AddHours(-24)` | the last 24 hours only |
@@ -588,7 +588,7 @@ One line per data collector set with its Type and Status (`Running`, `Stopped`).
 | `-si 00:00:15` | one sample every 15 seconds |
 | `-f bincirc -max 512` | a circular binary `.blg` file of at most 512 MB: the oldest data is overwritten |
 | `-o "C:\PerfLogs\SlowCatch"` | where the log goes |
-| `-c "…" "…"` | the counter paths (the handbook records CPU, memory, disk, network, `\Process(*)`) |
+| `-c "…"` | the counter paths (the handbook records CPU, memory, disk, network, `\Process(*)`) |
 | `start`, `query`, `stop`, `delete SlowCatch` | run it, show its status, stop it, remove it |
 | `relog FILE.blg -f csv -o slow.csv -b … -e …` | export one time window to CSV |
 
@@ -856,6 +856,8 @@ Every line holding `:443` in any column, so `:4430` matches too; the last column
 
 | Part | Meaning |
 |---|---|
+| `-ano` | all sockets (`-a`), numbers not names (`-n`), with the owning PID (`-o`) |
+| `-p tcp` | TCP only |
 | `/C:":443 "` | one literal string, space included, so `:4430` does not match |
 | `findstr :443` | a plain search: also matches `:4430` |
 | `/b /i /c:"OS Name" /c:"OS Version"` | several phrases, any one matches; `/i` any case; `/b` only at the start of a line (or `BIOS Version` matches too) |
@@ -893,6 +895,7 @@ One row per open connection: RemoteAddress is the machine at the other end. The 
 
 | Part | Meaning |
 |---|---|
+| `Get-NetTCPConnection -State Established` | the open TCP connections, one object each |
 | `Group-Object RemoteAddress` | one group per value, with `Count` and `Name` (like `uniq -c`) |
 | `Sort-Object Count -Descending` | sort on a property, numerically |
 | `Select-Object -First 10 Count, Name` | the first 10 objects, these properties; also `-Last 1`, and `-ExpandProperty X` to unwrap a nested list |
@@ -1174,6 +1177,8 @@ What keeps the Mac awake now: each assertion with the process (pid and name) tha
 |---|---|
 | `-g`, `-g batt` | the current settings (sleep timers…); battery %, charging, power source |
 | `-g log` | the power history: Sleep, Wake, DarkWake, each with a reason |
+| `grep -E "Sleep|Wake"` | keep only lines with Sleep or Wake |
+| `tail` | the last 10 of them |
 | `-g assertions` | what prevents sleep now, and which process holds it |
 | `-g therm` | thermal warnings and `CPU_Speed_Limit` (Intel Macs) |
 | `caffeinate -i long_job.sh` | run the job while preventing idle sleep |
@@ -1510,7 +1515,7 @@ Safety: the remote commands run with your rights and can change anything they co
 | Part | Meaning |
 |---|---|
 | `-ComputerName srv01,srv02` | the targets, in parallel; each result carries `PSComputerName` |
-| `-ScriptBlock { … }` | the code run on each target |
+| `-ScriptBlock` `{ … }` | the code run on each target |
 | `Enter-PSSession -ComputerName srv01` | an interactive prompt, `[srv01]: PS C:\…>`; `exit` leaves |
 | `Test-WSMan srv01` | does a WinRM listener answer? |
 | `Enable-PSRemoting -Force` | on the target, elevated: turn remoting on without prompts |

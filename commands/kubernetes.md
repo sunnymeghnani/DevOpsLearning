@@ -31,7 +31,7 @@ The name of the context your next command uses, e.g. `kubernetes-admin@kubernete
 |---|---|
 | `config view` | the kubeconfig as kubectl merged it from every file in `$KUBECONFIG`, credentials hidden |
 | `--minify` | only what the current context uses |
-| `-o jsonpath='{.clusters[0].cluster.server}'` | one field, the API server URL; `{"\n"}` adds a newline |
+| `-o jsonpath='{.clusters[0].cluster.server}…'` | one field, the API server URL; `{"\n"}` adds a newline |
 | `--raw` | include certificate and token data (to check a client certificate's expiry with openssl) |
 | `current-context`, `get-contexts` | the active context / all contexts, the active one marked `*` |
 | `use-context NAME` | switch the default context (**rewrites the file**) |

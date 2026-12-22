@@ -70,6 +70,7 @@ Your database (here `appdb`) as SQL in `./appdb.sql`, written by you (the redire
 
 | Part | Meaning |
 |---|---|
+| `sudo -u postgres` | run it as the system user `postgres` |
 | `-Fc` | custom format: compressed, for `pg_restore` (selective, parallel); the default `-Fp` is plain SQL for `psql` |
 | `-f FILE` | write here, not to stdout; postgres writes it, so postgres must be able to write the directory |
 | `$(date +%F_%H%M)` | the shell adds a timestamp: `appdb-2026-10-03_1205.dump` |
@@ -108,6 +109,7 @@ The dump's table of contents (a header, then one line per table, index and data 
 
 | Part | Meaning |
 |---|---|
+| `sudo -u postgres` | run it as the system user `postgres` |
 | `-d appdb_restore` | target, made first with `sudo -u postgres createdb -O app appdb_restore`; never production |
 | `-j 4` | 4 parallel jobs (needs a file, not stdin) |
 | `--no-owner` | skip `ALTER … OWNER TO`, so missing roles do not fail |
@@ -151,6 +153,7 @@ Make the target's parent first (`sudo install -d -o postgres /srv/basebackup`). 
 
 | Part | Meaning |
 |---|---|
+| `sudo -u postgres` | run it as the system user `postgres` |
 | `-D /srv/basebackup/base2` | target directory: empty or absent; postgres must be able to create it (`sudo install -d -o postgres /srv/basebackup`); each run needs a new directory, on a disk with room for the whole cluster |
 | `-Fp` | the default: plain files, a data directory you can start (`-Ft`: tar) |
 | `-Xs` | `-X stream`, the default: stream the WAL during the copy, so the backup is self-contained |
@@ -268,6 +271,7 @@ Read-only: each stanza's `status`, its archived WAL range and its backups with s
 
 | Part | Meaning |
 |---|---|
+| `sudo -u postgres` | run it as the system user `postgres` |
 | `--stanza=main` | one PostgreSQL cluster and its repositories, from pgbackrest.conf |
 | `--log-level-console=info` | print each step, not only errors |
 | `check` | verify the setup, force a WAL switch, wait (60 s by default) for that segment in the repository |
@@ -311,7 +315,7 @@ Safety: changes state: `-i` drops and recreates the `pgbench_*` tables; the defa
 
 | Part | Meaning |
 |---|---|
-| `-h 127.0.0.1 -U app benchdb` | TCP as role `app` to the scratch database `benchdb` (`-p 6432`: through PgBouncer) |
+| `-h 127.0.0.1 -U app`, `benchdb` | TCP as role `app` to the scratch database `benchdb` (`-p 6432`: through PgBouncer) |
 | `-c 120` | 120 concurrent client connections |
 | `-j 4` | 4 pgbench threads drive them |
 | `-T 20` | run for 20 seconds |
@@ -670,6 +674,7 @@ Every snapshot with its ID, time, host, tags and paths, oldest first: pick the o
 
 | Part | Meaning |
 |---|---|
+| `sudo -E` | run as root and keep the `RESTIC_*` variables |
 | `restore latest --tag dokploy-1` | the newest snapshot with this tag (or a snapshot ID) |
 | `--target /srv/restore-test` | a scratch directory; full paths are kept: `/srv/restore-test/var/backups/db/…` |
 | `--include /var/backups/db` | only this part of the snapshot |

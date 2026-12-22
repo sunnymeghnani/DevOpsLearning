@@ -231,6 +231,9 @@ Reads the file into the array `lines`, one element per line without its newline,
 | Part | Meaning |
 |---|---|
 | `mapfile -t failed` | one array element per line; `-t` drops the newline |
+| `--state=failed` | list only units that failed |
+| `--no-legend` | no header line and no summary, so only units reach the array |
+| `--plain` | no `●` marker in front, so the unit name is the first field |
 | `< <(…)` | the array stays in this shell (after a pipe it would vanish in a subshell) |
 | `${#failed[@]}` · `"${failed[@]}"` | element count · every element, each kept whole |
 | `declare -A CID_NAME=()` | a table keyed by strings: `CID_NAME[$id]=web`, read `${CID_NAME[$id]}` |

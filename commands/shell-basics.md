@@ -165,6 +165,7 @@ Prints web01, web02 and db01, one per line: the body ran once per word, with `$h
 |---|---|
 | `for h in …; do … done` | `h` takes each word in turn; quote it: `"$h"` |
 | `curl -sS -o /dev/null -m 10` | quiet but show errors, drop the body, give up after 10 s; `-w '%{http_code}\n'` prints only the status, `2>&1` keeps errors in the report |
+| `-w '%{http_code}\n'` | print only the HTTP status |
 | `while IFS= read -r line; do … done < FILE` | one round per line; `IFS=` keeps leading and trailing spaces, `-r` backslashes; `read -r h p` splits fields, the last taking the rest |
 | `case $1 in start|stop) … ;; *) … ;; esac` | the first matching pattern wins; `*)` catches the rest |
 

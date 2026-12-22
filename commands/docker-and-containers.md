@@ -332,6 +332,7 @@ NAME, DRIVER and SCOPE of every network: `bridge`, `host` and `none` always exis
 | Part | Meaning |
 |---|---|
 | `dokploy-network` | the network Dokploy attaches Traefik and the apps to |
+| `--format` | print only what the template names, not the whole JSON |
 | `{{range .Containers}}…{{end}}` | loop over the containers attached **on this host** |
 | `{{.Name}} {{.IPv4Address}}` | container name and address with prefix length, e.g. `10.0.1.12/24` |
 | `{{"\n"}}` | a newline after each one |
@@ -910,6 +911,7 @@ On a manager: every service with REPLICAS running/desired; `0/1` is not running.
 |---|---|
 | `service ps` | the task history of one service (Dokploy names services like `client-app-x7k2qd`) |
 | `--no-trunc` | the full error text instead of a cut-off one |
+| `--format` | print only the fields the template names |
 | `{{.Name}} {{.CurrentState}} {{.Error}}` | task (`service.slot`), its state with age, its error |
 | `service ls --format '{{.Name}} {{.Replicas}} {{.Image}}'` | running/desired replicas and image per service |
 | `service logs --tail 20 SERVICE` | the last lines of every task, on every node |

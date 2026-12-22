@@ -243,6 +243,7 @@ Two columns of df's table, Filesystem and Use%, header included: awk splits each
 | `'…'` | single quotes, so the shell leaves `$9` alone |
 | `$9 >= 500` | condition: field 9, the HTTP status, is 500 or more; a condition alone prints the line |
 | `{print $4, $7, $9}` | action: timestamp, path and status (`tail -5` then keeps the last five) |
+| `tail -5` | only the last five of those lines |
 | `-F:` | split on `:`: `awk -F: '$3==0' /etc/passwd` lists every UID-0 account |
 | `$NF` · `NR > 1` · `{c[$1]++} END {for (k in c) print c[k], k}` | last field · skip the header line · count per key, printed at the end |
 
@@ -500,6 +501,9 @@ The byte count in powers of 1024: 4 GiB prints as `4.0G`. The others: `mount | c
 | Part | Meaning |
 |---|---|
 | `find … -printf '%s\t%p\n' 2>/dev/null` | size in bytes, a tab, the path; errors hidden (see `find`) |
+| `-xdev` | stay on this filesystem: do not enter other mounts |
+| `-type f` | regular files only |
+| `-printf '%s\t%p\n'` | for each file: size in bytes, a tab, its path, a new line |
 | `sort -rn`, `head -5` | the five biggest |
 | `numfmt --field=1 --to=iec` | field 1 in powers of 1024: `4294967296` becomes `4.0G` (`--to=iec-i`: `4.0Gi`) |
 | `column -t` · `-s "$TAB"` · `-s,` | align fields into columns · split on tabs only · on commas (CSV, HAProxy stats) |
@@ -577,6 +581,7 @@ One line per entry: type and mode, links, owner, group, size, modification time,
 | `-l` | long format: mode, link count, owner, group, size, time, name |
 | `-t` · `-tr` | newest modification first · oldest first, for time-ordered loops |
 | `--time-style=long-iso` | `2026-10-03 09:41` for every file, old or new |
+| `head -20` | only the first 20 lines |
 | `-d` · `-h` · `-a` | the directory itself (`ls -ld /var/www`) · sizes like `1.7G` · dot files too |
 | `sudo ls -l /proc/1201/fd` | a process's open files: each fd links to its file, socket or pipe |
 

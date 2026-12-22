@@ -308,7 +308,7 @@ JSON per target: `TargetHealth.State` is `healthy`, `unhealthy`, `initial`…; a
 |---|---|
 | `describe-target-health` | each registered target, as the load balancer's own health checks see it |
 | `--target-group-arn TG_ARN` | the target group (ARN from `describe-target-groups`) |
-| `--query '[…Id,Port,State,Reason,Description]'` | target, port, state, reason code, and a description with the HTTP code |
+| `--query '…[Target.Id,…Description]'` | target, port, state, reason code, and a description with the HTTP code |
 | `--output table` | aligned columns |
 | `describe-target-groups --load-balancer-arn LB_ARN --query '…[HealthCheckPath,Matcher.HttpCode]'` | what the check requests, and which codes count as healthy |
 | `describe-load-balancer-attributes --load-balancer-arn LB_ARN` | settings such as `idle_timeout.timeout_seconds` (60 by default) |
@@ -414,7 +414,7 @@ Safety: read-only for `get-*`, `list-*`, `simulate-*` and the credential report 
 |---|---|
 | `--policy-source-arn …:role/app-ec2-role` | the user or role whose policies are evaluated |
 | `--action-names s3:GetObject s3:PutObject s3:DeleteObject` | the actions, as named in the error or in CloudTrail |
-| `--resource-arns arn:aws:s3:::bucket/build.tar.gz` | the exact resource: object actions need `bucket/key`, bucket actions the bucket ARN |
+| `--resource-arns arn:aws:s3:::…/build.tar.gz` | the exact resource: object actions need `bucket/key`, bucket actions the bucket ARN |
 | `--query '…[EvalActionName,EvalDecision]'`, `--output table` | action and verdict; without the query you also get `MatchedStatements` |
 | `get-role --role-name R --query 'Role.AssumeRolePolicyDocument'` | the trust policy: who may assume the role |
 | `get-access-key-last-used --access-key-id AKIAIOSFODNN7EXAMPLE` | when, where and for which service a key was last used |
@@ -763,6 +763,8 @@ The plan file `terraform plan -out=tfplan` saved, in the readable form it printe
 | Part | Meaning |
 |---|---|
 | `show -json tfplan` | the saved plan as machine-readable JSON |
+| `jq` | reads the JSON and picks parts of it |
+| `-r` | raw text: strings without their JSON quotes |
 | `jq -r '.resource_changes[] | select(… != ["no-op"])'` | every resource that will change… |
 | `"\(.change.actions | join(",")) \(.address)"` | …printed as `ACTIONS ADDRESS` |
 | `fmt -check -recursive`, `validate` | style check (non-zero exit if a file needs formatting); syntax and internal consistency |

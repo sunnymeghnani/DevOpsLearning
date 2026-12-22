@@ -1060,9 +1060,236 @@ UI_SCRIPT = r"""<script>
     try { window.print(); } catch (e) { done(); }
   });
 })();
-</script>"""
+"""
+PIECES_JS = r"""/* Command pieces: cut one command line into pieces and find the table row that explains each.
+   rows: for every table row, the list of code texts in its first cell.
+   Returns [{s, e, k, r}]: start, end, kind and row number (-1: no row explains it, it stays plain). */
+function cmdPieces(text, rows) {
+  var WIN = /^(tasklist|ipconfig|net|nltest|chkdsk|schtasks|findstr|qwinsta)$/;
+  var ARG = /^(socat|ps|id|do|dnat|ansible|echo|man|kill|host|dig|ltrace|[A-Z].*|opentelemetry-instrument)$/;
+  var SUB = /^(kubectl|ip|tc|git|docker|helm|aws|systemctl|nmcli|restic|npm|vault)$/;
+  var DEEP = /^(aws|ip|compose|volume|system|node|service|stack|config|repo|qdisc)$/;
+  var STOP = /^(\|\|?|&&|;|&|--|\$\(|\{|\})$/;
+  function cut(t) {
+    var re = /\d?>&\d|\d?>>?|(?:\$\((?:[^()]|\([^()]*\))*\)|"(?:\\.|[^"\\])*"|'[^']*'|`[^`]*`|\\.|[^\s|;&<>"'])+|\|\|?|&&?|[;<]|["'`]/g, m, out = [];
+    while ((m = re.exec(t))) out.push({ t: m[0], s: m.index, e: m.index + m[0].length, r: -1 });
+    return out;
+  }
+  function plain(s) { return s.replace(/^(["'])([\s\S]*)\1$/, "$2"); }
+  function opt(s) { return /^[-+]{1,2}[A-Za-z0-9?#%]/.test(s); }
+  function hole(s) { return /^(<.+>|\[.+\]|(NAME|FILE|SRC|DEST|HOST|VALUE|N)(=VALUE)?|['"]?(\u2026|\.\.\.)['"]?)$/.test(s); }
+  function same(f, t) {
+    if (f === t || plain(f) === plain(t)) return true;
+    var q = f.indexOf("="), at = 0, d = plain(f).split(/\u2026|\.{3}/), u = plain(t), z;
+    if (d[1] != null && d.join("").length > 1 && !u.indexOf(d[0]) && (z = d[d.length - 1], !z || u.slice(-z.length) === z) &&
+        d.every(x => { at = u.indexOf(x, at); return at >= 0; })) return true;
+    return q > 0 && hole(f.slice(q + 1)) && t.slice(0, q + 1) === f.slice(0, q + 1);
+  }
+  var T = cut(text), seg = 0, prog = "", start = true, words = 0, out = [];
+  T.forEach((t, i) => {
+    var p = i ? T[i - 1] : {}, w = t.t;
+    t.g = seg;
+    if (STOP.test(w)) { t.k = "part"; seg++; start = true; }
+    else if (/^\d?[<>]/.test(w)) t.k = "part";
+    else if (start && /^\w+=/.test(w)) t.k = "value";
+    else if (start && opt(w)) t.k = "option";
+    else if (start && p.k === "option" && /^-[ugCnp]$/.test(p.t)) t.k = "value";
+    else if (start) { t.k = "program"; prog = w; words = 0; start = /^(sudo|env|time|nohup|watch|nice|ionice|timeout|xargs|exec)$/.test(w); }
+    else if (SUB.test(prog) && !words && /^(-[nCcfrH]|--context|--namespace)$/.test(p.t) && !opt(w)) t.k = "value";
+    else if (opt(w) || (WIN.test(prog) && /^\/[a-z?]+(:.*)?$/i.test(w))) t.k = "option";
+    else if (/^[a-z][a-z-]+$/.test(w) && !ARG.test(prog) && (words ? words < 2 && p.k === "action" && (DEEP.test(prog) || DEEP.test(p.t)) : p.k === "program" || SUB.test(prog))) { t.k = "action"; words++; }
+    else t.k = (p.k === "option" && /^\d/.test(w)) || /^[\w.-]+=/.test(w) ? "value" : "target";
+  });
+
+  var F = [];
+  rows.forEach((cell, r) => {
+    cell.forEach(f => {
+      f = f.trim().replace(/[;,]+$/, "");
+      var w = cut(f);
+      if (w.length) F.push({ f: f, w: w, r: r });
+    });
+  });
+  function claim(a, n, f) {
+    for (var j = 0; j < n; j++) {
+      T[a + j].r = f.r;
+      if (j && f.w[j - 1] && opt(f.w[j - 1].t) && !opt(T[a + j].t) && T[a + j].k !== "part") T[a + j].k = "value";
+    }
+    f.hit = 1;
+  }
+  /* 1. whole words, the longest form first; an option again in the same command is the same option */
+  F.slice().sort((a, b) => b.w.length - a.w.length).forEach(f => {
+    var g = -1;
+    for (var i = 0; i + f.w.length <= T.length; i++) {
+      if (g >= 0 && T[i].g !== g) break;
+      var ok = f.w.every((w, j) => {
+        var t = T[i + j];
+        return t.r < 0 && (same(w.t, t.t) || (j && hole(w.t) && !opt(t.t) && t.k !== "part"));
+      });
+      if (ok) { g = T[i].g; claim(i, f.w.length, f); i += f.w.length - 1; }
+    }
+  });
+  /* 2. "-A 3" for -A3, "--opt" for --opt=value */
+  F.forEach(f => {
+    if (f.hit || !opt(f.f)) return;
+    T.some((t, i) => {
+      if (t.r >= 0 || t.k !== "option") return false;
+      if (f.w.length < 3 && (t.t === f.f.replace(/\s+/, "") || t.t === f.f.replace(/\s+/, "=") ||
+          (f.w.length === 1 && t.t.indexOf(f.f.replace(/=$/, "") + "=") === 0) ||
+          (f.w[1] && hole(f.w[1].t) && t.t.indexOf(f.w[0].t) === 0 && /^=?[^a-z]/i.test(t.t.slice(f.w[0].t.length))))) { claim(i, 1, f); return true; }
+    });
+  });
+  /* 3. joined short options: -rwbc 100 is -r -w -b -c 100 */
+  var one = /^-[A-Za-z0-9]+-?$/;
+  T.forEach((t, i) => {
+    if (t.r >= 0 || t.k !== "option" || !/^-[A-Za-z0-9]{2,8}-?$/.test(t.t) || /^-\d+$/.test(t.t)) return;
+    var pr = "";
+    for (var b = i; b >= 0 && T[b].g === t.g; b--) if (T[b].k === "program") { pr = T[b].t; break; }
+    if (/^(openssl|find|terraform|tofu|java|jcmd|nmcli|dism|xinput)$|^[A-Z][a-z]+-[A-Z]/.test(pr)) return;
+    var hits = {}, n = 0;
+    F.forEach(f => {
+      var a = f.w[0].t, L = t.t.slice(1), nx = T[i + 1];
+      if (f.hit || !one.test(a) || f.w.length > 2 || a.length > L.length + 1) return;
+      var ls = a.slice(1).split("");
+      if (!ls.every(c => L.indexOf(c) >= 0 && !hits[c])) return;
+      if (f.w.length === 2) {
+        var v = f.w[1].t, z = ls[ls.length - 1];
+        if (nx && L.slice(-1) === z && nx.r < 0 && (same(v, nx.t) || (hole(v) && !opt(nx.t)))) { nx.r = f.r; nx.k = "value"; }
+        else return;
+      }
+      ls.forEach(c => { hits[c] = f; n++; });
+      f.hit = 1;
+    });
+    if (n) t.h = hits;
+  });
+  /* 4. a form that is one part of a longer word: a field in a format, a port in an address */
+  F.forEach(f => {
+    if (f.hit || f.f.length < 2 || (opt(f.f) && f.f.length < 4)) return;
+    var a = text.indexOf(f.f), z = a + f.f.length;
+    if (a < 0 || text.indexOf(f.f, a + 1) >= 0) return;
+    if (/[\w-]/.test(f.f[0]) && /[\w-]/.test(text[a - 1] || "")) return;
+    if (/\w$/.test(f.f) && /[\w-]/.test(text[z] || "")) return;
+    T.some(t => {
+      if (t.r >= 0 || t.h || a < t.s || z > t.e) return false;
+      (t.p = t.p || []).push({ s: a, e: z, k: opt(f.f) ? "option" : "value", r: f.r });
+      return true;
+    });
+  });
+
+  T.forEach(t => {
+    if (t.h) {
+      out.push({ s: t.s, e: t.s + 1, k: "part", r: -1 });
+      for (var i = 1; i < t.t.length; i++) out.push({ s: t.s + i, e: t.s + i + 1, k: "option", r: t.h[t.t[i]] ? t.h[t.t[i]].r : -1 });
+    } else if (t.p) {
+      var at = t.s;
+      t.p.sort((a, b) => a.s - b.s || b.e - a.e).forEach(p => {
+        if (p.s < at) return;
+        if (p.s > at) out.push({ s: at, e: p.s, k: t.k, r: -1 });
+        out.push(p); at = p.e;
+      });
+      if (at < t.e) out.push({ s: at, e: t.e, k: t.k, r: -1 });
+    } else out.push({ s: t.s, e: t.e, k: t.k, r: t.r });
+  });
+  return out;
+}
+"""
+PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card when it nears the screen, and link it to the table */
+(function () {
+  if (typeof IntersectionObserver !== "function") return;
+  var last = null, D = document, A = Array.from;
+  function on(ev, f, cap) { D.addEventListener(ev, f, cap); }
+  function set(n, o) { for (var k in o) n.setAttribute(k, o[k]); }
+  function light(el) {
+    var card = el && el.closest(".cmd-card"), r = card && el.getAttribute("data-r");
+    if (last && last !== card) paint(last, null);
+    if (card) paint(card, r);
+    last = card;
+  }
+  function paint(card, r) {
+    card.querySelectorAll("[data-r]").forEach(n => {
+      n.classList.toggle(n.tagName === "TR" ? "cp-on" : "on", n.getAttribute("data-r") === r);
+    });
+  }
+  function dress(card) {
+    var p = A(card.children).find(n => n.tagName === "P" && /^Read the command/.test(n.textContent));
+    var code = p && p.querySelector("code"), tab = p && p.nextElementSibling;
+    while (tab && tab.tagName !== "TABLE") tab = tab.tagName === "P" && /^What the/.test(tab.textContent) ? null : tab.nextElementSibling;
+    if (!tab || code.querySelector(".cp")) return;
+    var trs = tab.tBodies[0].rows, text = code.textContent, at = 0, first = true, frag = D.createDocumentFragment();
+    var rows = A(trs, tr => A(tr.cells[0].querySelectorAll("code"), c => c.textContent));
+    cmdPieces(text, rows).forEach(q => {
+      if (q.r < 0) return;
+      var s = D.createElement("span"), w = text.slice(q.s, q.e), k = q.k === "part" ? "shell sign" : q.k, tr = trs[q.r];
+      frag.appendChild(D.createTextNode(text.slice(at, q.s)));
+      s.textContent = w; set(tr, { "data-r": q.r });
+      set(s, { class: "cp", title: k, tabindex: first ? 0 : -1, "data-k": q.k, "data-r": q.r, role: "button",
+        "aria-label": w + ", " + k + ": " + tr.cells[1].textContent });
+      frag.appendChild(s); at = q.e; first = false;
+    });
+    if (first) return;
+    frag.appendChild(D.createTextNode(text.slice(at)));
+    code.textContent = ""; code.appendChild(frag);
+    set(code, { role: "group", "aria-label": "The command in pieces: arrow keys move" });
+  }
+  var io = new IntersectionObserver(es => {
+    es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); dress(e.target); } });
+  }, { rootMargin: "400px 0px" });
+  function watch(box) { box.querySelectorAll(".cmd-card").forEach(c => { io.observe(c); }); }
+  /* the decoder page is watched as one block: its cards are looked at only once it is near */
+  var page = D.getElementById("m-command-decoder");
+  if (page) new IntersectionObserver((es, me) => {
+    if (es.some(e => e.isIntersecting)) { me.disconnect(); watch(page); }
+  }, { rootMargin: "400px 0px" }).observe(page);
+  on("toggle", e => {
+    var t = e.target;
+    if (t.classList && t.classList.contains("cmd-sec") && t.open) setTimeout(() => { watch(t); }, 0);
+  }, true);
+
+  function linked(t) { return t.closest ? t.closest(".cp, tr[data-r]") : null; }
+  on("pointerover", e => {
+    var a = D.activeElement;
+    light(linked(e.target) || (a && a.classList.contains("cp") ? a : null));
+  });
+  on("focusin", e => { light(e.target.closest(".cp")); });
+  on("focusout", e => { if (e.target.closest(".cp")) light(null); });
+  on("keydown", e => {
+    var c = e.target.closest && e.target.closest(".cp"), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!c || e.ctrlKey || e.metaKey || e.altKey || (!step && e.key !== "Home" && e.key !== "End")) return;
+    var all = A(c.parentNode.querySelectorAll(".cp"));
+    var n = step ? all[all.indexOf(c) + step] : all[e.key === "Home" ? 0 : all.length - 1];
+    e.preventDefault(); e.stopPropagation();
+    if (n) { c.tabIndex = -1; n.tabIndex = 0; n.focus(); }
+  });
+})();
+"""
+PIECES_CSS = r"""/* command pieces (Command Decoder cards): the kind is the line under the piece, its label says the kind in words */
+.cp { padding: 1px 0; border-bottom: 2px solid var(--cp); background: color-mix(in srgb, var(--cp) 12%, transparent); color: var(--fg); cursor: help; }
+.cp[data-k=program] { --cp: var(--t-blue); border-bottom-style: double; border-bottom-width: 3px; }
+.cp[data-k=action] { --cp: var(--t-violet); border-bottom-width: 3px; }
+.cp[data-k=option] { --cp: var(--t-teal); }
+.cp[data-k=value] { --cp: var(--t-amber); border-bottom-style: dashed; }
+.cp[data-k=target], .cp[data-k=part] { --cp: var(--t-rose); border-bottom-style: dotted; }
+.cp + .cp { margin-left: 2px; }
+.cp.on { background: var(--accent); color: var(--on-accent); }
+.cp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#main tr.cp-on td { background: var(--accent-soft); }
+#main tr.cp-on td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+@media (forced-colors: active) { .cp.on, #main tr.cp-on td { outline: 2px solid Highlight; } }
+"""
+UI_CSS += PIECES_CSS
+
+
+def squeeze(js):
+    """Drop the spaces around operators in PIECES_JS and PIECES_DOM (comments already gone). Strings and regular
+    expressions are kept as they are; the code there never divides, so a "/" always starts a regular expression."""
+    return re.sub(r'''("(?:\\.|[^"\\])*"|/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n\[])+/[gi]*)|\s*([=<>&|?:;,{}()!+]+)\s*''',
+                  lambda m: m.group(1) or m.group(2), js)
+
+
+PIECES_SCRIPT = squeeze(minify_script('<script>(function () {\n"use strict";\n' + PIECES_JS + PIECES_DOM + "})();</script>")
+                        [len("<script>"):-len("</script>")])
 
 
 # the page is near the artifact size cap: comments and indentation go (page_slim.py)
 UI_CSS = minify_css(UI_CSS) + "\n"
-UI_SCRIPT = minify_script(UI_SCRIPT)
+UI_SCRIPT = minify_script(UI_SCRIPT + "</script>")
+UI_SCRIPT = UI_SCRIPT[:-len("</script>")] + PIECES_SCRIPT + "\n</script>"
