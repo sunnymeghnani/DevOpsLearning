@@ -3273,11 +3273,31 @@ sudo iptables -L FORWARD -nv --line-numbers | head -8     # DOCKER-USER first, u
 
 ```bash
 docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=labonly postgres:16
-sudo ufw allow OpenSSH
+sudo ufw allow 22/tcp                    # your SSH port, if it is not 22
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: an older one still waits;
+`sudo systemctl stop undo-fw.timer`, then arm it again). Then turn UFW on with a deny for 5432:
+
+```bash
 sudo ufw default deny incoming
 sudo ufw deny 5432/tcp
 sudo ufw --force enable
-nc -vz -w 3 192.168.56.11 5432          # run on lab2
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again. On lab2:
+
+```bash
+nc -vz -w 3 192.168.56.11 5432
 ```
 
 ```
@@ -5695,8 +5715,27 @@ On lab2, paste the printed command (`docker swarm join --token SWMTKN-1-… 192.
 on lab1 run `docker node ls`: two nodes, lab1 Leader, lab2 with an empty MANAGER STATUS.
 
 **Step 2 — Break it: a firewall between the nodes.** On lab2 run `docker swarm leave`. On lab1, enable
-UFW with only SSH allowed (`sudo ufw allow OpenSSH && sudo ufw enable`, SSH rule **first**), then
-join again from lab2:
+UFW with only SSH allowed, with the same rollback as in the DOCKER-USER lab:
+
+```bash
+sudo ufw allow 22/tcp                    # your SSH port, if it is not 22
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed. Then enable, and answer `y`:
+
+```bash
+sudo ufw enable
+```
+
+Log in to lab1 from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+Then join again from lab2:
 
 ```
 Error response from daemon: Timeout was reached before node joined. The attempt to join the swarm
@@ -5725,6 +5764,8 @@ docker node update --availability drain lab2
 docker node ls
 docker node update --availability active lab2
 ```
+
+At the end of the lab, turn UFW off on lab1 again (`sudo ufw disable`, lab only).
 
 **How it breaks**
 

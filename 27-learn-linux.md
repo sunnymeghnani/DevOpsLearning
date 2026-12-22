@@ -5093,7 +5093,7 @@ locks you out, the undo runs by itself; if all is well, you cancel it.
 **See it on a real system**
 
 ```bash
-systemctl list-timers --all | grep -i rollback
+systemctl list-timers --all | grep -i undo-
 atq                                        # only where the package at is installed
 ```
 
@@ -5105,13 +5105,13 @@ atq                                        # only where the package at is instal
 **Step 1 — Arm the safety net, then make the risky change.**
 
 ```bash
-sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable
-systemctl list-timers fw-rollback.timer    # must list it with almost 5min under LEFT
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer        # must list it with almost 5min under LEFT
 ```
 
 Go on only if the timer is listed with almost 5 minutes left. If `systemd-run` said
 `already loaded`, an older timer is still waiting and would fire too early:
-`sudo systemctl stop fw-rollback.timer`, then arm it again.
+`sudo systemctl stop undo-fw.timer`, then arm it again.
 
 ```bash
 sudo ufw default deny incoming
@@ -5119,15 +5119,33 @@ sudo ufw --force enable                    # forgot to allow SSH → existing se
 ```
 
 **Step 2 — Break confirmed.** From a new terminal, `ssh labuser@VM_IP` times out. Do
-nothing. After 5 to 6 minutes `fw-rollback.service` turns UFW off and SSH works again:
-`sudo journalctl -u fw-rollback` shows it.
+nothing. After 5 to 6 minutes `undo-fw.service` turns UFW off and SSH works again:
+`sudo journalctl -u undo-fw` shows it.
 
-**Step 3 — Do it right.** Arm the rollback again, `sudo ufw allow 22/tcp`,
-`sudo ufw --force enable`, test a new SSH session, then cancel:
-`sudo systemctl stop fw-rollback.timer`. The same pattern with `at` (install the package
-first, and check with `sudo atq` that the job is waiting before you make the change):
-`echo 'mv /etc/netplan/01-static.yaml /root/ && cp /root/50-cloud-init.yaml /etc/netplan/ && netplan apply' | sudo at now + 5 minutes`,
-then `sudo atrm JOB` once you've confirmed access.
+**Step 3 — Do it right.** Arm the rollback again and see that it waits:
+
+```bash
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer        # must list it with almost 5min under LEFT
+```
+
+Go on only if it is listed (`already loaded`: see Step 1). Then allow SSH and enable:
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw --force enable
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again. For a network change the same idea is built in: `sudo netplan try` puts the
+old settings back by itself unless you confirm (chapter 42 shows it, and the timer form for a
+server without `netplan try`).
 
 **How it breaks**
 
@@ -7173,10 +7191,10 @@ rules see them, so `ufw deny 8080` does **not** protect a Docker-published port 
 | Command | Purpose |
 |---------|---------|
 | `ufw status verbose` / `numbered` | Rules with defaults / with numbers for deletion |
-| `ufw allow OpenSSH` / `ufw allow 443/tcp` | Allow by app profile / port |
+| `ufw allow 22/tcp` / `ufw allow 'Nginx Full'` | Allow by port / app profile (the SSH profile is `OpenSSH` on Ubuntu, `SSH` on Rocky, Fedora and Alpine, both on Debian; the port works everywhere) |
 | `ufw allow from 192.0.2.0/24 to any port 3000 proto tcp` | Allow from a subnet only |
 | `ufw delete N` | Remove rule N |
-| `ufw app list` | Profiles (`Apache Full`, `OpenSSH`, `Nginx Full`) |
+| `ufw app list` | Profiles (`Apache Full`, `OpenSSH` or `SSH`, `Nginx Full`) |
 | `nft list ruleset` | Everything actually loaded in the kernel |
 | `firewall-cmd --list-all` | RHEL/Rocky equivalent view |
 
@@ -7221,11 +7239,11 @@ Oct 03 10:41:07 web01 kernel: [UFW BLOCK] IN=ens18 OUT= MAC=... SRC=198.51.100.2
 **Step 1 — Enable UFW safely** (rollback timer armed, console open):
 
 ```bash
-sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable
-systemctl list-timers fw-rollback.timer    # must list it with almost 5min under LEFT
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer        # must list it with almost 5min under LEFT
 ```
 
-Not listed, or `already loaded`? Stop here: `sudo systemctl stop fw-rollback.timer`, then arm it again.
+Not listed, or `already loaded`? Stop here: `sudo systemctl stop undo-fw.timer`, then arm it again.
 
 ```bash
 sudo ufw default deny incoming && sudo ufw default allow outgoing
@@ -7238,8 +7256,11 @@ sudo ufw --force enable
 Now log in from a NEW terminal. Only when that works, cancel the rollback:
 
 ```bash
-sudo systemctl stop fw-rollback.timer
+sudo systemctl stop undo-fw.timer
 ```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again.
 
 **Step 2 — Break: the Docker bypass.** With Docker installed:
 `docker run -d --name bypass -p 8081:80 nginx`, then `sudo ufw deny 8081/tcp`. From
@@ -7254,7 +7275,7 @@ Remove the lab container with `docker rm -f bypass`.
 
 | Symptom | First command | Where to go |
 |---------|---------------|-------------|
-| Locked out after `ufw enable` | Console; `ufw disable`; next time allow OpenSSH first + rollback timer | Section 11 |
+| Locked out after `ufw enable` | Console; `ufw disable`; next time allow SSH (`22/tcp`) first + rollback timer | Section 11 |
 | Port open although UFW denies it | Docker-published port → `docker ps`, bind to 127.0.0.1 or DOCKER-USER | [Containers playbook](26-playbook-containers-k8s.md) |
 | Works locally, times out remotely | `sudo ufw status`, `journalctl -k -g 'UFW BLOCK'` | [Network reference](02-network.md) |
 | Swarm nodes can't join / overlay network dead | 2377, 7946, 4789 between nodes | [Docker](30-learn-docker.md) |

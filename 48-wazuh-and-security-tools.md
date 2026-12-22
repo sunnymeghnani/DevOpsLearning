@@ -180,6 +180,10 @@ sudo ufw allow from 10.0.99.0/24 to any port 443 proto tcp comment 'wazuh dashbo
 sudo systemctl is-active wazuh-indexer wazuh-manager wazuh-dashboard filebeat
 ```
 
+These rules work only while UFW is on. If `sudo ufw status` says inactive, allow SSH and turn it on
+with the rollback timer first, in three blocks (allow and arm, enable, cancel after a new login): see
+"Safe first-time enable on a remote host" in [Network, DNS, TLS and VPN problems](42-problems-network-dns-tls-vpn.md).
+
 Open `https://192.0.2.10` from the admin VPN. The browser warns about the certificate because the installer signs everything with its own root CA. That is expected. Import `root-ca.pem` into your admin machines, or put the dashboard behind a proxy with a trusted certificate.
 
 ### Docker single-node deployment

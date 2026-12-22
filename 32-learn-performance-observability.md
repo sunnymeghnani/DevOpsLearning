@@ -3153,6 +3153,8 @@ sudo systemd-run --on-active=10min --unit=undo-tc /usr/sbin/tc qdisc del dev $IF
 systemctl list-timers undo-tc.timer               # must list it with almost 10min under LEFT
 ```
 
+Go on only if the timer is listed (`already loaded`: see the previous topic's lab).
+
 ```bash
 sudo tc qdisc add dev $IFACE root netem delay 40ms loss 1%
 iperf3 -c VM_B -t 30                              # note the Retr column and bitrate

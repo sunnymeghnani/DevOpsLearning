@@ -835,10 +835,15 @@ sudo journalctl -k --since '10 min ago' | grep 'UFW BLOCK' | tail -3
 
 **What the output tells you:** rule 1 denies SSH from anywhere before rule 2 can allow the office range, and the log shows the office address being blocked on port 22.
 
-**Fix:**
+**Fix:** `sudo ufw delete 1` asks for `y`, so it stands alone:
 
 ```bash
 sudo ufw delete 1
+```
+
+Then put the allow at the top:
+
+```bash
 sudo ufw insert 1 allow proto tcp from 198.51.100.0/24 to any port 22
 ```
 
@@ -862,7 +867,9 @@ Log in from a NEW terminal. Only when that works, cancel the rollback:
 sudo systemctl stop undo-fw.timer
 ```
 
-**On Alpine** (no systemd, and ufw is a package) the first and the last block are:
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then enable it again.
+
+**On Alpine** (no systemd, and ufw is a package) the middle block is `doas ufw enable`; the first and the last are:
 
 ```bash
 doas ufw allow 22/tcp

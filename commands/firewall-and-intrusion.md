@@ -9,7 +9,7 @@ Everything in this family ends up in one kernel packet filter, netfilter: ufw, f
 | `iptables -L` | `sudo iptables -L CHAIN -n -v --line-numbers` | no DNS lookups, per-rule counters, and the positions that `-I` and `-D` need |
 | an empty-looking `iptables -L` | `sudo nft list ruleset`, `sudo iptables-legacy -S`, `sudo ip6tables -S` | native nftables tables, legacy rules and IPv6 rules are invisible to it |
 | `iptables -F` or `nft flush ruleset` "to test" | one narrow temporary rule, deleted afterwards | a flush can lock you out and deletes Docker's NAT, so every container loses its network |
-| `ufw enable` over SSH | `sudo ufw allow OpenSSH` (Ubuntu's profile; elsewhere `sudo ufw allow 22/tcp`), then `sudo ufw enable` (answer `y` to the SSH warning) | the default deny incoming cuts every new SSH session; test a second login before you close the first |
+| `ufw enable` over SSH | `sudo ufw allow 22/tcp` (your SSH port) and a rollback timer, then `sudo ufw enable` (answer `y` to the SSH warning), as in the ufw card below | the default deny incoming cuts every new SSH session; test a second login before you cancel the timer |
 | timeouts from one address only | `sudo fail2ban-client status sshd`, `sudo cscli decisions list --ip IP` | an automatic ban drops one source while everyone else connects |
 
 ### ufw status — which rules are active, in what order, behind which default policy?

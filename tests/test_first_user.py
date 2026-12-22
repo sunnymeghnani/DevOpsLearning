@@ -83,6 +83,10 @@ MACOS_NC = {("25-playbook-site-down.md", "nc -vz -G 3 192.0.2.10 443"),         
             ("commands/network.md", "nc -zv -G 3 192.0.2.10 443")}              # "macOS:" in the nc card
 ARMED_CHECK_RE = re.compile(r"((sudo )?systemctl (list-timers|status)|(sudo |doas )?atq|ps )")   # may follow a rollback
 JOINED_RE = re.compile(r"&&|\|\||;")                 # another command on the same line
+# a change a rollback must already guard: it may not stand before the arm in the arm's own block
+RISKY_RE = re.compile(r"\bufw\b.*\b(enable|delete|insert)\b|\bnetplan (apply|try)\b|\bifreload\b|"
+                      r"\bsystemctl (reload|restart) (ssh|sshd)\b|\bnft (-f|flush)\b|\bwg-quick (up|down)\b|"
+                      r"\b(ip6?tables) -[IA]\b.*-j DROP\b|\busermod -L\b")
 COMMENTED_ARM_RE = re.compile(r"\s*#.*(systemd-run .*--on-active|\| (sudo )?at now)")
 
 
@@ -374,8 +378,10 @@ def _arms(line: str) -> set[str]:
     for words, _ in runs(line):
         head = cd.normalize_head(words[0])
         if head == "systemd-run" and any(w.startswith("--on-active") for w in words):
-            names.add(next((w.split("=", 1)[1] for w in words if w.startswith("--unit=")), ""))
-        elif head == "at" and "now" in words:
+            name = next((w.split("=", 1)[1] for w in words if w.startswith("--unit=")), "")
+            name = name or next((b for a, b in zip(words, words[1:]) if a in ("--unit", "-u")), "")
+            names.add(name)
+        elif head == "at" and any(w.startswith("now") for w in words[1:]):
             names.add("")
     return names | ({"undo-fw"} if re.search(r"\bsleep \d+; ufw\b", line) else set())
 
@@ -402,7 +408,13 @@ def rollback_findings(md_text: str) -> list[tuple[int, str]]:
     out = []
     for block, rows in blocks:
         seen = checked = False
+        risky = None
         for n, line, _ in rows:
+            if not seen and not _arms(line) and RISKY_RE.search(line):
+                risky = risky or n
+            if _arms(line) and risky:
+                out.append((risky, "a risky change before the rollback is armed, in the same block"))
+                break
             if _arms(line):
                 if joined(line):
                     out.append((n, "the rollback and another command on one line"))
@@ -566,13 +578,23 @@ class Reader(unittest.TestCase):
                 "arm; enable": [[arm.split("   #")[0] + "; sudo ufw --force enable"], [cancel]],
                 "enable && cancel": [[arm, check], ["sudo ufw --force enable && " + cancel]],
                 "check && enable": [[arm, check.split("   #")[0] + " && sudo ufw --force enable"], [cancel]],
-                "no check": [[arm], ["sudo ufw --force enable"], [cancel]]}.items():
+                "no check": [[arm], ["sudo ufw --force enable"], [cancel]],
+                "change before the arm": [["sudo ufw --force enable", arm, check], [cancel]],
+                "netplan before the arm": [["sudo netplan apply", arm.replace("undo-fw", "undo-net"),
+                                            check.replace("undo-fw", "undo-net")], [cancel.replace("undo-fw", "undo-net")]],
+                "--unit NAME, mixed cancel": [[arm.replace("--unit=", "--unit "), check], ["sudo ufw enable"],
+                                              [cancel, "sudo ufw status"]],
+                "-u NAME, mixed cancel": [[arm.replace("--unit=", "-u "), check], ["sudo ufw enable"],
+                                          [cancel, "sudo ufw status"]],
+                "at now+5min": [["echo 'ufw disable' | sudo at now+5min", "sudo ufw enable"]]}.items():
             with self.subTest(faulty=name):
                 self.assertTrue(faults(*blocks))
         for name, blocks in {
                 "three blocks": [["sudo ufw allow 22/tcp", arm, check], ["sudo ufw enable"], [cancel]],
                 "check with sudo": [[arm, "sudo systemctl list-timers undo-fw.timer"], ["sudo ufw enable"], [cancel]],
                 "check with status": [[arm, "systemctl status undo-fw.timer"], ["sudo ufw enable"], [cancel]],
+                "--unit NAME": [[arm.replace("--unit=", "--unit "), check], ["sudo ufw enable"], [cancel]],
+                "-u NAME": [["sudo ufw allow 22/tcp", arm.replace("--unit=", "-u "), check], ["sudo ufw enable"], [cancel]],
                 "Alpine": [["doas ufw allow 22/tcp", alpine, "ps -o pid,args | grep '[u]fw --force'"], [kill]],
                 "another timer": [["sudo systemctl stop apt-daily.timer", "sudo apt update"]],
                 "delayed job": [["ls /tmp", "sudo systemd-run --on-active=30s /bin/touch /tmp/proof"]],

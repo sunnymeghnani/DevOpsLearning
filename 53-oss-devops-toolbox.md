@@ -765,7 +765,20 @@ bao write auth/jwt/role/shop-ci - <<'EOF'
   "bound_claims": {"project_path": "shop/web", "ref_protected": "true"}
 }
 EOF
-bao token revoke -self                               # stop using the root token
+```
+
+Before you give up the root token, make sure an admin can still get in another way: an OIDC login
+for people through Authentik, or a personal token with an admin policy. From a NEW terminal, log in
+that way and run:
+
+```bash
+bao policy list                                      # must list the policies, not "permission denied"
+```
+
+Only when that works, stop using the root token in the first terminal:
+
+```bash
+bao token revoke -self
 ```
 
 The job asks GitLab for an ID token, trades it for a short-lived OpenBao token and reads only what it needs:
@@ -1611,6 +1624,29 @@ The `DNS` line points at OPNsense's Unbound, which answers `dokploy.example.com`
 ```bash
 sudo ufw allow proto tcp from 10.99.0.0/24 to any port 22 comment 'admins via WireGuard'
 sudo ufw allow proto tcp from 10.10.20.22 to any port 22 comment 'automation host'
+sudo ufw status numbered                 # is there still a rule that allows 22 from Anywhere?
+```
+
+These lines only add rules: an older rule that allows port 22 from Anywhere keeps SSH open to all.
+Log in through the VPN from a NEW terminal first. Then arm a rollback that adds the old rule back,
+and see that it waits:
+
+```bash
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw allow 22/tcp
+systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-fw.timer`, then arm
+it again). Delete the old rule in the form `sudo ufw status` shows it, for example:
+
+```bash
+sudo ufw delete allow 22/tcp             # or: sudo ufw delete allow OpenSSH (or SSH)
+```
+
+Log in through the VPN again from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
 ```
 
 Admin web UIs that Traefik serves (the Dokploy panel, Grafana's admin pages) get an allow-list middleware in addition to their own login:

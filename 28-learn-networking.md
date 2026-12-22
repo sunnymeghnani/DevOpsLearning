@@ -2542,11 +2542,31 @@ Oct 03 10:41:07 web01 kernel: [UFW BLOCK] IN=ens18 OUT= MAC=bc:24:11:4a:2b:1c:00
 **Hands-on lab (test VM only)**: ufw with logging, a rule-order mistake, and a fix.
 
 ```bash
-# 1. Build (on the VM itself, with console access available)
-sudo ufw allow OpenSSH
+# 1. Build (on the VM itself, with console access available): first the way back
+sudo ufw allow 22/tcp                               # your SSH port, if it is not 22
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer                 # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed with almost 5 minutes left (`already loaded`: an older one
+still waits; `sudo systemctl stop undo-fw.timer`, then arm it again). Then turn the firewall on:
+
+```bash
 sudo ufw default deny incoming
 sudo ufw logging on
 sudo ufw --force enable
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again.
+
+```bash
 python3 -m http.server 8000 &                       # a test service on all addresses
 
 # 2. Break: from ANOTHER machine, curl http://VM_IP:8000/ -> times out
@@ -2560,7 +2580,7 @@ sudo iptables -L ufw-user-input -n -v               # counters on ufw's generate
 # 4. Order trap: insert a deny ABOVE the allow
 sudo ufw insert 1 deny 8000/tcp
 sudo ufw status numbered                            # deny is now [1] -> allow never reached
-sudo ufw delete 1                                   # remove it
+sudo ufw delete deny 8000/tcp                       # remove it by its rule (delete 1 would ask for y)
 
 # 5. Clean up
 kill %1; sudo ufw delete allow from 192.0.2.0/24 to any port 8000 proto tcp
@@ -2737,8 +2757,30 @@ legacy-api        0.0.0.0:8080->8000/tcp, [::]:8080->8000/tcp
 **Hands-on lab (test VM only, Docker installed)**: see the bypass, then fix it two ways.
 
 ```bash
-# 1. Build
-sudo ufw allow OpenSSH && sudo ufw default deny incoming && sudo ufw --force enable
+# 1. Build: first the way back
+sudo ufw allow 22/tcp                               # your SSH port, if it is not 22
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer                 # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed with almost 5 minutes left (`already loaded`: an older one
+still waits; `sudo systemctl stop undo-fw.timer`, then arm it again). Then turn the firewall on:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw --force enable
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again.
+
+```bash
 docker run -d --name web -p 8080:80 nginx:alpine
 sudo ufw deny 8080/tcp
 

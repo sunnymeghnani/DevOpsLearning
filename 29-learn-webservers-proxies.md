@@ -5376,8 +5376,29 @@ LISTEN 0      511                *:8080             *:*    users:(("apache2",pid
 The capstone (section 8) is this pattern on one VM. Then harden it the
 production way:
 
-**Step 1.** Allow SSH first (`sudo ufw allow OpenSSH`), then `sudo ufw enable`.
-Request site-a through Traefik: after about 30 seconds you get **504**, because
+**Step 1.** Allow SSH first and arm a rollback, then see that it waits:
+
+```bash
+sudo ufw allow 22/tcp                    # your SSH port, if it is not 22
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: an older one still waits;
+`sudo systemctl stop undo-fw.timer`, then arm it again). Then enable, and answer `y`:
+
+```bash
+sudo ufw enable
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
+```
+
+If it answers `not loaded`, the timer fired already and UFW is off: `sudo ufw status`, then
+enable it again. Now request site-a through Traefik: after about 30 seconds you get **504**, because
 packets from the Traefik container to the host's port 8080 now pass UFW's input
 rules and are dropped. ("Docker bypasses UFW" is only true for traffic **to**
 published container ports.)
