@@ -39,6 +39,7 @@ from interview_site import (INTERVIEW_PAGES, INTERVIEW_FILES, INTERVIEW_CSS,
                             interview_markdown, backlink_markdown)
 from command_decoder import (DECODER_FILE, DECODER_CSS, DECODER_SCRIPT, decoder_markdown,
                              inject_boxes, key_index, load_cards)
+from scenes import SCENES_CSS, SCENES_SCRIPT
 from site_ui import (BADGE_GROUPS, HOME_CREDIT, LADDER_ID, MINI_TOWER, UI_CSS, UI_SCRIPT, decorate_body, figure_slot,
                      insert_hints, launchpad, load_hints, mark_symptom_source, module_hero, number_badges, symptom_chips,
                      symptom_row, symptoms_of, tone_of)
@@ -3126,6 +3127,7 @@ __EXTERNAL_LINKS_JS__
 </script>
 __SOURCE_SCRIPT__
 __UI_SCRIPT__
+__SCENES_SCRIPT__
 __DOC_END__"""
 
 
@@ -3180,8 +3182,9 @@ def render_page(variant, nav, content, legacy, roadmap, has_map, prove_data=None
                               + LABS_SCRIPT + DRILLS_SCRIPT + VIEW_SCRIPT + FOCUS_SCRIPT + BACKNAV_SCRIPT),
         ("__BACKNAV_HTML__", BACKNAV_HTML),
         ("__EXTERNAL_LINKS_JS__", EXTERNAL_LINKS_JS),
-        ("__UI_CSS__", UI_CSS),
+        ("__UI_CSS__", UI_CSS + SCENES_CSS),
         ("__UI_SCRIPT__", UI_SCRIPT),
+        ("__SCENES_SCRIPT__", SCENES_SCRIPT),
         ("__BRAND_SMALL__", v["brand_small"]),
         ("__MAPBTN_HIDDEN__", "" if has_map else " hidden"),
         ("__MAP_OVERLAY__", MAP_OVERLAY if has_map else ""),

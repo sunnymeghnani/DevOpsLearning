@@ -1230,6 +1230,7 @@ PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card
     var p = para(/^Read the command/), line = para(/^In one line/), head = card.querySelector("h3,h4");
     var code = p && p.querySelector("code"), tab = p && p.nextElementSibling;
     while (tab && tab.tagName !== "TABLE") tab = tab.tagName === "P" && /^What the/.test(tab.textContent) ? null : tab.nextElementSibling;
+    if (tab && window.cvAdd) cvAdd(card, tab);     /* the button of its moving scene (scenes/player.js) */
     if (!tab || code.querySelector(".cp")) return;
     var trs = tab.tBodies[0].rows, text = code.textContent, at = 0, first = true, frag = D.createDocumentFragment();
     var rows = A(trs, tr => A(tr.cells[0].querySelectorAll("code"), c => c.textContent));

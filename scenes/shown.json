@@ -1,0 +1,436 @@
+{
+ "mtr": {
+  "card": "mtr",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     "HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev",
+     "  1.|-- 10.0.1.1                    0.0%   100    0.4   0.5   0.3   1.1   0.1",
+     "  2.|-- 100.64.0.1                  0.0%   100    8.2   8.4   7.9  12.0   0.7",
+     "  3.|-- 198.51.100.9               60.0%   100    9.1   9.3   8.8  10.2   0.4",
+     "  4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2"
+    ],
+    "good": null,
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     "HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev",
+     "  1.|-- 10.0.1.1                    0.0%   100    0.4   0.5   0.3   1.1   0.1",
+     "  2.|-- 100.64.0.1                  0.0%   100    8.2   8.4   7.9  12.0   0.7",
+     "  3.|-- 198.51.100.9               60.0%   100    9.1   9.3   8.8  10.2   0.4",
+     "  4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2"
+    ],
+    "good": "  4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2",
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     "HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev",
+     "  1.|-- 10.0.1.1                    0.0%   100    0.4   0.5   0.3   1.1   0.1",
+     "  2.|-- 100.64.0.1                  0.0%   100    8.2   8.4   7.9  12.0   0.7",
+     "  3.|-- 198.51.100.9               60.0%   100    9.1   9.3   8.8  10.2   0.4",
+     "  4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2"
+    ],
+    "good": "  4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2",
+    "bad": "  3.|-- 198.51.100.9               60.0%   100    9.1   9.3   8.8  10.2   0.4"
+   },
+   {},
+   {
+    "from": 0,
+    "lines": [
+     "HOST: web01                        Loss%   Snt   Last   Avg  Best  Wrst StDev",
+     "  1.|-- 10.0.1.1                    0.0%   100    0.4   0.5   0.3   1.1   0.1",
+     "  2.|-- 100.64.0.1                  0.0%   100    8.2   8.4   7.9  12.0   0.7",
+     "  3.|-- 198.51.100.9               60.0%   100    9.1   9.3   8.8  10.2   0.4",
+     "  4.|-- 203.0.113.50                0.0%   100   22.1  22.4  21.8  30.5   1.2"
+    ],
+    "good": null,
+    "bad": null
+   }
+  ]
+ },
+ "tracepath": {
+  "card": "traceroute / tracepath",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     " 1?: [LOCALHOST]                      pmtu 1420",
+     " 1:  10.8.0.1                                 21.034ms"
+    ],
+    "good": " 1:  10.8.0.1                                 21.034ms",
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     " 1?: [LOCALHOST]                      pmtu 1420",
+     " 1:  10.8.0.1                                 21.034ms",
+     " 2:  198.51.100.1                             22.214ms",
+     " 3:  no reply"
+    ],
+    "good": " 2:  198.51.100.1                             22.214ms",
+    "bad": " 3:  no reply"
+   },
+   {
+    "from": 0,
+    "lines": [
+     " 1?: [LOCALHOST]                      pmtu 1420",
+     " 1:  10.8.0.1                                 21.034ms",
+     " 2:  198.51.100.1                             22.214ms",
+     " 3:  no reply",
+     " 4:  203.0.113.10                             42.551ms reached",
+     "     Resume: pmtu 1420 hops 4 back 4"
+    ],
+    "good": " 4:  203.0.113.10                             42.551ms reached",
+    "bad": null
+   }
+  ]
+ },
+ "ping": {
+  "card": "ping",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     "64 bytes from 10.0.1.20: icmp_seq=1 ttl=64 time=0.42 ms"
+    ],
+    "good": "64 bytes from 10.0.1.20: icmp_seq=1 ttl=64 time=0.42 ms",
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     "64 bytes from 10.0.1.20: icmp_seq=1 ttl=64 time=0.42 ms",
+     "...",
+     "100 packets transmitted, 97 received, 3% packet loss, time 19803ms",
+     "rtt min/avg/max/mdev = 0.31/0.52/4.10/0.38 ms"
+    ],
+    "good": null,
+    "bad": "100 packets transmitted, 97 received, 3% packet loss, time 19803ms"
+   }
+  ]
+ },
+ "ss": {
+  "card": "ss",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     "$ sudo ss -ltnp 'sport = :443'",
+     "State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process",
+     "LISTEN 0      511                *:443             *:*    users:((\"apache2\",pid=1344,fd=6),(\"apache2\",pid=1201,fd=6))"
+    ],
+    "good": "LISTEN 0      511                *:443             *:*    users:((\"apache2\",pid=1344,fd=6),(\"apache2\",pid=1201,fd=6))",
+    "bad": null
+   },
+   {
+    "from": 1,
+    "lines": [
+     "State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process",
+     "LISTEN 0      511                *:443             *:*    users:((\"apache2\",pid=1344,fd=6),(\"apache2\",pid=1201,fd=6))",
+     "$ sudo ss -Hltnp '( sport = :3306 or sport = :8081 )'",
+     "LISTEN 0      151        127.0.0.1:3306      0.0.0.0:*    users:((\"mysqld\",pid=1120,fd=23))",
+     "LISTEN 0      4096         0.0.0.0:8081      0.0.0.0:*    users:((\"docker-proxy\",pid=3302,fd=7))"
+    ],
+    "good": "LISTEN 0      511                *:443             *:*    users:((\"apache2\",pid=1344,fd=6),(\"apache2\",pid=1201,fd=6))",
+    "bad": "LISTEN 0      151        127.0.0.1:3306      0.0.0.0:*    users:((\"mysqld\",pid=1120,fd=23))"
+   }
+  ]
+ },
+ "nc": {
+  "card": "nc",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     "$ nc -zv -w 3 10.0.1.20 5432",
+     "Connection to 10.0.1.20 5432 port [tcp/postgresql] succeeded!"
+    ],
+    "good": "Connection to 10.0.1.20 5432 port [tcp/postgresql] succeeded!",
+    "bad": null
+   },
+   {
+    "from": 2,
+    "lines": [
+     "$ nc -zv -w 3 10.0.1.20 8080",
+     "nc: connect to 10.0.1.20 port 8080 (tcp) failed: Connection refused"
+    ],
+    "good": null,
+    "bad": "nc: connect to 10.0.1.20 port 8080 (tcp) failed: Connection refused"
+   },
+   {
+    "from": 4,
+    "lines": [
+     "$ nc -zv -w 3 10.0.2.9 443",
+     "nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress"
+    ],
+    "good": null,
+    "bad": "nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress"
+   }
+  ]
+ },
+ "tcpdump": {
+  "card": "tcpdump",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     "ens19 In  IP 198.51.100.20.53122 > 10.0.2.10.443: Flags [S], seq 1880211, …"
+    ],
+    "good": "ens19 In  IP 198.51.100.20.53122 > 10.0.2.10.443: Flags [S], seq 1880211, …",
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     "ens19 In  IP 198.51.100.20.53122 > 10.0.2.10.443: Flags [S], seq 1880211, …",
+     "ens18 Out IP 10.0.2.10.443 > 198.51.100.20.53122: Flags [S.], seq 990121, ack 1880212, …"
+    ],
+    "good": "ens18 Out IP 10.0.2.10.443 > 198.51.100.20.53122: Flags [S.], seq 990121, ack 1880212, …",
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     "ens19 In  IP 198.51.100.20.53122 > 10.0.2.10.443: Flags [S], seq 1880211, …",
+     "ens18 Out IP 10.0.2.10.443 > 198.51.100.20.53122: Flags [S.], seq 990121, ack 1880212, …",
+     "ens19 In  IP 198.51.100.20.53122 > 10.0.2.10.443: Flags [S], seq 1880211, …"
+    ],
+    "good": null,
+    "bad": "ens19 In  IP 198.51.100.20.53122 > 10.0.2.10.443: Flags [S], seq 1880211, …"
+   }
+  ]
+ },
+ "dig": {
+  "card": "dig",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242",
+     ";; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1",
+     ";; ANSWER SECTION:",
+     "app.example.com.     300   IN   CNAME   web01.example.com.",
+     "web01.example.com.   300   IN   A       192.0.2.10",
+     ";; Query time: 23 msec",
+     ";; SERVER: 127.0.0.53#53(127.0.0.53)"
+    ],
+    "good": ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242",
+    "bad": null
+   },
+   {
+    "from": 2,
+    "lines": [
+     ";; ANSWER SECTION:",
+     "app.example.com.     300   IN   CNAME   web01.example.com.",
+     "web01.example.com.   300   IN   A       192.0.2.10"
+    ],
+    "good": "web01.example.com.   300   IN   A       192.0.2.10",
+    "bad": null
+   },
+   {}
+  ]
+ },
+ "resolvectl": {
+  "card": "resolvectl query",
+  "steps": [
+   {
+    "from": 0,
+    "lines": [
+     "app.example.com: 192.0.2.10                    -- link: ens18",
+     "",
+     "-- Information acquired via protocol DNS in 23.4ms.",
+     "-- Data is authenticated: no"
+    ],
+    "good": "app.example.com: 192.0.2.10                    -- link: ens18",
+    "bad": null
+   },
+   {}
+  ]
+ },
+ "ufw": {
+  "card": "ufw allow / deny / insert / delete",
+  "steps": [
+   {
+    "from": 4,
+    "lines": [
+     "     To                         Action      From",
+     "     --                         ------      ----",
+     "[ 1] 443/tcp                    DENY IN     198.51.100.23",
+     "[ 2] 22/tcp                     ALLOW IN    192.0.2.0/24",
+     "[ 3] 80,443/tcp                 ALLOW IN    Anywhere"
+    ],
+    "good": null,
+    "bad": "[ 1] 443/tcp                    DENY IN     198.51.100.23"
+   },
+   {
+    "from": 4,
+    "lines": [
+     "     To                         Action      From",
+     "     --                         ------      ----",
+     "[ 1] 443/tcp                    DENY IN     198.51.100.23",
+     "[ 2] 22/tcp                     ALLOW IN    192.0.2.0/24",
+     "[ 3] 80,443/tcp                 ALLOW IN    Anywhere"
+    ],
+    "good": "[ 3] 80,443/tcp                 ALLOW IN    Anywhere",
+    "bad": null
+   },
+   {}
+  ]
+ },
+ "nft": {
+  "card": "nft",
+  "steps": [
+   {},
+   {
+    "from": 2,
+    "lines": [
+     "$ sudo nft list table inet x",
+     "table inet x {",
+     "\tchain in {",
+     "\t\ttype filter hook input priority filter; policy accept;",
+     "\t\ttcp dport 443 drop",
+     "\t}",
+     "}"
+    ],
+    "good": null,
+    "bad": "\t\ttcp dport 443 drop"
+   }
+  ]
+ },
+ "openssl": {
+  "card": "openssl s_client",
+  "steps": [
+   {},
+   {
+    "from": 0,
+    "lines": [
+     "Certificate chain",
+     " 0 s:CN = app.example.com",
+     "   i:C = US, O = Let's Encrypt, CN = R11",
+     " 1 s:C = US, O = Let's Encrypt, CN = R11",
+     "   i:C = US, O = Internet Security Research Group, CN = ISRG Root X1"
+    ],
+    "good": " 0 s:CN = app.example.com",
+    "bad": null
+   },
+   {
+    "from": 0,
+    "lines": [
+     "Certificate chain",
+     " 0 s:CN = app.example.com",
+     "   i:C = US, O = Let's Encrypt, CN = R11",
+     " 1 s:C = US, O = Let's Encrypt, CN = R11",
+     "   i:C = US, O = Internet Security Research Group, CN = ISRG Root X1",
+     "---",
+     "Verify return code: 0 (ok)"
+    ],
+    "good": "Verify return code: 0 (ok)",
+    "bad": null
+   }
+  ]
+ },
+ "curl": {
+  "card": "curl",
+  "steps": [
+   {
+    "from": 1,
+    "lines": [
+     "*   Trying 192.0.2.10:443...",
+     "* Connected to crm.example.com (192.0.2.10) port 443"
+    ],
+    "good": "* Connected to crm.example.com (192.0.2.10) port 443",
+    "bad": null
+   },
+   {
+    "from": 1,
+    "lines": [
+     "*   Trying 192.0.2.10:443...",
+     "* Connected to crm.example.com (192.0.2.10) port 443",
+     "* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384",
+     "*  subject: CN=crm.example.com",
+     "*  issuer: C=US; O=Let's Encrypt; CN=R11",
+     "*  SSL certificate verify ok."
+    ],
+    "good": "*  SSL certificate verify ok.",
+    "bad": null
+   },
+   {
+    "from": 1,
+    "lines": [
+     "*   Trying 192.0.2.10:443...",
+     "* Connected to crm.example.com (192.0.2.10) port 443",
+     "* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384",
+     "*  subject: CN=crm.example.com",
+     "*  issuer: C=US; O=Let's Encrypt; CN=R11",
+     "*  SSL certificate verify ok.",
+     "> GET / HTTP/2",
+     "< HTTP/2 200",
+     "< server: Apache/2.4.58 (Ubuntu)"
+    ],
+    "good": "< HTTP/2 200",
+    "bad": null
+   },
+   {
+    "quoted": "dns=0.004 tcp=0.021 tls=0.068 ttfb=0.912 total=0.915"
+   }
+  ]
+ },
+ "ssh": {
+  "card": "ssh",
+  "steps": [
+   {},
+   {}
+  ]
+ },
+ "kubectl": {
+  "card": "kubectl rollout",
+  "steps": [
+   {
+    "quoted": "deployment \"web\" successfully rolled out"
+   },
+   {
+    "from": 0,
+    "lines": [
+     "$ kubectl -n shop rollout status deploy/web --timeout=60s",
+     "Waiting for deployment \"web\" rollout to finish: 2 out of 4 new replicas have been updated...",
+     "error: timed out waiting for the condition"
+    ],
+    "good": null,
+    "bad": "error: timed out waiting for the condition"
+   },
+   {
+    "from": 3,
+    "lines": [
+     "$ kubectl -n shop rollout history deploy/web",
+     "deployment.apps/web",
+     "REVISION  CHANGE-CAUSE",
+     "2         upgrade to nginx 1.28",
+     "3         bad tag test"
+    ],
+    "good": "2         upgrade to nginx 1.28",
+    "bad": "3         bad tag test"
+   }
+  ]
+ },
+ "kill": {
+  "card": "kill / killall",
+  "steps": [
+   {},
+   {},
+   {}
+  ]
+ },
+ "systemctl": {
+  "card": "systemctl restart / start / stop",
+  "steps": [
+   {},
+   {}
+  ]
+ }
+}

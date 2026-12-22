@@ -1,0 +1,51 @@
+/* Moving scenes and typing box (player.js). Everything is scoped under .vz or a cv- name (.cv is the page's own main column); every colour comes from the page's theme variables (site_theme.py). */
+.cv-go{display:block;margin:0 0 14px;padding:9px 14px;font:inherit;color:var(--accent);background:var(--bg2);border:1.5px solid;border-radius:10px;cursor:pointer}
+.cv-go:hover{background:var(--accent-soft)}
+#main tr.cv-hit td{background:var(--accent-soft)}
+#main tr.cv-hit td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+.cv-host{container-type:inline-size;margin:0 0 16px}
+.vz{--bt:color-mix(in srgb,var(--fg-dim) 80%,var(--bg2));
+--g:color-mix(in srgb,var(--t-green) 32%,var(--bg2));--a:color-mix(in srgb,var(--t-amber) 32%,var(--bg2));--b:color-mix(in srgb,var(--t-blue) 32%,var(--bg2));--v:color-mix(in srgb,var(--t-violet) 20%,var(--bg2));--y:color-mix(in srgb,var(--fg-dim) 18%,var(--bg2));--r:color-mix(in srgb,var(--danger) 45%,var(--bg2));
+color:var(--fg);background:var(--bg2);border:1px solid var(--bt);border-radius:14px;padding:14px;font-size:14.5px;line-height:1.55;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.vz p{margin:0 0 10px}
+.vz .cv-h{font-size:17px;font-weight:700;line-height:1.35;margin:4px 0 8px}
+.vz code{overflow-wrap:anywhere}
+.vz button,.vz input{font:inherit;color:var(--fg);background:var(--bg2);border:1.5px solid var(--bt);border-radius:10px;padding:6px 12px;min-height:44px}
+.vz button{cursor:pointer}
+.vz button[disabled]{color:var(--fg-dim);border-style:dashed;cursor:default}
+.cv-go:focus-visible,.vz :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.cv-box form{display:flex;gap:8px;flex-wrap:wrap}
+.cv-box input{flex:1 1 220px;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace}
+.cv-box ul{margin:8px 0 0}
+.cv-box label,.vz small,.cv-mv,.cv-tag,.cv-lb,.cv-idea b,.cv-do b{font-size:12.5px}
+.cv-cmd{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.cv-cmd span{border:1px solid var(--border);border-radius:8px;padding:3px 9px;background:var(--bg2);overflow-wrap:anywhere;min-width:0}
+.cv-cmd b,.cv-cmd small,.cv-idea b,.cv-do b{display:block}
+.cv-cmd .on{border-color:var(--cp);background:color-mix(in srgb,var(--cp) 22%,var(--bg2))}
+.cv-cmd .unknown{border:1px dashed var(--bt)}
+.cv-st{background:var(--bg3);border:1px solid var(--border);border-radius:12px;position:relative;overflow:hidden}
+.cv-st svg{display:block;width:100%;height:auto}
+.cv-tag,.cv-lb{position:absolute;transform:translateX(-50%);background:var(--bg2);border:1.5px solid var(--bt);border-radius:9px;padding:2px 7px;text-align:center;width:max-content;max-width:150px;overflow-wrap:anywhere}
+.cv-tag b,.cv-tag i{display:block;font-style:normal}
+.cv-tag i{color:var(--fg-dim)}
+.cv-lb{transform:translate(-50%,-100%);white-space:nowrap;max-width:none}
+.vz .dim{opacity:.35}
+.vz .cv-tag.dim{opacity:1;border-style:dashed;color:var(--fg-dim)}
+.vz .cv-key{display:none;list-style:none;margin:8px 0 0;padding:0;font-size:12.5px}
+.vz .cv-mv{margin:8px 0 0;padding-left:24px;color:var(--fg-dim)}
+.cv-mv .now{color:var(--fg)}
+.cv-no,.cv-mv .now{font-weight:700}
+#main .vz pre{padding:36px 10px 10px;margin:10px 0 0;overflow-x:auto;font-size:13px;line-height:1.55}
+.vz pre span{display:block;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;padding-left:4ch;text-indent:-4ch}
+.vz pre.grid span{white-space:pre;width:max-content;min-width:100%}
+.vz pre .hi{background:color-mix(in srgb,var(--term-prompt) 24%,var(--term-bg))}.vz pre .bad{background:color-mix(in srgb,var(--term-note) 26%,var(--term-bg))}
+.cv-dots,.cv-nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.vz .cv-dots button{width:44px;padding:0;border-radius:50%}
+.cv-idea,.cv-do{border:1.5px solid var(--bt);border-radius:10px;padding:8px 11px;margin-bottom:10px}
+.cv-idea{background:var(--v)}
+.vz .cv-nav .go,.vz .cv-dots [aria-current]{background:var(--g);font-weight:700}
+.cv-dots [aria-current]{text-decoration:underline}
+.cv-nav .go{flex:1;text-align:left}
+/* a narrow card (a laptop window beside the open sidebar): the names leave the drawing for the list below it */
+@container(max-width:640px){.vz{margin:0 -17px;padding:10px 6px}.cv-tag b,.cv-tag i{display:none}.cv-tag,.cv-lb{min-width:24px;padding:0 4px;font-size:12px}.vz .cv-key{display:block}#main .vz pre{font-size:12px;padding:34px 6px 8px}}
+@media print{.cv-go,.cv-host{display:none}}
