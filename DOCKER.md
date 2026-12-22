@@ -14,7 +14,7 @@ Docker builds the site from the Markdown sources and serves it, so no local Pyth
 ## What happens
 
 1. **Build stage** (`python:3.12-slim`, `markdown==3.5.2`, the same versions as the local build): it runs `build_site.py`, then the unit tests (`RUN_TESTS=true` by default, so a broken build never replaces a working one), then makes gzip copies of the pages.
-2. **Serve stage** (`nginxinc/nginx-unprivileged:stable-alpine`): nginx holds only the two generated pages and `docker/nginx.conf`. It sends the 14 MB page gzipped (about 4 MB), marks it `no-cache` so a rebuild shows up on the next refresh, and answers `/healthz` for the health check.
+2. **Serve stage** (`nginxinc/nginx-unprivileged:stable-alpine`): nginx holds only the two generated pages, the server figure (`figures/linux-server.html`) and `docker/nginx.conf`. It sends the 14 MB page gzipped (about 4 MB), marks it `no-cache` so a rebuild shows up on the next refresh, and answers `/healthz` for the health check.
 3. **Export stage**: `--target export` hands the two pages back to you. They are byte-identical to `python3 build_site.py` output.
 
 ## Hardening in `compose.yaml`

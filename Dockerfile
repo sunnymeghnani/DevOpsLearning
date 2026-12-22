@@ -36,6 +36,7 @@ LABEL devops-handbook.project="handbook"
 RUN : devops-handbook-serve
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=handbook-build /src/index.html /src/index.html.gz /src/artifact.html /src/artifact.html.gz /usr/share/nginx/html/
+COPY --from=handbook-build /src/figures/linux-server.html /usr/share/nginx/html/figures/linux-server.html
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

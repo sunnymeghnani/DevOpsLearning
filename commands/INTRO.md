@@ -13,6 +13,8 @@ A troubleshooting command is only useful if you know **what question it answers*
 | **Trap** | how the output can mislead you |
 | **Next step** | where the answer sends you next |
 
+**See it in a picture:** <a href="figures/linux-server.html" target="_blank" rel="noopener">Inside a Linux server</a> shows which part of the machine `df`, `free`, `top`, `ss`, `systemctl` and `journalctl` look at. Press a command or type one; it runs nothing. It is a second offline page: keep the `figures` folder beside `index.html`.
+
 **How to read any command line:** `sudo ss -ltnp 'sport = :443' | grep -v 127.0.0.1`
 
 | Piece | Role |
