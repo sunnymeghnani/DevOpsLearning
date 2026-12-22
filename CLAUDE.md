@@ -12,7 +12,9 @@ An offline, single-page handbook: `build_site.py` turns the numbered modules, `c
 
 - Run handbook commands only inside the lab containers or the offline probe VMs; this host builds, tests and runs git.
 - Push or merge only when the owner asks for it in the session.
-- Opus 5.5 plans, reviews and builds (sonnet for small re-reviews). Run one heavy job (Docker build or VM pass) at a time.
+- Opus 5.6 plans, reviews and builds (sonnet for small re-reviews). Run one heavy job (Docker build or VM pass) at a time.
+- The main copy of this repo is the one on the owner's pendrive (NTFS, `core.fileMode=false`); the copy under the home folder is its backup. At every checkpoint run `.claude/checkpoint.sh` from the pendrive copy. The owner moves between Fedora and Ubuntu with the pendrive, so keep paths relative to the repo.
+- Before every push: `research/prepublish_scan.py`, a check for GitHub-worm signs (new workflow files, unknown files, leaked tokens), and an ECC security review of the diff.
 - Every fact a module or card states is backed by a lab run or an official source, saved with its link and date under `research/`.
 - Write each command so a reader on any listed system can run it: the owner's rule is that a DevOps engineer never knows which OS the client has.
 - Put decisions to the owner as numbered questions, recommended answer first.
