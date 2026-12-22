@@ -1552,7 +1552,7 @@ pipeline {
 
 ```bash
 sudo dmesg -T | grep -iE 'killed process' | tail -1           # on the agent
-java -version 2>&1 | head -1; nc -vz jenkins.example.com 50000
+java -version 2>&1 | head -1; nc -zv -w 3 jenkins.example.com 50000
 ```
 
 ```

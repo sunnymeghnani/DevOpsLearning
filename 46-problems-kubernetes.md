@@ -516,7 +516,7 @@ kubectl describe node wk-2 | sed -n '/Conditions:/,/Addresses:/p' | grep -E 'Rea
 systemctl is-active kubelet containerd
 sudo journalctl -u kubelet --since '-30min' --no-pager | grep -iE 'pleg|certificate|closed network' | tail -2
 time sudo crictl ps -q | wc -l
-iostat -x 2 2 | grep -E 'Device|sda'      # sample below keeps only the useful columns
+iostat -xy 2 1 | grep -E 'Device|sda'     # one 2-second report (-y skips the since-boot one); the sample keeps only the useful columns
 ```
 
 ```text
@@ -1813,6 +1813,7 @@ The Deployment "web" is invalid: spec.selector: Invalid value: v1.LabelSelector{
 # Immutable selector: recreate on purpose. Orphan the old pods so they keep serving meanwhile,
 # then delete the orphaned ReplicaSet once the new pods are Ready.
 kubectl -n shop delete deploy web --cascade=orphan
+# --atomic rolls back automatically if the upgrade fails (Helm 4 renames it to --rollback-on-failure)
 helm -n shop upgrade web ./chart -f values-prod.yaml --atomic
 # Adopt an object created outside Helm
 kubectl -n shop label svc web app.kubernetes.io/managed-by=Helm

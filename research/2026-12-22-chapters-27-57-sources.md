@@ -21,3 +21,16 @@ separate boot. The commands ran as `reader`, a user with `sudo` (Alpine: `doas`)
 | the quarantine rollback of 37 | VM, Ubuntu: `/usr/sbin/nft delete table inet quarantine` from a 2 s timer removed the table |
 | Alpine has no systemd | `availability.tsv`, row `systemd-run` |
 | the Alpine line of 42 and of the ufw card | VM, Alpine with the package ufw: armed in one login session and logged out; the job was still in the process list; `ufw --force enable` without an SSH rule; a new SSH connection timed out; 300 s after arming the firewall was off and a new SSH connection worked. The cancel line ended the job, and the firewall was still active 40 s later (that job was set to 30 s) |
+
+## Task 0, part B: forms that mislead or fail
+
+| Fact | Proof |
+|---|---|
+| `dnf history` without a subcommand fails on Fedora; `dnf history list` works on Rocky and Fedora | VM: Fedora `Missing command.`, exit 2; Rocky lists. Also https://dnf5.readthedocs.io/en/latest/changes_from_dnf4.7.html |
+| `dnf history undo last` and `dnf history info 1` are accepted by both | VM, Rocky and Fedora (`--assumeno`): both print the transaction |
+| `iostat -xy` leaves out the since-boot report and still prints the number of reports asked for | VM, all five (Alpine with the package sysstat; its own BusyBox `iostat` was not tested): `-xy 5 2` prints 2, `-xy 2 1` prints 1, `-xym 1 3` prints 3. https://man7.org/linux/man-pages/man1/iostat.1.html (`-y`: "Omit first report with statistics since system boot") |
+| `nc -z` without `-w` hangs on a port that drops packets | VM, Ubuntu: 2 min 15 s without, 3 s with `-w 3` (Fedora: 2 min 13 s and 3 s) |
+| `nc -zv -w 3` is accepted on all five; a closed port prints nothing on Alpine and exits 1 | VM, all five |
+| Helm 4 renames `--atomic` to `--rollback-on-failure`; `--atomic` stays as a deprecated name | https://raw.githubusercontent.com/helm/helm/main/pkg/cmd/upgrade.go (`MarkDeprecated("atomic", "use --rollback-on-failure instead")`) |
+| 57: a normal user gets no system messages from `journalctl`, no process names from `ss -ltnp`, "no hostkeys available" from `sshd -t` and "Permission denied" from `visudo -c`; with `sudo` all four work | VM, Ubuntu |
+| `sops -e` and `sops -d` need no change: both are still global flags and are not marked deprecated | https://raw.githubusercontent.com/getsops/sops/main/cmd/sops/main.go (flags "decrypt, d" and "encrypt, e", lines 1732 and 1736); https://github.com/getsops/sops/releases/tag/v3.9.0 (adds the `encrypt` and `decrypt` subcommands; deprecates only `--background`) |

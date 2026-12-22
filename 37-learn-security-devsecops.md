@@ -5155,7 +5155,7 @@ keep 10250 open from the control plane only, and re-test `kubectl logs`.
 
 | Failure | Symptom | First command | Go to |
 |---|---|---|---|
-| kubelet port blocked from the control plane | `logs`/`exec` time out, pods still run | `nc -vz 192.168.56.11 10250` from cp1 | [Containers & K8s playbook](26-playbook-containers-k8s.md) |
+| kubelet port blocked from the control plane | `logs`/`exec` time out, pods still run | `nc -zv -w 3 192.168.56.11 10250` from cp1 | [Containers & K8s playbook](26-playbook-containers-k8s.md) |
 | Admin UI on a NodePort | reachable on every node IP | `kubectl get svc -A --field-selector spec.type=NodePort` | this topic |
 | etcd reachable from everywhere | open in nmap from the office network | `sudo ss -ltnp | grep 2379` on cp1 | section 3 |
 | Old cluster version | known CVEs, version visible on `/version` | `kubectl version` | section 11 |

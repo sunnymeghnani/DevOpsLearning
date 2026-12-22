@@ -712,7 +712,7 @@ The problem library starts here. Sections 5–7 cover Wazuh, ordered from the ag
 # Agent side
 sudo tail -n 5 /var/ossec/logs/ossec.log
 sudo grep -E '^status|^last_ack' /var/ossec/var/run/wazuh-agentd.state
-nc -vz 192.0.2.10 1515; nc -vz 192.0.2.10 1514
+nc -zv -w 3 192.0.2.10 1515; nc -zv -w 3 192.0.2.10 1514
 # Server side: listening? allowed? key mismatch?
 sudo ss -ltnp | grep -E ':151[45]'; sudo ufw status | grep -E '151[45]'
 sudo grep -F '(1408)' /var/ossec/logs/ossec.log | tail -n 3
@@ -743,7 +743,7 @@ sudo truncate -s 0 /var/ossec/etc/client.keys && sudo systemctl restart wazuh-ag
 
 **Why this fix works:** an agent needs both ports for its whole life, and a key only works if the server holds the same one. Do not open 1514 and 1515 to 0.0.0.0/0 on a server that the internet can reach. Do not switch the agent to UDP "to see if it helps" either: that changes the protocol on one side only.
 
-**Prevent it:** keep both ports in your firewall-as-code, make the agent install script run `nc -vz` against 1514 and 1515 before it installs anything, and alert when `never_connected` stays above 0 for an hour.
+**Prevent it:** keep both ports in your firewall-as-code, make the agent install script run `nc -zv -w 3` against 1514 and 1515 before it installs anything, and alert when `never_connected` stays above 0 for an hour.
 
 **Next step:** [Listening but unreachable from outside](22-playbook-ports-inventory.md#14-scenario-listening-but-unreachable-from-outside) · KodeKloud: *Prep Course - Linux Foundation Certified System Administrator (LFCS)* — Configure Packet Filtering (Firewall) · [Wazuh docs: enrollment troubleshooting](https://documentation.wazuh.com/current/user-manual/agent/agent-enrollment/troubleshooting.html)
 
@@ -1476,7 +1476,7 @@ sudo systemctl restart wazuh-manager
 ```bash
 sudo grep -E 'maild|integratord' /var/ossec/logs/ossec.log | tail -n 2
 sudo grep -E 'email_notification|smtp_server|email_alert_level|<level>' /var/ossec/etc/ossec.conf
-nc -vz 127.0.0.1 25; sudo tail -n 3 /var/ossec/logs/integrations.log
+nc -zv -w 3 127.0.0.1 25; sudo tail -n 3 /var/ossec/logs/integrations.log
 ```
 
 ```
@@ -2269,7 +2269,7 @@ path "secret/metadata/app/*" {
 
 ```bash
 vault operator raft list-peers
-nc -vz vault-1.example.com 8201
+nc -zv -w 3 vault-1.example.com 8201
 sudo grep -E 'api_addr|cluster_addr|leader_api_addr|leader_ca_cert' /etc/vault.d/vault.hcl
 ```
 

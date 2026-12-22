@@ -123,7 +123,7 @@ users served while I work" and R is the announcement.
 
 | Stack | P: protecting move | O: read-only look | T: safe test | T: remove the class |
 |---|---|---|---|---|
-| Linux host | stop the runaway unit, not the server | `journalctl -p err --since "1 hour ago"`, `ss -ltnp` | `sshd -t`, `visudo -c` | NIC names pinned by MAC |
+| Linux host | stop the runaway unit, not the server | `sudo journalctl -p err --since "1 hour ago"`, `sudo ss -ltnp` | `sudo sshd -t`, `sudo visudo -c` | NIC names pinned by MAC |
 | Docker / Swarm | `docker service rollback SERVICE`; drain | `docker service ps --no-trunc SERVICE` | same image beside it, no ports | health checks, start-first, exact tags |
 | Kubernetes | `kubectl rollout undo deployment/NAME` | `kubectl events` (kubectl 1.26+; older: `kubectl get events --sort-by=.lastTimestamp`) | `kubectl debug`, `kubectl diff` | PDBs, probes, requests |
 | Reverse proxy | route back to the old upstream | one request's log line; `curl -v --resolve` | upstream direct, then via proxy | config test in CI |

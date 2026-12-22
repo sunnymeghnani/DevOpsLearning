@@ -5731,7 +5731,7 @@ docker node update --availability active lab2
 | Symptom / error text | First command | Playbook |
 |---|---|---|
 | `This node is not a swarm manager. Use "docker swarm init" or "docker swarm join"…` | `docker info --format '{{.Swarm.LocalNodeState}}'` (on a worker, or swarm never initialised) | [Containers playbook](26-playbook-containers-k8s.md) |
-| `Timeout was reached before node joined` | `nc -vz MANAGER_IP 2377` from the joining node; firewall and security groups | [Ports inventory](22-playbook-ports-inventory.md) |
+| `Timeout was reached before node joined` | `nc -zv -w 3 MANAGER_IP 2377` from the joining node; firewall and security groups | [Ports inventory](22-playbook-ports-inventory.md) |
 | Node shows `Down` | `sudo journalctl -u docker -n 50` on that node; clock and network | [Containers playbook](26-playbook-containers-k8s.md) |
 | `The swarm does not have a leader` | how many managers are reachable (`docker node ls` on each) | this topic |
 | Dokploy host changed its IP, services stopped talking | `docker node inspect self --format '{{.Status.Addr}}'` vs `ip -br addr` | [Containers playbook](26-playbook-containers-k8s.md) |

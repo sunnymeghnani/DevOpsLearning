@@ -374,7 +374,7 @@ layer's failure looks like:
 |---|---|---|
 | L1/L2 | `NO-CARRIER`, `state DOWN`, gateway in `ip neigh` shows `FAILED` | `ip -br link`, `ip neigh` |
 | L3 | `Network is unreachable`, `No route to host`, ping times out | `ip route get IP` |
-| L4 | `Connection refused`, `Connection timed out` | `sudo ss -ltnp`, `nc -zv HOST PORT` |
+| L4 | `Connection refused`, `Connection timed out` | `sudo ss -ltnp`, `nc -zv -w 3 HOST PORT` |
 | DNS (L7) | `Could not resolve host` | `getent ahosts HOST` |
 | TLS | `SSL certificate problem`, `handshake failure` | `openssl s_client -connect HOST:443 -servername HOST` |
 | HTTP (L7) | `502`, `503`, `404 page not found` | `curl -v`, proxy and app logs |
@@ -5134,7 +5134,7 @@ sudo ip netns exec client ping -c1 -M do -s 1423 192.168.42.2   # local error: m
 | Failure | What you see | First command | Go to |
 |---|---|---|---|
 | UDP 4789 / 7946 blocked between nodes | Containers on different nodes can't reach each other; same node fine | `sudo tcpdump -ni IFACE udp port 4789` on both nodes | [Containers playbook](26-playbook-containers-k8s.md) |
-| Swarm manager port 2377 blocked | Node can't join: `connection error ... 2377` | `nc -zv MANAGER 2377` | [Containers playbook](26-playbook-containers-k8s.md) |
+| Swarm manager port 2377 blocked | Node can't join: `connection error ... 2377` | `nc -zv -w 3 MANAGER 2377` | [Containers playbook](26-playbook-containers-k8s.md) |
 | Overlay MTU vs underlay | Small requests OK, large hang between nodes | `ping -M do -s SIZE` container-to-container | previous topics |
 | Overlay subnet overlaps LAN | Some LAN hosts unreachable from containers | `docker network inspect NET` (Subnet) vs LAN ranges | section 3 |
 

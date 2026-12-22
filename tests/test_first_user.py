@@ -70,6 +70,9 @@ TCPDUMP_VALUE_LETTERS = set("BcCEFGijmMrsTVwWyzZ")
 SS_VALUE_LETTERS = set("fAFN")
 ROOT_USERS = ("root", "0", "#0")
 JOURNALCTL_VALUE_LETTERS = set("cDFgiMoSUpTt")   # the rest of the cluster is this option's value
+IOSTAT_VALUE_LETTERS = set("fgjop")
+NC_VALUE_LETTERS = set("IiMmOPpqsTVWwXx")
+NC_NAMES = ("nc", "ncat", "netcat")
 
 
 def module_text(name: str) -> str:
@@ -84,6 +87,12 @@ def scope_modules() -> list[str]:
         if m and 1 <= int(m.group(1)) <= 26 and m.group(1) not in NOT_IN_SCOPE:
             out.append(p.name)
     return out
+
+
+def form_modules() -> list[str]:
+    """Modules 27 to 57: the files the command-form rule reads."""
+    return [p.name for p in sorted(ROOT.iterdir())
+            if (m := MODULE_RE.fullmatch(p.name)) and 27 <= int(m.group(1)) <= 57]
 
 
 def headings(md_text: str) -> list[str]:
@@ -289,6 +298,33 @@ def bare_sshd_unit(words: list[str]) -> bool:
     return "sshd" in units and "ssh" not in units
 
 
+def form_fault(words: list[str]):
+    """Why this form of a command misleads or fails on one of the listed systems, or None:
+    dnf history without a subcommand (dnf 5 on Fedora: "Missing command."); iostat -x without -y (the first
+    report is the average since boot); nc -z without -w (a filtered port hangs for minutes)."""
+    head, args = cd.normalize_head(words[0]), words[1:]
+    if head == "dnf":
+        rest = [w for w in args if not w.startswith("-")]
+        return "dnf history needs a subcommand (list)" if rest == ["history"] else None
+    if head == "iostat":
+        letters, _ = _letters(args, IOSTAT_VALUE_LETTERS)
+        return "iostat -x without -y (since-boot report first)" if "x" in letters and "y" not in letters else None
+    if head in NC_NAMES:
+        letters, longs = _letters(args, NC_VALUE_LETTERS)
+        return "nc -z without -w (no time limit)" if "z" in letters and not ("w" in letters or "--wait" in longs) else None
+    return None
+
+
+def form_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
+    """(line number, command line, reason) for each command line that has a command in a faulty form."""
+    out = []
+    for _, n, line, root in command_lines(md_text):
+        why = next((w for words, _ in runs(line, root) if (w := form_fault(words))), None)
+        if why:
+            out.append((n, line, why))
+    return out
+
+
 def sudo_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
     """(line number, command line, what is root-only) for each command line with a root-only command that
     neither its own sudo/doas nor a root prompt covers, before ALLOWED."""
@@ -376,6 +412,21 @@ class Reader(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual([bare_sshd_unit(w) for w, _ in runs(line)], [False])
 
+    def test_command_forms(self):
+        def faulty(line):
+            return [n for n, _, _ in form_findings("x.md", f"## A\n\n```bash\n{line}\n```\n")] == [4]
+        for line in ("dnf history", "dnf history | head", "sudo dnf -q history", "iostat -x 5 2",
+                     "iostat -xm 1 3 nvme1n1", "iostat -x 2 2 | grep sda", "nc -vz HOST 22", "nc -z HOST 22",
+                     "java -version; nc -vz HOST 50000", "nc -6 -vz HOST 22"):
+            with self.subTest(faulty=line):
+                self.assertTrue(faulty(line))
+        for line in ("dnf history list", "dnf history list | head", "sudo dnf history undo last", "dnf history info 42",
+                     "iostat -xy 5 2", "iostat -xym 1 3 nvme1n1", "iostat -xyz 1 3", "iostat -d 1", "iostat",
+                     "nc -zv -w 3 HOST 22", "nc -vz -w3 HOST 22", "nc -zw2 db 5432", "nc -z -w1 HOST 9000",
+                     "nc -l 9000", "nc -u -w2 HOST 5353"):
+            with self.subTest(accepted=line):
+                self.assertFalse(faulty(line))
+
     def test_output_and_prompts(self):
         md = "\n".join([
             "## Path", "", "```bash", "mtr host", "```", "", "Example:", "```", "$ mtr -rwc 50 host", "HOST: x",
@@ -409,6 +460,14 @@ class Rules(unittest.TestCase):
                     continue
                 with self.subTest(file=name, line=n):
                     self.fail(f"{name}:{n}: {why} needs root: start it with sudo (or doas): {line}")
+
+    def test_command_forms(self):
+        names = form_modules()
+        self.assertEqual([n[:2] for n in names], [str(i) for i in range(27, 58)])
+        for name in names:
+            for n, line, why in form_findings(name, module_text(name)):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {why}: {line}")
 
     def test_no_bare_sshd_unit(self):
         for name in GUARDED:

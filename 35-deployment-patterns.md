@@ -1870,7 +1870,7 @@ State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
 | every container can use its natural port | debugging needs tools inside the network (netshoot) | Variant A with a host Nginx/Apache proxy |
 | routing config travels with the app (labels) | the container must listen on 0.0.0.0 inside, not 127.0.0.1 | Variant A for short local tests (18000–18999) |
 
-**Verify:** `docker ps` shows no `->` in the Ports column (Variant B) or `127.0.0.1:` (Variant A); `ss` on the host shows no wildcard listener for the app; `curl --resolve` returns 200; from outside, `nc -vz HOSTIP 8000` times out.
+**Verify:** `docker ps` shows no `->` in the Ports column (Variant B) or `127.0.0.1:` (Variant A); `ss` on the host shows no wildcard listener for the app; `curl --resolve` returns 200; from outside, `nc -zv -w 3 HOSTIP 8000` times out.
 
 **Rollback:** `docker compose down` removes the container and, with it, the labels and therefore the route. Keep the previous image tag so `docker compose up -d` with the old tag is your rollback (P12 and recipe R8).
 
@@ -2482,7 +2482,7 @@ psql -h 127.0.0.1 -p 15432 -U app appdb -c 'select current_user, inet_server_add
 | nothing to attack from the network | humans need a tunnel or VPN | every database, cache and broker by default |
 | no firewall rule to forget | apps on other hosts need a private network path | exposure only for system-to-system traffic, with TLS and allow-lists |
 
-**Verify:** the Step 1 command lists only services you intend to be reachable (SSH, the edge proxy); `nc -vz HOSTIP 5432` from another host fails.
+**Verify:** the Step 1 command lists only services you intend to be reachable (SSH, the edge proxy); `nc -zv -w 3 HOSTIP 5432` from another host fails.
 
 **Rollback:** restore the previous `listen_addresses` / `bind` from the config backup and restart the service.
 
@@ -3084,7 +3084,7 @@ Sep 28 12:41:11 web01 systemd[1]: Started reports.service - Reports app (gunicor
 | simple, debuggable, journald logs | Python and system libraries on the host | apps not yet containerised |
 | fast deploys (`pip install`, restart) | one firewall rule per app port | small internal apps |
 
-**Verify:** `ss` shows `192.0.2.10:8001`; `nc -vz 192.0.2.10 8001` from an office machine times out; `curl --resolve` 200; Django admin login works over HTTPS (CSRF settings).
+**Verify:** `ss` shows `192.0.2.10:8001`; `nc -zv -w 3 192.0.2.10 8001` from an office machine times out; `curl --resolve` 200; Django admin login works over HTTPS (CSRF settings).
 
 **Rollback:** keep the previous release directory and venv; point the unit's `WorkingDirectory`/`ExecStart` back and restart, or use the blue/green layout of P12.
 

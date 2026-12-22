@@ -2216,7 +2216,7 @@ keeps a transaction history you can undo.
 | `apt update && apt upgrade` | `dnf upgrade` (metadata refreshes automatically) |
 | `apt install / remove` | `dnf install / remove` |
 | `apt search` / `apt show` | `dnf search` / `dnf info` |
-| `/var/log/apt/history.log` | `dnf history`, `dnf history info N` |
+| `/var/log/apt/history.log` | `dnf history list`, `dnf history info N` |
 | (no direct undo) | `dnf history undo N` |
 | `apt-mark hold` | `dnf versionlock add` |
 | Universe / PPAs | EPEL (`dnf install epel-release`) |
@@ -2226,7 +2226,7 @@ keeps a transaction history you can undo.
 **See it on a real system**
 
 ```bash
-dnf history | head
+dnf history list | head
 dnf repolist
 rpm -qa --last | head           # most recently installed packages
 rpm -qf /usr/sbin/httpd
@@ -2234,7 +2234,7 @@ rpm -qf /usr/sbin/httpd
 
 **Hands-on lab (test VM only)**
 
-On the optional Rocky VM: install `httpd`, look at `dnf history`, then
+On the optional Rocky VM: install `httpd`, look at `dnf history list`, then
 `sudo dnf history undo last` and confirm it's gone. Break: disable the appstream repo
 (`sudo dnf config-manager --set-disabled appstream`, needs `dnf-plugins-core`) and try
 installing a package → "No match for argument". Fix by re-enabling it.
@@ -6341,7 +6341,7 @@ first ten minutes of every investigation.
 | `/var/log/syslog` | `/var/log/messages` | General system messages (rsyslog) |
 | `/var/log/auth.log` | `/var/log/secure` | sudo, ssh logins, PAM, su |
 | `/var/log/kern.log` | (in messages) | Kernel: OOM, disks, NICs, firewall drops |
-| `/var/log/dpkg.log`, `/var/log/apt/history.log`, `term.log` | `dnf history`, `/var/log/dnf.log` | Package changes |
+| `/var/log/dpkg.log`, `/var/log/apt/history.log`, `term.log` | `dnf history list`, `/var/log/dnf.log` | Package changes |
 | `/var/log/unattended-upgrades/` | `/var/log/dnf.rpm.log` | Automatic upgrades |
 | `/var/log/apache2/` | `/var/log/httpd/` | access.log, error.log, other_vhosts_access.log |
 | `/var/log/nginx/` | `/var/log/nginx/` | access.log, error.log |

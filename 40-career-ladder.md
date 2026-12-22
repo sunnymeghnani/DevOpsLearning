@@ -593,7 +593,7 @@ captures, resolver logs, container DNS, Docker and UFW) live at this level.
 
 | Incident | First moves | Open |
 |---|---|---|
-| "The site is down" | Walk the layers in order and stop at the first one that fails: `getent ahosts HOST`, `ip route get IP`, `nc -vz HOST 443`, `openssl s_client`, `curl -v --resolve` | [25](25-playbook-site-down.md) |
+| "The site is down" | Walk the layers in order and stop at the first one that fails: `getent ahosts HOST`, `ip route get IP`, `nc -zv -w 3 HOST 443`, `openssl s_client`, `curl -v --resolve` | [25](25-playbook-site-down.md) |
 | Port conflict during a migration (Apache vs Traefik, the Dokploy installer refuses to run) | Inventory listeners and vhosts, prove which sites are used, move Apache to an internal port, test, cut over | [21](21-case-apache-443-dokploy.md), [22](22-playbook-ports-inventory.md) |
 | Traefik or Dokploy returns 502 or 404 | Traefik logs, container labels, the port the app really listens on, the network it is attached to | [25](25-playbook-site-down.md) section 3, [26](26-playbook-containers-k8s.md), [29](29-learn-webservers-proxies.md) |
 | Resolves on the host, fails inside a container | `docker exec CONTAINER cat /etc/resolv.conf`, netshoot in the container's network namespace, `sudo tcpdump -ni any port 53` | [26](26-playbook-containers-k8s.md) section 4, [08](08-dns.md) |

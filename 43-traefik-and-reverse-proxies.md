@@ -1594,7 +1594,7 @@ providers:
 **Diagnose:**
 
 ```bash
-nc -vz git.example.com 2222
+nc -zv -w 3 git.example.com 2222
 ssh -v -p 2222 git@git.example.com 2>&1 | grep -E 'Connecting to|kex_exchange'
 openssl s_client -connect 203.0.113.10:443 -servername k8s.example.com </dev/null 2>/dev/null | openssl x509 -noout -subject
 ```

@@ -3495,7 +3495,7 @@ means it got in and the task failed.
 
 | Symptom / error text | First command | Cause |
 |---|---|---|
-| `UNREACHABLE! ... Connection timed out` | `nc -vz HOST 22` | routing, firewall, host down |
+| `UNREACHABLE! ... Connection timed out` | `nc -zv -w 3 HOST 22` | routing, firewall, host down |
 | `UNREACHABLE! ... Permission denied (publickey)` | `ssh -v ops@HOST` | key not installed, wrong user |
 | `FAILED! ... Missing sudo password` | `ssh ops@HOST sudo -n true` | no passwordless sudo; use `-K` or fix sudoers |
 | `/usr/bin/python3: not found` | `ssh HOST which python3` | minimal image; install python3 with the `raw` module first |

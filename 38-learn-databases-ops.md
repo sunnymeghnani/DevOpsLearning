@@ -4408,7 +4408,7 @@ two. For a quick shell inside it:
 connection URL. Confirm from the app's container: `getent ahosts` on the internal host name.
 
 **Step 2 — Break it.** Set an external port, then from another machine run
-`nc -vz DOKPLOY_HOST 15432` while `sudo ufw status` on the host shows no rule allowing it. The
+`nc -zv -w 3 DOKPLOY_HOST 15432` while `sudo ufw status` on the host shows no rule allowing it. The
 connection succeeds.
 
 **Step 3 — Fix it.** Remove the external port and confirm the scan now fails. If remote access is
@@ -5913,7 +5913,7 @@ blocked.
 with different owners (section 5, "Measuring replication lag").
 
 **Next step:** a large `not_replayed` → Step 2. A large `not_sent` or `not_flushed` → the network
-or the standby's disk (`iostat -x 5 2` on db2, and [Network speed](24-playbook-network-speed.md)).
+or the standby's disk (`iostat -xy 5 2` on db2, and [Network speed](24-playbook-network-speed.md)).
 No row at all → the standby is disconnected: Step 4.
 
 **Step 2 — On the standby: blocked or slow?**
@@ -5946,7 +5946,7 @@ replay_age              | 00:14:29.33112
 WAL conflicts with, and `max_standby_streaming_delay = -1` tells replay to wait for it **forever**.
 Someone set -1 so that reports would stop being cancelled, and traded it for unbounded lag.
 
-**Why this step (now):** lag on a standby is either capacity (I/O or CPU; `iostat -x 5 2` shows
+**Why this step (now):** lag on a standby is either capacity (I/O or CPU; `iostat -xy 5 2` shows
 `%util` near 100) or a conflict, and the fixes have nothing in common.
 
 **Next step:** Step 3.

@@ -2803,7 +2803,7 @@ aws ec2 describe-volumes --filters Name=attachment.instance-id,Values=i-0a1b2c3d
   --query 'Volumes[].[VolumeId,VolumeType,Size,Iops,Throughput,Attachments[0].Device]' --output table
 # On the instance
 lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,SERIAL
-iostat -xm 1 3 nvme1n1
+iostat -xym 1 3 nvme1n1
 ```
 
 ```
@@ -2825,7 +2825,7 @@ nvme1n1          0.00 3010.00      0.00    117.60     0.00   10.84  32.61  100.0
 ```
 
 → `/dev/sdf` in the API is `nvme1n1` on the host (match the serial to the volume ID; the `iostat`
-lines are trimmed to the key columns, and `wMB/s` comes from `-m`). The data
+lines are one of the three reports, trimmed to the key columns, and `wMB/s` comes from `-m`). The data
 volume is writing at about 3,000 IOPS and 118 MB/s with a queue of 32 and 11 ms write latency: it
 is pinned at exactly its provisioned gp3 limits. This is not a broken disk; it is a full one.
 The fix is to provision more IOPS or throughput, not to tune the filesystem.
@@ -2875,7 +2875,7 @@ run the same `fio` read test twice: the first run is slower because of initializ
 
 | Failure | Symptom | First command | Go to |
 |---|---|---|---|
-| Volume at provisioned limit | `%util` 100, high `await`, flat IOPS at a round number | `iostat -x 1`, `aws ec2 describe-volumes` | [Storage & disk](01-storage-disk.md) |
+| Volume at provisioned limit | `%util` 100, high `await`, flat IOPS at a round number | `iostat -xy 1`, `aws ec2 describe-volumes` | [Storage & disk](01-storage-disk.md) |
 | Instance EBS bandwidth cap | Several volumes together cap at one number | `aws ec2 describe-instance-types ... EbsInfo` | this topic |
 | gp2 BurstBalance at 0 | Fast for an hour, then slow | CloudWatch `BurstBalance` | this topic (move to gp3) |
 | Volume grown, filesystem not | `df` shows the old size | `lsblk` vs `df -h` | [Storage & disk](01-storage-disk.md) |

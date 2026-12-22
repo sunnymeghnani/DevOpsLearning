@@ -796,7 +796,7 @@ Put the file back, `modprobe br_netfilter`, `sysctl --system`.
 | `br_netfilter` missing | `sysctl: cannot stat /proc/sys/net/bridge/bridge-nf-call-iptables` (kubeadm before v1.30 also failed preflight on it); Service traffic between pods on the same node misbehaves | `lsmod` (look for `br_netfilter`) | [Kernel](13-kernel-system.md) |
 | Forwarding off | pods cannot reach anything outside their node | `sysctl net.ipv4.ip_forward` | [Network](02-network.md) |
 | Cloned VM, same product_uuid or MAC | random CNI breakage, two nodes fighting over an IP | `sudo cat /sys/class/dmi/id/product_uuid` | — |
-| Firewall blocks 6443/10250 | `kubeadm join` times out; `kubectl logs`/`exec` fail with `dial tcp ...:10250: i/o timeout` | `sudo ufw status verbose`; `nc -vz cp1 6443` | [Ports inventory](22-playbook-ports-inventory.md) |
+| Firewall blocks 6443/10250 | `kubeadm join` times out; `kubectl logs`/`exec` fail with `dial tcp ...:10250: i/o timeout` | `sudo ufw status verbose`; `nc -zv -w 3 cp1 6443` | [Ports inventory](22-playbook-ports-inventory.md) |
 | UFW/Docker FORWARD policy DROP | pods on the same node talk, pods on different nodes do not | `sudo iptables -S FORWARD` (look for `-P FORWARD DROP` in the first line) | [Network](02-network.md) |
 
 | Port / protocol | Node | Used by |
@@ -1332,7 +1332,7 @@ and TLS errors; the L2 skills from [Web, HTTP & TLS](18-web-http-tls.md) apply d
 | Failure | Symptom / error text | First command | Playbook |
 |---|---|---|---|
 | Wrong context | commands succeed on the wrong cluster or namespace | `kubectl config current-context` | — |
-| API server down or wrong address | `The connection to the server HOST:6443 was refused` | `kubectl config view --minify` then `nc -vz HOST 6443` | area 20 |
+| API server down or wrong address | `The connection to the server HOST:6443 was refused` | `kubectl config view --minify` then `nc -zv -w 3 HOST 6443` | area 20 |
 | Cluster rebuilt, old CA | `x509: certificate signed by unknown authority` | compare CA in kubeconfig and `/etc/kubernetes/pki/ca.crt` | [TLS](18-web-http-tls.md) |
 | Expired client certificate | `error: You must be logged in to the server (Unauthorized)` | `kubeadm certs check-expiration` | area 19 |
 | Missing namespace in context | `No resources found in default namespace.` | add `-n NS` or set the context namespace | — |
