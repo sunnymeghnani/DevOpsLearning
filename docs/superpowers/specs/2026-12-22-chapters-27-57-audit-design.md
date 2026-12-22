@@ -1,6 +1,6 @@
 # Chapters 27 to 57, first-user audit: design
 
-Status: draft, 22 December 2026. The owner chose this audit as the next work; questions 1 and 2 below are open.
+Status: approved by the owner, 22 December 2026 ("Yes, use both", to the two choices below).
 
 ## Why
 
@@ -34,10 +34,10 @@ The rules of the first design apply. The owner's standing rules settle these poi
 - All 31 chapters are in scope. Those with almost no commands (34, 40, 54 to 57) come last: tables and prose only.
 - Heading ids do not change. Sample output changes only with a new run.
 
-## Open questions for the owner
+## Decided by the owner
 
-1. **Other Linux systems.** Recommended: one short table at the top of each Ubuntu-based chapter with the package, service, path and firewall names on the other systems, plus a line inside a section only where its command fails elsewhere. The alternative is a note in every flagged section, which repeats the same words more than 100 times and makes the page larger.
-2. **Simplest command first in the problem chapters (41 to 52).** Recommended: add the plain form only where the filter hides something the reader must learn to read. The alternative is a plain form before every heavy first command, about 150 more lines.
+1. **Other Linux systems.** One short table at the top of each Ubuntu-based chapter with the package, service, path and firewall names on the other systems, plus a line inside a section only where its command fails elsewhere. Not chosen: a note in every flagged section, which repeats the same words more than 100 times and makes the page larger.
+2. **Simplest command first in the problem chapters (41 to 52).** Add the plain form only where the filter hides something the reader must learn to read. Not chosen: a plain form before every heavy first command, about 150 more lines.
 
 ## Batches
 
