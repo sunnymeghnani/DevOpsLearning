@@ -95,6 +95,8 @@ Each line: time, host, identifier[PID], message. With `-p warning` you see syste
 
 **Next step:** error found → `systemctl status UNIT` (exit code), then the app's own log. No earlier boots → create `/var/log/journal`. Journal too big → `--disk-usage`, then `SystemMaxUse=`. Alpine: no journal; `doas tail -n 50 /var/log/messages` (closed to a normal user).
 
+**See it in the picture:** <a href="figures/linux-server.html#log" target="_blank" rel="noopener">the journal of a Linux server</a> (opens in a new tab).
+
 ### systemctl list-units / list-unit-files — what is loaded, running or failed on this host?
 Match: systemctl list-units, systemctl list-unit-files
 Instead of: ps aux, service --status-all
@@ -134,6 +136,8 @@ Every loaded service, one per line, in a pager (`q` quits): read ACTIVE and SUB;
 **Trap:** `list-units` shows only **loaded** units: an installed unit nothing has started or referenced is missing (use `list-unit-files`). `--state=running` hides successful oneshots and failed units. `enabled` does not mean running, `disabled` does not mean stopped. User services need `systemctl --user list-units`.
 
 **Next step:** failed unit → `systemctl status UNIT`, `sudo journalctl -u UNIT -b`. Unknown service running → `systemctl cat UNIT` and the CGroup in `status`. Enabled but not running → `systemctl status UNIT` for why it did not start.
+
+**See it in the picture:** <a href="figures/linux-server.html#units" target="_blank" rel="noopener">the services of a Linux server</a> (opens in a new tab).
 
 ### systemctl — failed units, jobs, targets and user units
 Match: systemctl

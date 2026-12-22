@@ -14,9 +14,10 @@ import command_decoder  # noqa: E402
 import site_ui  # noqa: E402
 from page_slim import minify_css  # noqa: E402
 
-BUDGET = 9000             # bytes of script and CSS, docs/superpowers/specs/2026-12-22-command-visuals-design.md part A
-FLOOR_PIECES = 0.73       # share of all pieces with a table row (programs and targets often have none)
+BUDGET = 11000            # bytes of script and CSS, docs/superpowers/specs/2026-12-22-command-visuals-design.md part A
+FLOOR_PIECES = 0.88       # share of all pieces with a table row or, for the card's own name, its "In one line" paragraph
 FLOOR_OPTIONS = 0.99      # share of the options with a table row
+FLOOR_MARKED = 0.95       # share of all pieces that are coloured and named: the ones above, and those whose kind is certain
 
 
 def built_cards():
@@ -27,7 +28,8 @@ def built_cards():
         read = m.group(2)[m.group(2).index("Read the command:</strong>"):]
         body = re.search(r"<tbody>(.*?)</tbody>", read, re.S).group(1)
         strip = lambda s: html.unescape(re.sub(r"<[^>]+>", "", s))
-        out.append({"id": m.group(1), "cmd": strip(re.search(r"<code>(.*?)</code>", read, re.S).group(1)),
+        name = strip(re.search(r"<h3[^>]*>(.*?)</h3>", m.group(2), re.S).group(1)).split(" \u2014 ")[0]
+        out.append({"id": m.group(1), "name": name, "cmd": strip(re.search(r"<code>(.*?)</code>", read, re.S).group(1)),
                     "rows": [[strip(c) for c in re.findall(r"<code>(.*?)</code>", cell, re.S)]
                              for cell in re.findall(r"<tr><td>(.*?)</td>", body, re.S)]})
     return out
@@ -38,7 +40,7 @@ def split(cards):
     js = site_ui.PIECES_SCRIPT
     fn = js[js.index("function cmdPieces"):js.index('if(typeof IntersectionObserver')].rsplit("(function", 1)[0]
     run = (fn + "\nconst cards = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
-           "console.log(JSON.stringify(cards.map(c => cmdPieces(c.cmd, c.rows).map(p => [c.cmd.slice(p.s, p.e), p.k, p.r, p.s, p.e]))));")
+           "console.log(JSON.stringify(cards.map(c => cmdPieces(c.cmd, c.rows, c.name).map(p => [c.cmd.slice(p.s, p.e), p.k, p.r, p.s, p.e]))));")
     res = subprocess.run(["node", "-e", run], input=json.dumps(cards), capture_output=True, text=True, timeout=60)
     if res.returncode:
         raise AssertionError(res.stderr)
@@ -48,7 +50,16 @@ def split(cards):
 def matched(cmd, *rows):
     """{piece: row number} for the pieces that have a row."""
     return [(p[0], p[1], p[2]) for p in split([{"cmd": cmd, "rows": [list(r) if isinstance(r, tuple) else [r] for r in rows]}])[0]
-            if p[2] >= 0]
+            if explained(p) and p[2] != "i"]
+
+
+def explained(p):
+    return p[2] == "i" or p[2] >= 0
+
+
+def marked(cmd, name, *rows):
+    """The pieces the page colours: [text, kind, what explains it]."""
+    return [(p[0], p[1], p[2]) for p in split([{"cmd": cmd, "name": name, "rows": [[r] for r in rows]}])[0] if p[2] != -1]
 
 
 class Markup(unittest.TestCase):
@@ -74,6 +85,12 @@ class Markup(unittest.TestCase):
         for kind in ("program", "action", "option", "value", "target"):
             self.assertIn(f"[data-k={kind}]", site_ui.PIECES_CSS)
         self.assertIn(".cp:focus-visible", site_ui.PIECES_CSS)
+
+    def test_the_figure_is_linked_from_its_six_cards(self):
+        _, cards = command_decoder.load_cards(ROOT)
+        links = {c["id"]: m[1] for c in cards for m in [re.search(r'"figures/linux-server\.html#(\w+)"', c["body_md"])] if m}
+        self.assertEqual(links, {"cmd-df": "df", "cmd-free": "free", "cmd-top-htop": "top", "cmd-ss": "ss",
+                                 "cmd-systemctl-list-units-list-unit-files": "units", "cmd-journalctl": "log"})
 
     def test_every_card_is_read(self):
         _, cards = command_decoder.load_cards(ROOT)
@@ -115,6 +132,21 @@ class Matching(unittest.TestCase):
         self.assertEqual(matched("ipconfig /all", "/all"), [("/all", "option", 0)])
         self.assertEqual(matched("cat /etc", "/etc"), [("/etc", "target", 0)])
 
+    def test_the_cards_own_name_points_at_its_first_paragraph(self):
+        self.assertEqual(marked("mtr -c 100 8.8.8.8", "mtr", "-c 100"),
+                         [("mtr", "program", "i"), ("-c", "option", 0), ("100", "value", 0), ("8.8.8.8", "target", -2)])
+        self.assertEqual(marked("docker run x", "docker run")[:2], [("docker", "program", "i"), ("run", "action", "i")])
+        self.assertEqual(marked("sudo top", "top / htop"), [("sudo", "program", -2), ("top", "program", "i")])
+
+    def test_the_cards_tool_run_by_another_one(self):
+        self.assertEqual(marked("docker exec db mongosh", "mongosh")[-1], ("mongosh", "program", "i"))
+        self.assertEqual(marked("openssl s_client", "openssl s_client")[-1], ("s_client", "action", "i"))
+
+    def test_a_target_is_named_only_when_it_is_certain(self):
+        self.assertEqual(marked("tail -F /var/log/app.log", "tail"), [("tail", "program", "i")])      # may be the option's value
+        self.assertEqual(marked("tc qdisc show dev eno1", "tc")[-1], ("show", "action", -2))          # "dev" is a keyword
+        self.assertEqual(marked("echo hi > /tmp/x", "echo"), [("echo", "program", "i")])              # after a redirect
+
     def test_pieces_keep_the_text(self):
         cards = built_cards()
         for c, pieces in zip(cards, split(cards)):
@@ -128,13 +160,15 @@ class Matching(unittest.TestCase):
 
     def test_share_matched(self):
         cards = built_cards()
-        pieces = [p for ps in split(cards) for p in ps if p[1] != "part" or p[2] >= 0]
+        pieces = [p for ps in split(cards) for p in ps if p[1] != "part" or explained(p)]
         options = [p for p in pieces if p[1] == "option"]
-        share, opts = (sum(p[2] >= 0 for p in ps) / len(ps) for ps in (pieces, options))
-        print(f"\ncommand pieces: {len(cards)} cards, {len(pieces)} pieces, {share:.1%} matched; "
+        share, opts = (sum(map(explained, ps)) / len(ps) for ps in (pieces, options))
+        seen = sum(p[2] != -1 for p in pieces) / len(pieces)
+        print(f"\ncommand pieces: {len(cards)} cards, {len(pieces)} pieces, {share:.1%} explained, {seen:.1%} coloured; "
               f"{len(options)} options, {opts:.1%} matched")
         self.assertGreaterEqual(share, FLOOR_PIECES)
         self.assertGreaterEqual(opts, FLOOR_OPTIONS)
+        self.assertGreaterEqual(seen, FLOOR_MARKED)
 
 
 if __name__ == "__main__":

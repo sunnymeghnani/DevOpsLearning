@@ -1063,8 +1063,10 @@ UI_SCRIPT = r"""<script>
 """
 PIECES_JS = r"""/* Command pieces: cut one command line into pieces and find the table row that explains each.
    rows: for every table row, the list of code texts in its first cell.
-   Returns [{s, e, k, r}]: start, end, kind and row number (-1: no row explains it, it stays plain). */
-function cmdPieces(text, rows) {
+   name: the card's own name ("docker run"); its words are explained by the card's "In one line" paragraph.
+   Returns [{s, e, k, r}]: start, end, kind, and what explains the piece: a row number, "i" for that paragraph,
+   -2 for nothing but the kind is certain, -1 for a piece that stays plain. */
+function cmdPieces(text, rows, name) {
   var WIN = /^(tasklist|ipconfig|net|nltest|chkdsk|schtasks|findstr|qwinsta)$/;
   var ARG = /^(socat|ps|id|do|dnat|ansible|echo|man|kill|host|dig|ltrace|[A-Z].*|opentelemetry-instrument)$/;
   var SUB = /^(kubectl|ip|tc|git|docker|helm|aws|systemctl|nmcli|restic|npm|vault)$/;
@@ -1175,10 +1177,24 @@ function cmdPieces(text, rows) {
     });
   });
 
-  T.forEach(t => {
+  /* no row: the name of the card, or a kind that cannot be anything else (a program, a known tool's action, an
+     address or a path that does not follow an option or a redirect) */
+  var own = (name || "").toLowerCase().split(/[\s\/,()]+/), tool = "";
+  function sure(t, i) {
+    var w = t.t, p = T[i - 1] || {}, mine = own.indexOf(w.toLowerCase()) >= 0;
+    /* "docker exec CONTAINER mongosh": the card's tool, run by another one; "openssl s_client": its action */
+    if (mine && t.k === "target" && p.k !== "option") t.k = p.k === "program" ? "action" : "program";
+    if (t.k === "program" ? /^(for|do)$|[^\w.-]/.test(w) : t.k !== "action") {
+      return t.k === "target" && !/-Object$|^(for|do)$/.test(tool) && p.k !== "part" && !(p.k === "option" && p.t.indexOf("=") < 0) &&
+        /^(https?:|~?\/[\w.]|\.\/)\S*$|^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$|^(PID|POD|CONTAINER)$/.test(w) ? -2 : -1;
+    }
+    return mine ? "i" : t.k === "program" || SUB.test(tool) ? -2 : -1;
+  }
+  T.forEach((t, i) => {
+    if (t.k === "program") tool = t.t;
     if (t.h) {
       out.push({ s: t.s, e: t.s + 1, k: "part", r: -1 });
-      for (var i = 1; i < t.t.length; i++) out.push({ s: t.s + i, e: t.s + i + 1, k: "option", r: t.h[t.t[i]] ? t.h[t.t[i]].r : -1 });
+      for (var j = 1; j < t.t.length; j++) out.push({ s: t.s + j, e: t.s + j + 1, k: "option", r: t.h[t.t[j]] ? t.h[t.t[j]].r : -1 });
     } else if (t.p) {
       var at = t.s;
       t.p.sort((a, b) => a.s - b.s || b.e - a.e).forEach(p => {
@@ -1187,7 +1203,7 @@ function cmdPieces(text, rows) {
         out.push(p); at = p.e;
       });
       if (at < t.e) out.push({ s: at, e: t.e, k: t.k, r: -1 });
-    } else out.push({ s: t.s, e: t.e, k: t.k, r: t.r });
+    } else out.push({ r: t.r < 0 ? sure(t, i) : t.r, s: t.s, e: t.e, k: t.k });
   });
   return out;
 }
@@ -1206,28 +1222,37 @@ PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card
   }
   function paint(card, r) {
     card.querySelectorAll("[data-r]").forEach(n => {
-      n.classList.toggle(n.tagName === "TR" ? "cp-on" : "on", n.getAttribute("data-r") === r);
+      n.classList.toggle(n.classList.contains("cp") ? "on" : "cp-on", n.getAttribute("data-r") === r);
     });
   }
   function dress(card) {
-    var p = A(card.children).find(n => n.tagName === "P" && /^Read the command/.test(n.textContent));
+    var para = re => A(card.children).find(n => n.tagName === "P" && re.test(n.textContent));
+    var p = para(/^Read the command/), line = para(/^In one line/), head = card.querySelector("h3,h4");
     var code = p && p.querySelector("code"), tab = p && p.nextElementSibling;
     while (tab && tab.tagName !== "TABLE") tab = tab.tagName === "P" && /^What the/.test(tab.textContent) ? null : tab.nextElementSibling;
     if (!tab || code.querySelector(".cp")) return;
     var trs = tab.tBodies[0].rows, text = code.textContent, at = 0, first = true, frag = D.createDocumentFragment();
     var rows = A(trs, tr => A(tr.cells[0].querySelectorAll("code"), c => c.textContent));
-    cmdPieces(text, rows).forEach(q => {
-      if (q.r < 0) return;
-      var s = D.createElement("span"), w = text.slice(q.s, q.e), k = q.k === "part" ? "shell sign" : q.k, tr = trs[q.r];
+    var key = D.createElement("div"), seen = {};
+    key.className = "cp-key"; key.textContent = "Pieces: ";
+    cmdPieces(text, rows, head.textContent.split(" \u2014 ")[0]).forEach(q => {
+      if (q.r === -1) return;
+      var s = D.createElement("span"), w = text.slice(q.s, q.e), k = q.k === "part" ? "shell sign" : q.k, tr = q.r === "i" ? line : trs[q.r];
       frag.appendChild(D.createTextNode(text.slice(at, q.s)));
-      s.textContent = w; set(tr, { "data-r": q.r });
-      set(s, { class: "cp", title: k, tabindex: first ? 0 : -1, "data-k": q.k, "data-r": q.r, role: "button",
-        "aria-label": w + ", " + k + ": " + tr.cells[1].textContent });
+      s.textContent = w;
+      set(s, { class: "cp", title: k, tabindex: first ? 0 : -1, "data-k": q.k, role: tr ? "button" : "note",
+        "aria-label": w + ", " + k + (tr ? ": " + (tr.cells ? tr.cells[1] : tr).textContent : "") });
+      if (tr) { set(tr, { "data-r": q.r }); set(s, { "data-r": q.r }); }
+      if (!seen[k]) {
+        seen[k] = D.createElement("span"); seen[k].textContent = k;
+        set(seen[k], { class: "cq", "data-k": q.k }); key.append(seen[k], " ");
+      }
       frag.appendChild(s); at = q.e; first = false;
     });
     if (first) return;
     frag.appendChild(D.createTextNode(text.slice(at)));
     code.textContent = ""; code.appendChild(frag);
+    p.parentNode.insertBefore(key, p.nextSibling);
     set(code, { role: "group", "aria-label": "The command in pieces: arrow keys move" });
   }
   var io = new IntersectionObserver(es => {
@@ -1244,7 +1269,7 @@ PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card
     if (t.classList && t.classList.contains("cmd-sec") && t.open) setTimeout(() => { watch(t); }, 0);
   }, true);
 
-  function linked(t) { return t.closest ? t.closest(".cp, tr[data-r]") : null; }
+  function linked(t) { return t.closest ? t.closest(".cp, [data-r]") : null; }
   on("pointerover", e => {
     var a = D.activeElement;
     light(linked(e.target) || (a && a.classList.contains("cp") ? a : null));
@@ -1262,18 +1287,25 @@ PIECES_DOM = r"""/* Command pieces: colour the "Read the command" line of a card
 })();
 """
 PIECES_CSS = r"""/* command pieces (Command Decoder cards): the kind is the line under the piece, its label says the kind in words */
-.cp { padding: 1px 0; border-bottom: 2px solid var(--cp); background: color-mix(in srgb, var(--cp) 12%, transparent); color: var(--fg); cursor: help; }
-.cp[data-k=program] { --cp: var(--t-blue); border-bottom-style: double; border-bottom-width: 3px; }
-.cp[data-k=action] { --cp: var(--t-violet); border-bottom-width: 3px; }
-.cp[data-k=option] { --cp: var(--t-teal); }
-.cp[data-k=value] { --cp: var(--t-amber); border-bottom-style: dashed; }
-.cp[data-k=target], .cp[data-k=part] { --cp: var(--t-rose); border-bottom-style: dotted; }
+.cmd-card code[role=group] { font-size: 15px; line-height: 2.2; }
+.cp, .cq { padding: 2px 4px; border: 1px solid var(--cp); border-bottom-width: 3px; border-radius: 4px; background: color-mix(in srgb, var(--cp) 22%, var(--bg2)); color: var(--fg);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.cp { cursor: help; }
+.cp-key { margin: -6px 0 14px; font-size: 13px; line-height: 2; color: var(--fg-dim); }
+.cq { margin-right: 6px; padding: 1px 7px; white-space: nowrap; }
+.cmd-card [data-k=program] { --cp: var(--t-blue); border-bottom-style: double; border-bottom-width: 4px; }
+.cmd-card [data-k=action] { --cp: var(--t-violet); border-bottom-width: 5px; }
+.cmd-card [data-k=option] { --cp: var(--t-teal); }
+.cmd-card [data-k=value] { --cp: var(--t-amber); border-bottom-style: dashed; }
+.cmd-card [data-k=target] { --cp: var(--t-rose); border-bottom-style: dotted; }
+.cmd-card [data-k=part] { --cp: var(--fg-dim); }
 .cp + .cp { margin-left: 2px; }
 .cp.on { background: var(--accent); color: var(--on-accent); }
 .cp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #main tr.cp-on td { background: var(--accent-soft); }
 #main tr.cp-on td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
-@media (forced-colors: active) { .cp.on, #main tr.cp-on td { outline: 2px solid Highlight; } }
+.cmd-card p.cp-on { background: var(--accent-soft); box-shadow: -4px 0 0 var(--accent); }
+@media (forced-colors: active) { .cp.on, #main .cp-on { outline: 2px solid Highlight; } }
 """
 UI_CSS += PIECES_CSS
 

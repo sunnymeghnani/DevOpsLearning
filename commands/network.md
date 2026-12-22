@@ -581,6 +581,8 @@ Local address `*` = every IPv4 and IPv6 address, `0.0.0.0` = every IPv4 address,
 
 **Next step:** wrong process on the port → `systemctl status PID`, fix that unit's config. Bound to 127.0.0.1 → change the bind address. Port answers, no listener → `sudo ipvsadm -Ln`, `sudo conntrack -L -p tcp --dport PORT`. Listening but unreachable → `nc -zv -w 3 HOST PORT` from outside, then the firewall. `CLOSE_WAIT` growing → the app does not close connections. One slow connection → `ss -tin dst IP`.
 
+**See it in the picture:** <a href="figures/linux-server.html#ss" target="_blank" rel="noopener">the ports of a Linux server</a> (opens in a new tab).
+
 ### netstat — sockets, routes and counters on old Linux, Windows and macOS
 Match: netstat
 Instead of: —

@@ -193,6 +193,8 @@ MiB Swap:   2048.0 total,    417.9 free,   1630.1 used.    811.9 avail Mem
 
 **Next step:** high `us` → `pidstat 1`, then `sudo perf top -p PID`. High `wa` or `D` processes → `iostat -xyz 1 5`, `ps -eo state,pid,wchan:32,cmd`. High `st` → steal. Memory → `free -h`, then `vmstat` `si`/`so`.
 
+**See it in the picture:** <a href="figures/linux-server.html#top" target="_blank" rel="noopener">the processor inside a Linux server</a> (opens in a new tab).
+
 ### ps — which processes exist, in what state, holding how much memory
 Match: ps
 Instead of: —
@@ -371,6 +373,8 @@ Swap:          2.0Gi       1.6Gi       417Mi
 **Trap:** swap *used* is not swapping: idle pages can sit in swap for weeks. Only `vmstat 1 5` `si`/`so` (or `sar -W`) show swapping now. How `used` is computed differs between procps versions, so compare `available` across hosts, not `used`. Inside a container, `free` usually shows the **host's** memory, while the container's own limit (`memory.max`) is what triggers its OOM kill. A large `shared` usually means files in `/dev/shm` or another tmpfs.
 
 **Next step:** `available` low and `si`/`so` busy → who holds memory (`ps -eo pid,rss,comm --sort=-rss`, `sudo smem -k`, `systemd-cgtop -m`). `available` low but no process big enough → kernel memory (`sudo slabtop`), tmpfs (`df -h -t tmpfs`), huge pages (`grep Huge /proc/meminfo`). A process vanished → `sudo journalctl -k | grep -i oom`.
+
+**See it in the picture:** <a href="figures/linux-server.html#free" target="_blank" rel="noopener">the memory inside a Linux server</a> (opens in a new tab).
 
 ### smem / slabtop — whose memory is it really: shared pages and kernel caches
 Match: smem, slabtop, pmap

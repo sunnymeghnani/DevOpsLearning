@@ -295,7 +295,7 @@ SWEPT = [   # (rule (file), text colours, background colours (every gradient sto
     (".subnav a.current (site_ui)", (_TONE,), (_mix(_TONE, 12, _SIDEBAR),), TONE_INKS),
     (".subm > h2 (site_ui)", ("--fg",), (_mix(_TONE, 15, "--card"),), TONE_INKS),
     (":not(pre) > code (site_ui)", ("--fg",), (_mix(_TONE, 9, "--code-bg"),), TONE_INKS),
-    (".cp (site_ui)", ("--fg",), (_mix(_TONE, 12, "--code-bg"),), ("--t-blue", "--t-violet", "--t-teal", "--t-amber", "--t-rose")),
+    (".cp, .cq (site_ui)", ("--fg",), (_mix(_TONE, 22, "--bg2"), _mix("--fg-dim", 22, "--bg2")), TONE_INKS),
     (".cp.on (site_ui)", ("--on-accent",), ("--accent",), None),
     ("#main tr.cp-on td (site_ui)", ("--fg",), (_on("--accent-soft", "--card"), _on("--accent-soft", "--bg2")), None),
     ("#main th (site_ui)", ("--fg",), (_mix(_TONE, 16, "--bg3"), _mix(_TONE, 7, "--bg3")), TONE_INKS),
@@ -434,6 +434,9 @@ CONTROLS = _measure([   # (control (file), edge colours, colours on either side 
     # fix round 1: the divider between the switch's buttons was --border too (1.15 Bright, 1.50 Glow); it sits
     # between two button backgrounds: the switch's own in the top bar or the map panel, or a hovered --bg3
     (".env-switch button + button divider (build_site)", (EDGE,), (_SWITCH, _mix("--bg", 60, "--bg2"), "--bg3"), None),
+    # a command piece's edge and underline: the page or the code around it, its own fill inside
+    (".cp, .cq edge (site_ui)", (_TONE,), ("--bg2", "--card", "--bg", "--code-bg", _mix(_TONE, 22, "--bg2")), TONE_INKS),
+    (".cp[data-k=part] edge (site_ui)", ("--fg-dim",), ("--bg2", "--card", "--code-bg", _mix("--fg-dim", 22, "--bg2")), None),
     ("#map-btn edge (site_ui)", ("--t-blue", "--t-violet", "--t-teal"), (_TOPBAR, "--bg2", "--bg3"), None),
     # the pressed one is told apart by its solid fill, next to the switch's own background (top bar, map panel)
     (".env-switch [aria-pressed=true] fill (site_ui)", ("--accent",), (_SWITCH, _mix("--bg", 60, "--bg2")), None),

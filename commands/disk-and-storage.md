@@ -55,6 +55,8 @@ Every file needs one **inode** (its metadata record) plus data **blocks**. ext4 
 
 **Next step:** bytes full → `sudo du -xh -d 1 MOUNT | sort -rh`. Inodes full → `sudo du --inodes -x MOUNT | sort -n | tail`. df far above du → `sudo lsof -nP +L1`. Free space but writes fail → `findmnt -no OPTIONS -T PATH` and `sudo dmesg`. Old size after a disk grew → `lsblk`, then `growpart`.
 
+**See it in the picture:** <a href="figures/linux-server.html#df" target="_blank" rel="noopener">the disk inside a Linux server</a> (opens in a new tab).
+
 ### du / ncdu — what is actually using the space?
 Match: du, ncdu
 Instead of: ls -lh, find / -size +1G
