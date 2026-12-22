@@ -723,7 +723,7 @@ wazuh-agentd: INFO: Trying to connect to server ([192.0.2.10]:1514/tcp).
 wazuh-agentd: ERROR: (1216): Unable to connect to '[192.0.2.10]:1514/tcp': 'Connection timed out'.
 status='pending'
 Connection to 192.0.2.10 1515 port [tcp/*] succeeded!
-nc: connect to 192.0.2.10 port 1514 (tcp) failed: Connection timed out
+nc: connect to 192.0.2.10 port 1514 (tcp) timed out: Operation now in progress
 1515/tcp                   ALLOW       10.0.10.0/24               # wazuh enrollment
 ```
 
@@ -1003,7 +1003,7 @@ For a red index with a corrupted primary and no replica, restore that index from
 df -h /var/lib/wazuh-indexer
 curl -sk -u admin "https://127.0.0.1:9200/_cat/allocation?v&h=disk.percent,disk.used,disk.avail"
 curl -sk -u admin "https://127.0.0.1:9200/_cat/indices/wazuh-*?h=index,store.size&s=store.size:desc" | head -n 3
-sudo grep -h 'flood-stage' /var/log/filebeat/filebeat* | tail -n 1
+sudo sh -c 'grep -h "flood-stage" /var/log/filebeat/filebeat*' | tail -n 1
 ```
 
 ```
@@ -1050,7 +1050,7 @@ sudo grep -nE 'logall' /var/ossec/etc/ossec.conf
 ```bash
 curl -sk -u admin "https://127.0.0.1:9200/_cluster/health?filter_path=active_shards,number_of_nodes"
 curl -sk -u admin "https://127.0.0.1:9200/_cat/indices?h=index" | sed -E 's/-[^-]+$//' | sort | uniq -c | sort -rn | head -n 4
-sudo grep -h 'maximum shards open' /var/log/filebeat/filebeat* | tail -n 1
+sudo sh -c 'grep -h "maximum shards open" /var/log/filebeat/filebeat*' | tail -n 1
 ```
 
 ```
@@ -1588,7 +1588,7 @@ http:
 ```bash
 apt list --installed 2>/dev/null | grep -E '^(wazuh-|filebeat)'
 grep -E ' (upgrade|install) (wazuh|filebeat)' /var/log/dpkg.log | tail -n 3
-ls /etc/wazuh-indexer/*.dpkg-* /etc/wazuh-dashboard/*.dpkg-* 2>/dev/null
+sudo sh -c 'ls /etc/wazuh-indexer/*.dpkg-* /etc/wazuh-dashboard/*.dpkg-*' 2>/dev/null
 ```
 
 ```
@@ -2278,7 +2278,7 @@ Node       Address             State     Voter
 ----       -------             -----     -----
 vault-1    10.0.30.11:8201     leader    true
 vault-2    10.0.30.12:8201     follower  true
-nc: connect to vault-1.example.com port 8201 (tcp) failed: Connection timed out
+nc: connect to vault-1.example.com port 8201 (tcp) timed out: Operation now in progress
 api_addr = "https://0.0.0.0:8200"
 ```
 

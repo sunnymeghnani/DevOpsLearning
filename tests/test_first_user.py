@@ -73,10 +73,18 @@ JOURNALCTL_VALUE_LETTERS = set("cDFgiMoSUpTt")   # the rest of the cluster is th
 IOSTAT_VALUE_LETTERS = set("fgjop")
 NC_VALUE_LETTERS = set("IiMmOPpqsTVWwXx")
 NC_NAMES = ("nc", "ncat", "netcat")
+ARMED_CHECK_RE = re.compile(r"(systemctl list-timers|(sudo )?atq|ps )")   # what may follow a scheduled rollback
+COMMENTED_ARM_RE = re.compile(r"\s*#.*(systemd-run .*--on-active|\| (sudo )?at now)")
 
 
 def module_text(name: str) -> str:
     return (ROOT / name).read_text(encoding="utf-8-sig")
+
+
+def all_files() -> list[str]:
+    """Every chapter (01 to 57) and every command card file."""
+    return ([p.name for p in sorted(ROOT.iterdir()) if MODULE_RE.fullmatch(p.name)]
+            + [f"commands/{p.name}" for p in sorted((ROOT / "commands").glob("*.md"))])
 
 
 def scope_modules() -> list[str]:
@@ -325,6 +333,50 @@ def form_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+def _arms(line: str) -> set[str]:
+    """Names of the delayed undos a command line schedules ("" for one without a name): systemd-run --on-active,
+    `at now`, or a background `sleep N; ufw ... disable` (Alpine has no systemd)."""
+    names = set()
+    for words, _ in runs(line):
+        head = cd.normalize_head(words[0])
+        if head == "systemd-run" and any(w.startswith("--on-active") for w in words):
+            names.add(next((w.split("=", 1)[1] for w in words if w.startswith("--unit=")), ""))
+        elif head == "at" and "now" in words:
+            names.add("")
+    return names | ({"undo-fw"} if re.search(r"\bsleep \d+; ufw\b", line) else set())
+
+
+def _cancels(line: str) -> set[str]:
+    """Names of the delayed undos a command line cancels."""
+    names = set(re.findall(r"\bsystemctl stop ([\w-]+)\.timer\b", line))
+    names |= set(re.findall(r"\bkill \$\(cat /run/([\w-]+)\.pid\)", line))
+    return names | ({""} if re.search(r"\batrm\b", line) else set())
+
+
+def rollback_findings(md_text: str) -> list[tuple[int, str]]:
+    """(line number, reason) for a rollback block that leaves a reader who pastes all of it without a rollback.
+    Arming and checking is one block, the risky change a second, the cancel a third (after a login test)."""
+    blocks = [(b, list(block_lines(b))) for b in C._blocks(1, md_text)
+              if b.lang not in C.WINDOWS_LANGS + tuple(C.OUTPUT_LANGS)]
+    armed = {name for _, rows in blocks for _, line, _ in rows for name in _arms(line)}
+    out = []
+    for block, rows in blocks:
+        seen = False
+        for n, line, _ in rows:
+            if _arms(line):
+                seen = True
+            elif seen and not ARMED_CHECK_RE.match(line):
+                out.append((n, "in the same block as the rollback it depends on: only the check may follow"))
+                break
+        if any(_cancels(line) & armed for _, line, _ in rows) and not all(_cancels(line) for _, line, _ in rows):
+            out.append((block.open, "a rollback is cancelled in a block that does something else too"))
+        if rows and block.lang in cd.CMD_LANGS:
+            for k, raw in enumerate(block.body):
+                if COMMENTED_ARM_RE.match(raw) and any(n > block.open + 1 + k for n, _, _ in rows):
+                    out.append((block.open + 1 + k, "the rollback is only a comment, the change below it is not"))
+    return out
+
+
 def sudo_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
     """(line number, command line, what is root-only) for each command line with a root-only command that
     neither its own sudo/doas nor a root prompt covers, before ALLOWED."""
@@ -427,6 +479,33 @@ class Reader(unittest.TestCase):
             with self.subTest(accepted=line):
                 self.assertFalse(faulty(line))
 
+    def test_rollback_blocks(self):
+        arm = "sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable   # the switch"
+        check, cancel = "systemctl list-timers undo-fw.timer   # must list it", "sudo systemctl stop undo-fw.timer"
+        alpine = """doas sh -c 'nohup sh -c "sleep 300; ufw --force disable" >/dev/null 2>&1 & echo $! > /run/undo-fw.pid'"""
+        kill = "doas sh -c 'kill $(cat /run/undo-fw.pid)'"
+
+        def faults(*blocks):
+            return len(rollback_findings("## A\n\n" + "\n\n".join("```bash\n" + "\n".join(b) + "\n```" for b in blocks)))
+        for name, blocks in {
+                "arm, enable, cancel": [[arm, check, "sudo ufw enable", cancel]],
+                "arm, cancel": [[arm, check, cancel]],
+                "arm, enable": [[arm, check, "sudo ufw --force enable"], [cancel]],
+                "enable, cancel": [[arm, check], ["sudo ufw enable", "# test a new login", cancel]],
+                "Alpine": [[alpine, "ps -o pid,args | grep '[u]fw --force'", kill]],
+                "at": [["echo 'ufw disable' | sudo at now + 5 minutes", "sudo ufw enable", "sudo atrm 3"]],
+                "commented": [["# first: " + arm, "sudo nft -f quarantine.nft"]]}.items():
+            with self.subTest(faulty=name):
+                self.assertTrue(faults(*blocks))
+        for name, blocks in {
+                "three blocks": [["sudo ufw allow 22/tcp", arm, check], ["sudo ufw enable"], [cancel]],
+                "Alpine": [["doas ufw allow 22/tcp", alpine, "ps -o pid,args | grep '[u]fw --force'"], [kill]],
+                "another timer": [["sudo systemctl stop apt-daily.timer", "sudo apt update"]],
+                "delayed job": [["ls /tmp", "sudo systemd-run --on-active=30s /bin/touch /tmp/proof"]],
+                "all comments": [["# " + arm]]}.items():
+            with self.subTest(accepted=name):
+                self.assertFalse(faults(*blocks))
+
     def test_output_and_prompts(self):
         md = "\n".join([
             "## Path", "", "```bash", "mtr host", "```", "", "Example:", "```", "$ mtr -rwc 50 host", "HOST: x",
@@ -468,6 +547,12 @@ class Rules(unittest.TestCase):
             for n, line, why in form_findings(name, module_text(name)):
                 with self.subTest(file=name, line=n):
                     self.fail(f"{name}:{n}: {why}: {line}")
+
+    def test_rollback_blocks(self):
+        for name in all_files():
+            for n, why in rollback_findings(module_text(name)):
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {why}")
 
     def test_no_bare_sshd_unit(self):
         for name in GUARDED:

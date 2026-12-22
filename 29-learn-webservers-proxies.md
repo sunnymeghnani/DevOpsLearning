@@ -2091,7 +2091,7 @@ only shows start/stop failures.
 
 ```bash
 grep -RnE 'ErrorLog|CustomLog|LogLevel' /etc/apache2/sites-enabled/ /etc/apache2/apache2.conf
-ls -lt /var/log/apache2/ | head -20                    # recently written logs = live sites
+sudo ls -lt /var/log/apache2/ | head -20               # recently written logs = live sites
 sudo sh -c 'tail -F /var/log/apache2/*error.log'       # follow all error logs at once
 # Hits per vhost from the shared log (field 1 = vhost:port)
 sudo awk '{split($1,a,":"); print a[1]}' /var/log/apache2/other_vhosts_access.log | sort | uniq -c | sort -rn

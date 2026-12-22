@@ -1978,14 +1978,26 @@ rollback. If you lock yourself out, it disables itself five minutes later.
 
 ```bash
 sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable   # the dead-man switch
-systemctl list-timers undo-fw.timer                        # must list the timer before you go on
+systemctl list-timers undo-fw.timer                        # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed with almost 5 minutes left. If `systemd-run` said
+`already loaded`, an older timer is still waiting and would fire too early:
+`sudo systemctl stop undo-fw.timer`, then arm it again.
+
+```bash
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow from 192.168.56.0/24 to any port 22 proto tcp comment 'SSH from admin net'
 sudo ufw allow 80,443/tcp comment 'public web'
 sudo ufw --force enable
-# in a NEW terminal: ssh alice@192.168.56.21 true && echo still-in
-sudo systemctl stop undo-fw.timer                          # cancel the rollback only after the new login worked
+```
+
+Now log in from a NEW terminal: `ssh alice@192.168.56.21 true && echo still-in`. Only when that
+works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-fw.timer
 ```
 
 **Step 2 — Break it: lock yourself out on purpose.** Schedule the dead-man switch again, then
@@ -1993,7 +2005,12 @@ sudo systemctl stop undo-fw.timer                          # cancel the rollback
 
 ```bash
 sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
-systemctl list-timers undo-fw.timer                        # must list the timer before you go on
+systemctl list-timers undo-fw.timer                        # must list it with almost 5min under LEFT
+```
+
+Only when it is listed:
+
+```bash
 sudo ufw delete allow from 192.168.56.0/24 to any port 22 proto tcp
 sudo ufw allow from 10.8.0.0/24 to any port 22 proto tcp comment 'SSH from VPN only'
 ```
@@ -2002,13 +2019,25 @@ Your current session survives (its packets are `ESTABLISHED`), but a new `ssh` f
 workstation now times out. That is the classic remote lockout: everything looks fine until you
 disconnect. Wait for the timer (5 to 6 minutes), and UFW switches off by itself.
 
-**Step 3 — Fix and verify.** Re-add the admin-network rule *before* removing anything, list the
-rules with numbers, and test from a new terminal before cancelling the switch:
+**Step 3 — Fix and verify.** UFW is off again, so arm the switch once more before you turn it on:
+
+```bash
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer                        # must list it with almost 5min under LEFT
+```
+
+Re-add the admin-network rule *before* removing anything, and list the rules with numbers:
 
 ```bash
 sudo ufw allow from 192.168.56.0/24 to any port 22 proto tcp comment 'SSH from admin net'
 sudo ufw --force enable
 sudo ufw status numbered
+```
+
+Log in from a NEW terminal. Only when that works, cancel the switch:
+
+```bash
+sudo systemctl stop undo-fw.timer
 ```
 
 `ufw insert 1 RULE` puts a rule at the top when order matters; `ufw delete NUMBER` removes one.
@@ -2218,10 +2247,7 @@ for a set of sources (the Dokploy UI on 3000 is the usual case) → Step 5.
 ```bash
 ip route show default                                   # find the external interface name
 sudo systemd-run --on-active=5min --unit=undo-docker-user /usr/sbin/iptables -F DOCKER-USER   # dead-man switch
-systemctl list-timers undo-docker-user.timer             # must list the timer before you go on
-sudo iptables -I DOCKER-USER 1 -i eth0 -p tcp -m conntrack --ctorigdstport 3000 --ctdir ORIGINAL \
-  ! -s 192.168.56.0/24 -j DROP
-sudo iptables -L DOCKER-USER -n -v --line-numbers
+systemctl list-timers undo-docker-user.timer             # must list it with almost 5min under LEFT
 ```
 
 ```
@@ -2233,6 +2259,18 @@ Tue 2026-12-22 11:26:33 UTC 4min 59s -         - undo-docker-user.timer undo-doc
 
 1 timers listed.
 Pass --all to see loaded but inactive timers, too.
+```
+
+The timer waits, so the change has a way back. (`already loaded` instead: an older timer is still
+waiting. `sudo systemctl stop undo-docker-user.timer`, then arm it again.) Now add the rule:
+
+```bash
+sudo iptables -I DOCKER-USER 1 -i eth0 -p tcp -m conntrack --ctorigdstport 3000 --ctdir ORIGINAL \
+  ! -s 192.168.56.0/24 -j DROP
+sudo iptables -L DOCKER-USER -n -v --line-numbers
+```
+
+```
 Chain DOCKER-USER (1 references)
 num   pkts bytes target     prot opt in     out     source               destination
 1        0     0 DROP       tcp  --  eth0   *      !192.168.56.0/24      0.0.0.0/0            ctorigdstport 3000 ctdir ORIGINAL
@@ -2259,7 +2297,6 @@ switch flushes the chain in five minutes.
 nmap -Pn -p 3000 192.168.56.21
 # from the admin network:
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.56.21:3000/
-sudo systemctl stop undo-docker-user.timer               # cancel the dead-man switch
 ```
 
 ```
@@ -2269,7 +2306,13 @@ PORT     STATE    SERVICE
 ```
 
 **What it means:** outsiders now see `filtered` (packets dropped), the admin network still gets
-`200`. Now persist the rule; Docker never flushes DOCKER-USER, but rules added by hand are lost at
+`200`. Only when you see both, and a new SSH login works, cancel the dead-man switch:
+
+```bash
+sudo systemctl stop undo-docker-user.timer
+```
+
+Now persist the rule; Docker never flushes DOCKER-USER, but rules added by hand are lost at
 reboot. A small oneshot unit that runs after Docker is the simplest durable form:
 
 ```bash
@@ -2584,8 +2627,22 @@ ping -c 2 10.8.0.1                                # from the workstation
 
 ```bash
 sudo ufw allow in on wg0 to any port 22 proto tcp comment 'SSH via VPN'
-ssh alice@10.8.0.1 true && echo 'ssh over VPN works'      # test BEFORE removing the old rule
+sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
+systemctl list-timers undo-fw.timer                       # must list it with almost 5min under LEFT
+```
+
+From the workstation, test the tunnel BEFORE you remove the old rule:
+`ssh alice@10.8.0.1 true && echo 'ssh over VPN works'`. Only when that prints the line and the timer
+is listed, remove the old rule:
+
+```bash
 sudo ufw delete allow from 192.168.56.0/24 to any port 22 proto tcp
+```
+
+Log in through the tunnel once more, from a NEW terminal. Only when that works, cancel the switch:
+
+```bash
+sudo systemctl stop undo-fw.timer
 ```
 
 **Step 3 — Break it: a wrong AllowedIPs on the server.** Change the server's peer to
@@ -9843,10 +9900,17 @@ hooks. A drop in any base chain is final, whatever Docker's own chains say. This
 the forensic workstation 10.8.0.6 and log shipping to the log host 10.20.0.15:
 
 ```bash
-# WARNING: apply from the hypervisor console or from 10.8.0.6; any other SSH session is cut.
-# Safer first step: schedule the undo, see it waiting, then apply (cancel: sudo systemctl stop undo-quarantine.timer):
-#   sudo systemd-run --on-active=5min --unit=undo-quarantine /usr/sbin/nft delete table inet quarantine
-#   systemctl list-timers undo-quarantine.timer
+# WARNING: work from the hypervisor console or from 10.8.0.6; any other SSH session is cut by the next block.
+sudo systemd-run --on-active=5min --unit=undo-quarantine /usr/sbin/nft delete table inet quarantine   # the undo
+systemctl list-timers undo-quarantine.timer    # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed. `already loaded` means an older one still waits, or it failed because
+the table was gone already: `sudo systemctl stop undo-quarantine.timer`,
+`sudo systemctl reset-failed undo-quarantine` (one of the two may answer `not loaded`, that is fine),
+then arm it again. Then apply the quarantine:
+
+```bash
 sudo nft -f - <<'EOF'
 table inet quarantine {
   chain input {
@@ -9872,7 +9936,7 @@ sudo nft list table inet quarantine | head -n 4
 ```
 table inet quarantine {
 	chain input {
-		type filter hook input priority -10; policy drop;
+		type filter hook input priority filter - 10; policy drop;
 		iif "lo" accept
 ```
 
@@ -9883,6 +9947,13 @@ workstation reaches this host through a WireGuard tunnel that ends **on this hos
 the table also drops the tunnel's own UDP packets and cuts you off: add
 `udp dport 51820 accept` to the input chain and `udp sport 51820 accept` to the output chain (or
 allow the workstation's public endpoint address) before you apply it.
+
+Cancel the undo only when you can still log in from 10.8.0.6; if you do not, the quarantine ends by
+itself after five minutes:
+
+```bash
+sudo systemctl stop undo-quarantine.timer
+```
 
 **Pod quarantine in Kubernetes.** Removing the label the ReplicaSet and the Service select on makes
 the pod an orphan: the ReplicaSet starts a clean replacement and the Service stops sending it

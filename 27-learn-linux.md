@@ -5106,16 +5106,23 @@ atq                                        # only where the package at is instal
 
 ```bash
 sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable
-systemctl list-timers fw-rollback.timer    # must list the timer before you go on
+systemctl list-timers fw-rollback.timer    # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed with almost 5 minutes left. If `systemd-run` said
+`already loaded`, an older timer is still waiting and would fire too early:
+`sudo systemctl stop fw-rollback.timer`, then arm it again.
+
+```bash
 sudo ufw default deny incoming
 sudo ufw --force enable                    # forgot to allow SSH → existing session may survive, new ones fail
 ```
 
 **Step 2 — Break confirmed.** From a new terminal, `ssh labuser@VM_IP` times out. Do
 nothing. After 5 to 6 minutes `fw-rollback.service` turns UFW off and SSH works again:
-`journalctl -u fw-rollback` shows it.
+`sudo journalctl -u fw-rollback` shows it.
 
-**Step 3 — Do it right.** Arm the rollback again, `sudo ufw allow OpenSSH`,
+**Step 3 — Do it right.** Arm the rollback again, `sudo ufw allow 22/tcp`,
 `sudo ufw --force enable`, test a new SSH session, then cancel:
 `sudo systemctl stop fw-rollback.timer`. The same pattern with `at` (install the package
 first, and check with `sudo atq` that the job is waiting before you make the change):
@@ -7215,13 +7222,22 @@ Oct 03 10:41:07 web01 kernel: [UFW BLOCK] IN=ens18 OUT= MAC=... SRC=198.51.100.2
 
 ```bash
 sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable
-systemctl list-timers fw-rollback.timer    # must list the timer before you go on
+systemctl list-timers fw-rollback.timer    # must list it with almost 5min under LEFT
+```
+
+Not listed, or `already loaded`? Stop here: `sudo systemctl stop fw-rollback.timer`, then arm it again.
+
+```bash
 sudo ufw default deny incoming && sudo ufw default allow outgoing
-sudo ufw allow OpenSSH
+sudo ufw allow 22/tcp                      # your SSH port, if it is not 22
 sudo ufw allow 80,443/tcp
 sudo ufw allow from 192.0.2.0/24 to any port 3000 proto tcp   # your admin subnet
 sudo ufw --force enable
-# test a NEW SSH session, then:
+```
+
+Now log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
 sudo systemctl stop fw-rollback.timer
 ```
 

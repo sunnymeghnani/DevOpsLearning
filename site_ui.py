@@ -1071,12 +1071,12 @@ PIECES_JS = r"""/* Command pieces: cut one command line into pieces and find the
    Joined short options start with a "-" piece that has n, the end of the word: the page keeps that word on one line. */
 function cmdPieces(text, rows, name) {
   var WIN = /^(tasklist|ipconfig|net|nltest|chkdsk|schtasks|findstr|qwinsta|bcdedit)$/;
-  var ARG = /^(socat|ps|id|do|dnat|ansible|echo|man|kill|host|dig|ltrace|[A-Z].*|opentelemetry-instrument)$/;
+  var ARG = /^(socat|ps|id|do|dnat|ansible|echo|man|kill|host|dig|ltrace|[A-Z].*|opentelemetry.*)$/;
   var SUB = /^(kubectl|ip|tc|git|docker|helm|aws|systemctl|nmcli|restic|npm|vault)$/;
   var DEEP = /^(aws|ip|compose|volume|system|node|service|stack|config|repo|qdisc)$/;
   var STOP = /^(\|\|?|&&|;|&|--|\$\(|\{|\})$/;
   /* after these options the next word is the operand, not a value: "program action option" (tests/option_values.py holds the ones that do take one) */
-  var FLAG = /^(chage|chown|fdisk|gpg|grep|iostat|kill|mapfile|mdadm|pidstat|pmset|postconf|pstree|restorecon|route|sed|sh|sops|ss|terraform|trace\w+) |( logs -f|-it|^renice .*-p| -[A-Za-z]\d+)$|=/;
+  var FLAG = /^(chage|chown|fdisk|gpg|grep|iostat|kill|mapfile|mdadm|pidstat|pmset|postconf|pstree|restorecon|route|sed|sh|sops|ss|terraform|trace\w+) |( logs -f|-it|-force|^renice .*-p| -[A-Za-z]\d+)$|=/;
   function takes(t, o) { return !FLAG.test(t.q + " " + t.a + " " + o); }
   function cut(t) {
     var re = /&>>?|\d?>&\d|\d?>>?|(?:\$\((?:[^()]|\([^()]*\))*\)|"(?:\\.|[^"\\])*"|'[^']*'|`[^`]*`|\\\S?|[^\s|;&<>"'])+|\|\|?|&&?|[;<]|["'`]/g, m, out = [];

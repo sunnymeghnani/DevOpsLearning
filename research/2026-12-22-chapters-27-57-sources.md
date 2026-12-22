@@ -17,10 +17,41 @@ separate boot. The commands ran as `reader`, a user with `sudo` (Alpine: `doas`)
 | plain `ufw disable` does not wait for an answer when a timer runs it | VM, Ubuntu: "Firewall stopped and disabled on system startup". The chapters use `--force` anyway, so one form is taught |
 | the timer may run up to a minute late | https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html : `AccuracySec=` "Defaults to 1min" (VM: 1 s late) |
 | the netplan rollback of 42 | VM, Ubuntu: `sudo cp -a /etc/netplan /root/netplan-backup`, a changed file, the timer (2 s instead of 10 min): the file was back, `netplan apply` ended without an error |
-| the DOCKER-USER rollback of 37, and its sample output | VM, Ubuntu with docker.io: timer listed (sample copied from this run), rule inserted; with a 2 s timer the chain was empty again |
+| the DOCKER-USER rollback of 37, and the timer lines of its sample (the rule table below them is older: this run prints protocol `6`, the sample shows `tcp`) | VM, Ubuntu with docker.io: timer listed (timer lines copied from this run), rule inserted; with a 2 s timer the chain was empty again |
 | the quarantine rollback of 37 | VM, Ubuntu: `/usr/sbin/nft delete table inet quarantine` from a 2 s timer removed the table |
 | Alpine has no systemd | `availability.tsv`, row `systemd-run` |
 | the Alpine line of 42 and of the ufw card | VM, Alpine with the package ufw: armed in one login session and logged out; the job was still in the process list; `ufw --force enable` without an SSH rule; a new SSH connection timed out; 300 s after arming the firewall was off and a new SSH connection worked. The cancel line ended the job, and the firewall was still active 40 s later (that job was set to 30 s) |
+
+### After the review: one paste must never leave the reader without a rollback
+
+| Fact | Proof |
+|---|---|
+| the old block of 42 pasted whole enabled the firewall and cancelled the timer before any login | VM, Ubuntu, through a terminal (bracketed paste, `y` typed): firewall active, "0 timers listed" |
+| in a terminal without bracketed paste the first `sudo` line swallows the rest of the paste, so no timer is armed and `list-timers` prints nothing | VM, Ubuntu, Debian, Rocky, Fedora. On Alpine (`doas`, ash) all pasted lines ran. This is why arming and enabling are two blocks and the reader must see the timer |
+| the new blocks of 42 | VM, Ubuntu, Debian, Rocky, Fedora: each pasted block (bracketed paste) ran to its end, `systemctl list-timers` showed the timer, `ufw enable` waited for the typed `y`, a new login worked, the timer was still waiting until the cancel block |
+| blocks 1 and 2 of 37, step 1, pasted from a network the SSH rule does not allow | VM, Ubuntu: a new login timed out; the timer turned ufw off after 5 minutes; a new login worked |
+| while a timer waits, its name is taken; after `systemctl stop` it can be armed again | VM, Ubuntu: the second `systemd-run` said "already loaded", `list-timers` still showed the old time (4min 28s); stop, arm again: 4min 59s |
+| a rollback that fails keeps its name until `reset-failed` | VM, Ubuntu: the delay was already removed when the timer fired; the next arming said "Unit undo-tc.service was already loaded", `systemctl stop undo-tc.timer` said "not loaded", and only after `reset-failed` arming worked |
+| the netplan rollback puts the whole folder back | VM, Ubuntu, with an old `/root/netplan-backup` in place (40 s instead of 10 min): an added file with a wrong address and a changed file cut the connection (a new login timed out); after the timer the folder was the same as before, the added file was gone, and a new login worked |
+| the quarantine blocks of 37, and the four lines of its sample | VM, Ubuntu (40 s instead of 5 min): a new login timed out, the timer removed the table, a new login worked |
+| the traffic-shaping rollback of 24 and 32 | VM, Ubuntu: timer listed, `tc qdisc add ... netem delay 40ms`, and after the timer the delay was gone |
+| `ufw allow 22/tcp` works on all five; on Rocky and Fedora it prints "ERROR: problem running" (exit 1) before the first enable, yet the rule is saved | VM, all five: `ufw show added` lists `ufw allow 22/tcp`; after `ufw enable` the rule is active and a new login works |
+| Alpine: the file keeps only the last number | VM, Alpine: armed twice, `ps` shows two jobs; the cancel line ends the newer one, `doas kill NUMBER` the older one |
+| a normal user sees nothing with `journalctl -u undo-fw` | VM, Ubuntu: a hint and "No entries"; with `sudo` the three lines of the rollback |
+| `nc -w 3` on a dropped port | VM: Ubuntu and Debian "timed out: Operation now in progress"; Fedora "failed: Connection timed out"; Rocky "Ncat: TIMEOUT."; Alpine "Operation timed out" |
+
+Runs that failed or were odd:
+
+- The first Alpine run (`task0-*`) shows no waiting job after the logout, and the firewall stayed on. The arming command had printed nothing and
+  its errors were not saved, so this looks like a fault of the test script. The next run (`task0b-*`), typed into a terminal, worked.
+- The certbot script (part C) stopped with `KeyError: 'server'` after certbot's own code had made the three folders; only their modes were used.
+- In 35 only `echo dump | gzip | sudo tee ...` ran, not the `docker compose` lines before it.
+- `vmctl`'s prepared Ubuntu image was missing, so the Ubuntu runs use the plain cloud image.
+- `task0r-*`: the first tc and netplan runs had an empty interface name (fault of the test script). They were repeated in a later run; one start in between stopped at once
+  with a NameError of the test script.
+  The empty name still showed two things: a failed rollback keeps its name, and the netplan rollback also repairs a file with broken YAML.
+- The first try of the new blocks on Debian and Rocky hung: `systemctl list-timers` opened its pager in a test terminal of size zero.
+  With a normal size (30 lines, 120 columns) the pager closes by itself and the blocks ran to the end.
 
 ## Task 0, part B: forms that mislead or fail
 

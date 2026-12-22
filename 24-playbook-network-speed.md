@@ -4178,7 +4178,9 @@ packets are in flight, so the default queue overflows and silently turns the
 > ⚠️ `tc netem` on the interface you are connected through also delays your own
 > SSH session; with heavy loss you can lose the session. Have a console open, and
 > schedule an automatic undo first, which runs even if your session dies:
-> `sudo systemd-run --on-active=5min /usr/sbin/tc qdisc del dev eth0 root`.
+> `sudo systemd-run --on-active=5min --unit=undo-tc /usr/sbin/tc qdisc del dev eth0 root`.
+> Start the drill only when `systemctl list-timers undo-tc.timer` lists it, and after the
+> drill cancel it with `sudo systemctl stop undo-tc.timer`.
 
 ### Self-check questions
 

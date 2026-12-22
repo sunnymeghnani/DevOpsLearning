@@ -119,7 +119,21 @@ sudo netplan try --timeout 120        # applies, then rolls back unless you pres
 
 <div class="env" data-env="onprem" markdown="1">
 
-**Already locked out on-prem:** use the out-of-band console (IPMI or iDRAC, the Proxmox noVNC console, the VMware remote console), fix the YAML there and run `sudo netplan apply` from the console. If the server is in a remote room with no console, the only rollback is a scheduled one you set up before the change, for example `sudo cp -a /etc/netplan /root/netplan-backup`, then `sudo systemd-run --on-active=10min --unit=undo-net /bin/sh -c 'cp /root/netplan-backup/*.yaml /etc/netplan/ && netplan apply'`. Check that `systemctl list-timers undo-net.timer` lists it before you change anything, and cancel it with `sudo systemctl stop undo-net.timer` once you can still log in. It puts back the files you changed; it does not remove a file you added.
+**Already locked out on-prem:** use the out-of-band console (IPMI or iDRAC, the Proxmox noVNC console, the VMware remote console), fix the YAML there and run `sudo netplan apply` from the console. If the server is in a remote room with no console, the only rollback is a scheduled one you set up before the change. Run this before you touch any file (it replaces an older backup):
+
+```bash
+sudo rm -rf /root/netplan-backup && sudo cp -a /etc/netplan /root/netplan-backup
+sudo systemd-run --on-active=10min --unit=undo-net /bin/sh -c 'cd /root/netplan-backup && ls *.yaml && rm -f /etc/netplan/*.yaml && cp -a *.yaml /etc/netplan/ && netplan apply'
+systemctl list-timers undo-net.timer     # must list it with almost 10min under LEFT
+```
+
+If `systemd-run` said `already loaded`, an older one still waits, or it failed: `sudo systemctl stop undo-net.timer`, `sudo systemctl reset-failed undo-net` (one of the two may answer `not loaded`, that is fine), then run the block again. Now make the change. Only when you can log in from a NEW terminal, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-net.timer
+```
+
+If you cancel nothing, the timer puts the whole folder back: files you changed are restored, files you added are removed.
 
 </div>
 
@@ -826,16 +840,41 @@ sudo journalctl -k --since '10 min ago' | grep 'UFW BLOCK' | tail -3
 ```bash
 sudo ufw delete 1
 sudo ufw insert 1 allow proto tcp from 198.51.100.0/24 to any port 22
-# Safe first-time enable on a remote host: allow SSH, schedule a rollback, see that it is waiting, then enable
-sudo ufw allow OpenSSH
+```
+
+**Safe first-time enable on a remote host:** allow SSH, then schedule a rollback and see that it is waiting.
+
+```bash
+sudo ufw allow 22/tcp                    # your SSH port, if it is not 22
 sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable
-systemctl list-timers undo-fw.timer      # must list undo-fw.timer; "0 timers listed" = no rollback: stop here
+systemctl list-timers undo-fw.timer      # must list it with almost 5min under LEFT
+```
+
+If the timer is not listed, there is no rollback: stop here. `already loaded` means an older timer is still waiting: `sudo systemctl stop undo-fw.timer`, then arm it again. On Rocky and Fedora `sudo ufw allow` before the first enable prints "ERROR: problem running", yet the rule is saved: `sudo ufw show added` lists it. Then enable, and answer `y`:
+
+```bash
 sudo ufw enable
-# Now log in from a NEW terminal. Only when that works, cancel the rollback:
+```
+
+Log in from a NEW terminal. Only when that works, cancel the rollback:
+
+```bash
 sudo systemctl stop undo-fw.timer
 ```
 
-**On Alpine** (no systemd, and ufw is a package) schedule the rollback with `doas sh -c 'nohup sh -c "sleep 300; ufw --force disable" >/dev/null 2>&1 & echo $! > /run/undo-fw.pid'`, see it waiting with `ps -o pid,args | grep '[u]fw --force'`, and cancel it with `doas sh -c 'kill $(cat /run/undo-fw.pid)'`.
+**On Alpine** (no systemd, and ufw is a package) the first and the last block are:
+
+```bash
+doas ufw allow 22/tcp
+doas sh -c 'nohup sh -c "sleep 300; ufw --force disable" >/dev/null 2>&1 & echo $! > /run/undo-fw.pid'
+ps -o pid,args | grep '[u]fw --force'    # must show exactly one waiting job
+```
+
+```bash
+doas sh -c 'kill $(cat /run/undo-fw.pid)'
+```
+
+If `ps` shows two jobs, an older one is still waiting: the file keeps only the last number, so stop the older one with `doas kill` and its number from `ps`.
 
 **Why this fix works:** inserting the allow at position 1 makes it the first match, and the timer is a dead-man switch: if your new session can't reach the server, you cancel nothing, and the firewall turns itself off after five minutes (the timer may run up to a minute late). If you are already locked out, the console route from entry 1.1 is the way back. Don't run `ufw reset` on a production host to "start over": it removes every rule, including the ones for services you forgot about.
 

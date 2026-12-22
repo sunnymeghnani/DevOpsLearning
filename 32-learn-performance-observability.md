@@ -3033,7 +3033,15 @@ automatic revert so you cannot lock yourself out:
 
 ```bash
 IFACE=ens18
-sudo systemd-run --on-active=10min /usr/sbin/tc qdisc del dev $IFACE root   # dead-man switch
+sudo systemd-run --on-active=10min --unit=undo-tc /usr/sbin/tc qdisc del dev $IFACE root   # dead-man switch
+systemctl list-timers undo-tc.timer              # must list it with almost 10min under LEFT
+```
+
+Go on only if the timer is listed. `already loaded` means an older one still waits, or it failed because
+there was no delay left to remove: `sudo systemctl stop undo-tc.timer`, `sudo systemctl reset-failed undo-tc`
+(one of the two may answer `not loaded`, that is fine), then arm it again.
+
+```bash
 sudo tc qdisc add dev $IFACE root netem delay 80ms
 ping -c 3 VM_B                                   # RTT now ~80 ms
 iperf3 -c VM_B -t 30                             # single stream
@@ -3050,7 +3058,8 @@ sudo sysctl -w net.ipv4.tcp_rmem='4096 131072 1048576'   # on VM B: 1 MB max
 ```
 
 **Step 4 — Fix:** restore VM B's value (`sudo sysctl -w net.ipv4.tcp_rmem='4096 131072 6291456'`)
-and remove the delay on VM A (`sudo tc qdisc del dev $IFACE root`). Calculate the BDP for
+and remove the delay on VM A (`sudo tc qdisc del dev $IFACE root`, then cancel the switch:
+`sudo systemctl stop undo-tc.timer`). Calculate the BDP for
 80 ms at 1 Gbit/s and compare with what you measured.
 
 **How it breaks**
@@ -3140,7 +3149,11 @@ helps. Fix the physical layer, then re-run iperf3.
 the previous topic, and repeat with CUBIC:
 
 ```bash
-sudo systemd-run --on-active=10min /usr/sbin/tc qdisc del dev $IFACE root
+sudo systemd-run --on-active=10min --unit=undo-tc /usr/sbin/tc qdisc del dev $IFACE root
+systemctl list-timers undo-tc.timer               # must list it with almost 10min under LEFT
+```
+
+```bash
 sudo tc qdisc add dev $IFACE root netem delay 40ms loss 1%
 iperf3 -c VM_B -t 30                              # note the Retr column and bitrate
 ```
@@ -3155,7 +3168,7 @@ iperf3 -c VM_B -t 30 -C bbr                       # -C picks the algorithm for t
 → With 1% loss and 40 ms RTT, CUBIC typically collapses to a fraction of the link, while
 BBR keeps much more of it. Note the numbers.
 
-**Step 4 — Fix:** `sudo tc qdisc del dev $IFACE root`. Only make BBR permanent
+**Step 4 — Fix:** `sudo tc qdisc del dev $IFACE root`, then `sudo systemctl stop undo-tc.timer`. Only make BBR permanent
 (`/etc/sysctl.d/` with `net.core.default_qdisc=fq` and `net.ipv4.tcp_congestion_control=bbr`)
 after testing it on real paths.
 

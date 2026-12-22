@@ -701,13 +701,13 @@ Safety: changes state: runs a command (as root under sudo), now or later; read t
 **Start with:** `sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello`
 It prints the unit name it ran as (`hello.service`): the command ran as its own unit, and `sudo journalctl -u hello` shows its log. Nothing is delayed or disabled; `sudo rm /var/tmp/hello` removes the empty file it left.
 
-**Read the command:** `sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw disable`
+**Read the command:** `sudo systemd-run --on-active=5min --unit=fw-rollback /usr/sbin/ufw --force disable`
 
 | Part | Meaning |
 |---|---|
 | `--on-active=5min` | do not run now: a transient timer fires once, 5 minutes from now |
 | `--unit=fw-rollback` | name it (`fw-rollback.timer` + `fw-rollback.service`) to find, read and cancel it |
-| `/usr/sbin/ufw disable` | the command (ufw ships with Ubuntu); use absolute paths, the unit gets a clean environment |
+| `/usr/sbin/ufw --force disable` | the command (ufw ships with Ubuntu; `--force`: ask nothing); use absolute paths, the unit gets a clean environment |
 | `--scope` | run in your terminal, in the foreground, but in a new cgroup so limits apply |
 | `-p MemoryMax=300M` | any unit setting (`--property=`): `CPUQuota=`, `IOWriteBandwidthMax=`, `Nice=`, `PrivateTmp=` |
 | `--uid=demo` | run as that user |
@@ -720,13 +720,13 @@ Running timer as unit: fw-rollback.timer
 Will run service as unit: fw-rollback.service
 ```
 
-These names are what you use next: `systemctl list-timers fw-rollback.timer` shows when it fires, `sudo journalctl -u fw-rollback` what it did.
+These names are what you use next: `systemctl list-timers fw-rollback.timer` shows when it fires (check it before the risky change), `sudo journalctl -u fw-rollback` what it did.
 
 **Why it is effective:** it turns a risky remote change into a reversible one (a dead man's switch: arm the rollback, make the change, cancel it if you can still log in), and gives ad-hoc jobs the logging and limits of real services.
 
 **Compared with `nohup cmd &` or `sleep 300 && cmd &`:** a background job inherits your shell, can die with your SSH session, logs nowhere and has no limits. `at now + 5 minutes` also works as a dead man's switch, but only after you install the package `at` (no fresh system has it) and start `atd`; it mails its output instead of journaling it.
 
-**Trap:** a forgotten switch fires anyway: cancel with `sudo systemctl stop fw-rollback.timer` once the change is confirmed. A failed transient unit keeps its name until `sudo systemctl reset-failed NAME`. Without `--scope` the command runs in systemd's clean environment: none of your shell's variables, PATH additions or current directory.
+**Trap:** a forgotten switch fires anyway: cancel with `sudo systemctl stop fw-rollback.timer` once the change is confirmed. While a timer waits, its name is taken: a second `systemd-run` fails with "already loaded" and the old, earlier timer stays. A failed transient unit keeps its name until `sudo systemctl reset-failed NAME`. Without `--scope` the command runs in systemd's clean environment: none of your shell's variables, PATH additions or current directory.
 
 **Next step:** after arming → `systemctl list-timers --all | grep rollback`. Change confirmed → stop the timer. Locked out → wait; later `sudo journalctl -u fw-rollback` shows the rollback ran. Heavy one-off job → `sudo systemd-run --scope -p IOWriteBandwidthMax='/dev/sdb 20M' CMD`.
 
