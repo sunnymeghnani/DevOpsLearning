@@ -11,6 +11,8 @@ What each system gives you on a fresh install:
 On Alpine, type `doas` where a command here says `sudo`. Debian installed with a root
 password does not set up `sudo`: use `su -` for a root shell there.
 
+On Debian, a normal user's PATH leaves out `/usr/sbin`, so `sysctl`, `modinfo`, `swapon` and `fdisk` answer "command not found": put `sudo` in front, or type the full path (`/usr/sbin/sysctl kernel.hostname`).
+
 ## First 5 minutes on a broken Linux box
 
 ```bash
@@ -20,11 +22,11 @@ df -h ; df -i                            # disk or inodes full?
 free -h                                  # memory 'available'; swap active?
 top -b -n1 | head -20                    # who burns CPU? us/sy/wa/st split?
 vmstat 1 5                               # r (runq), si/so (swapping), wa (I/O wait)
-iostat -xyz 1 3                          # disk %util and await (-y skips the since-boot report, -z hides idle disks)
-sudo ss -tulpn                           # is everything listening that should be? -p names the process (all of them only with sudo)
+iostat -xyz 1 3                          # disk %util and await (-y skips the since-boot report, -z hides idle disks; Alpine: doas apk add sysstat first)
+sudo ss -tulpn                           # is everything listening that should be? -t TCP, -u UDP, -l listening, -n numbers, -p the process (all of them only with sudo)
 ss -s                                    # connection counts sane?
 systemctl --failed                       # dead services
-journalctl -p err -b --no-pager | tail -30    # errors this boot
+sudo journalctl -p err -b --no-pager | tail -30    # errors this boot
 last -x | head                           # recent reboots/logins
 ```
 
@@ -34,16 +36,16 @@ last -x | head                           # recent reboots/logins
 
 | Need | Command |
 |---|---|
-| Biggest dirs from / | `sudo du -xh -d 1 / | sort -rh | head` (interactive: `sudo ncdu -x /`) |
-| Disk full but no big files | `df -i` (inodes) then `sudo lsof +L1` (files deleted while a process still holds them open; Alpine: `doas lsof | grep deleted`) |
+| Biggest dirs from / | `sudo du -xh -d 1 / | sort -rh | head` (interactive, once `ncdu` is installed: `sudo ncdu -x /`) |
+| Disk full but no big files | `df -i` (inodes) then `sudo lsof +L1` (files deleted while a process still holds them open; Alpine: `doas lsof | grep '(deleted)'`) |
 | Who listens on port | `sudo ss -tlnp 'sport = :443'` |
-| Refused vs filtered | `nc -zv -w 3 HOST PORT`: "refused" at once = nothing listens; "timed out" = a firewall drops it (-z connect only, -v say what happened, -w 3 give up after 3 s). No nc (Debian, Rocky): `timeout 3 bash -c '</dev/tcp/HOST/PORT' && echo open` |
+| Refused vs filtered | `nc -zv -w 3 HOST PORT`: "refused" at once = nothing listens; "timed out" (Rocky's ncat: `Ncat: TIMEOUT.`) = a firewall drops it (-z connect only, -v say what happened, -w 3 give up after 3 s). No nc (Debian, Rocky): `timeout 3 bash -c '</dev/tcp/HOST/PORT' && echo open` (nothing printed after 3 s = filtered) |
 | Per-hop packet loss | `mtr HOST`: watch it live 30-60 s, read Loss% on the last row, q quits. For a ticket: `mtr -rwbc 100 HOST` (-r report, -w wide, -b names and IPs, -c 100 probes) (Windows: `pathping HOST`) |
 | Which route/iface is used | `ip route get 8.8.8.8` |
 | Resolve like the app does | `getent hosts name` (vs `dig name`) |
 | Ask a specific DNS server | `dig @10.0.0.2 name +short` |
-| Watch service logs live | `journalctl -u svc -f` |
-| Previous boot's end | `journalctl -b -1 -e` (`-b -1` needs a kept journal, `/var/log/journal`; the stock Ubuntu, Debian, Rocky and Fedora images keep one: [06](06-logs-journal.md#1-journalctl-systemd-journal)) |
+| Watch service logs live | `sudo journalctl -u svc -f` |
+| Previous boot's end | `sudo journalctl -b -1 -e` (`-b -1` needs a kept journal, `/var/log/journal`; the stock Ubuntu, Debian, Rocky and Fedora images keep one: [06](06-logs-journal.md#1-journalctl-systemd-journal)) |
 | Was it OOM-killed? | `sudo dmesg -T | grep -i oom` (a normal user is refused on most systems; Alpine: `doas dmesg | grep -i oom`) |
 | Top CPU / memory procs | `ps aux --sort=-%cpu | head` / `--sort=-%mem` |
 | Unkillable process? | `ps -o stat= -p PID` → D = I/O hang; Z = reap parent |
@@ -128,11 +130,11 @@ Collect first, fix nothing yet. Then open the matching section of [Why is it slo
 
 ```bash
 uptime                   # load vs nproc; rising or falling?
-sudo dmesg -T | tail -20 # OOM kills, disk or NIC errors
+sudo dmesg -T | tail -20 # OOM kills, disk or NIC errors (Alpine: doas dmesg | tail -20, no -T)
 vmstat -w 1 5            # r > cores = CPU queue; si/so = swapping; wa = I/O wait
 mpstat -P ALL 1 3        # one core at 100% = a single-threaded hot spot
 pidstat 1 3              # which process burns CPU
-iostat -xyz 1 3          # r_await/w_await and %util per disk; -y skips the since-boot report, -z hides idle disks
+iostat -xyz 1 3          # r_await/w_await and %util per disk; -y skips the since-boot report, -z hides idle disks (Alpine: doas apk add sysstat first)
 free -m                  # read 'available', not 'free'
 sar -n DEV 1 3           # NIC throughput close to link speed?
 sar -n TCP,ETCP 1 3      # retransmits point at the network

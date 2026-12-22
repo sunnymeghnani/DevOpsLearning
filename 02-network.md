@@ -161,7 +161,7 @@ Netid State  Local Address:Port  Process
 tcp   LISTEN 0.0.0.0:22          users:(("sshd",pid=890,fd=3))
 tcp   LISTEN 127.0.0.1:5432      users:(("postgres",pid=1204,fd=5))
 ```
-Read `Local Address:Port`: `0.0.0.0` or `*` = every address, `127.0.0.1` = this machine only.
+Read `Local Address:Port`: `0.0.0.0`, `[::]` or `*` = every address, `127.0.0.1` = this machine only.
 → Postgres listens on **127.0.0.1 only** — remote clients get "connection refused".
 This is one of the most common findings in practice.
 

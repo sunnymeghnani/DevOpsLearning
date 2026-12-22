@@ -71,7 +71,8 @@ cat /etc/resolv.conf                   # nameserver / search / options lines
 resolvectl status                      # systemd-resolved: real upstream per interface
 resolvectl query example.com           # resolve exactly as the system would
 resolvectl statistics                  # cache hits, failures
-sudo resolvectl flush-caches           # clear systemd-resolved cache
+sudo resolvectl flush-caches           # clear systemd-resolved cache (Fedora needs the sudo; Ubuntu, Debian do not;
+                                       #   Rocky and Alpine: no systemd-resolved on a fresh install)
 cat /etc/nsswitch.conf | grep hosts    # order: files dns myhostname ...
 cat /etc/hosts                         # static overrides — check for surprises!
 getent hosts example.com               # resolve THROUGH nsswitch (what apps really get)

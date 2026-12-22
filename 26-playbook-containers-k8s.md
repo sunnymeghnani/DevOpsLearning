@@ -149,6 +149,8 @@ Search this table (press `/` in the handbook) for the exact text you are looking
 
 **Goal:** get the whole picture in one screen before you dive into one container.
 
+The `docker` commands in this module are written for a user in the `docker` group (which gives root-level rights on the host). If you are not in it, put `sudo` in front.
+
 ```bash
 # 1. What is running, what died recently, and how (exit codes)?
 docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | head -30
@@ -1058,6 +1060,8 @@ host ports at all. If no container shows the port → Step 4.
 
 **Goal:** name the process, its systemd unit and its config, so you can move it on purpose instead of killing it.
 
+`'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
+
 ```bash
 sudo ss -ltnp 'sport = :443'                       # who listens on 443
 sudo lsof -nP -iTCP:443 -sTCP:LISTEN               # same, another angle
@@ -1082,8 +1086,6 @@ VirtualHost configuration:
 *:80                   is a NameVirtualHost
          default server crm.example.com (/etc/apache2/sites-enabled/crm.conf:1)
 ```
-
-`'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
 
 **What it means:** `apache2` (Send-Q 511 is Apache's default listen backlog)
 listens on `*:443`, all addresses, IPv4 and IPv6. PID 1123 belongs to
@@ -3771,7 +3773,7 @@ docker service ps SERVICE --no-trunc   # the ERROR column not cut short
 Narrower table, the latest tasks only (a service that has failed many times):
 
 - `--format 'table {{.Name}}\t{{.Node}}\t{{.DesiredState}}\t{{.CurrentState}}\t{{.Error}}'`: task name, node, what Swarm wants, what happened, and the error.
-- `| head -6`: the header and the five newest tasks.
+- `| head -6`: the header and the first five rows.
 
 ```bash
 docker service ps SERVICE --no-trunc --format 'table {{.Name}}\t{{.Node}}\t{{.DesiredState}}\t{{.CurrentState}}\t{{.Error}}' | head -6
@@ -4434,6 +4436,7 @@ kubectl -n NS get pod POD -o yaml | grep -A2 -E 'imagePullSecrets|serviceAccount
 
 - `imagePullSecrets:` followed by `- name: ...` lists the secrets the pod presents to the registry. No such line: the pod has no pull secret.
 - `serviceAccountName:` names the pod's ServiceAccount. Pull secrets attached to that ServiceAccount are copied into each new pod that names none of its own, so they appear under `imagePullSecrets` too.
+- `-A2` also prints the two lines after each match; the two below `serviceAccountName:` have nothing to do with it.
 
 One line each, and which registry hosts the secret holds:
 
@@ -4626,7 +4629,7 @@ kubectl -n NS describe pod POD   # read Last State (Reason, Exit Code) and Event
 ```
 
 - It is long; read two parts. Under `Containers:`, read `State`, `Last State` (with its `Reason` and `Exit Code`), `Restart Count` and the probe lines (`Liveness`, `Readiness`, `Startup`).
-- At the very bottom, `Events:` lists what kubelet did to the pod, newest last: probe failures, kills, back-offs.
+- At the very bottom, `Events:` lists what the scheduler and kubelet did to the pod, newest last: probe failures, kills, back-offs.
 
 To print only those lines:
 
@@ -4791,7 +4794,7 @@ Start here: how the last run ended, and the limit it ran under.
 
 ```bash
 kubectl -n NS describe pod POD | grep -A5 'Last State'   # Reason: OOMKilled, Exit Code: 137
-kubectl -n NS describe pod POD | grep -A2 'Limits'       # the memory limit it hit
+kubectl -n NS describe pod POD | grep -A3 'Limits'       # the memory limit it hit
 ```
 
 - `Last State` is the container's previous run. `Reason: OOMKilled` with `Exit Code: 137` means the kernel killed it at its memory limit.
@@ -4939,7 +4942,7 @@ Only the condition rows (the description is long), then the disk on worker2 itse
 kubectl describe node worker2 | sed -n '/^Conditions:/,/^Addresses:/p' | grep -E 'Type|Pressure|Ready'
 # on worker2:
 df -h / /var/lib/containerd /var/lib/kubelet ; df -i /
-sudo du -xh --max-depth=1 /var/lib/containerd /var/log 2>/dev/null | sort -h | tail -6
+sudo du -xh -d 1 /var/lib/containerd /var/log 2>/dev/null | sort -h | tail -6
 sudo du -sh /var/log/pods/* 2>/dev/null | sort -h | tail -3
 sudo crictl images | wc -l
 ```
@@ -5148,12 +5151,12 @@ Start here: the Service's own description, and the endpoints it found.
 
 ```bash
 kubectl -n NS describe svc api                                          # Selector, Port, TargetPort, Endpoints
-kubectl -n NS get endpointslices -l kubernetes.io/service-name=api      # ENDPOINTS <unset> = the selector matches no pod
+kubectl -n NS get endpointslices -l kubernetes.io/service-name=api      # ENDPOINTS <unset> = the selector matches no running pod
 ```
 
 - Read `Selector` first: the labels a pod must carry to receive traffic. Then `Port` (where clients connect) and `TargetPort` (where the pod must listen).
 - `Endpoints` lists the pod addresses the Service sends to. Empty (`<none>`) means no ready pod matches the selector.
-- The EndpointSlice line shows the addresses as Kubernetes stores them, ready or not: `<unset>` under ENDPOINTS means the selector matches no pod at all.
+- The EndpointSlice line shows the addresses as Kubernetes stores them, ready or not: `<unset>` under ENDPOINTS means the selector matches no running pod.
 
 One line for the selector and the ports (scripts), then the pods that match it and the labels they really have:
 

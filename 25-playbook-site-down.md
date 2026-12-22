@@ -600,6 +600,7 @@ nc -vz -w 3 192.0.2.10 443
 
 - `[S]` in, `[S.]` (SYN-ACK) out: the server accepts. If the client still times out, the SYN-ACK is lost on the way back (asymmetric routing, a stateful firewall seeing only half the flow).
 - `[S]` in, `[R.]` out: the kernel answered "nothing here". That is a refused connection, seen from the server (§5.1).
+- `[.]` (an ACK), `[P.]` (data) and `[F.]` (one side closes) lines: the connection was already made, so the handshake worked.
 - `[S]` in, **nothing out**, the same `seq` retransmitted after 1 s, 2 s, 4 s: the SYN arrived and the host dropped it. tcpdump sees incoming packets **before** the host firewall, so this pattern almost always means your own ufw / nftables / iptables (Step 8), or reverse-path filtering on a multi-homed host.
 - **No lines at all** while the client is sending: the packet never reached this host. The drop is upstream (cloud SG, NACL, corporate firewall, NAT port-forward), or DNS sends clients somewhere else (compare with `%{remote_ip}` from Step 0).
 

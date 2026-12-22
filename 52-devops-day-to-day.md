@@ -966,7 +966,7 @@ sudo truncate -s 0 /var/lib/docker/containers/8c1f2a.../8c1f2a...-json.log
 #   histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~"shop-web.*"}[5m])))
 # USE on the host: run queue, blocked tasks, swap, iowait, steal
 vmstat 1 3
-iostat -xyz 1 2 | grep -E 'Device|sda'
+iostat -xyz 1 1 | grep -E 'Device|sda'
 ```
 
 ```text

@@ -523,6 +523,8 @@ This is the L1 exit test as a procedure. The worked example is port 443 on the A
 
 **Goal:** get the PID (or the mechanism) that owns the port.
 
+`'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
+
 ```bash
 sudo ss -ltnp 'sport = :443'          # TCP
 sudo ss -lunp 'sport = :443'          # and UDP
@@ -532,8 +534,6 @@ sudo ss -lunp 'sport = :443'          # and UDP
 State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process
 LISTEN 0      511                *:443             *:*    users:(("apache2",pid=1344,fd=6),("apache2",pid=1343,fd=6),("apache2",pid=1201,fd=6))
 ```
-
-`'sport = :443'` keeps only sockets whose local port is 443; keep the quotes.
 
 **What it means:** a dual-stack TCP listener (`*:443`) shared by three apache2 processes. Take the lowest PID, 1201, as the candidate master and confirm it in step 2. An empty UDP result is good: nothing holds `udp/443`.
 
@@ -2660,6 +2660,7 @@ To print only the lines that matter, two per test:
 - `-s`: no progress meter.
 - `2>&1`: `-v` writes to stderr; this sends it into the pipe so `grep` can read it.
 - `grep -E 'Connected|HTTP/|refused|timed out'`: keeps the connect line, the status line and the two failure messages.
+- When the packets are dropped, nothing prints for about two minutes: press Ctrl-C after a few seconds, or add `-m 5` to give up after 5 s.
 
 ```bash
 curl -sv http://192.0.2.10:8080/ -o /dev/null 2>&1 | grep -E 'Connected|HTTP/|refused|timed out'

@@ -58,7 +58,7 @@ Common server log lines and meaning:
 chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/id_ed25519            # private keys (client side)
-chown -R user:user ~/.ssh
+sudo chown -R user:user ~user/.ssh     # user = the login name
 # home dir itself must not be group/world-writable:
 chmod go-w /home/user
 ```

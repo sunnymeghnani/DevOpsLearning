@@ -184,7 +184,7 @@ Key columns:
 
 - `r_await` / `w_await` (ms) → average time per read / write request, time in the queue included; read these first. >20ms on SSD/EBS gp3 is bad. Here: writes wait 35 ms.
 - `aqu-sz` → requests waiting or in service on average; sustained >1 per disk = backlog (older sysstat calls it `avgqu-sz` and also prints a combined `await`)
-- `%util` → share of the time the device had any request. Near 100% means saturated only for a single HDD; SSD, NVMe, EBS and RAID serve many requests in parallel, so read `await` there
+- `%util` → share of the time the device had any request. Near 100% means saturated only for a single HDD; SSD, NVMe, EBS and RAID serve many requests in parallel, so read `r_await`/`w_await` there
 
 **`iostat` not installed?** On any system: `cat /proc/diskstats` (raw counters since boot for each device, not rates per interval: read it twice and compare)
 

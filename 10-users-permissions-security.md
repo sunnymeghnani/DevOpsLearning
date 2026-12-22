@@ -85,7 +85,7 @@ sudo ls /etc/sudoers.d/
 sudo grep sudo /var/log/auth.log    # who ran what / why denied  (RHEL: /var/log/secure)
 ```
 "user is not in the sudoers file" → add to wheel (RHEL) / sudo (Debian) group:
-`sudo usermod -aG sudo appuser` — then re-login.
+`sudo usermod -aG sudo appuser`, run from an account that can sudo (or as root) — then re-login.
 
 ## 5. SELinux (RHEL/CentOS/Amazon Linux) — the invisible "permission denied"
 
@@ -98,7 +98,7 @@ ls -Z /var/www/html/                # file contexts
 ps -eZ | grep nginx                 # process contexts
 sudo ausearch -m avc -ts recent     # recent denials from the audit log ★
 sudo journalctl -t setroubleshoot   # human-readable explanations (if installed)
-sudo audit2why -i /var/log/audit/audit.log | tail # explain denials
+sudo audit2why -i /var/log/audit/audit.log | tail # explain denials (Fedora: sudo dnf install policycoreutils-python-utils)
 sudo setenforce 0                   # TEMPORARILY permissive — retest; if it now works,
                                     #   it was SELinux. sudo setenforce 1 re-enables it. Don't
                                     #   leave it off; fix the label/boolean instead:
@@ -136,9 +136,11 @@ sudo debsums -c 2>/dev/null | head  # Debian equivalent
 
 ```bash
 w ; last -20                        # who's on / was on
-sudo ss -tulpn                      # unexpected listeners? -t TCP, -u UDP, -l listening, -p program (needs sudo), -n numbers
+sudo ss -tulpn                      # unexpected listeners? -t TCP, -u UDP, -l listening,
+                                    #   -p program (needs sudo), -n numbers
 ps auxf                             # odd processes / odd parents?
-crontab -l ; ls /etc/cron*          # persistence via cron?
+crontab -l ; sudo crontab -l ; ls /etc/cron* # persistence via cron? yours, root's, the system's
+sudo ls -lR /var/spool/cron*        # which users have a crontab
 cat /etc/passwd | awk -F: '$3==0'   # extra uid-0 accounts?!
 sudo find / -xdev -mmin -60 -type f 2>/dev/null | grep -vE "^/(proc|sys|run|var/log)" # recent file changes
 sudo lsof -i -nP | grep -v LISTEN   # active outbound connections

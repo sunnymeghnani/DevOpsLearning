@@ -9,7 +9,9 @@ service enabled, timer/cron didn't run.
 
 ```bash
 systemctl status nginx                # state, PID, last log lines — start here
-sudo systemctl start|stop|restart nginx
+sudo systemctl start nginx
+sudo systemctl stop nginx
+sudo systemctl restart nginx
 sudo systemctl reload nginx           # re-read config without dropping connections
 sudo systemctl enable --now nginx     # enable at boot AND start now
 sudo systemctl disable --now nginx

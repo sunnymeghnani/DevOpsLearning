@@ -2025,6 +2025,7 @@ ps -eo state,pid,cmd | grep '^D'   # stuck waiting on disk or NFS
 
 - One line per task in D state: the state letter, the PID and the command. Names in `[brackets]` are kernel threads.
 - On a busy disk a few D tasks come and go. The same PIDs on every run, for minutes, are stuck. No lines at all means none right now: run it a few times.
+- Alpine: BusyBox `ps` has no `state` or `cmd` column; use `ps -o stat,pid,args | grep '^D'`.
 
 To see what each one waits on, and since when:
 
@@ -2083,11 +2084,11 @@ writes.
 Start here: how full each filesystem is.
 
 ```bash
-df -h   # Use% per filesystem; above ~90% is a finding
+df -h   # Use% per filesystem; above ~85% look closer, above ~90% is a finding
 ```
 
 - One row per mounted filesystem. Read `Use%` and `Mounted on`: the row for the disk that is slow is the one that counts.
-- `tmpfs`, `devtmpfs`, `overlay` and `/dev/loop` rows (snap packages, always 100%) are not disks you write data to. The `-x` form below hides them.
+- `tmpfs`, `devtmpfs`, `overlay` and `/dev/loop` rows (snap packages, always 100%) are not disks you write data to. The `-x` form below hides them. Exception: on Fedora `/tmp` is a `tmpfs`, so a full `/tmp` shows in a `tmpfs` row.
 
 The same table without that noise, plus inodes and fragmentation:
 

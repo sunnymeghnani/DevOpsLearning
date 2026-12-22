@@ -94,8 +94,8 @@ sensors                                   # temperatures/fans (lm-sensors)
 sudo ipmitool sensor ; sudo ipmitool sel list # BMC sensors + hardware event log ★
                                           #   (ECC errors, PSU failures, fan failures)
 sudo ipmitool chassis status
-sudo ras-mc-ctl --summary ; sudo ras-mc-ctl --errors # CPU/memory error log (sudo apt install rasdaemon;
-                                          #   mcelog is not in Ubuntu 24.04)
+# CPU/memory error log (sudo apt install rasdaemon; mcelog is not in Ubuntu 24.04)
+sudo ras-mc-ctl --summary ; sudo ras-mc-ctl --errors
 sudo journalctl -k | grep -i "machine check" # machine-check errors (RHEL: /var/log/messages)
 sudo dmesg -T | grep -iE "ecc|mce|thermal"  # Alpine: doas dmesg, no -T
 sudo smartctl -a /dev/sda                 # disk health (01-storage-disk.md)

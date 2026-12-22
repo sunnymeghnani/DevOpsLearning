@@ -407,14 +407,15 @@ $ getent ahosts app.example.com
 Start here: one line prints the timers of one request.
 
 ```bash
-curl -o /dev/null -s -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://app.example.com/
+curl -o /dev/null -sS -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' https://app.example.com/
 ```
 
 ```
 dns=5.012844 connect=5.041309 tls=5.103877 ttfb=5.322145 total=5.324001
 ```
 
-- `-o /dev/null` throws the page away, `-s` hides the progress bar, and `-w` prints the timers when the request ends.
+- `-o /dev/null` throws the page away, `-sS` hides the progress bar but still shows an error, and `-w` prints the timers when the request ends.
+- A `curl: (6) ...` or other error line means the request failed: the timers of the phases it never reached are 0.
 - Each number counts from the start, in seconds. So the gap between two numbers is the time that phase took.
 - Here `dns` is already 5 s and the rest adds only 0.3 s: the delay is the DNS lookup. The table below reads the same run phase by phase.
 
@@ -526,7 +527,7 @@ Start here:
 
 ```bash
 ip route show default        # your gateway is the address after "via"
-ping -c 10 10.0.20.1         # 1. your own gateway: 10 pings, then a summary
+ping -c 10 10.0.20.1         # 1. your own gateway (put its address here): 10 pings, then a summary
 ping -c 10 203.0.113.10      # 2. the destination
 ```
 

@@ -1298,7 +1298,7 @@ can't return, or gets dropped by a firewall that only allows the "right" IP.
 destination), then press `q`. Loss at a middle hop that does not carry on to the last row is
 usually a router limiting its ICMP replies, not a fault. For a ticket, `mtr -rwbc 100 HOST`
 prints one report and exits: `-r` report, `-w` wide (names not cut), `-b` names and IPs,
-`-c 100` probes (about 100 seconds); add `-n` for IPs only when DNS is slow.
+`-c 100` probes (about 100 seconds); when DNS is slow, use `-n` in place of `-b` (IPs only, no lookups).
 
 ```bash
 ip route get 203.0.113.50                       # out to the internet

@@ -270,6 +270,9 @@ to Step 9. If they belong to `nginx`, `haproxy` or `caddy`, the method is the sa
 
 **Goal:** confirm exactly who holds each port Dokploy needs, on every address and protocol.
 
+`'( sport = :80 or sport = :443 or sport = :3000 )'` keeps only sockets whose local port is 80,
+443 or 3000.
+
 ```bash
 # ss filter syntax: the expression must be quoted
 sudo ss -ltnup '( sport = :80 or sport = :443 or sport = :3000 )'
@@ -302,9 +305,6 @@ $ sudo fuser -v 80/tcp 443/tcp 3000/tcp
 ```
 
 **What it means:**
-
-→ `'( sport = :80 or sport = :443 or sport = :3000 )'` keeps only sockets whose local port is 80,
-443 or 3000; keep the quotes.
 
 → `IPv6 ... *:80`: one IPv6 socket accepting both IPv4 and IPv6 (dual-stack). Moving Apache off
 IPv4 alone would not free the port; the socket must go.
@@ -4380,15 +4380,15 @@ After the migration, one request crosses up to four components. Know where each 
 | Traefik API | routers, services, middlewares and their errors | `docker exec dokploy-traefik wget -qO- http://127.0.0.1:8080/api/http/routers` |
 | Apache per vhost | access with real client IP (`%a`), errors per site | `/var/log/apache2/shop_access.log`, `shop_error.log`, `api_*.log` |
 | Apache other | vhosts without own log, main errors, internal default | `other_vhosts_access.log`, `error.log`, `internal_default_access.log` |
-| Apache service | start, stop, reload, startup errors | `journalctl -u apache2` |
-| PHP-FPM | pool errors, slow requests, max_children reached | `journalctl -u php8.3-fpm`, `/var/log/php8.3-fpm.log` |
-| Node api | app output | `journalctl -u api-node -f` |
+| Apache service | start, stop, reload, startup errors | `sudo journalctl -u apache2` |
+| PHP-FPM | pool errors, slow requests, max_children reached | `sudo journalctl -u php8.3-fpm`, `/var/log/php8.3-fpm.log` |
+| Node api | app output | `sudo journalctl -u api-node -f` |
 | Dokploy UI/server | Dokploy's own errors | `docker service logs -f dokploy` |
 | Dokploy app (runtime) | stdout/stderr of the app | Logs tab, or `docker service logs -f client-app-x7k2qd` |
 | Dokploy deployments | build and deploy logs | Deployments tab; on disk under `/etc/dokploy/logs/` on recent versions (verify on yours) |
 | Swarm tasks | why a task failed or was rescheduled | `docker service ps --no-trunc SERVICE` (Error column) |
-| Docker daemon | pulls, network and Swarm errors | `journalctl -u docker` |
-| Firewall drops | UFW blocking Traefik to 8081, scanners on 3000 | `journalctl -k -g 'UFW BLOCK'`, `iptables -L DOCKER-USER -n -v` counters |
+| Docker daemon | pulls, network and Swarm errors | `sudo journalctl -u docker` |
+| Firewall drops | UFW blocking Traefik to 8081, scanners on 3000 | `sudo journalctl -k -g 'UFW BLOCK'`, `iptables -L DOCKER-USER -n -v` counters |
 | Certificates | which names have ACME certs | `sudo jq -r '.letsencrypt.Certificates[].domain.main' /etc/dokploy/traefik/dynamic/acme.json` |
 
 ### Follow one request through every layer

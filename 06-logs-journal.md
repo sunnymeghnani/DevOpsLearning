@@ -14,10 +14,10 @@ sudo journalctl -u nginx -e           # this service's log, opened at the end
 sudo journalctl -xeu nginx            # the same, with explanation lines (systemd's own hint after a failure)
 ```
 
-- `systemctl status`: the `Active:` line says running, failed or auto-restart; the lines at the bottom are the newest log lines.
+- `systemctl status`: the `Active:` line says running, failed or auto-restart; the lines at the bottom are the newest log lines (run it with `sudo` if no log lines show).
 - `-u nginx`: only this unit (service). `-e`: open at the end, where the newest lines are; it opens in a pager: arrows scroll, `q` quits.
 - `-x`: adds an explanation under the messages that have one in systemd's catalog.
-- `sudo`: a normal user who is not in the `adm` or `systemd-journal` group sees only their own messages.
+- `sudo`: a normal user who is not in the `adm`, `wheel` or `systemd-journal` group sees only their own messages.
 
 More journalctl forms:
 

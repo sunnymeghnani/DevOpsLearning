@@ -85,7 +85,7 @@ sudo date -s "2026-08-09 14:25:00"       # manual set (last resort, breaks monot
 
 ## 6. On-prem specifics
 
-- Dead CMOS battery → clock resets on every power cycle → `hwclock`, replace battery.
+- Dead CMOS battery → clock resets on every power cycle → `sudo hwclock --show`, replace battery.
 - Sync hardware clock after fixing system time: `sudo hwclock --systohc`.
 - Firewalled networks: internal NTP servers; verify with `chronyc sources` reach
   and `sudo tcpdump -i any -nn port 123`.

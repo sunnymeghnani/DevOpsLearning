@@ -84,7 +84,7 @@ sudo strace -p 1234                  # attach live (Ctrl-C detaches)
 - One line per system call: its name, its arguments, `=` and the result. `= -1 ENOENT (No such file or directory)` is a failed call.
 - A line that stops before `=` is a call still waiting, for example `read(` or `connect(`. Ctrl-C detaches; the process keeps running.
 - `sudo`: attaching to another user's process needs root everywhere. On Ubuntu, Fedora and Alpine (Yama `ptrace_scope` = 1) it is needed even for your own process, unless strace started it.
-- strace is installed by default on Ubuntu only: `sudo apt install strace`, `sudo dnf install strace`, `doas apk add strace`.
+- strace is installed by default on Ubuntu only. Debian: `sudo apt install strace`; Rocky and Fedora: `sudo dnf install strace`; Alpine: `doas apk add strace`.
 
 More detail, a summary, or a program from its start (`./app` runs as you: no sudo):
 
@@ -153,7 +153,7 @@ sudo ls -l /proc/1234/fd               # every open fd and what it points to
 sudo cat /proc/1234/task/*/stack       # kernel-side stacks of all threads
 sudo gdb -p 1234 -batch -ex "thread apply all bt" # userspace stacks (pauses briefly)
 sudo -u appuser jstack 1234            # JVM thread dump (as the JVM's own user)
-kill -3 <jvm-pid>                      # JVM: dump threads to stdout/log (harmless)
+kill -3 1234                           # JVM: dump threads to stdout/log (harmless)
 sudo py-spy dump --pid 1234            # Python stack without stopping it
 ```
 

@@ -715,8 +715,8 @@ order; each one narrows the next.
 
 | Term | Meaning |
 |------|---------|
-| Rolling output | Commands with an interval (`1`) print one line per second: watch several lines, ignore the first (since boot) |
-| Since-boot line | The first line of vmstat/iostat/mpstat summaries averages since boot; usually misleading |
+| Rolling output | Commands with an interval (`1`) print one line per second: watch several lines, ignore the first (since boot; `iostat -y` skips it, row 6 uses it) |
+| Since-boot line | The first line of vmstat/iostat/mpstat summaries averages since boot; usually misleading (`iostat -y` skips it) |
 | Snapshot | One sample (`ps`, `top -b -n1`); can catch an untypical moment |
 
 **See it on a real system**
@@ -793,7 +793,7 @@ pidstat 1
 **`pidstat` not installed?** On any system: `top -bn1 | head -n 15` (one snapshot of the busiest processes by CPU; no per-second history, no per-process disk I/O as -d gives)
 
 ```bash
-iostat -xyz 1 5    # -y skips the since-boot report, so every line is live
+iostat -xyz 1      # -y skips the since-boot report, so every line is live
 ```
 
 ```
