@@ -15,6 +15,7 @@ artifact.html
 PROJECT-SUMMARY.md
 recent_updated.md
 DOCKER.md
+CLAUDE.md
 
 # research: keep the saved JSON catalogs the source index is built from; drop backups,
 # briefs, partial downloads and old roadmap snapshots

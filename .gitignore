@@ -2,6 +2,7 @@
 .claude/
 .codex/
 .agents/
+.scratch/
 .env
 **/__pycache__/
 *.pyc
