@@ -9,10 +9,10 @@ Read this first when continuing on another machine. Everything listed below is c
 - **Done:** command visuals (`recent_updated.md` section 43), typing box fixed and checked. Page limit 16,050,000 bytes (owner, 22 December).
 - **Audit of chapters 27-57, Task 0:** known errors fixed (`c1157a1`, `dbca771`, `9bd0f76`); review fixes in `54fefbb`: every firewall rollback is now three blocks (arm and check, enable, cancel after a login test). `54fefbb` still needs a short re-review.
 - **Also done:** `nc` with a time limit in chapters 01 to 26 and the cards, and a wider test (`ff286bf`; 776 tests OK, page 15,945,292 bytes). Not yet reviewed. No handbook file is half done.
-- **Reading for batches 5 to 11** was cut short by the shutdown: each `batch-N-proposals.md` there says at the top which line was read last. Proposals for batches 1 to 4 are complete drafts.
-- **Next, in order:** re-review `54fefbb` and `ff286bf` (questions for the reviewer are in `progress.md`); batch 1a (chapter 27), 1b (28), then 2 to 11 with `batch-brief.md`; one writer at a time. Ledger: `progress.md` in the same folder.
+- **Reading for batches 5 to 11:** proposals are saved in that folder, none applied; most faults come from reading and still need a VM or an official page. The end of `progress.md` lists the worst ones per chapter. Not fully read: chapter 37 (go on from line 6880) and chapter 39 (from line 1629); the other 20 are read in full. Line numbers are from `54fefbb`.
+- **Next, in order:** re-review `54fefbb` and `ff286bf` (questions in `progress.md`); finish reading 37 and 39; one task for the lockout and data-loss faults of ALL chapters; then batch 1a (chapter 27), 1b (28), 2 to 11 with `batch-brief.md`, one writer at a time.
 - **Before any push:** the owner's word, then the prepublish scan, the GitHub-worm check and the ECC security review of the diff.
-- **To ask the owner:** push the lockout fix before the audit is finished? The live chapter 42 still uses `at`, which is on no fresh system. More big figures or not.
+- **To ask the owner:** push the lockout fix before the audit is finished? The live chapter 42 still uses `at`, which is on no fresh system. More big figures or not. Chapter 48: stay on Wazuh 4.14 with a version note (recommended) or rewrite for 5.x? Chapter 31: which Kubernetes version for the labs (1.37 suggested)? Check both on the official release pages before asking.
 
 ## Update, 19 December
 
