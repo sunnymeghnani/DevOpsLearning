@@ -4388,7 +4388,7 @@ After the migration, one request crosses up to four components. Know where each 
 | Dokploy deployments | build and deploy logs | Deployments tab; on disk under `/etc/dokploy/logs/` on recent versions (verify on yours) |
 | Swarm tasks | why a task failed or was rescheduled | `docker service ps --no-trunc SERVICE` (Error column) |
 | Docker daemon | pulls, network and Swarm errors | `sudo journalctl -u docker` |
-| Firewall drops | UFW blocking Traefik to 8081, scanners on 3000 | `sudo journalctl -k -g 'UFW BLOCK'`, `iptables -L DOCKER-USER -n -v` counters |
+| Firewall drops | UFW blocking Traefik to 8081, scanners on 3000 | `sudo journalctl -k -g 'UFW BLOCK'`, `sudo iptables -L DOCKER-USER -n -v` counters |
 | Certificates | which names have ACME certs | `sudo jq -r '.letsencrypt.Certificates[].domain.main' /etc/dokploy/traefik/dynamic/acme.json` |
 
 ### Follow one request through every layer

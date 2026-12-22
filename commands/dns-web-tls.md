@@ -167,6 +167,9 @@ Safety: changes state: `dns`, `domain`, `default-route`, `revert`, `flush-caches
 
 **In one line:** the resolvectl subcommands that act: point an interface at other DNS servers, send a domain to the VPN, empty the cache or log every lookup, all live and without restarting networking.
 
+**Start with:** `resolvectl status`
+Changes nothing: each link's name in brackets, its `DNS Servers` and its `DNS Domain`. Note the values of the link you are about to change: the Read line replaces them until the link is reconfigured.
+
 **Read the command:** `sudo resolvectl domain vpn0 '~internal.example'`
 
 | Part | Meaning |
@@ -195,6 +198,9 @@ Instead of: systemctl restart named
 Safety: changes state: flushes cache entries, reloads config and zones, re-transfers or freezes zones · `status` only reads · needs root (control key)
 
 **In one line:** `rndc` controls a running BIND server and `unbound-control` a running Unbound: reload, forget cached names or re-fetch a zone, without a restart.
+
+**Start with:** `sudo rndc status`
+Changes nothing: version, zone count, recursive clients, and `server is up and running` at the end. `connect failed` means named is down or has no control channel, so the Read line would fail too.
 
 **Read the command:** `sudo rndc flushname www.example.com`
 
@@ -353,7 +359,7 @@ Read three lines: `subject=` (whom the certificate is for), `issuer=` (who signe
 | `-verify_hostname app.example.com` | also check that the certificate is valid for this name |
 | `-CAfile ca.crt` | verify against this CA file (your private root) instead of the system store |
 
-**What the output tells you:** (with `-showcerts`, trimmed)
+**What the output tells you:** (the Start line's output, trimmed; the Read line prints only subject, issuer, dates and names)
 
 ```
 Certificate chain
@@ -458,6 +464,9 @@ Safety: changes state: rebuilds the system trust bundle (needs root) · every pr
 
 **In one line:** after you copy a CA certificate into `/usr/local/share/ca-certificates/`, `update-ca-certificates` rebuilds the trust store that curl, wget, apt, git and most programs on Debian/Ubuntu read.
 
+**Start with:** `ls /usr/local/share/ca-certificates/`
+Changes nothing: the CA files the Read line will trust on this whole machine. Yours must be there and end in `.crt`; remove any you do not control first.
+
 **Read the command:** `sudo update-ca-certificates`
 
 | Part | Meaning |
@@ -543,7 +552,7 @@ It rehearses every renewal and saves nothing; the last lines are the verdict: al
 | `2>&1 | tail -n 5` | keep the verdict at the end |
 | `--cert-name app.example.com` | only this certificate |
 
-**What the output tells you:**
+**What the output tells you:** (the end of the Start line's output)
 
 ```
 Certbot failed to authenticate some domains (authenticator: apache). The Certificate Authority reported these problems:
@@ -584,7 +593,7 @@ A rehearsal against the staging CA: it saves no certificate and leaves the vhost
 | `--cert-name app.example.com` | the certificate (lineage) to create or update |
 | `-d app.example.com -d shop.example.com` | every name it must cover; for an existing `--cert-name` this list replaces the old one |
 | `certonly --dns-cloudflare --dns-cloudflare-credentials FILE -d '*.example.com'` | obtain only, proving control with a DNS TXT record (DNS-01): the only way to get a wildcard |
-| `delete --cert-name shop.example.com` | remove the certificate's files and renewal config; certbot stops renewing it |
+| `delete --cert-name shop.example.com` | **deletes the certificate's files and renewal config**; certbot stops renewing it. First remove it from the web server's config |
 | `reconfigure --cert-name www.example.com --webroot --webroot-path /var/www/letsencrypt` | change how future renewals authenticate (newer certbot versions) |
 
 **What the output tells you:** success prints `Successfully received certificate.` with the paths and, for `--apache`, `Successfully deployed certificate for app.example.com to /etc/apache2/sites-available/app.example.com-le-ssl.conf`. Failures use the same `Type`/`Detail` lines as `renew --dry-run`.
@@ -647,6 +656,9 @@ Safety: `configtest` read-only · `graceful` reloads the configuration · `grace
 
 **In one line:** `configtest` parses every Apache file and the directives of every loaded module, then prints `Syntax OK` or the first error with its file and line, so a typo never reaches the running server.
 
+**Start with:** `sudo apache2ctl configtest`
+Changes nothing: `Syntax OK`, or the first error with its file and line (below). The Read line runs the same test, then reloads Apache.
+
 **Read the command:** `sudo apache2ctl configtest && sudo systemctl reload apache2`
 
 | Part | Meaning |
@@ -682,6 +694,9 @@ Instead of: ln -s by hand in /etc/apache2/*-enabled
 Safety: changes state: creates or removes symlinks in mods-, sites- and conf-enabled · no effect until a reload (restart for MPM changes) · needs root
 
 **In one line:** Debian/Ubuntu helpers that enable or disable Apache modules, sites and configuration snippets by managing the `*-enabled` symlinks Apache actually loads.
+
+**Start with:** `a2query -s`
+Changes nothing: one line per enabled site. The Read line enables one more and reloads Apache.
 
 **Read the command:** `sudo a2ensite 000-catchall && sudo apache2ctl configtest && sudo systemctl reload apache2`
 

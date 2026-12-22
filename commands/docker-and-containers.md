@@ -210,7 +210,7 @@ shop-db    3.10%     402MiB / 15.6GiB     2.3GB / 8.1GB    24
 
 **Trap:** CPU % does not show **throttling**: a container limited with `--cpus 1.5` can be slow while its CPU % looks modest. `docker exec CONTAINER cat /sys/fs/cgroup/cpu.stat` (cgroup v2) shows it: a growing `nr_throttled` means the limit is biting. MEM USAGE leaves out inactive file cache, so it differs from raw cgroup or `free` figures.
 
-**Next step:** near the memory limit → `docker inspect` for OOMKilled, then raise it with `docker update -m` or fix the leak. High CPU → `docker top`. Heavy block I/O → `iostat -xz 1` on the host.
+**Next step:** near the memory limit → `docker inspect` for OOMKilled, then raise it with `docker update -m` or fix the leak. High CPU → `docker top`. Heavy block I/O → `iostat -xyz 1 3` on the host.
 
 ### docker top — the processes in a container, seen from the host
 Match: docker top
@@ -440,13 +440,14 @@ Safety: changes state: creates and starts a container; -p opens host ports
 
 **In one line:** `docker run` creates a **new** container from an image and starts it; ports, environment, restart policy, limits, log rotation and network are fixed into that container, and most can only be changed by recreating it.
 
-**Start with:** `docker run --rm hello-world`
-Does the engine work at all? It pulls the tiny `hello-world` image from Docker Hub, prints a greeting that explains what Docker just did, and `--rm` deletes the container. An error here is the engine's, not your app's.
+**Start with:** `docker ps -a`
+Changes nothing: every container, stopped ones too, with its ports and name. The name and the host port in the Read line must still be free. An error here is the engine's, not your app's.
 
 **Read the command:** `docker run -d --name app --restart unless-stopped -p 127.0.0.1:18000:8000 --env-file /opt/app/app.env --log-opt max-size=50m --log-opt max-file=3 harbor.example.com/client/app:1.4.2`
 
 | Part | Meaning |
 |---|---|
+| `docker run --rm hello-world` | **changes state**: the smallest test: pulls a tiny image from Docker Hub, prints a greeting that explains what Docker just did; `--rm` deletes the container |
 | `-d` | detached: run in the background, print the container ID |
 | `--name app` | a fixed name; another `run` with the same name fails with a conflict |
 | `--restart unless-stopped` | restart after crashes and daemon or host restarts, unless you stopped it yourself |
@@ -640,13 +641,14 @@ Safety: changes state: creates images and build cache; buildx --push publishes t
 
 **In one line:** `docker build` runs a Dockerfile's steps against a build context and produces an image; its flags decide whether the cache is trusted, whether base images are refreshed and how much of each step's output you see.
 
-**Start with:** `docker build -t shop-api:dev .`
-Builds the Dockerfile in this directory into the image `shop-api:dev`: numbered steps (reused ones marked as cached), and on failure the step and its error at the end. `docker images` lists the result.
+**Start with:** `docker images shop-api`
+Changes nothing: the tags this image name already has, with ID, age and size; only the header means none. A build moves the tag you give with `-t` to the new image.
 
 **Read the command:** `docker build --no-cache --pull -t shop-api:fresh .`
 
 | Part | Meaning |
 |---|---|
+| `docker build -t shop-api:dev .` | **changes state**: the plain form: the Dockerfile in this directory becomes the image `shop-api:dev`; on failure the step and its error come last |
 | `--no-cache` | run every step again instead of reusing cached layers |
 | `--pull` | check the registry for a newer version of each `FROM` image |
 | `-t shop-api:fresh` | name and tag of the result |

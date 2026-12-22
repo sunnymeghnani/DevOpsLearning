@@ -11,7 +11,7 @@ What each system gives you on a fresh install:
 On Alpine, type `doas` where a command here says `sudo`. Debian installed with a root
 password does not set up `sudo`: use `su -` for a root shell there.
 
-On Debian, a normal user's PATH leaves out `/usr/sbin`, so `sysctl`, `modinfo`, `swapon` and `fdisk` answer "command not found": put `sudo` in front, or type the full path (`/usr/sbin/sysctl kernel.hostname`).
+On Debian, a normal user's PATH leaves out `/usr/sbin`, so `sysctl`, `modinfo`, `swapon` and `fdisk` answer "command not found": put `sudo` in front, or type the full path (`/usr/sbin/sysctl kernel.hostname`; `fdisk` needs `sudo` either way).
 
 ## First 5 minutes on a broken Linux box
 
@@ -39,7 +39,7 @@ last -x | head                           # recent reboots/logins
 | Biggest dirs from / | `sudo du -xh -d 1 / | sort -rh | head` (interactive, once `ncdu` is installed: `sudo ncdu -x /`) |
 | Disk full but no big files | `df -i` (inodes) then `sudo lsof +L1` (files deleted while a process still holds them open; Alpine: `doas lsof | grep '(deleted)'`) |
 | Who listens on port | `sudo ss -tlnp 'sport = :443'` |
-| Refused vs filtered | `nc -zv -w 3 HOST PORT`: "refused" at once = nothing listens; "timed out" (Rocky's ncat: `Ncat: TIMEOUT.`) = a firewall drops it (-z connect only, -v say what happened, -w 3 give up after 3 s). No nc (Debian, Rocky): `timeout 3 bash -c '</dev/tcp/HOST/PORT' && echo open` (nothing printed after 3 s = filtered) |
+| Refused vs filtered | `nc -zv -w 3 HOST PORT`: "refused" at once = nothing listens; "timed out" (Rocky's ncat: `Ncat: TIMEOUT.`) = a firewall drops it (-z connect only, -v say what happened, -w 3 give up after 3 s). Alpine's nc prints `HOST (IP:PORT) open`, nothing at all when refused (exit status 1, at once), and `Operation timed out` when filtered. No nc (Debian, Rocky): `timeout 3 bash -c '</dev/tcp/HOST/PORT' && echo open` (nothing printed after 3 s = filtered) |
 | Per-hop packet loss | `mtr HOST`: watch it live 30-60 s, read Loss% on the last row, q quits. For a ticket: `mtr -rwbc 100 HOST` (-r report, -w wide, -b names and IPs, -c 100 probes) (Windows: `pathping HOST`) |
 | Which route/iface is used | `ip route get 8.8.8.8` |
 | Resolve like the app does | `getent hosts name` (vs `dig name`) |
@@ -50,13 +50,13 @@ last -x | head                           # recent reboots/logins
 | Top CPU / memory procs | `ps aux --sort=-%cpu | head` / `--sort=-%mem` |
 | Unkillable process? | `ps -o stat= -p PID` → D = I/O hang; Z = reap parent |
 | What files does PID touch | `sudo strace -f -e trace=openat -p PID` (-f its threads too) |
-| Stale binary running? | `readlink /proc/PID/exe` → "(deleted)" |
+| Stale binary running? | `sudo readlink /proc/PID/exe` → "(deleted)" = yes, restart it |
 | Effective sshd config | `sudo sshd -T | grep -i passwordauth` |
 | Why is auth failing (server) | `sudo journalctl -u ssh -u sshd -f` while client retries (the unit is `ssh` on Ubuntu and Debian, `sshd` on Rocky and Fedora) |
 | Perms along a whole path | `namei -l /full/path/to/file` |
 | SELinux blocking? | `sudo ausearch -m avc -ts recent` |
 | What package owns a file | `dpkg -S /path` / `rpm -qf /path` |
-| What updated recently | `/var/log/apt/history.log` / `dnf history` |
+| What updated recently | `/var/log/apt/history.log` / `dnf history list` |
 | Clock sane? | `timedatectl` ; `chronyc tracking` |
 | Cert expiry from shell | `echo | openssl s_client -connect h:443 -servername h 2>/dev/null | openssl x509 -noout -dates` |
 | Where is HTTP slow | `curl -o /dev/null -s -w 'dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer}\n' URL` |
@@ -79,9 +79,9 @@ The errors that fill forum threads and GitHub issues, with the first read-only c
 | You see | First command | Entry |
 |---|---|---|
 | `Could not get lock /var/lib/dpkg/lock-frontend` | `sudo fuser -v /var/lib/dpkg/lock-frontend` (wait for it; never delete the lock) | [41 2.1](41-problems-linux-systems.md#21-could-not-get-lock-apt-or-dpkg-is-busy) |
-| `Start request repeated too quickly` | `journalctl -u UNIT -b --no-pager | grep -v 'Scheduled restart' | head -20` | [41 3.1](41-problems-linux-systems.md#31-restart-loop-start-request-repeated-too-quickly) |
+| `Start request repeated too quickly` | `sudo journalctl -u UNIT -b --no-pager | grep -v 'Scheduled restart' | head -20` | [41 3.1](41-problems-linux-systems.md#31-restart-loop-start-request-repeated-too-quickly) |
 | No space left on device, but `df -h` shows free space | `df -i -x tmpfs -x devtmpfs -x squashfs` (inodes) | [41 1.3](41-problems-linux-systems.md#13-no-space-left-but-df-shows-free-space) |
-| A service vanished with `status=9/KILL` | `journalctl -k -b --no-pager | grep -iE 'invoked oom-killer|Killed process'` | [41 6.1](41-problems-linux-systems.md#61-oom-killer-took-the-database) |
+| A service vanished with `status=9/KILL` | `sudo journalctl -k -b --no-pager | grep -iE 'invoked oom-killer|Killed process'` | [41 6.1](41-problems-linux-systems.md#61-oom-killer-took-the-database) |
 | `Temporary failure in name resolution` | `ls -l /etc/resolv.conf; resolvectl status` | [42 2.1](42-problems-network-dns-tls-vpn.md#21-temporary-failure-in-name-resolution) |
 | UFW denies a port, yet the container answers from the internet | `docker ps --format '{{.Names}} {{.Ports}}'`, then `nc -vz -w 3 PUBLIC_IP PORT` from outside | [42 3.1](42-problems-network-dns-tls-vpn.md#31-docker-publishes-ports-past-ufw), [44 4.4](44-problems-docker-swarm-registry.md#44-published-ports-bypass-ufw) |
 | Let's Encrypt HTTP-01: `Timeout during connect (likely firewall problem)` | from outside: `curl -4 -sv -m 10 http://DOMAIN/.well-known/acme-challenge/probe` | [42 5.1](42-problems-network-dns-tls-vpn.md#51-timeout-during-connect-from-the-ca) |
@@ -90,7 +90,7 @@ The errors that fill forum threads and GitHub issues, with the first read-only c
 | `no space left on device` on a Docker pull or build | `docker system df` | [44 2.1](44-problems-docker-swarm-registry.md#21-no-space-left-on-device) |
 | GitLab job stuck pending: no runners that match the job's tags | `sudo gitlab-runner verify`, then compare the runner's tags with the job's `tags:` | [47 5.1](47-cicd-gitlab-jenkins-actions-argocd.md#51-job-stuck-pending-no-runner-matches) |
 | `ImagePullBackOff` pulling from Harbor (x509 in the events) | `kubectl -n NS describe pod POD | sed -n '/Events:/,$p'` | [46 2.4](46-problems-kubernetes.md#24-images-crictl-ctr-and-harbors-private-ca) |
-| Wazuh agent stays `Never connected` | `sudo tail -n 5 /var/ossec/logs/ossec.log`; `nc -vz MANAGER_IP 1514` | [48 5.1](48-wazuh-and-security-tools.md#51-agent-never-connects) |
+| Wazuh agent stays `Never connected` | `sudo tail -n 5 /var/ossec/logs/ossec.log`; `nc -zv -w 3 MANAGER_IP 1514` | [48 5.1](48-wazuh-and-security-tools.md#51-agent-never-connects) |
 | Prometheus target DOWN: `connection refused` or `context deadline exceeded` | on the target: `sudo ss -ltnp 'sport = :9100'` | [49 5.1](49-observability-stack-problems.md#51-target-down-refused-or-deadline-exceeded) |
 | Terraform: `Error acquiring the state lock` | read `Who`, `Operation` and `Created` under `Lock Info`, then `aws s3 ls s3://BUCKET/PATH.tfstate.tflock` (S3 native lock): is that job still running? | [50 3.3](50-problems-cloud-iac-proxmox.md#33-error-acquiring-the-state-lock) |
 | Proxmox `apt update`: `401 Unauthorized` from enterprise.proxmox.com | `apt update 2>&1 | grep -A1 '^Err'`, then `ls /etc/apt/sources.list.d/` | [50 7.1](50-problems-cloud-iac-proxmox.md#71-apt-update-401-from-the-enterprise-repo) |
@@ -104,7 +104,7 @@ Port → PID → unit → config → logs. Full drill: [Who owns this port?](22-
 sudo ss -ltnup 'sport = :443'                  # PID and process name, TCP and UDP
 ps -o pid,ppid,user,unit,cmd -p PID            # the systemd unit, straight from procps
 systemctl cat UNIT                             # ExecStart, drop-ins, EnvironmentFile
-journalctl -u UNIT -n 50 --no-pager            # its logs
+sudo journalctl -u UNIT -n 50 --no-pager       # its logs
 docker ps --format '{{.Names}}  {{.Ports}}' | grep ':443->'   # ss shows docker-proxy or nothing?
 ```
 

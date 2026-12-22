@@ -83,10 +83,13 @@ sudo dmesg -T | grep -i segfault      # app crashes
 | /var/log/btmp (`sudo lastb`) | same | FAILED logins |
 | /var/log/wtmp (`last`) | same | login/reboot history |
 
+A fresh Debian 12 or Fedora has no rsyslog, so `syslog`, `auth.log`, `messages` and `secure` are missing there:
+use `sudo journalctl`. Alpine has only `/var/log/messages`.
+
 ## 4. Reading & watching logs
 
 ```bash
-sudo tail -f /var/log/syslog                  # follow
+sudo tail -f /var/log/syslog                  # follow (Ubuntu; Rocky: /var/log/messages; fresh Debian, Fedora: sudo journalctl -f)
 tail -F /var/log/app.log                      # -F survives rotation — use for long watches
 tail -n 200 file.log                          # last 200 lines
 less +F file.log                              # follow inside less; Ctrl-C to scroll, F to resume
@@ -137,4 +140,4 @@ systemctl status rsyslog
 | Login/ssh problems | `/var/log/auth.log` or `/var/log/secure`, `sudo lastb` |
 | Disk/filesystem weirdness | `sudo dmesg -T | grep -iE "error|ext4|xfs"` |
 | Cloud VM misconfigured at boot | `/var/log/cloud-init-output.log` |
-| Cron job didn't run | `sudo grep CRON /var/log/syslog`, `sudo journalctl -u cron` |
+| Cron job didn't run | `sudo journalctl -u cron -u crond` (as a file: `/var/log/syslog` on Ubuntu, `/var/log/cron` on Rocky) |

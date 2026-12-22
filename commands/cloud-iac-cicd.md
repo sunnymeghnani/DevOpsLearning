@@ -635,14 +635,14 @@ Safety: changes local files: `.terraform/` and `.terraform.lock.hcl` · `-migrat
 
 **In one line:** `terraform init` connects the working directory to its state backend, downloads the providers and modules the code needs, and records provider versions and checksums in the lock file.
 
-**Start with:** `terraform init`
-Run it in the directory with the `.tf` files: it downloads providers and modules, connects the backend and reports success; safe to repeat. The Read line switches to another backend file; its error is below.
+**Start with:** `terraform version`
+Changes nothing: Terraform's version and one line per provider already installed in this directory. No provider lines: run `terraform init` (below) first. The Read line switches to another backend file.
 
 **Read the command:** `terraform init -reconfigure -backend-config=backend/prod.hcl`
 
 | Part | Meaning |
 |---|---|
-| `init` | prepare this directory; safe to run again |
+| `terraform init` | **changes local files**: the plain form, run in the directory with the `.tf` files: downloads providers and modules, connects the backend; safe to run again |
 | `-backend-config=backend/prod.hcl` | fill the empty `backend "s3" {}` block from this file: bucket, key, region |
 | `-reconfigure` | use this backend and forget the one saved in `.terraform`; **copies nothing** |
 | `-migrate-state` | instead: copy the existing state to the new backend (asks first) |
@@ -1318,7 +1318,7 @@ Safety: read-only · the rescue that follows (`git branch rescue HEAD@{1}`) only
 | `-8` | the last eight entries |
 | `HEAD@{1}` | where HEAD was one move ago; usable wherever a commit is |
 | `git branch rescue HEAD@{1}` | the safe first step: a new branch at that commit |
-| `git reset --hard rescue` | after checking it with `git log --oneline rescue -4`, move your branch there |
+| `git reset --hard rescue` | after checking it with `git log --oneline rescue -4`, move your branch there: **uncommitted work is lost, no undo** (`git status` first) |
 
 **What the output tells you:**
 

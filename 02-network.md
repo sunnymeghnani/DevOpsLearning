@@ -184,7 +184,7 @@ netstat -s                     # protocol counters (retransmits, resets)
 
 ### `nc` (netcat) — test a TCP/UDP port without the app
 ```bash
-nc -zv host 443                # TCP connect test:  succeeded / refused / timeout
+nc -zv -w 3 host 443           # TCP connect test:  succeeded / refused / timeout
 nc -zvu host 53                # UDP probe (less reliable by nature)
 nc -zv host 8000-8010          # scan a small range
 nc -l 9000                     # LISTEN on 9000 (server side of a path test)
@@ -320,7 +320,7 @@ cat /etc/network/interfaces     # Debian legacy
 
 ```
 1. ping Y                → loss? → mtr Y (find the hop) ; no ICMP? don't panic, go on
-2. nc -zv Y port         → refused  → service down or bound to 127.0.0.1 → on Y: sudo ss -tlnp
+2. nc -zv -w 3 Y port    → refused  → service down or bound to 127.0.0.1 → on Y: sudo ss -tlnp
                          → timeout  → firewall path: local iptables → (AWS: SG/NACL) → Y's iptables
 3. dig service-name      → wrong/missing record? → 08-dns.md
 4. curl -v http://Y:port → connects but app errors → 18-web-http-tls.md

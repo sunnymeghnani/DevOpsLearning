@@ -60,14 +60,15 @@ Safety: changes state: each command edits the live firewall at once and is saved
 
 **In one line:** these commands add a rule scoped by source, port, protocol and interface, place it at a chosen position, or remove exactly one; ufw checks rules from the top and the first match decides.
 
-**Start with:** `sudo ufw allow 443/tcp`
-It appends the rule at the end and confirms with `Rule added` (and `Rule added (v6)` with IPv6; `Rules updated` while ufw is off); `sudo ufw status numbered` shows where it landed (`sudo ufw show added` while off).
+**Start with:** `sudo ufw status numbered`
+Changes nothing: your rules with their positions, checked from the top, and the first match wins. `Status: inactive` means ufw is off and shows no rules: `sudo ufw show added` lists the saved ones. The Read line changes the live firewall.
 
 **Read the command:** `sudo ufw insert 1 deny from 198.51.100.23 to any port 443 proto tcp`
 
 | Part | Meaning |
 |---|---|
 | `insert 1` | position 1, above all others; `allow` and `deny` alone append at the end |
+| `sudo ufw allow 443/tcp` | **changes state**: the simplest rule, open TCP 443 to everyone; it lands last and prints `Rule added` (`Rules updated` while ufw is off) |
 | `deny` | drop silently, the client times out; `reject` refuses at once; `limit` blocks a source that tries 6 connections within 30 seconds |
 | `from 198.51.100.23 to any` | from this source (or a network) to any address of this host |
 | `port 443 proto tcp` | destination port and protocol; without `proto`, TCP and UDP |
@@ -361,11 +362,14 @@ Safety: changes state: `add`, `insert`, `delete`, `flush` and `-f` change the li
 
 **In one line:** `nft` creates tables, chains and rules, loads a whole file as one transaction, checks a file without applying it, and deletes exactly what you created.
 
+**Start with:** `sudo nft list tables`
+Changes nothing: one line per table, family and name. The Read line adds a live rule, and only if `table ip nat` is listed and has a chain `prerouting` (`sudo nft list table ip nat`). No output: no nftables tables.
+
 **Read the command:** `sudo nft add rule ip nat prerouting iifname "lan0" ip daddr 203.0.113.10 tcp dport { 80, 443 } dnat to 10.0.1.10`
 
 | Part | Meaning |
 |---|---|
-| `add rule` | append at the end of a chain (`insert rule`: at the top) |
+| `add rule` | **changes state**: append at the end of a chain (`insert rule`: at the top) |
 | `ip nat prerouting` | family `ip` (IPv4), table `nat`, chain `prerouting`; both must exist already |
 | `iifname "lan0" ip daddr 203.0.113.10 tcp dport { 80, 443 }` | came in on lan0, for the public IP, port 80 or 443 (`{ }` is a set) |
 | `dnat to 10.0.1.10` | rewrite the destination to the internal web server |

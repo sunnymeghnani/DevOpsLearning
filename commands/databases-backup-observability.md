@@ -54,14 +54,14 @@ A `postgres=#` prompt: `\l` lists databases, `\conninfo` who and where you are, 
 
 **Trap:** `query` is the *last* statement, not necessarily the one that took the lock. `pg_cancel_backend()` cannot stop an `idle in transaction` session (nothing runs); `pg_terminate_backend()` can, rolling its work back. Without `-h`, psql uses the socket and your OS user name as role and database.
 
-**Next step:** root blocker → the same view with `-x` and `WHERE pid = N` to see whose it is, then `SELECT pg_terminate_backend(N)`. Mostly `IO` → `iostat -xz 1`. Slow, not waiting → `pg_stat_statements`, `EXPLAIN (ANALYZE, BUFFERS)`.
+**Next step:** root blocker → the same view with `-x` and `WHERE pid = N` to see whose it is, then `SELECT pg_terminate_backend(N)`. Mostly `IO` → `iostat -xyz 1 3`. Slow, not waiting → `pg_stat_statements`, `EXPLAIN (ANALYZE, BUFFERS)`.
 
 ### pg_dump / pg_dumpall — one database as a consistent, portable file, plus the roles it needs
 Match: pg_dump, pg_dumpall
 Instead of: cp -a of a running data directory
 Safety: read-only for the data, but every dumped table keeps an ACCESS SHARE lock until the end, so `ALTER`, `DROP` and `TRUNCATE` wait for the whole dump · the globals file holds password hashes
 
-**In one line:** `pg_dump` exports **one database** from a single snapshot while the application keeps writing; `pg_dumpall --globals-only` adds what it leaves out: roles, passwords and tablespaces.
+**In one line:** `pg_dump` exports **one database** from a single snapshot while the application keeps writing; `sudo -u postgres pg_dumpall --globals-only` adds what it leaves out: roles, passwords and tablespaces.
 
 **Start with:** `sudo -u postgres pg_dump appdb > appdb.sql`
 Your database (here `appdb`) as SQL in `./appdb.sql`, written by you (the redirect is yours); PostgreSQL 15 and older may also print a harmless 'could not change directory' warning. `tail -n 5 appdb.sql` shows `dump complete`.
@@ -144,14 +144,15 @@ Safety: read-only on the source (a checkpoint, a replication connection, read lo
 
 **In one line:** `pg_basebackup` copies the **whole cluster** (every database) over a replication connection, with the WAL written meanwhile, so the copy starts consistently: the base for PITR or a new standby.
 
-**Start with:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P`
-Make the target's parent first (`sudo install -d -o postgres /srv/basebackup`). Copies the whole cluster: an approximate progress line (may not end at exactly `100%`), after up to minutes of checkpoint wait (`-c fast` below skips it).
+**Start with:** `sudo ls -l /srv/basebackup`
+Changes nothing: the copies already there; the Read line needs a new name. `No such file or directory`: make it first with `sudo install -d -o postgres /srv/basebackup`, on a disk with room for the whole cluster.
 
-**Read the command:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P -c fast -v`
+**Read the command:** `sudo -u postgres pg_basebackup -D /srv/basebackup/base2 -P -c fast -v`
 
 | Part | Meaning |
 |---|---|
-| `-D /srv/basebackup/base1` | target directory: empty or absent; postgres must be able to create it (`sudo install -d -o postgres /srv/basebackup`) |
+| `sudo -u postgres pg_basebackup -D /srv/basebackup/base1 -P` | **writes a full copy**: the plain form; an approximate progress line (may not end at exactly `100%`), after up to minutes of checkpoint wait |
+| `-D /srv/basebackup/base2` | target directory: empty or absent; postgres must be able to create it (`sudo install -d -o postgres /srv/basebackup`); each run needs a new directory |
 | `-Fp` | the default: plain files, a data directory you can start (`-Ft`: tar) |
 | `-Xs` | `-X stream`, the default: stream the WAL during the copy, so the backup is self-contained |
 | `-P`, `-v` | progress, and each step |
@@ -304,13 +305,14 @@ Safety: changes state: `-i` drops and recreates the `pgbench_*` tables; the defa
 
 **In one line:** `pgbench` runs many concurrent clients through a small TPC-B-like transaction (`-S`: selects only) and reports throughput and latency: a repeatable load for labs, connection limits and poolers.
 
-**Start with:** `pgbench -h 127.0.0.1 -U app -i benchdb`
-Fills a scratch database (made first: `sudo -u postgres createdb -O app benchdb`, `app` being your role) with the `pgbench_*` tables, then prints `done in …`; it asks for the password unless `~/.pgpass` has it.
+**Start with:** `sudo -u postgres psql -l`
+Changes nothing: the databases on this server and their owners. Use only a scratch one, here `benchdb` (`sudo -u postgres createdb -O app benchdb`, `app` being your role), and fill it with `-i` (below) before the Read line.
 
 **Read the command:** `pgbench -h 127.0.0.1 -U app -c 120 -j 4 -T 20 benchdb`
 
 | Part | Meaning |
 |---|---|
+| `pgbench -h 127.0.0.1 -U app -i benchdb` | **changes state**: fills the scratch database with the `pgbench_*` tables, then prints `done in …`; it asks for the password unless `~/.pgpass` has it |
 | `-h 127.0.0.1 -U app benchdb` | TCP as role `app` to the scratch database `benchdb` (`-p 6432`: through PgBouncer) |
 | `-c 120` | 120 concurrent client connections |
 | `-j 4` | 4 pgbench threads drive them |
@@ -331,7 +333,7 @@ pgbench: error: could not create connection for client 97
 
 **Trap:** with a scale factor below the client count, clients fight over the same `pgbench_branches` rows: you measure lock contention, not the server. Its transaction is not your application's; never quote its tps as capacity. `-i` drops and recreates its tables without asking. Rocky, Fedora: package postgresql-contrib; `Ident authentication failed`: pg_hba.conf says `ident` for TCP (set `scram-sha-256`; on PostgreSQL 13, Rocky 9's default, first set `password_encryption = scram-sha-256`; then give `app` a password, reload).
 
-**Next step:** connection errors → pool sizing, PgBouncer. Latency rising with clients → waits in `pg_stat_activity`, `iostat -xz 1`.
+**Next step:** connection errors → pool sizing, PgBouncer. Latency rising with clients → waits in `pg_stat_activity`, `iostat -xyz 1 3`.
 
 ### mysql — what MySQL is doing right now, and with which settings
 Match: mysql
@@ -620,8 +622,8 @@ Safety: changes state: `backup` adds a snapshot (reads every file, uploads what 
 
 **In one line:** `restic backup` stores an encrypted, deduplicated snapshot of paths in a repository (local disk, SFTP, S3, MinIO); `forget --prune` keeps the snapshots your policy names and frees the rest.
 
-**Start with:** `restic -r ~/restic-repo backup ~/lab`
-A folder of yours (here `~/lab`) into a repository in your home, made once with `restic -r ~/restic-repo init`, which asks for its password. Ends with `snapshot … saved`. Package `restic` (Rocky: EPEL).
+**Start with:** `restic -r ~/restic-repo snapshots`
+Lists the snapshots already in a repository in your home and adds none; it asks for the password. No repository yet: `restic -r ~/restic-repo init` makes one, once. Package `restic` (Rocky: EPEL).
 
 **Read the command:** `sudo -E restic backup --tag dokploy-1 /var/lib/docker/volumes/shop-uploads/_data /etc/dokploy /var/backups/db --exclude /etc/dokploy/traefik/dynamic/access.log`
 
@@ -629,6 +631,7 @@ A folder of yours (here `~/lab`) into a repository in your home, made once with 
 |---|---|
 | `sudo -E` | root reads every path; `-E` keeps the `RESTIC_*` variables below, which plain sudo drops |
 | `backup` | read the paths, upload only chunks the repository lacks, record a snapshot |
+| `restic -r ~/restic-repo backup ~/lab` | **changes state**: the plain form, a folder of yours into that repository; ends with `snapshot … saved` |
 | `--tag dokploy-1` | a label that `snapshots`, `forget` and `restore` can filter on |
 | three paths | a volume, the config, and `/var/backups/db`, where a database dump was written first |
 | `--exclude …/access.log` | skip a constantly changing file not worth keeping |

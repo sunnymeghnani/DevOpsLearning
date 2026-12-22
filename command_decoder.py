@@ -465,6 +465,11 @@ def inject_boxes(body_html, md_text, index, sub_tools):
 # --------------------------------------------------------------------------- #
 # the Command Decoder page
 # --------------------------------------------------------------------------- #
+def meta_html(text):
+    """A card's Safety / Instead of line as HTML: escaped, with `code` spans."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+
+
 def decoder_markdown(here):
     families, cards = load_cards(here)
     intro_path = os.path.join(here, CARD_DIR, "INTRO.md")
@@ -483,9 +488,9 @@ def decoder_markdown(here):
         for c in fam["cards"]:
             meta = []
             if c["instead"] and c["instead"] not in ("—", "-"):
-                meta.append(f"<b>Use instead of:</b> {html.escape(c['instead'])}")
+                meta.append(f"<span><b>Use instead of:</b> {meta_html(c['instead'])}</span>")
             if c["safety"]:
-                meta.append(f"<b>Safety:</b> {html.escape(c['safety'])}")
+                meta.append(f"<span><b>Safety:</b> {meta_html(c['safety'])}</span>")
             out += [f'<div class="cmd-card" id="{c["id"]}" markdown="1">', "",
                     f"### {c['name']} — {c['tagline']}" if c["tagline"] else f"### {c['name']}", ""]
             if meta:

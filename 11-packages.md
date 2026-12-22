@@ -10,7 +10,8 @@ repo errors, "which package owns this file", service broke after update.
 ### Daily use (apt)
 ```bash
 sudo apt update                         # refresh package lists (do this before install)
-sudo apt install pkg ; sudo apt remove pkg
+sudo apt install PKG
+sudo apt remove PKG
 sudo apt upgrade                        # upgrade all (no removals)
 sudo apt full-upgrade                   # upgrade allowing removals
 apt search keyword ; apt show pkg
@@ -62,12 +63,14 @@ ls /etc/apt/trusted.gpg.d/ /usr/share/keyrings/
 
 ### Daily use (dnf)
 ```bash
-sudo dnf install pkg ; sudo dnf remove pkg ; sudo dnf update
+sudo dnf install PKG
+sudo dnf remove PKG
+sudo dnf update                         # updates EVERY package
 dnf search keyword ; dnf info pkg
-dnf list installed | grep nginx
-dnf --showduplicates list nginx         # all available versions
+dnf list --installed | grep nginx
+dnf list --showduplicates nginx         # all available versions
 sudo dnf install nginx-1.24.0           # specific version
-dnf history                             # transaction history ★
+dnf history list                        # transaction history ★
 dnf history info 42                     # what exactly changed in transaction 42
 sudo dnf history undo 42                # roll back a transaction (best effort)
 sudo dnf downgrade pkg
@@ -76,8 +79,9 @@ sudo dnf downgrade pkg
 ### Troubleshooting (dnf)
 ```bash
 sudo dnf clean all && sudo dnf makecache # fix corrupt/stale metadata
-dnf repolist ; dnf repolist -v          # enabled repos
-sudo dnf config-manager --set-disabled repo # disable a broken repo to unblock updates
+dnf repolist ; dnf repoinfo             # enabled repos; details of each
+sudo dnf config-manager --set-disabled REPO    # Rocky, RHEL (dnf 4): switch a broken repo off to unblock updates
+sudo dnf config-manager setopt REPO.enabled=0  # Fedora (dnf5): the same
 dnf versionlock list                    # locked versions (dnf-plugin-versionlock)
 package-cleanup --problems              # older yum: dependency problems
 sudo rpm --rebuilddb                    # corrupt rpm database
@@ -111,7 +115,7 @@ sudo needrestart                        # Debian: services running old libs afte
 
 | Symptom | Approach |
 |---|---|
-| "It worked yesterday" | `/var/log/apt/history.log` or `dnf history` — what updated? downgrade/pin |
+| "It worked yesterday" | `/var/log/apt/history.log` or `dnf history list` — what updated? downgrade/pin |
 | Binary exists but "command not found" | PATH: `echo $PATH`, `hash -r`; or noexec mount |
 | "error while loading shared libraries: libfoo.so.1" | `ldd binary`, install lib, or `sudo ldconfig` after manual lib install |
 | Config file overwritten by update | Debian keeps `.dpkg-old/.dpkg-dist`; RHEL keeps `.rpmsave/.rpmnew` — diff them |

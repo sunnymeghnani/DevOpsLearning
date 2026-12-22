@@ -62,7 +62,8 @@ systemctl show app -p LimitNOFILE         # systemd services use unit-file limit
 ```bash
 lsmod                                     # loaded modules
 modinfo ena                               # module details (e.g. AWS ENA NIC driver)
-sudo modprobe module ; sudo modprobe -r module # load / unload
+sudo modprobe MODULE                      # CHANGES the kernel: load it
+sudo modprobe -r MODULE                   # CHANGES the kernel: unload it (refused while in use)
 sudo dmesg -T | grep -i firmware          # missing firmware complaints (Alpine: doas dmesg, no -T)
 ls /etc/modprobe.d/                       # blacklists/options
 lspci -k                                  # PCI devices + which driver claimed each ★

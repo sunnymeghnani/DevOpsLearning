@@ -679,14 +679,15 @@ Safety: changes state: creates or overwrites every file it is given (`-a` append
 
 **In one line:** `tee` copies its input to stdout **and** into files; as `sudo tee FILE` the writing runs as root, which a shell redirect after `sudo` does not.
 
-**Start with:** `df -h | tee disk.txt`
-df's table on screen, and the same lines in disk.txt in this directory, overwritten if it exists (`-a` appends). `cat disk.txt` shows the copy.
+**Start with:** `sudo ls -l /root`
+Changes nothing: the files already in the directory the Read line writes to; `tee` overwrites one of the same name without asking.
 
 **Read the command:** `sudo ss -tulpn | sudo tee /root/listeners-before-$(date +%F).txt >/dev/null`
 
 | Part | Meaning |
 |---|---|
 | `sudo ss -tulpn` | the evidence: every TCP and UDP (`-tu`) listener (`-l`), numeric (`-n`), with its process (`-p`) |
+| `df -h | tee disk.txt` | **changes state**: the plain form: df's table on screen, and the same lines in disk.txt in this directory |
 | `sudo tee FILE` | tee, fed by the pipe, runs as root, so it may write into `/root` |
 | `$(date +%F)` | today's date in the name: `listeners-before-2026-10-03.txt` |
 | `>/dev/null` · `-a` | do not echo it to the terminal · append instead of overwrite |
@@ -788,13 +789,14 @@ Safety: read-only for the source when creating or listing · changes state: `-x`
 
 **In one line:** `tar` packs a tree, owners, modes, timestamps and symlinks included, into one archive (usually gzip-compressed) that you can list, checksum, copy off the host and unpack exactly where it came from.
 
-**Start with:** `tar -czf profile-d.tgz /etc/profile.d`
-Writes profile-d.tgz in this directory; it prints nothing, or a notice that it dropped the leading `/` so the paths unpack relative. `tar -tzf profile-d.tgz` lists what went in.
+**Start with:** `sudo du -sh /etc/apache2`
+Changes nothing: how much there is to pack. `df -h /var/backups` must show at least that much free space before the Read line writes the archive there.
 
 **Read the command:** `sudo tar -czpf /var/backups/case-web01/etc-apache2.tgz -C / etc/apache2`
 
 | Part | Meaning |
 |---|---|
+| `tar -czf profile-d.tgz /etc/profile.d` | **writes a file**: the plain form, an archive in this directory; it may say that it dropped the leading `/`, so the paths unpack relative |
 | `-c` · `-z` · `-p` | create · gzip it (`-J` xz, `--zstd`) · on extract, apply the stored permissions exactly |
 | `-f …/etc-apache2.tgz` | the archive file (without `-f`, Ubuntu's tar uses stdin/stdout: `docker save IMAGE` into `tar tv`) |
 | `-C / etc/apache2` | change to `/` first, then store the **relative** path `etc/apache2/…` |
@@ -827,8 +829,8 @@ Safety: changes state: `gzip FILE` replaces FILE with FILE.gz and `gunzip FILE.g
 
 **In one line:** `gzip` compresses a file or a stream (SQL dumps and logs often shrink 5–10×); in a pipe it compresses a backup as it is written, and `gunzip -c` feeds it back without storing the uncompressed copy.
 
-**Start with:** `gzip -k big.log`
-Writes big.log.gz beside big.log and keeps the original (`-k`); without `-k` gzip replaces the file. `ls -l big.log*` compares the two sizes.
+**Start with:** `ls -lh big.log`
+Changes nothing: the size before you compress. `gzip -k big.log` (below) needs room for a second file beside it: check `df -h .` on a full disk.
 
 **Read the command:** `sudo mysqldump --single-transaction --routines --events --all-databases | gzip | sudo tee /var/backups/case-web01/mysql-all.sql.gz >/dev/null`
 
@@ -838,7 +840,8 @@ Writes big.log.gz beside big.log and keeps the original (`-k`); without `-k` gzi
 | `gzip` in the middle | compress the stream as it passes: no uncompressed dump on disk |
 | `sudo tee FILE >/dev/null` | write into the root-only backup directory (see `tee`) |
 | `gunzip -c FILE.sql.gz` | decompress to stdout and keep the `.gz`: pipe into `mysql` or `psql` to restore |
-| `gzip -t` · `gzip -k` | test integrity (silent, exit 0 when intact) · compress but keep the original |
+| `gzip -k big.log` | **changes state**: the plain form: writes big.log.gz and keeps big.log; without `-k` gzip replaces the file |
+| `gzip -t` | test integrity (silent, exit 0 when intact) |
 
 **What the output tells you:** the pipe prints nothing, so check the result:
 
@@ -900,7 +903,7 @@ Two files differ from the target, and `(DRY RUN)` confirms nothing was written.
 
 **Trap:** the trailing slash decides where files land: `dir/` and `dir` differ by one level. `--delete` with a wrong path empties the destination: run it with `-n` first. Over SSH one CPU core does all the encryption, which is why the handbook tries `-e 'ssh -c aes128-gcm@openssh.com -o Compression=no'` on fast links. rsync must be installed on both ends: `sudo apt install rsync` on Debian 12, `doas apk add rsync` on Alpine.
 
-**Next step:** slow → measure the network alone (`iperf3`) and the disks (`iostat -xz 1`). Done → compare `sha256sum` on both sides for critical files. Regular backups → restic or borg.
+**Next step:** slow → measure the network alone (`iperf3`) and the disks (`iostat -xyz 1 3`). Done → compare `sha256sum` on both sides for critical files. Regular backups → restic or borg.
 
 ### date — stamps for file names, epoch seconds for APIs, the time this server believes
 Match: date

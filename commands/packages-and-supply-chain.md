@@ -56,14 +56,14 @@ Safety: needs root · `update` rewrites only the package lists · changes state:
 
 **In one line:** `sudo apt update` refreshes every repository's package lists and installs nothing; `upgrade` installs newer versions of what is installed; `full-upgrade` may also add and **remove** packages.
 
-**Start with:** `sudo apt update`
-Refreshes the lists and installs nothing: read every line that starts with `W:` or `E:` (a source that failed), then the line that says how many packages can be upgraded, or `All packages are up to date`.
+**Start with:** `apt list --upgradable`
+Changes nothing: the packages an upgrade would replace, by the lists this host already has. Those can be old: `sudo apt update` (below) refreshes them and installs nothing.
 
 **Read the command:** `sudo apt-get update 2>&1 | grep -E 'NO_PUBKEY|legacy|Release file|disabled'`
 
 | Part | Meaning |
 |---|---|
-| `update` | fetch the signed `InRelease` and package lists of every configured source |
+| `sudo apt update` | the plain form: fetch the signed `InRelease` and package lists of every configured source; read each `W:` or `E:` line (a source that failed), then the line that says how many packages can be upgraded |
 | `2>&1 | grep -E '…'` | stderr (`W:`, `E:`) into the pipe; `-E` makes `|` mean "or": missing keys, the deprecated keyring, Release file errors, disabled repositories |
 | `upgrade` | **changes state**: never removes; with apt-get it never adds a package either |
 | `full-upgrade` (`dist-upgrade`) | **changes state**: may add packages and **remove** installed ones |

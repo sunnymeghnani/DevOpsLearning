@@ -237,11 +237,15 @@ def mtr_kind(words: list[str]):
 def root_only(words: list[str]):
     """What makes the command root-only (a short reason), or None: dmesg; ss with p among its option letters
     (--processes); strace attaching to a PID (-p, --attach); lsof; du on an absolute path (/, /var, ...);
-    iotop; tcpdump, unless it only reads a saved capture (-r); ausearch; sshd in test mode (-T, and -t,
+    journalctl on the system journal (not --user): a normal user outside adm, wheel or systemd-journal sees only
+    their own messages, so a pipe comes back empty and reads as "no errors" (Rulings 11 and 17); iotop; tcpdump, unless it only reads a saved capture (-r); ausearch; sshd in test mode (-T, and -t,
     which also reads the root-only host keys)."""
     head, args = cd.normalize_head(words[0]), words[1:]
     if head in ("dmesg", "lsof", "iotop", "ausearch"):
         return head
+    if head == "journalctl":
+        user = any(w in ("--user", "--user-unit") or w.startswith("--user-unit=") for w in args)
+        return None if user else "journalctl (the system journal)"
     if head == "ss":
         letters, longs = _letters(args, SS_VALUE_LETTERS)
         return "ss -p (process column)" if "p" in letters or "--processes" in longs else None
@@ -345,7 +349,8 @@ class Reader(unittest.TestCase):
             "strace -fp 1234", "ps -p \"$(sudo lsof -t -i:80)\"", "du -sh ~/data", "du -xh -d1 /",
             "tcpdump -nn -r /tmp/cap.pcap", "tcpdump -ni any port 53", "sshd -T | grep -i port",
             "sudo -u postgres lsof", "sudo nsenter -t 1 -n ss -ltnp", "nsenter -t 1 -n ss -ltnp",
-            "docker exec web ss -tlnp", "watch 'ss -tnp'", "sudo watch 'ss -tnp'")}
+            "docker exec web ss -tlnp", "watch 'ss -tnp'", "sudo watch 'ss -tnp'",
+            "journalctl -u app --since today | grep -i error", "sudo journalctl -fu app", "journalctl --user -u app")}
         self.assertEqual(root, {
             "dmesg -T | tail": [True, False], "sudo dmesg -T | tail": [False, False],
             "doas dmesg | tail": [False, False], "ss -tln": [False], "ss -tulpn": [True],
@@ -355,7 +360,9 @@ class Reader(unittest.TestCase):
             "tcpdump -nn -r /tmp/cap.pcap": [False], "tcpdump -ni any port 53": [True],
             "sshd -T | grep -i port": [True, False], "sudo -u postgres lsof": [True],
             "sudo nsenter -t 1 -n ss -ltnp": [False, False], "nsenter -t 1 -n ss -ltnp": [False, True],
-            "docker exec web ss -tlnp": [False], "watch 'ss -tnp'": [True], "sudo watch 'ss -tnp'": [False]})
+            "docker exec web ss -tlnp": [False], "watch 'ss -tnp'": [True], "sudo watch 'ss -tnp'": [False],
+            "journalctl -u app --since today | grep -i error": [True, False], "sudo journalctl -fu app": [False],
+            "journalctl --user -u app": [False]})
         self.assertTrue(bare_sshd_unit("journalctl -u sshd -f".split()))
         self.assertTrue(bare_sshd_unit("journalctl --unit=sshd.service".split()))
         self.assertFalse(bare_sshd_unit("journalctl -u ssh -u sshd -f".split()))

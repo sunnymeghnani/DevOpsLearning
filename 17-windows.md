@@ -456,7 +456,7 @@ Phase Offset: 0.0021088s                   ← >300s off = Kerberos logons fail
 | Port test | `nc -zv h p` | `Test-NetConnection h -Port p` |
 | Sockets+PID | `ss -tulpn` | `netstat -ano`, `Get-NetTCPConnection` |
 | DNS query | `dig` | `nslookup`, `Resolve-DnsName` |
-| Flush DNS | `resolvectl flush-caches` | `ipconfig /flushdns` |
+| Flush DNS | `sudo resolvectl flush-caches` | `ipconfig /flushdns` |
 | Processes | `ps aux`, `top` | `tasklist`, `Get-Process`, taskmgr |
 | Cmdline of PID | `cat /proc/PID/cmdline` | `Get-CimInstance Win32_Process` |
 | Kill | `kill -9 PID` | `taskkill /PID n /F` |

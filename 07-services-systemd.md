@@ -86,7 +86,7 @@ sudo systemd-run --on-active=30s /bin/touch /tmp/proof # ad-hoc scheduled run
 crontab -l ; sudo crontab -l -u appuser   # user crontabs
 ls /etc/cron.d/ /etc/cron.{daily,hourly,weekly,monthly}/
 cat /etc/crontab
-sudo grep CRON /var/log/syslog | tail # did it fire? (RHEL: /var/log/cron)
+sudo journalctl -u cron -u crond --since today | tail # did it fire? (as a file: /var/log/syslog on Ubuntu, /var/log/cron on Rocky)
 ```
 Cron didn't do what you expected — usual causes:
 

@@ -64,7 +64,7 @@ nginx USR1 reopens logs).
 
 ```bash
 nice -n 19 ./batchjob.sh       # start at lowest priority
-renice -n 10 -p 1234           # lower priority of a running process
+sudo renice -n 10 -p 1234      # lower priority of a running process (your own process: no sudo needed)
 sudo renice -n -5 -p 1234      # raise priority (root only for negative)
 ionice -c3 -p 1234             # idle-class disk I/O (backups that hurt prod)
 ionice -c2 -n0 -p 1234         # best-effort, highest
@@ -153,7 +153,7 @@ sudo ls -l /proc/1234/fd               # every open fd and what it points to
 sudo cat /proc/1234/task/*/stack       # kernel-side stacks of all threads
 sudo gdb -p 1234 -batch -ex "thread apply all bt" # userspace stacks (pauses briefly)
 sudo -u appuser jstack 1234            # JVM thread dump (as the JVM's own user)
-kill -3 1234                           # JVM: dump threads to stdout/log (harmless)
+sudo -u appuser kill -3 JVM_PID        # JVM only: dumps threads to its stdout/log and keeps running; any OTHER program is killed by it
 sudo py-spy dump --pid 1234            # Python stack without stopping it
 ```
 

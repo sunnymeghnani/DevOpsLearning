@@ -1029,7 +1029,7 @@ running but failing.
 ```bash
 # systemd-managed app server (gunicorn, node, php-fpm)
 systemctl status gunicorn-app.service --no-pager -l
-journalctl -u gunicorn-app.service --since '30 min ago' --no-pager | tail -n 50
+sudo journalctl -u gunicorn-app.service --since '30 min ago' --no-pager | tail -n 50
 systemctl status php8.3-fpm --no-pager            # Ubuntu 22.04: php8.1-fpm
 sudo tail -n 50 /var/log/php8.3-fpm.log
 
@@ -1142,7 +1142,7 @@ mysqladmin -h db01.example.com -u monitor -p ping
 redis-cli -h redis01.example.com -p 6379 ping
 
 # Dependency errors in the app's log
-journalctl -u gunicorn-app.service --since '30 min ago' --no-pager \
+sudo journalctl -u gunicorn-app.service --since '30 min ago' --no-pager \
   | grep -iE 'OperationalError|could not connect|too many|timeout|redis|refused' | tail -n 20
 ```
 
@@ -1780,7 +1780,7 @@ systemd-resolved: which server it picked, which link, which feature level.
 
 ```bash
 sudo resolvectl log-level debug
-journalctl -fu systemd-resolved                  # terminal 1: follow the resolver
+sudo journalctl -fu systemd-resolved             # terminal 1: follow the resolver
 resolvectl query app.example.com                 # terminal 2: reproduce
 ```
 
@@ -2763,7 +2763,7 @@ because a VM's clock drifted.
 ```bash
 timedatectl
 timedatectl timesync-status                     # systemd-timesyncd (Ubuntu 22.04/24.04 default)
-journalctl -u systemd-timesyncd --since today --no-pager | tail -n 5
+sudo journalctl -u systemd-timesyncd --since today --no-pager | tail -n 5
 chronyc tracking; chronyc sources -v            # if chrony is used (RHEL/Rocky, many servers)
 ```
 
@@ -3451,7 +3451,7 @@ through the proxy → proxy timeout (Fix & verify table).
 **Goal:** find the log line that proves which component killed it.
 
 ```bash
-journalctl -u gunicorn-app.service --since '10 min ago' --no-pager | grep -E 'WORKER TIMEOUT|Booting worker'
+sudo journalctl -u gunicorn-app.service --since '10 min ago' --no-pager | grep -E 'WORKER TIMEOUT|Booting worker'
 sudo grep 'upstream timed out' /var/log/nginx/error.log | tail -n 2      # Nginx variant
 ```
 
@@ -4258,7 +4258,7 @@ line. Most failed starts after an edit are found here.
 
 ```bash
 systemctl status apache2 --no-pager -l
-journalctl -u apache2 -b --no-pager -n 30
+sudo journalctl -u apache2 -b --no-pager -n 30
 ```
 
 ```
@@ -4398,7 +4398,7 @@ caused it until proven otherwise.
 **Goal:** build a short timeline of changes before the first error.
 
 ```bash
-journalctl --since '2 hours ago' -p warning --no-pager | tail -n 30
+sudo journalctl --since '2 hours ago' -p warning --no-pager | tail -n 30
 grep -E '^(Start-Date|Commandline|Upgrade)' /var/log/apt/history.log | tail -n 6
 sudo find /etc -xdev -type f -mmin -120 -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort | tail -n 15
 docker service ps APP_SERVICE --format '{{.Name}} {{.Image}} {{.CurrentState}}' | head -n 4
@@ -4740,7 +4740,7 @@ Free practice from the ops ladder, all of it hands-on:
 | Port | `nc -vz -w 3 HOST PORT` | `succeeded!` | `refused` / `timed out` |
 | Listener | `sudo ss -ltnp 'sport = :PORT'` | right process on `0.0.0.0` / `*` | nothing / `127.0.0.1` |
 | Arrival | `sudo tcpdump -ni any 'tcp port PORT and host CLIENT'` | `[S]` in, `[S.]` out | no `[S]` / `[S]` with no reply / `[R.]` |
-| Host firewall | `sudo ufw status verbose`; `journalctl -k` UFW BLOCK | rule allows | BLOCK lines for your flow |
+| Host firewall | `sudo ufw status verbose`; `sudo journalctl -k` UFW BLOCK | rule allows | BLOCK lines for your flow |
 | TLS | `openssl s_client -connect HOST:443 -servername HOST -showcerts` | `Verify return code: 0`, name in SAN | 19/20/21/10/9/18 |
 | HTTP | `curl -v https://HOST/` | `< HTTP/2 200` | which `*` line is the last good one? |
 | Bypass DNS | `curl -v --resolve HOST:443:IP https://HOST/` | works → DNS was the problem | fails → not DNS |

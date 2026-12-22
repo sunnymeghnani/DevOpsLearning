@@ -268,6 +268,9 @@ Safety: changes state: detaches the filesystem; `-l` hides it while processes ke
 
 **In one line:** `umount` flushes and detaches a mounted filesystem, and refuses with `target is busy` while a process has a file open, a current directory or a mapped library in it.
 
+**Start with:** `findmnt /data`
+Changes nothing: what is mounted on /data (source, type, options); no output means nothing is. Alpine: `mount` lists them all. If the Read line answers `target is busy`, `sudo fuser -vm /data` names who holds it (below).
+
 **Read the command:** `sudo umount /data`
 
 | Part | Meaning |
@@ -489,7 +492,7 @@ Changes nothing: Mounted on is the filesystem dd writes its test file to, and Av
 
 **Compared with `fio`:** fio controls pattern, queue depth and fsync and reports latency percentiles; dd is one sequential stream at queue depth 1, meaningless for databases, VMs or etcd.
 
-**Trap:** without `oflag=direct` (or `conv=fdatasync`) a write test ends in the page cache and reports RAM speed, and a recently read file comes back from cache (`fincore FILE` shows it). Zeros compress to nothing on ZFS with compression and many SANs. `if` and `of` are one typo apart: `of=/dev/sdb` overwrites a disk with no prompt.
+**Trap:** without `oflag=direct` (or `conv=fdatasync`) a write test ends in the page cache and reports RAM speed, and a recently read file comes back from cache (`fincore FILE` shows it). Zeros compress to nothing on ZFS with compression and many SANs. `if` and `of` are one typo apart: `of=/dev/sdb` overwrites a disk with no prompt. The write test leaves its 1 GiB file behind: `rm /data/testfile` when done.
 
 **Next step:** sequential speed fine but the app slow → `fio` with the app's block size and `--fdatasync=1`. Read speed low → `iostat -xyz 1 3` while it runs, then `smartctl`. Cloning a failing disk → `ddrescue`, not dd. Related: `sudo hdparm -tT /dev/sda` is a two-second read check (`-T` cached reads, `-t` buffered reads from the disk); like dd it measures sequential reads only.
 
@@ -917,7 +920,7 @@ Safety: read-only for `swapon --show` · changes state: mkswap overwrites its ta
 | `sudo chmod 600 /swapfile` | root only: swap holds copies of memory, passwords and keys included |
 | `sudo mkswap /swapfile` | write the swap signature into the file |
 | `sudo swapon /swapfile` | start using it now |
-| `sudo swapoff -a` | disable all swap: the Kubernetes node requirement |
+| `sudo swapoff -a` | **changes state**: disable all swap at once (the Kubernetes node requirement); check `free -h` first: on a box short of RAM it can start the OOM killer |
 
 **What the output tells you:**
 

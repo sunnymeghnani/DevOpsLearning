@@ -44,9 +44,6 @@ READ_STANDS: dict[tuple[str, str], str] = {
         "a private CA has an intermediate: without -untrusted int.crt verify fails with error 20 even for a good "
         "certificate, and without -CAfile it checks against the system store, not the private root; no plainer "
         "form gives the right answer (audit A: fine)",
-    ("dns-web-tls.md", "a2enmod / a2ensite / a2dissite"):
-        "the weight is the two &&s of the safe procedure (enable, test, reload), not flags; each part is a plain "
-        "command, and enabling alone would teach skipping the test (audit A: fine)",
     ("dns-web-tls.md", "haproxy -c / caddy validate"):
         "haproxy has no default configuration path: -c (check) and -f FILE are both needed for any check, so the "
         "Read line is already the plainest form (audit A: fine)",
@@ -149,6 +146,43 @@ CHECK_FIRST: dict[tuple[str, str, str], str] = {
         "install changes packages and starts services (the Read line); -s prints the same plan (NEW, REMOVED, the "
         "summary) and changes nothing, needing no root; the version alone is the apt-cache policy card above",
 }
+# (file, card name, Start or Read command) -> why a card that changes state may lead with this command (final review,
+# decoder M12). Everywhere else the first command on such a card is a read-only look.
+LOOK_FIRST_STANDS: dict[tuple[str, str, str], str] = {
+    # Starts that write something small
+    ("services-logs-boot.md", "systemd-run", "sudo systemd-run --unit=hello /usr/bin/touch /var/tmp/hello"):
+        "a harmless touch whose reading line says how to remove the file (decoder ledger, Task 8); the Read line arms "
+        "a firewall timer, so practising the tool on an empty file is the safer first step",
+    ("docker-and-containers.md", "docker login", "docker login harbor.example.com"):
+        "logging in is the card's question (are these credentials accepted?) and no read-only form asks it; the "
+        "interactive form keeps the secret out of the shell history (no ledger ruling: accepted by the final review)",
+    ("text-and-files.md", "mktemp / basename", "mktemp"):
+        "it makes one new empty file under a name nothing else has, so it cannot overwrite anything, and there is "
+        "nothing to look at first (no ledger ruling: accepted in this wave)",
+    ("shell-basics.md", "script / nano", "script"):
+        "it writes one log file in the current directory, and the reading line names it; recording is the card's "
+        "point (no ledger ruling: accepted in this wave)",
+    # cards without a Start whose Read line is already the careful form
+    ("users-permissions-ssh.md", "sudoedit", "sudoedit /etc/apache2/ports.conf"):
+        "it opens the file in an editor and changes nothing until you save; leaving without saving is the read-only look",
+    ("more-apps-and-services.md", "vim", "vim sleeper.yaml"):
+        "it opens the file and changes nothing until :w; the card teaches :q! (quit without saving)",
+    ("shell-basics.md", "export / unset / printenv / source", "export KUBECONFIG=~/.kube/config:~/.kube/lab.config"):
+        "it changes only this shell and what it starts, and closing the shell undoes it; nothing on the host changes",
+    ("docker-and-containers.md", "docker pull / docker push", "docker pull harbor.example.com/shop/api:1.4.2"):
+        "a pull only downloads: no running container changes; reproducing the deploy's own error is the card's point",
+    ("kubernetes.md", "kubectl create", "kubectl create deployment web --image=nginx:1.27 --replicas=3 --port=80 "
+                                        "--dry-run=client -o yaml"):
+        "--dry-run=client prints the YAML and creates nothing (see READ_STANDS)",
+    ("kubernetes.md", "kubectl run", "kubectl -n shop run np-test --rm -it --restart=Never --image=busybox:1.36 "
+                                     "-- wget -qO- -T 3 http://api:8000/healthz"):
+        "a disposable pod that --rm deletes on exit: the whole line is the test (see READ_STANDS)",
+    ("kubernetes.md", "kubectl debug", "kubectl -n NS debug -it POD --image=nicolaka/netshoot --target=api"):
+        "NS and POD are placeholders, so it cannot run as pasted; the added container leaves the app's own untouched, "
+        "and the Safety line says it stays listed until the pod is deleted (see READ_STANDS)",
+}
+# an "Alpine: ..." line, an "Alpine (…)" or "On Alpine …:" clause, or a doas line; a passing mention is not one
+ALPINE_LINE_RE = r"Alpine\b[^|\n]*[:(]|doas "
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {
     ("network.md", '`ping host` to ask "is the service up?"'):
@@ -309,7 +343,7 @@ ALPINE_CARDS: dict[tuple[str, str], str] = {
     ("network.md", "traceroute / tracepath"): "A F14: BusyBox traceroute has no -T",
     ("network.md", "ip addr"): "A F30: BusyBox ip has no -br or -s",
     ("network.md", "ss"): "A F17: ss is the package iproute2-ss",
-    ("network.md", "nc"): "A F18: BusyBox nc prints 'open', and nothing for a closed port",
+    ("network.md", "nc"): "A F18: BusyBox nc prints 'open', and nothing for a closed port (a filtered one: 'timed out')",
     ("dns-web-tls.md", "curl"): "A F5: no curl on Alpine (doas apk add curl)",
     ("users-permissions-ssh.md", "last / lastb / lastlog"): "A F51 and facts.md: BusyBox last takes no options at "
                                                              "all; use plain last",
@@ -698,6 +732,70 @@ def needs_root(words: list[str]):
 def _version_or_help(words: list[str]) -> bool:
     flags = VERSION_HELP - {"-V"} if cd.normalize_head(words[0]) in V_NOT_VERSION else VERSION_HELP
     return bool(words[1:]) and all(w in flags for w in words[1:])
+
+
+# What changes state, for the "look first" rule (final review, 22 Dec 2026: the ufw allow card started by opening a
+# port, the nft card led with a live DNAT rule). tool -> its changing subcommands; the package tools, systemctl,
+# sysctl, mount and swapon use decoder_root, whose rules for them are the changing forms. `netplan generate` is left
+# out: it renders files under /run and does not touch the running network.
+STATE_SUBCOMMANDS = {
+    "ufw": {"allow", "deny", "reject", "limit", "insert", "prepend", "delete", "route", "enable", "disable", "reset",
+            "reload", "default", "logging"},
+    "nft": {"add", "insert", "delete", "replace", "flush", "create", "destroy"},
+    "netplan": {"try", "apply"},
+    "resolvectl": {"dns", "domain", "default-route", "revert", "flush-caches", "log-level"},
+    "rndc": {"flush", "flushname", "flushtree", "reload", "reconfig", "retransfer", "freeze", "thaw", "stop", "halt"},
+    "kubectl": {"apply", "create", "delete", "run", "debug", "expose", "set", "scale", "autoscale", "patch", "edit",
+                "replace", "label", "annotate", "taint", "drain", "cordon", "uncordon"},
+    "docker": {"run", "create", "rm", "rmi", "start", "stop", "restart", "kill", "update", "build", "pull", "push",
+               "login", "logout"},
+    "helm": {"install", "upgrade", "uninstall", "rollback"},
+    "terraform": {"init", "apply", "destroy", "import", "force-unlock"},
+    "git": {"reset", "revert", "commit", "push", "pull", "merge", "rebase", "clean", "filter-repo"},
+    "restic": {"init", "backup", "forget", "prune", "unlock", "restore"},
+}
+STATE_BY_ROOT_RULE = {"apt", "apt-get", "apt-mark", "dnf", "yum", "apk", "dpkg", "rpm", "snap", "pro", "postconf",
+                      "update-alternatives", "systemctl", "sysctl", "mount", "swapon", "systemd-run"}
+# any run of these changes something (iptables, certbot, gzip, tar, dd and pgbench: by option, below)
+STATE_HEADS = {"umount", "modprobe", "swapoff", "mkswap", "a2enmod", "a2dismod", "a2ensite", "a2dissite", "a2enconf",
+               "a2disconf", "update-ca-certificates", "update-ca-trust", "useradd", "adduser", "usermod", "groupadd",
+               "setenforce", "setsebool", "setcap", "setfacl", "chmod", "chown", "chgrp", "rm", "mv", "cp", "ln",
+               "mkdir", "touch", "truncate", "fallocate", "kill", "killall", "pkill", "renice", "reboot", "shutdown",
+               "poweroff", "halt", "growpart", "ssh-copy-id", "scp", "rsync", "tee", "mktemp", "script", "logger",
+               "pg_basebackup", "sudoedit", "vim", "nano", "export"}
+DRY_LONG = ("--dry-run", "--simulate", "--check")
+DRY_N = {"ssh-copy-id", "rsync"}                                      # their dry run is an n among the letters
+
+
+def changes_state(words: list[str]):
+    """What a command changes (a short name), or None when it only reads, rehearses (--dry-run) or is not known."""
+    head, args = cd.normalize_head(words[0]), words[1:]
+    if _version_or_help(words) or any(w.startswith(DRY_LONG) for w in args):
+        return None
+    letters, _ = FU._letters(args, set())
+    subs = _subcommand(args, cd.TOOL_VALUE_FLAGS_BY_TOOL.get(head, frozenset()))
+    if head in STATE_SUBCOMMANDS:
+        if head == "nft":
+            return "nft -f" if "f" in letters and "c" not in letters else \
+                next((f"nft {w}" for w in subs[:1] if w in STATE_SUBCOMMANDS[head]), None)
+        return next((f"{head} {w}" for w in subs[:1] if w in STATE_SUBCOMMANDS[head]), None)
+    if head in STATE_BY_ROOT_RULE:
+        return decoder_root(words)
+    if head.startswith(("iptables", "ip6tables")):
+        return f"{head} (edits the rules)" if letters & set("ADIFPRXNZ") else None
+    if head == "certbot":
+        return None if subs[:1] in (["certificates"], ["plugins"]) else "certbot (issues, renews or deletes)"
+    if head == "gzip":
+        return None if letters & set("ltcd") else "gzip FILE (writes or replaces it)"
+    if head == "tar":
+        return "tar (writes files)" if letters & set("cxru") or re.match(r"[cxru]", args[0] if args else "") else None
+    if head == "dd":
+        return "dd of=" if any(w.startswith("of=") and w != "of=/dev/null" for w in args) else None
+    if head == "pgbench":
+        return "pgbench -i" if "i" in letters else None
+    if head in DRY_N and "n" in letters:
+        return None
+    return f"{head}" if head in STATE_HEADS else None
 
 
 # --------------------------------------------------------------------------- reading the files
@@ -1108,7 +1206,8 @@ def root_findings(name: str, text: str = None) -> list[tuple[int, str, str, str,
 def pg_findings(name: str, text: str = None) -> list[tuple[int, str, str, str, str]]:
     """The same for a PostgreSQL tool that runs neither under sudo -u postgres nor against a named host (-h)."""
     out = []
-    for n, kind, card, cmd, _ in _places(name, text):
+    prose = [(n, "prose", card, cmd, False) for n, card, cmd in prose_places(name, text)]
+    for n, kind, card, cmd, _ in sorted(_places(name, text) + prose, key=lambda p: p[0]):
         if kind == "prefer-from":
             continue
         for words, user in users(cmd):
@@ -1176,6 +1275,23 @@ def missing_starts(name: str, text: str = None) -> list[tuple[int, str, str]]:
             if kind == "read" and card not in has_start and weight(cmd, name) >= 2]
 
 
+def look_first_findings(name: str, text: str = None) -> list[tuple[int, str, str, str]]:
+    """(line, card, Start or Read command, what) for the "look first" rule (plan, constraint 4: a changing form sits
+    below the read-only form): a Start that itself changes state; and a card with no Start whose Safety line begins
+    with "changes state" or whose Read line changes state. Before LOOK_FIRST_STANDS."""
+    ps = places(name, text)
+    safety = {c["name"]: c["safety"] for c in parsed(name, text)} if name != INTRO else {}
+    has_start = {card for _, kind, card, _ in ps if kind == "start"}
+    out = []
+    for n, kind, card, cmd in ps:
+        what = next((w for w in (changes_state(words) for words, _ in runs(cmd)) if w), None)
+        if kind == "start" and what:
+            out.append((n, card, cmd, f"the Start line changes state ({what}): start with a read-only look"))
+        elif kind == "read" and card not in has_start and (what or safety.get(card, "").startswith("changes state")):
+            out.append((n, card, cmd, "the card changes state and has no Start: start with a read-only look"))
+    return out
+
+
 def start_findings(name: str, text: str = None, check_first=None) -> list[tuple[int, str, str, str]]:
     """(line, card, Start command, what) for each Start-with pair that breaks the format (command_decoder's
     start_problems), has no Read line, or is heavier than its Read line or carries a pipe the Read has not, minus
@@ -1203,7 +1319,7 @@ def start_findings(name: str, text: str = None, check_first=None) -> list[tuple[
 
 
 def note_findings(name: str, text: str = None) -> list[tuple[int, str]]:
-    """(line, what) for the owner's decision 2: no sudo on docker lines and one "docker group" note in the docker
+    """(line, what) for the owner's decision 2: no sudo on docker lines (in any family) and one "docker group" note in the docker
     family's intro; the Proxmox note in the cloud family's intro; no sudo on a Proxmox tool's line or prose span, and
     "root on the node" in the Safety line of every card that matches a Proxmox tool. Docker prose is not read: the
     intro's note names `sudo docker ps` as the alternative to the group, and the docker login Trap names `sudo
@@ -1220,8 +1336,8 @@ def note_findings(name: str, text: str = None) -> list[tuple[int, str]]:
     for n, cmd, prose in sorted(spans_):
         for words, user in users(cmd):
             head = cd.normalize_head(words[0])
-            if head == "docker" and user and name == DOCKER_FILE and not prose:
-                out.append((n, f"no sudo on docker lines (the intro has the note): {cmd}"))
+            if head == "docker" and user and not prose:
+                out.append((n, f"no sudo on docker lines (the docker family's intro has the note): {cmd}"))
             elif head in PROXMOX_TOOLS and user:
                 out.append((n, f"Proxmox tools run as root on the node, without sudo: {cmd}"))
     lines = text.split("\n")
@@ -1332,6 +1448,14 @@ class Rules(unittest.TestCase):
                 with self.subTest(file=name, line=n):
                     self.fail(f"{name}:{n}: {card}: {what}: {cmd}")
 
+    def test_look_before_a_change(self):
+        for name in guarded():
+            for n, card, cmd, what in look_first_findings(name):
+                if (name, card, cmd) in LOOK_FIRST_STANDS:
+                    continue
+                with self.subTest(file=name, line=n):
+                    self.fail(f"{name}:{n}: {card}: {what}: {cmd}")
+
     def test_start_label_spelt_right(self):
         for name in guarded():
             for n, line in label_findings(name):
@@ -1422,8 +1546,8 @@ class Rules(unittest.TestCase):
         for (name, card), finding in ALPINE_CARDS.items():
             if name in guarded():
                 with self.subTest(file=name, card=card):
-                    self.assertIn("Alpine", card_section(card_text(name), card),
-                                  f"{name}: {card}: add one 'Alpine: ...' line ({finding})")
+                    self.assertRegex(card_section(card_text(name), card), ALPINE_LINE_RE,
+                                     f"{name}: {card}: add one 'Alpine: ...' line ({finding})")
 
     def test_card_headings_and_keys_unchanged(self):
         want = json.loads(HEADINGS_FIXTURE.read_text(encoding="utf-8"))
@@ -1459,6 +1583,12 @@ class Lists(unittest.TestCase):
                 self.assertIn(name, GUARDED_CARDS, "ALLOWED_SUDO names a file the rules do not check")
                 self.assertIn((card, cmd), {(f[2], f[3]) for f in sudo_findings(name)},
                               "stale: the sudo rule no longer flags this command on this card (remove the entry)")
+        for (name, card, cmd), reason in LOOK_FIRST_STANDS.items():
+            with self.subTest(look_first_stands=(name, card, cmd)):
+                self.assertTrue(reason.strip(), "a LOOK_FIRST_STANDS entry needs its reason")
+                self.assertIn(name, GUARDED_CARDS, "LOOK_FIRST_STANDS names a file the rules do not check")
+                self.assertIn((card, cmd), {(f[1], f[2]) for f in look_first_findings(name)},
+                              "stale: the look-first rule no longer reports this command (remove the entry)")
         for (name, card, cmd), reason in CHECK_FIRST.items():
             with self.subTest(check_first=(name, card, cmd)):
                 self.assertTrue(reason.strip(), "a CHECK_FIRST entry needs its reason")
@@ -1571,7 +1701,74 @@ Safety: read-only · `dnf install x` needs root
 """
 
 
+FIREWALL_CARD = """# F
+
+### ufw allow — x
+Match: ufw allow
+Safety: changes state: edits the live firewall
+
+**In one line:** `ufw`.
+
+**Start with:** `sudo ufw allow 443/tcp`
+It opens a port.
+
+**Read the command:** `sudo ufw insert 1 deny from 198.51.100.23`
+
+### nft — x
+Match: nft
+Safety: changes state: edits the live ruleset
+
+**In one line:** `nft`.
+
+**Read the command:** `sudo nft add rule ip nat prerouting dnat to 10.0.1.10`
+
+### netplan — x
+Match: netplan
+Safety: `get` is read-only · changes state: `try`
+
+**In one line:** `netplan`.
+
+**Read the command:** `sudo netplan try`
+
+**Next step:** `vacuumdb --all --analyze-in-stages`; `sudo -u postgres vacuumdb --all`.
+"""
+
+
 class Reader(unittest.TestCase):
+    def test_look_first_rule(self):
+        """The two cards the final review found, and the netplan card without its Start."""
+        self.assertEqual([(card, "Start line" in what) for _, card, _, what in look_first_findings("x.md", FIREWALL_CARD)],
+                         [("ufw allow", True), ("nft", False), ("netplan", False)])
+        fixed = FIREWALL_CARD.replace("sudo ufw allow 443/tcp", "sudo ufw status numbered")
+        self.assertEqual([card for _, card, *_ in look_first_findings("x.md", fixed)], ["nft", "netplan"])
+        for cmd in ("ufw disable", "kubectl delete ns shop", "kubectl -n shop delete pod web", "nft -f /etc/nftables.conf",
+                    "iptables -I DOCKER-USER -j DROP", "systemctl restart nginx", "apt update", "apt install nginx",
+                    "umount /data", "resolvectl flush-caches", "certbot renew", "docker run --rm hello-world",
+                    "dd if=/dev/zero of=/data/f", "terraform init", "rsync -av a/ b/"):
+            with self.subTest(changes=cmd):
+                self.assertTrue(any(changes_state(w) for w, _ in runs(cmd)))
+        for cmd in ("ufw status numbered", "ufw show added", "kubectl get ns", "nft list tables", "nft -c -f /etc/nftables.conf",
+                    "iptables -L DOCKER-USER -n -v", "iptables -S", "systemctl status nginx", "apt-get -s install nginx",
+                    "netplan generate", "resolvectl status", "certbot certificates", "certbot renew --dry-run",
+                    "docker ps", "kubectl create deployment web --image=nginx --dry-run=client -o yaml",
+                    "growpart --dry-run /dev/nvme0n1 1", "ssh-copy-id -n -i k.pub u@h", "rsync -avn a/ b/", "tar -tzf a.tgz"):
+            with self.subTest(reads=cmd):
+                self.assertFalse(any(changes_state(w) for w, _ in runs(cmd)))
+
+    def test_postgres_rule_reads_prose(self):
+        self.assertEqual([(kind, cmd) for _, kind, _, cmd, _ in pg_findings("x.md", FIREWALL_CARD)],
+                         [("prose", "vacuumdb --all --analyze-in-stages")])
+
+    def test_docker_rule_reads_every_family(self):
+        card = PAIR_CARD.replace("sudo ss -tulpn", "sudo docker ps")
+        self.assertEqual([what.split(":")[0] for _, what in note_findings("kubernetes.md", card)],
+                         ["no sudo on docker lines (the docker family's intro has the note)"])
+
+    def test_alpine_line_pattern(self):
+        for ok in ("Alpine: `ps` has no -p.", "On Alpine (BusyBox) it prints less.", "`doas apk add curl`"):
+            self.assertRegex(ok, ALPINE_LINE_RE)
+        self.assertNotRegex("Debian and Alpine install MariaDB's.", ALPINE_LINE_RE)
+
     def test_places_of_the_mtr_card_as_it_is_today(self):
         self.assertEqual(places(NETWORK_FILE, MTR_CARD_TODAY), [
             (5, "prefer-from", "", "ping 8.8.8.8"), (5, "prefer-to", "", "mtr -rwbzc 100 8.8.8.8"),

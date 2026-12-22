@@ -42,7 +42,7 @@ Answers "*what* is filling the disk".
 sudo du -sh /var/*                     # size of each dir under /var
 sudo du -sh /var/log                   # total size of one dir
 sudo du -ah /var/log | sort -rh | head -20 # 20 biggest files/dirs under /var/log
-sudo du -xh --max-depth=1 / | sort -rh # top-level usage, -x = don't cross filesystems
+sudo du -xh -d 1 / | sort -rh  # top-level usage, -x = don't cross filesystems
 ```
 
 Example:
@@ -65,7 +65,7 @@ space isn't freed until the process closes it.
 
 ```bash
 sudo lsof +L1                  # list open files with link count 0 (deleted)
-sudo lsof | grep deleted       # alternative (Alpine: doas lsof | grep deleted; BusyBox lsof takes no options)
+sudo lsof | grep '(deleted)'   # alternative (Alpine: doas lsof | grep '(deleted)'; BusyBox lsof takes no options)
 ```
 Example:
 ```

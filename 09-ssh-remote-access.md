@@ -21,7 +21,7 @@ Permission denied (publickey).                          ← server rejected all 
 
 Connection-level quick checks:
 ```bash
-nc -zv host 22                 # port reachable at all? refused vs timeout (see 02-network.md)
+nc -zv -w 3 host 22            # port reachable at all? refused vs timeout (see 02-network.md)
 ssh -p 2222 user@host          # non-standard port
 ssh -i ~/.ssh/special_key user@host    # explicit key
 ssh -o IdentitiesOnly=yes -i key user@host   # offer ONLY this key
@@ -38,7 +38,7 @@ ssh -o ConnectTimeout=5 user@host
 systemctl status ssh                           # running? (the unit is sshd on Rocky and Fedora)
 sudo journalctl -u ssh -u sshd -f              # watch WHILE the client retries —
                                                # server logs say exactly why it refused
-sudo tail -f /var/log/auth.log                 # Debian/Ubuntu (RHEL: /var/log/secure)
+sudo tail -f /var/log/auth.log                 # Ubuntu (Rocky: /var/log/secure; fresh Debian, Fedora: no such file, use the journalctl line above)
 sudo sshd -t                                   # config syntax check BEFORE restart
 sudo sshd -T | grep -iE "permitroot|passwordauth|pubkey|allowusers|port"
                                                # EFFECTIVE config (after all includes/matches)
@@ -66,7 +66,7 @@ Also verify the key really is in the file:
 ```bash
 ssh-keygen -lf ~/.ssh/id_ed25519.pub           # fingerprint of your key
 ssh-add -l                                      # fingerprints in your agent
-sudo grep "$(cut -d' ' -f2 ~/.ssh/id_ed25519.pub)" ~user/.ssh/authorized_keys  # on server
+sudo ssh-keygen -lf ~user/.ssh/authorized_keys  # on the server: one of these fingerprints must equal the first line's (run that one on the client)
 ```
 
 ## 3. Keys & agent
@@ -142,7 +142,7 @@ running, outbound 443 (or VPC endpoints).
 
 ```
 ssh fails
-├── timeout            → network path: nc -zv host 22 → 02-network.md (AWS: SG allows 22 from you?)
+├── timeout            → network path: nc -zv -w 3 host 22 → 02-network.md (AWS: SG allows 22 from you?)
 ├── connection refused → sshd down / wrong port / listening on wrong iface → server: systemctl status ssh (sshd on Rocky, Fedora), sudo ss -tlnp
 ├── permission denied  → ssh -vvv (is key offered?) + server auth.log (why rejected?)
 │                        → 90%: authorized_keys content, ~/.ssh perms, wrong username

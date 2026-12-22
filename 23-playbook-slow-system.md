@@ -3745,7 +3745,7 @@ change any configuration.
 
 ```bash
 # Server journal: compare timestamps of "Accepted publickey" and "session opened"
-sudo journalctl -u ssh --since "10 min ago" -o short-precise --no-pager | tail -8     # RHEL: -u sshd
+sudo journalctl -u ssh -u sshd --since "10 min ago" -o short-precise --no-pager | tail -8
 # Ubuntu's dynamic message of the day: time all its scripts
 time sudo run-parts --lsbsysinit /etc/update-motd.d > /dev/null
 # Login without running the remote shell's start-up files, versus a full login shell
@@ -5244,10 +5244,10 @@ and more general than the ones below it.
 | Load high, CPU busy | `vmstat 1`, `mpstat -P ALL 1` | Section 3 |
 | Load high, CPU idle | `vmstat 1` (`b` high, `r` low), then `ps -eo state,pid,wchan:32,cmd` | Section 14 |
 | `kswapd0` near the top, swap activity | `vmstat 1` (si/so), `cat /proc/pressure/memory` | Section 4 |
-| Exit code 137, "Killed" | `journalctl -k -g 'out of memory'` | Step M4 |
+| Exit code 137, "Killed" | `sudo journalctl -k -g 'out of memory'` | Step M4 |
 | `wa` high, slow writes | `iostat -xyz 1` | Section 5 |
 | Lookups take 5 s, `sudo` slow | `time getent ahosts NAME` | Step N1 |
-| Random 1–3 s delays under load | `journalctl -k -g conntrack`, `nstat` | Steps N2, N3 |
+| Random 1–3 s delays under load | `sudo journalctl -k -g conntrack`, `nstat` | Steps N2, N3 |
 | Requests slow, all resources quiet | `strace -c -w -f -p PID` | Section 7 |
 | Slow at night or "sometimes" | `sar -q -f /var/log/sysstat/saDD` | Section 8 |
 | Slow only inside a container | `cat .../cpu.stat`, `docker stats` | Step C7, section 12 |

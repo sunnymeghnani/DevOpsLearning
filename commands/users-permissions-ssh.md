@@ -824,7 +824,7 @@ passwordauthentication yes
 
 **Compared with `cat /etc/ssh/sshd_config`:** it shows what one file says, enough to spot a typo, not which value wins. Restarting to find out risks an sshd that does not come back.
 
-**Trap:** without `-C`, `-T` ignores `Match` blocks. `-t` checks syntax, not safety: an `AllowGroups` line that excludes you passes. On Ubuntu 22.10 and later, systemd's ssh.socket holds port 22; on 24.04 a new `Port` takes `sudo systemctl daemon-reload` and a restart of `ssh.socket`, so `-T` can say `port 2222` while systemd still listens on 22.
+**Trap:** without `-C`, `-T` ignores `Match` blocks. `-t` checks syntax, not safety: an `AllowGroups` line that excludes you passes. On Ubuntu 22.10 and later, systemd's ssh.socket holds port 22; on 24.04 a new `Port` takes `sudo systemctl daemon-reload` and a restart of `ssh.socket`, so `-T` can say `port 2222` while systemd still listens on 22. On Ubuntu 24.04 before the first SSH login, `Missing privilege separation directory: /run/sshd` is not a config error: `sudo mkdir -p /run/sshd`, then test again.
 
 **Next step:** valid → `sudo systemctl reload ssh` (`sshd` on Rocky and Fedora), then test a **new** login from a second terminal before closing the first. Value not what you wrote → `sudo grep -rn KEYWORD /etc/ssh/sshd_config.d/ /etc/ssh/sshd_config`, and name your drop-in so it sorts first (`10-…`).
 
@@ -955,6 +955,9 @@ Instead of: —
 Safety: changes state: writes files on the target and overwrites existing ones without asking · uses the same login and rights as ssh
 
 **In one line:** `scp` copies files and directories between hosts over an SSH connection, with the same keys, ports and `~/.ssh/config` aliases; `sftp` opens an interactive file session over the same transport.
+
+**Start with:** `ssh deploy@192.0.2.20 ls /tmp/report.txt`
+Changes nothing: `No such file or directory` means the copy below overwrites nothing; if it prints the path, scp would replace that file without asking.
 
 **Read the command:** `scp report.txt deploy@192.0.2.20:/tmp/`
 

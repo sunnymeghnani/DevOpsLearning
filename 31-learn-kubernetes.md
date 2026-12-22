@@ -625,7 +625,8 @@ LAST SEEN   TYPE     REASON              OBJECT                          MESSAGE
 
 → The events are the table above, in order: Deployment controller (ScalingReplicaSet), ReplicaSet
 controller (SuccessfulCreate), scheduler (Scheduled), kubelet (Pulling, Pulled, Created, Started).
-The **last event that appears** tells you which step the pipeline stopped at.
+The **last event that appears** tells you which step the pipeline stopped at. `kubectl events` prints the
+kind with a capital (`Deployment/web`, `Pod/web-…`); `kubectl get events` prints it as shown here.
 
 **Hands-on lab (test VM only)**
 

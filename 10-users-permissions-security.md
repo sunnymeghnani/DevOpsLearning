@@ -29,7 +29,8 @@ lastlog | grep -v Never             # last login per account
 ```bash
 sudo passwd -S appuser              # P=usable, L=locked, NP=no password
 sudo chage -l appuser               # password/account expiry — expired = weird auth failures
-sudo usermod -L appuser ; sudo usermod -U appuser # lock / unlock
+sudo usermod -L appuser             # CHANGES the account: lock its password
+sudo usermod -U appuser             # CHANGES the account: unlock it (first find out why it was locked)
 sudo faillock --user appuser        # RHEL: failed-attempt lockout status
 sudo faillock --user appuser --reset # clear the lockout
 sudo pam_tally2 --user appuser      # older equivalent
@@ -82,7 +83,7 @@ sudo -l                             # effective rules for me
 sudo visudo -c                      # syntax-check sudoers (a broken sudoers can lock
                                     #   everyone out — ALWAYS edit via visudo)
 sudo ls /etc/sudoers.d/
-sudo grep sudo /var/log/auth.log    # who ran what / why denied  (RHEL: /var/log/secure)
+sudo journalctl _COMM=sudo -n 50    # who ran what / why denied (as a file: /var/log/auth.log on Ubuntu, /var/log/secure on Rocky)
 ```
 "user is not in the sudoers file" → add to wheel (RHEL) / sudo (Debian) group:
 `sudo usermod -aG sudo appuser`, run from an account that can sudo (or as root) — then re-login.

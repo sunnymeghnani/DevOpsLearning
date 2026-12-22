@@ -117,6 +117,9 @@ swapon --show                  # active swap devices/files
 sysctl vm.swappiness           # 0..100 tendency to swap (60 default; DBs often 1-10)
 # add emergency swap (temporary relief on a swapless box):
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+# Btrfs root (check: findmnt -no FSTYPE /): the line above ends in "swapon failed: Invalid argument";
+# delete the /swapfile it left, then:
+sudo btrfs filesystem mkswapfile --size 2G /swapfile && sudo swapon /swapfile
 ```
 
 ### Huge pages / NUMA (databases, big-memory hosts)

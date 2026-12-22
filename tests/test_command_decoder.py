@@ -9,7 +9,7 @@ from pathlib import Path
 
 from command_decoder import (REQUIRED_PARTS, candidate_keys, check_family, command_lines, decoder_markdown,
                              family_files,
-                             key_index, load_cards, match_text, segments, start_break, start_problems)
+                             key_index, load_cards, match_text, meta_html, segments, start_break, start_problems)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -179,6 +179,19 @@ class StartWith(unittest.TestCase):
         import markdown
         out = markdown.Markdown(extensions=["fenced_code", "tables", "toc", "md_in_html"]).convert(page)
         self.assertIn("<strong>Start with:</strong> <code>mtr 8.8.8.8</code><br>", out)
+
+
+class MetaLine(unittest.TestCase):
+    def test_backticks_render_as_code_and_nothing_else_is_html(self):
+        self.assertEqual(meta_html("`-T` needs root · writes to <DIR> & `a<b`"),
+                         "<code>-T</code> needs root · writes to &lt;DIR&gt; &amp; <code>a&lt;b</code>")
+
+    def test_no_card_shows_a_raw_backtick(self):
+        lines = re.findall(r'<p class="cmd-meta">.*?</p>', decoder_markdown(str(ROOT)))
+        self.assertGreater(len(lines), 200)
+        self.assertEqual([l for l in lines if "`" in l], [])
+        # .cmd-meta is a flex row: each field is one <span>, or every <code> would become an item of its own
+        self.assertEqual([l for l in lines if l.count("<span><b>") != l.count("<b>")], [])
 
 
 class SiteIntegration(unittest.TestCase):
