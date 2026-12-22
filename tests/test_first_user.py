@@ -75,8 +75,14 @@ NC_VALUE_LETTERS = set("IiMmOPpqsTVWwXx")
 NC_NAMES = ("nc", "ncat", "netcat")
 FORM_HEADS = NC_NAMES + ("dnf", "dnf5", "yum", "iostat")          # the commands form_fault knows
 INLINE_RE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")                  # `inline code` in prose and tables
-TIMEOUT_NC_RE = re.compile(r"\btimeout\s[^|;&]*\b(nc|ncat|netcat)\b")   # `timeout 3 nc -z ...` has its limit
-ARMED_CHECK_RE = re.compile(r"(systemctl list-timers|(sudo )?atq|ps )")   # what may follow a scheduled rollback
+TIMEOUT_NC_RE = re.compile(r"\btimeout\s+(?:-\S+\s+)*(?P<d>\d\S*)\s+(?P<nc>nc|ncat|netcat)\b")   # `timeout 3 nc` = `nc -w 3`
+# a full nc command in any fence line (decision trees, samples): options, then a host and a port word
+TREE_NC_RE = re.compile(r"\b(?:nc|ncat|netcat)((?: +-[A-Za-z][A-Za-z0-9]*(?: +\d+)?)+) +[\w.<>:-]+ +[\w<>-]*\d*[\w<>-]*\b")
+MACOS_PAGE = "20-macos.md"                          # every nc there is macOS nc, where -G is the connect limit
+MACOS_NC = {("25-playbook-site-down.md", "nc -vz -G 3 192.0.2.10 443"),          # the macOS column of a table
+            ("commands/network.md", "nc -zv -G 3 192.0.2.10 443")}              # "macOS:" in the nc card
+ARMED_CHECK_RE = re.compile(r"((sudo )?systemctl (list-timers|status)|(sudo |doas )?atq|ps )")   # may follow a rollback
+JOINED_RE = re.compile(r"&&|\|\||;")                 # another command on the same line
 COMMENTED_ARM_RE = re.compile(r"\s*#.*(systemd-run .*--on-active|\| (sudo )?at now)")
 
 
@@ -303,11 +309,12 @@ def bare_sshd_unit(words: list[str]) -> bool:
     return "sshd" in units and "ssh" not in units
 
 
-def form_fault(words: list[str]):
+def form_fault(words: list[str], mac: bool = False):
     """Why this form of a command misleads or fails on one of the listed systems, or None:
     dnf history without a subcommand (dnf 5 on Fedora: "Missing command."); iostat -x with an interval but without
     -y (the first report is the average since boot); nc -z to a host without -w, or -G on macOS (a filtered port
-    hangs for minutes). A bare `nc -zv` or `iostat -x` only names the tool."""
+    hangs for minutes; -G is no connect limit in OpenBSD nc or Ncat). A bare `nc -zv` or `iostat -x` only names
+    the tool."""
     head, args = cd.normalize_head(words[0]), words[1:]
     values = [w for w in args if not w.startswith("-")]
     if head in ("dnf", "dnf5", "yum"):
@@ -317,7 +324,7 @@ def form_fault(words: list[str]):
         return "iostat -x without -y (since-boot report first)" if values and "x" in letters and "y" not in letters else None
     if head in NC_NAMES:
         letters, longs = _letters(args, NC_VALUE_LETTERS)
-        limited = letters & {"w", "G"} or "--wait" in longs
+        limited = "w" in letters or "--wait" in longs or (mac and "G" in letters)
         return "nc -z without -w (no time limit)" if values and "z" in letters and not limited else None
     return None
 
@@ -336,18 +343,26 @@ def form_runs(line: str, root: bool = False):
                 break
 
 
+def nc_limited(line: str) -> str:
+    """The line with each `timeout N nc` written as `nc -w N`, the limit it has."""
+    return TIMEOUT_NC_RE.sub(lambda m: f"{m['nc']} -w {m['d']}", line)
+
+
 def form_findings(name: str, md_text: str) -> list[tuple[int, str, str]]:
-    """(line number, command, reason) for each command in a faulty form: command lines, and inline code in prose
-    and tables. There a bare `dnf history` names the tool, so only command lines are held to its subcommand."""
-    rows = [(n, line, root, False) for _, n, line, root in command_lines(md_text)]
-    rows += [(n, m.group(1).strip(), False, True) for n, line, outside, _ in C._walk(md_text) if outside
+    """(line number, command, reason) for each command in a faulty form: command lines, inline code in prose and
+    tables, and a full nc command in any fence (a decision tree, a sample). Outside command lines a bare
+    `dnf history` names the tool, so only command lines are held to its subcommand. One report per line."""
+    rows = [(n, 0, line, root, False) for _, n, line, root in command_lines(md_text)]
+    rows += [(n, 0, m.group(1).strip(), False, True) for n, line, outside, _ in C._walk(md_text) if outside
              for m in INLINE_RE.finditer(line)]
-    out = []
-    for n, line, root, inline in sorted(rows):
-        if TIMEOUT_NC_RE.search(line):
-            continue
-        why = next((w for words in form_runs(line, root) if (w := form_fault(words))), None)
-        if why and not (inline and line == "dnf history"):
+    rows += [(n, 1, m.group(0).strip(), False, True) for n, line, outside, _ in C._walk(md_text) if not outside
+             for m in TREE_NC_RE.finditer(nc_limited(line))]
+    out, told = [], set()
+    for n, _, line, root, inline in sorted(rows):
+        mac = name == MACOS_PAGE or (name, line) in MACOS_NC
+        why = next((w for words in form_runs(nc_limited(line), root) if (w := form_fault(words, mac))), None)
+        if why and not (inline and line == "dnf history") and (n, why) not in told:
+            told.add((n, why))
             out.append((n, line, why))
     return out
 
@@ -372,22 +387,36 @@ def _cancels(line: str) -> set[str]:
     return names | ({""} if re.search(r"\batrm\b", line) else set())
 
 
+def joined(line: str) -> bool:
+    """Another command on the same line: &&, || or ; outside quotes."""
+    return bool(JOINED_RE.search(re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", "", line)))
+
+
 def rollback_findings(md_text: str) -> list[tuple[int, str]]:
     """(line number, reason) for a rollback block that leaves a reader who pastes all of it without a rollback.
-    Arming and checking is one block, the risky change a second, the cancel a third (after a login test)."""
+    Arming and checking is one block, the risky change a second, the cancel a third (after a login test).
+    The arm and the cancel each stand on a line of their own, and a named arm is checked in its block."""
     blocks = [(b, list(block_lines(b))) for b in C._blocks(1, md_text)
               if b.lang not in C.WINDOWS_LANGS + tuple(C.OUTPUT_LANGS)]
     armed = {name for _, rows in blocks for _, line, _ in rows for name in _arms(line)}
     out = []
     for block, rows in blocks:
-        seen = False
+        seen = checked = False
         for n, line, _ in rows:
             if _arms(line):
+                if joined(line):
+                    out.append((n, "the rollback and another command on one line"))
+                    break
                 seen = True
-            elif seen and not ARMED_CHECK_RE.match(line):
+            elif seen and ARMED_CHECK_RE.match(line):
+                checked = True
+            elif seen:
                 out.append((n, "in the same block as the rollback it depends on: only the check may follow"))
                 break
-        if any(_cancels(line) & armed for _, line, _ in rows) and not all(_cancels(line) for _, line, _ in rows):
+        if seen and not checked and any(_arms(line) - {""} for _, line, _ in rows):
+            out.append((block.open, "a named rollback is armed but not checked in the same block"))
+        if any(_cancels(line) & armed for _, line, _ in rows) and \
+                not all(_cancels(line) & armed and not joined(line) for _, line, _ in rows):
             out.append((block.open, "a rollback is cancelled in a block that does something else too"))
         if rows and block.lang in cd.CMD_LANGS:
             for k, raw in enumerate(block.body):
@@ -491,19 +520,28 @@ class Reader(unittest.TestCase):
                      "java -version; nc -vz HOST 50000", "nc -6 -vz HOST 22", "yum history", "dnf5 history",
                      "docker exec web nc -z db 5432", "kubectl exec -it web -- nc -zv db 5432",
                      "docker run --rm nicolaka/netshoot nc -vz db 5432", "ssh web01 'nc -z 10.0.1.20 5432'",
-                     "kubectl run t --rm -it --image=nicolaka/netshoot -- sh -c 'date; nc -vz db 53'"):
+                     "kubectl run t --rm -it --image=nicolaka/netshoot -- sh -c 'date; nc -vz db 53'",
+                     "timeout 3 nc -z HOST 22; nc -z HOST 23", "kubectl exec --request-timeout 5s web -- nc -z db 22",
+                     "nc -zv -G 3 HOST 22"):                     # -G is the connect limit only on macOS
             with self.subTest(faulty=line):
                 self.assertTrue(faulty(line))
         for line in ("dnf history list", "dnf history list | head", "sudo dnf history undo last", "dnf history info 42",
                      "iostat -xy 5 2", "iostat -xym 1 3 nvme1n1", "iostat -xyz 1 3", "iostat -d 1", "iostat",
                      "nc -zv -w 3 HOST 22", "nc -vz -w3 HOST 22", "nc -zw2 db 5432", "nc -z -w1 HOST 9000",
-                     "nc -l 9000", "nc -u -w2 HOST 5353", "timeout 3 nc -z HOST 22", "nc -zv -G 3 HOST 22",
+                     "nc -l 9000", "nc -u -w2 HOST 5353", "timeout 3 nc -z HOST 22", "sudo timeout 5 nc -zv HOST 22",
+                     "timeout 3 nc -z HOST 22 || echo closed",
                      "docker exec web nc -z -w 2 db 5432", "ssh web01 'nc -zw3 10.0.1.20 5432'", "ssh web01 uptime"):
             with self.subTest(accepted=line):
                 self.assertFalse(faulty(line))
+        self.assertEqual(form_findings("20-macos.md", "## A\n\n```bash\nnc -zv -G 3 HOST 22\n```\n"), [])
         prose = "| port | `nc -vz HOST 22` |\n\n`nc -zv`, `iostat -x` and `dnf history` name the tool; `iostat -x 5` does not.\n"
         self.assertEqual([(n, line) for n, line, _ in form_findings("x.md", prose)],
                          [(1, "nc -vz HOST 22"), (3, "iostat -x 5")])
+        # plain fences: a decision tree and a sample's "$ cmd" line are read too, and a bash line is reported once
+        tree = ("## A\n\n```\nport open?\n├─ nc -zv HOST 22 → refused: nothing listens\n```\n\n"
+                "```\n$ nc -vz 10.0.2.9 443\nConnection refused\n```\n\n```bash\nnc -z HOST 22\n```\n\n"
+                "```\n├─ nc -zv -w 3 HOST 22 → timed out: a firewall drops it\n$ timeout 3 nc -zv HOST 22\n```\n")
+        self.assertEqual([n for n, _, _ in form_findings("x.md", tree)], [5, 9, 14])
 
     def test_rollback_blocks(self):
         arm = "sudo systemd-run --on-active=5min --unit=undo-fw /usr/sbin/ufw --force disable   # the switch"
@@ -520,11 +558,17 @@ class Reader(unittest.TestCase):
                 "enable, cancel": [[arm, check], ["sudo ufw enable", "# test a new login", cancel]],
                 "Alpine": [[alpine, "ps -o pid,args | grep '[u]fw --force'", kill]],
                 "at": [["echo 'ufw disable' | sudo at now + 5 minutes", "sudo ufw enable", "sudo atrm 3"]],
-                "commented": [["# first: " + arm, "sudo nft -f quarantine.nft"]]}.items():
+                "commented": [["# first: " + arm, "sudo nft -f quarantine.nft"]],
+                "arm && enable": [[arm.split("   #")[0] + " && sudo ufw --force enable"], [cancel]],
+                "arm; enable": [[arm.split("   #")[0] + "; sudo ufw --force enable"], [cancel]],
+                "enable && cancel": [[arm, check], ["sudo ufw --force enable && " + cancel]],
+                "no check": [[arm], ["sudo ufw --force enable"], [cancel]]}.items():
             with self.subTest(faulty=name):
                 self.assertTrue(faults(*blocks))
         for name, blocks in {
                 "three blocks": [["sudo ufw allow 22/tcp", arm, check], ["sudo ufw enable"], [cancel]],
+                "check with sudo": [[arm, "sudo systemctl list-timers undo-fw.timer"], ["sudo ufw enable"], [cancel]],
+                "check with status": [[arm, "systemctl status undo-fw.timer"], ["sudo ufw enable"], [cancel]],
                 "Alpine": [["doas ufw allow 22/tcp", alpine, "ps -o pid,args | grep '[u]fw --force'"], [kill]],
                 "another timer": [["sudo systemctl stop apt-daily.timer", "sudo apt update"]],
                 "delayed job": [["ls /tmp", "sudo systemd-run --on-active=30s /bin/touch /tmp/proof"]],

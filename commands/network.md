@@ -653,7 +653,7 @@ nc: connect to 10.0.2.9 port 443 (tcp) timed out: Operation now in progress
 
 **succeeded**: the handshake completed; path and listener are fine. **refused**: the packet arrived and the host (or a rejecting firewall rule) answered with a reset: the path works, but nothing listens on that address (service down, or bound to 127.0.0.1). **timed out**: no answer at all; something dropped the packets (firewall, security group, routing, wrong IP), and the host may be perfectly healthy.
 
-These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora (Fedora ends the last line with `failed: Connection timed out`). Rocky's `nc` (`sudo dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, nothing at all for a closed port (exit status 1), and `Operation timed out` for a filtered one. Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`.
+These are the words of OpenBSD netcat, the `nc` of Ubuntu and Fedora (Fedora ends the last line with `failed: Connection timed out`). Rocky's `nc` (`sudo dnf install nmap-ncat`) prints `Ncat: Connected to …`, `Ncat: Connection refused.` or `Ncat: TIMEOUT.`. Alpine: BusyBox nc prints `HOST (IP:PORT) open`, nothing at all for a closed port (exit status 1), and `Operation timed out` for a filtered one. Debian and Rocky ship no nc: `timeout 3 bash -c '</dev/tcp/192.0.2.10/443' && echo open`. macOS: `nc -zv -G 3 192.0.2.10 443`; there `-w` ends only an idle connection, not the connect.
 
 **Why it is effective:** it tests what users actually use, the TCP port, so it works where ICMP is blocked, and its three outcomes split "service problem" from "network or firewall problem" in a second.
 
