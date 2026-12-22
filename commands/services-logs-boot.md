@@ -423,7 +423,7 @@ Check before you bounce it: Active says whether it runs now, the last log lines 
 
 | Part | Meaning |
 |---|---|
-| `stop` | run `ExecStop=` if set, SIGTERM to the remaining processes, SIGKILL after `TimeoutStopSec=` (90 s by default) |
+| `stop` | run `ExecStop=` if set, then SIGTERM to every process left in the unit (only to the main one with `KillMode=mixed`, as nginx and apache2 set it on Debian and Ubuntu), SIGKILL after `TimeoutStopSec=`: usually 90 s, 45 s on Fedora, or the unit's own value (`systemctl show -p TimeoutStopUSec nginx`) |
 | `nginx` | short for `nginx.service` |
 | `sudo systemctl stop docker.socket docker` | stop the socket too, or the next client of `/run/docker.sock` starts Docker again; **stops every container** (unless live-restore is on) |
 | `start` | start now; does **not** enable it at boot |

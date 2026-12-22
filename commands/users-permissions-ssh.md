@@ -763,7 +763,7 @@ First time, it asks to trust the host key (`yes` only if the fingerprint is the 
 | `deploy@192.0.2.20 true` | user, host, and a remote command that does nothing: exit 0 = login works |
 | `-i KEY -o IdentitiesOnly=yes` | offer only this key, not every agent key (`Too many authentication failures`) |
 | `-J bastion` | jump through bastion to the target (ProxyJump) |
-| `-N -L 15432:127.0.0.1:5432` / `-R 8080:localhost:80` | tunnel only: local 15432 to 5432 as seen *from the server* / server port 8080 to port 80 here |
+| `-N -L 15432:127.0.0.1:5432` / `-R 8080:localhost:80` | tunnel only: local 15432 to 5432 as seen *from the server* / server port 8080 to port 80 here, reachable only from the server itself unless its sshd allows `GatewayPorts` |
 | `-G web01` | print the effective client settings for web01 (host name, user, port, keys) and exit |
 
 **What the output tells you:**

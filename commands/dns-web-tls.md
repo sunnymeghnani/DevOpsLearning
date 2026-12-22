@@ -55,7 +55,7 @@ web01.example.com.   300   IN   A       192.0.2.10
 
 **Trap:** dig speaks pure DNS: it ignores /etc/hosts and does not apply the `search` list unless you add `+search`, so `dig app` and your application can disagree (`getent ahosts app` shows what programs get). An empty `+short` hides whether the reply was NXDOMAIN, an empty answer or SERVFAIL.
 
-**Next step:** NXDOMAIN → ask the authoritative server and check the delegation with `+trace`. SERVFAIL → try `@1.1.1.1`, then `+cd`: if that answers, DNSSEC validation is failing. Old answer after a change → wait out the TTL or flush (`sudo resolvectl flush-caches`, `sudo rndc flushname NAME`). dig fine but the app fails → `resolvectl query`, /etc/hosts. Related: `whois example.com | grep -i 'name server'` shows the delegation the registry holds; if it differs from the name servers of the zone you edit, fix it at the registrar. Its format varies by TLD, contact data is usually redacted, and some registries now answer only over RDAP. dig is a package outside Ubuntu: `bind9-dnsutils` (Debian), `bind-utils` (Rocky, Fedora), `bind-tools` (Alpine).
+**Next step:** NXDOMAIN → ask the authoritative server and check the delegation with `+trace`. SERVFAIL → try `@1.1.1.1`, then `+cd`: if that answers, DNSSEC validation is failing. Old answer after a change → wait out the TTL or flush (`sudo resolvectl flush-caches`, `sudo rndc flushname NAME`); a flush empties only that server's own cache, and the DNS server behind it may still hold the old answer. dig fine but the app fails → `resolvectl query`, /etc/hosts. Related: `whois example.com | grep -i 'name server'` shows the delegation the registry holds; if it differs from the name servers of the zone you edit, fix it at the registrar. Its format varies by TLD, contact data is usually redacted, and some registries now answer only over RDAP. dig is a package outside Ubuntu: `bind9-dnsutils` (Debian), `bind-utils` (Rocky, Fedora), `bind-tools` (Alpine).
 
 ### nslookup / host — a quick lookup where dig is missing
 Match: nslookup, host
@@ -123,7 +123,7 @@ app.example.com: 192.0.2.10                    -- link: ens18
 
 **Trap:** the answer may come from resolved's cache, so right after a DNS change you can still see the old address until the TTL runs out. Not every program takes this path: containers have their own resolv.conf and some runtimes (the JVM) cache names themselves. `getent ahosts name` follows /etc/nsswitch.conf exactly as libc programs do.
 
-**Next step:** wrong link or no answer → `resolvectl status`. Old answer → `sudo resolvectl flush-caches` and query again. Fails here but `dig @192.0.2.53 name` works → resolved's settings (`resolvectl status`, `sudo resolvectl log-level debug`).
+**Next step:** wrong link or no answer → `resolvectl status`. Old answer → `sudo resolvectl flush-caches` and query again; still old → the DNS server behind it has it cached: wait out the TTL. Fails here but `dig @192.0.2.53 name` works → resolved's settings (`resolvectl status`, `sudo resolvectl log-level debug`).
 
 ### resolvectl status — which DNS servers and domains does each interface use?
 Match: resolvectl status
@@ -304,7 +304,7 @@ The last step that appears is the last layer that worked: a hang at `Trying` the
 
 **Trap:** `-H 'Host: x'` with an `https://` URL changes only the HTTP header: TLS still takes SNI from the URL (and sends none for an IP), so you get the wrong certificate; use `--resolve`, whose port must match the URL's. `-k` hides exactly the error your users will see. curl exits 0 even on a 404 or 500 unless you add `-f`, and `-s` alone also hides error messages (use `-sS` in scripts). Without `-L`, a 301 or 302 is the answer, not a failure. `-X POST`, `-d` and `-F` really submit data. Alpine has no curl: `doas apk add curl`, or use wget (next card).
 
-**Next step:** refused or timeout → `sudo ss -ltnp` on the server, then firewalls. TLS error → `openssl s_client -connect IP:443 -servername name`. 502 or 504 → curl the backend directly from the proxy host and read the proxy log. High `ttfb` → the application or database; high `tcp` → the network (`mtr`). Related: `websocat wss://host/socket` (a separate tool, if installed) opens a WebSocket: each line you type is sent as a message and replies are printed. If the upgrade fails, usually a proxy that does not pass the `Upgrade` and `Connection` headers, it reports the HTTP status it got instead of `101 Switching Protocols`.
+**Next step:** refused or timeout → `sudo ss -ltnp` on the server, then firewalls. TLS error → `openssl s_client -connect IP:443 -servername name`. 502 or 504 → curl the backend directly from the proxy host and read the proxy log. Slow, after subtracting: `ttfb` minus `tls` → the application or database; `tcp` minus `dns` → the network (`mtr`); `dns` → the resolver. Related: `websocat wss://host/socket` (a separate tool, if installed) opens a WebSocket: each line you type is sent as a message and replies are printed. If the upgrade fails, usually a proxy that does not pass the `Upgrade` and `Connection` headers, it reports the HTTP status it got instead of `101 Switching Protocols`.
 
 ### wget — can this container reach that URL?
 Match: wget

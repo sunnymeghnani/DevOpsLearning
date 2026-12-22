@@ -627,7 +627,7 @@ Waits and prints progress until the rollout ends: `successfully rolled out` is g
 | `rollout status deploy/web` | wait until the update has finished; non-zero exit if it fails |
 | `--timeout=60s` | stop waiting after 60 s (by default it waits forever) |
 | `history deploy/web` | revisions and CHANGE-CAUSE; `--revision=2` shows that revision's pod template |
-| `undo deploy/web` | back to the previous revision; `--to-revision=3` to a chosen one |
+| `undo deploy/web` | back to the previous revision, which gets a new number (2 comes back as 4); a second `undo` returns to the bad one; `--to-revision=3` to a chosen one |
 | `restart deploy/web` | replace every pod gradually with the same spec (`ds/`, `sts/` too) |
 
 **What the output tells you:**
@@ -651,7 +651,7 @@ The new pods never became Ready, so the update stalled while the old pods kept s
 
 **Trap:** `--timeout` only stops the waiting: the rollout carries on. undo restores the pod template only, not ConfigMaps, Secrets, replica counts or database migrations. If Helm, Argo CD or Flux manage the workload, their next sync reapplies the bad version: roll back there, or in Git.
 
-**Next step:** stalled → `kubectl get pods -l app=web`, then describe one of the newest pods. Bad version live → `kubectl rollout undo`, then fix the image or config. `ProgressDeadlineExceeded` in `kubectl describe deploy` → the same checks, and alert on it.
+**Next step:** stalled → `kubectl -n shop get pods -l app=web`, then `kubectl -n shop describe pod NAME` for one of the newest. Bad version live → `kubectl -n shop rollout undo deploy/web`, once, then fix the image or config. `ProgressDeadlineExceeded` in `kubectl describe deploy` → the same checks, and alert on it.
 
 ### kubectl set — change one setting of a workload's pod template
 Match: kubectl set

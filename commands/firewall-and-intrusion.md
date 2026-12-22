@@ -375,6 +375,7 @@ Changes nothing: one line per table, family and name. The Read line adds a live 
 | `dnat to 10.0.1.10` | rewrite the destination to the internal web server |
 | `'add chain inet x in { type filter hook input priority 0; }'` | a base chain on the input hook; the quotes keep `{`, `;` and `}` from the shell |
 | `-c -f /etc/nftables.conf` | parse and check the file, apply nothing |
+| `list table inet x` | print one table, by family and name, with its chains and rules |
 
 **What the output tells you:**
 
