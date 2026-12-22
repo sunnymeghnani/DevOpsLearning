@@ -34,3 +34,30 @@ separate boot. The commands ran as `reader`, a user with `sudo` (Alpine: `doas`)
 | Helm 4 renames `--atomic` to `--rollback-on-failure`; `--atomic` stays as a deprecated name | https://raw.githubusercontent.com/helm/helm/main/pkg/cmd/upgrade.go (`MarkDeprecated("atomic", "use --rollback-on-failure instead")`) |
 | 57: a normal user gets no system messages from `journalctl`, no process names from `ss -ltnp`, "no hostkeys available" from `sshd -t` and "Permission denied" from `visudo -c`; with `sudo` all four work | VM, Ubuntu |
 | `sops -e` and `sops -d` need no change: both are still global flags and are not marked deprecated | https://raw.githubusercontent.com/getsops/sops/main/cmd/sops/main.go (flags "decrypt, d" and "encrypt, e", lines 1732 and 1736); https://github.com/getsops/sops/releases/tag/v3.9.0 (adds the `encrypt` and `decrypt` subcommands; deprecates only `--background`) |
+
+## Task 0, part C: `*` and `>` in folders only root may read
+
+The user's own shell expands `*` and opens `>` before `sudo` starts. Every changed line was run in its old and its new form
+as `reader` in the Ubuntu VM, with made-up files in the real folders; the old form failed or found nothing, the new form
+worked. Exceptions: `multitail` and `kubectl` are not installed there, `docker logs` had no container and `ens3` does not
+exist, so for those lines only the folder or the `>` was proven; the Kubernetes folders were made by hand with the modes below.
+So were the two renewal files.
+
+| Folder | Mode | Proof |
+|---|---|---|
+| `/var/log/apache2` | 750 root:adm (Alpine 2750 root:wheel) | VM, Ubuntu, Debian, Alpine |
+| `/var/log/httpd` | 700 root:root | VM, Rocky, Fedora |
+| `/var/log/nginx` | 755 on Ubuntu, Debian and Alpine; 711 on Rocky and Fedora | VM, all five |
+| `/var/lib/docker`, `/var/lib/docker/containers` | 710 root:root | VM, Ubuntu, Debian, Fedora |
+| `/root` | 700 (Rocky, Fedora 550) | VM, all five |
+| `/home/USER` | 750 on Ubuntu, 700 on Rocky and Fedora, 755 on Debian and Alpine | VM, all five |
+| `/etc/letsencrypt/renewal`, `live`, `archive` | 700 when certbot creates them | VM, Ubuntu: certbot 2.9.0's own `new_lineage` code made them 700; the same code today: https://raw.githubusercontent.com/certbot/certbot/main/certbot/src/certbot/_internal/storage.py (`filesystem.makedirs(i, 0o700)`) |
+| `/var/log/pods` | 750 | https://raw.githubusercontent.com/kubernetes/kubernetes/master/pkg/kubelet/kubelet.go (`MkdirAll(kl.getPodLogsDir(), 0750)`; the same in v1.30.0) |
+| `/etc/kubernetes/manifests` | 700 when kubeadm creates it; the kubelet package may have created it before with its own mode | https://raw.githubusercontent.com/kubernetes/kubernetes/master/cmd/kubeadm/app/util/staticpod/utils.go (`MkdirAll(manifestDir, 0700)`); https://raw.githubusercontent.com/kubernetes/release/master/cmd/krel/templates/latest/kubelet/kubelet.spec |
+| `/etc/wazuh-indexer/certs` | 500, set by the command itself | VM, Ubuntu |
+| the secrets folder of 49 | 750 for user 65534, set two lines above | VM, Ubuntu |
+
+Not changed, because everyone may read the folder: `/etc/apache2`, `/etc/netplan`, `/etc/cron*`, `/etc/php`, `/var/log`,
+`/var/backups` (VM, or the packages' defaults); `/etc/dokploy`
+(755: https://dokploy.com/install.sh, and `mkdirSync` without a mode in
+https://raw.githubusercontent.com/Dokploy/dokploy/canary/packages/server/src/setup/config-paths.ts).

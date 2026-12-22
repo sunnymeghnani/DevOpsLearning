@@ -5306,7 +5306,7 @@ journalctl -k -b -1 -p err --no-pager | tail              # kernel errors from t
 journalctl -u ssh -o json --output-fields=MESSAGE,_PID -n 2 --no-pager   # the structured fields
 journalctl --since today --no-pager | grep 'Suppressed' | tail -2       # rate limiting hit today?
 docker info --format '{{.LoggingDriver}}'; cat /etc/docker/daemon.json
-sudo du -sh /var/lib/docker/containers/*/*-json.log 2>/dev/null | sort -h | tail -3
+sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log' 2>/dev/null | sort -h | tail -3
 ```
 
 ```
@@ -5367,7 +5367,7 @@ legitimately logs a lot (`LogRateLimitBurst=` in that unit).
 |----------------------|---------------|-------|
 | `Suppressed N messages from UNIT` | `journalctl -u UNIT --since TIME` around the storm; fix the log level | [Logs reference](06-logs-journal.md) |
 | Logs from before the reboot are missing | `ls -d /var/log/journal`, `grep -r Storage /etc/systemd/journald.conf*` | [Logs reference](06-logs-journal.md) |
-| Disk full, `/var/lib/docker/containers` huge | `sudo du -sh /var/lib/docker/containers/*/*-json.log` | [Docker learn module](30-learn-docker.md) (`max-size`, `max-file`) |
+| Disk full, `/var/lib/docker/containers` huge | `sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log'` | [Docker learn module](30-learn-docker.md) (`max-size`, `max-file`) |
 | Disk full but `du` finds nothing | A deleted log file still held open: `sudo lsof +L1` | [Storage reference](01-storage-disk.md) |
 | `docker logs` prints nothing useful | The app writes to a file inside the container instead of stdout | `docker exec CONTAINER ls -l /var/log` |
 
@@ -6337,7 +6337,7 @@ Worked example: sizing the Dokploy host before moving the client's Apache vhosts
 
 ```bash
 # busiest hours (average requests per second) across all vhost access logs, rotated .gz included
-zcat -f /var/log/apache2/*access.log* \
+sudo sh -c 'zcat -f /var/log/apache2/*access.log*' \
   | awk '{split($4, t, ":"); print substr(t[1], 2) " " t[2] ":00"}' \
   | sort | uniq -c | sort -rn | head -5 \
   | awk '{printf "%6.1f req/s  %s %s\n", $1/3600, $2, $3}'

@@ -352,7 +352,7 @@ Docker's storage grows quietly: every deploy adds an image, every build adds cac
 ```bash
 df -h /
 docker system df
-sudo du -xsh /var/lib/docker/* /var/lib/containerd 2>/dev/null | sort -h | tail -4
+sudo sh -c 'du -xsh /var/lib/docker/* /var/lib/containerd' 2>/dev/null | sort -h | tail -4
 sudo find /var/lib/docker/containers -name '*-json.log' -size +1G -exec ls -lh {} \;
 sudo vgs
 ```
@@ -382,7 +382,7 @@ Build Cache     412       0         14.2GB    14.2GB
 docker builder prune -f --filter until=72h
 docker image prune -a -f --filter until=168h
 docker container prune -f
-sudo truncate -s 0 /var/lib/docker/containers/4f1c2a*/4f1c2a*-json.log   # emergency only, then entry 2.2
+sudo sh -c 'truncate -s 0 /var/lib/docker/containers/4f1c2a*/4f1c2a*-json.log'   # emergency only, then entry 2.2
 # Use the disk you already have
 sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv
 # Keep the build cache bounded (daemon.json), then validate and restart in a window
@@ -444,7 +444,7 @@ lrwx------ 1 root root 64 Oct  3 09:41 /proc/1/fd/1 -> pipe:[48211]
 sudo dockerd --validate --config-file /etc/docker/daemon.json && sudo systemctl restart docker
 docker compose up -d --force-recreate        # existing containers keep their old log config until recreated
 # Space now, without a restart: truncate, never rm (dockerd keeps the file open)
-sudo truncate -s 0 /var/lib/docker/containers/4f1c2a*/4f1c2a*-json.log
+sudo sh -c 'truncate -s 0 /var/lib/docker/containers/4f1c2a*/4f1c2a*-json.log'
 # App side: log to stdout/stderr
 #   RUN ln -sf /dev/stdout /var/log/app/app.log     (Dockerfile)
 #   ENV PYTHONUNBUFFERED=1                          (Python)

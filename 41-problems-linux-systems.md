@@ -102,7 +102,7 @@ Build Cache     212       0         4.9GB     4.9GB
 
 ```bash
 # 1. Emergency space: empty the giant log in place (the container keeps its open file)
-sudo truncate -s 0 /var/lib/docker/containers/4f2a9c*/4f2a9c*-json.log
+sudo sh -c 'truncate -s 0 /var/lib/docker/containers/4f2a9c*/4f2a9c*-json.log'
 # 2. Reclaimable Docker data that no running container needs
 sudo docker builder prune --filter until=168h -f
 sudo docker image prune -a --filter until=168h -f

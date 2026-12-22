@@ -1122,7 +1122,7 @@ sudo sed -i -E 's/^-Xms.*/-Xms4g/; s/^-Xmx.*/-Xmx4g/' /etc/wazuh-indexer/jvm.opt
 echo 'vm.max_map_count=262144' | sudo tee /etc/sysctl.d/99-wazuh-indexer.conf && sudo sysctl --system
 # Certificates: owned by the indexer user, directory 500, files 400
 sudo chown -R wazuh-indexer:wazuh-indexer /etc/wazuh-indexer/certs
-sudo chmod 500 /etc/wazuh-indexer/certs && sudo chmod 400 /etc/wazuh-indexer/certs/*
+sudo sh -c 'chmod 500 /etc/wazuh-indexer/certs && chmod 400 /etc/wazuh-indexer/certs/*'
 sudo systemctl restart wazuh-indexer
 ```
 

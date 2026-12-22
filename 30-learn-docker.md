@@ -6484,7 +6484,7 @@ reclaimable. Container log files are **not** counted there (section 6).
 | Was anything OOM-killed today? | `docker events --since 24h --until "$(date +%s)" --filter event=oom` |
 | Health flapping? | `docker events --filter event=health_status` |
 | What uses Docker's disk? | `docker system df` then `docker system df -v` |
-| What is outside Docker's accounting? | `sudo du -xh --max-depth=1 /var/lib/docker | sort -h` and `sudo du -sh /var/lib/docker/containers/*/*-json.log` |
+| What is outside Docker's accounting? | `sudo du -xh --max-depth=1 /var/lib/docker | sort -h` and `sudo sh -c 'du -sh /var/lib/docker/containers/*/*-json.log'` |
 
 **Safe cleanup order** (least to most destructive; never on a host whose volumes you have not backed
 up):

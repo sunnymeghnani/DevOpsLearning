@@ -597,7 +597,7 @@ shop        web-7c9d5b7f9-4kq8d      0/1     Evicted   0          44m
 ```bash
 sudo crictl rmi --prune                          # images no container uses
 sudo journalctl --vacuum-size=500M
-sudo du -sh /var/log/pods/* | sort -h | tail -3  # the chatty pods: fix their log level
+sudo sh -c 'du -sh /var/log/pods/*' | sort -h | tail -3  # the chatty pods: fix their log level
 kubectl delete pods -A --field-selector=status.phase=Failed
 # KubeletConfiguration (k3s: kubelet-arg in /etc/rancher/k3s/config.yaml)
 #   containerLogMaxSize: 20Mi
@@ -2027,8 +2027,8 @@ notAfter=Jan 18 07:40:11 2027 GMT
 ```bash
 sudo kubeadm certs renew all
 # Restart the control-plane static pods so they load the new certificates
-sudo mkdir -p /root/manifests-off && sudo mv /etc/kubernetes/manifests/*.yaml /root/manifests-off/
-sleep 20 && sudo mv /root/manifests-off/*.yaml /etc/kubernetes/manifests/
+sudo mkdir -p /root/manifests-off && sudo sh -c 'mv /etc/kubernetes/manifests/*.yaml /root/manifests-off/'
+sleep 20 && sudo sh -c 'mv /root/manifests-off/*.yaml /etc/kubernetes/manifests/'
 sudo systemctl restart kubelet
 # Your kubeconfig embeds the old client certificate: copy the renewed admin.conf again (1.1)
 sudo cp /etc/kubernetes/admin.conf ~/.kube/config

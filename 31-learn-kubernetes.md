@@ -5233,7 +5233,7 @@ kubectl events -A --types=Warning | tail -20
 kubectl -n shop events --for deploy/web
 kubectl -n shop logs deploy/web --tail=20 --timestamps
 sudo ls /var/log/pods/ | head                                   # on a node
-sudo tail -3 /var/log/pods/shop_web-*/nginx/0.log
+sudo sh -c 'tail -3 /var/log/pods/shop_web-*/nginx/0.log'
 ```
 
 ```
@@ -5890,9 +5890,9 @@ front-proxy-ca          Sep 19, 2036 09:14 UTC   9y              no
 ```bash
 sudo kubeadm certs renew all
 sudo mkdir -p /root/manifests-off
-sudo mv /etc/kubernetes/manifests/*.yaml /root/manifests-off/
+sudo sh -c 'mv /etc/kubernetes/manifests/*.yaml /root/manifests-off/'
 sleep 20                                                          # kubelet stops the static pods
-sudo mv /root/manifests-off/*.yaml /etc/kubernetes/manifests/
+sudo sh -c 'mv /root/manifests-off/*.yaml /etc/kubernetes/manifests/'
 sudo crictl ps | grep -E 'kube-apiserver|etcd|scheduler|controller'
 sudo cp /etc/kubernetes/admin.conf "$HOME/.kube/config"           # your kubeconfig embeds the renewed admin cert
 sudo kubeadm certs check-expiration | head -4

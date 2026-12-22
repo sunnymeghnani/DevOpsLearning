@@ -1596,14 +1596,14 @@ done >> ~/conn-sample-$(hostname)-$(date +%F).csv
 
 ```bash
 # Requests per vhost (Ubuntu's shared vhost log: first field = vhost:port), all rotations (14 days by default)
-sudo zcat -f /var/log/apache2/other_vhosts_access.log* | awk '{print $1}' | sort | uniq -c | sort -rn
+sudo sh -c 'zcat -f /var/log/apache2/other_vhosts_access.log*' | awk '{print $1}' | sort | uniq -c | sort -rn
 
 # Requests per day for one site, in date order
-sudo zcat -f /var/log/apache2/crm_access.log* \
+sudo sh -c 'zcat -f /var/log/apache2/crm_access.log*' \
   | awk '{print substr($4, 2, 11)}' | sort -t/ -k3,3n -k2,2M -k1,1n | uniq -c
 
 # Who really uses it: top client IPs, minus monitoring and bots
-sudo zcat -f /var/log/apache2/crm_access.log* \
+sudo sh -c 'zcat -f /var/log/apache2/crm_access.log*' \
   | grep -viE 'uptimerobot|pingdom|kube-probe|bot|crawler|spider' \
   | awk '$1 != "192.0.2.5" {print $1}' | sort | uniq -c | sort -rn | head
 
@@ -1626,7 +1626,7 @@ sudo ls -l --time-style=long-iso /var/log/apache2/
 
 → `wiki` had 312 requests in 14 days, about 22 a day. Look at *who* sent them. If it's only your monitoring IP and crawlers, real use is zero.
 
-→ Requests **by IP** hit the default vhost. On port 80 that's Ubuntu's stock `000-default.conf`, which has its own `CustomLog` (`access.log`), so look there: `sudo zcat -f /var/log/apache2/access.log* | awk '{print $1}' | sort | uniq -c | sort -rn | head`. They're often scanners, and occasionally a forgotten integration that hard-coded the IP. Check the client IPs before you ignore them.
+→ Requests **by IP** hit the default vhost. On port 80 that's Ubuntu's stock `000-default.conf`, which has its own `CustomLog` (`access.log`), so look there: `sudo sh -c 'zcat -f /var/log/apache2/access.log*' | awk '{print $1}' | sort | uniq -c | sort -rn | head`. They're often scanners, and occasionally a forgotten integration that hard-coded the IP. Check the client IPs before you ignore them.
 
 Databases have their own evidence:
 
@@ -1675,7 +1675,7 @@ ls -l /etc/cron.d/ /etc/cron.hourly/ /etc/cron.daily/
 sudo grep -rIn -E 'apache|apache2ctl|/var/www|/srv/crm|:3001|wiki' /etc/cron* /var/spool/cron/crontabs 2>/dev/null
 sudo grep -rIn '@reboot' /etc/cron* /var/spool/cron/crontabs 2>/dev/null
 # Certificates renewed THROUGH Apache (these renewals fail once Apache no longer owns port 80)
-sudo grep -h -E '^(authenticator|installer)' /etc/letsencrypt/renewal/*.conf 2>/dev/null | sort | uniq -c
+sudo sh -c 'grep -h -E "^(authenticator|installer)" /etc/letsencrypt/renewal/*.conf' 2>/dev/null | sort | uniq -c
 ```
 
 ```
@@ -2461,9 +2461,9 @@ dokploy-traefik 0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:
 
 ```bash
 ss -Htn state established '( sport = :443 )' | wc -l                     # is the old owner in use right now?
-sudo zcat -f /var/log/apache2/other_vhosts_access.log* | awk '{print $1}' | sort | uniq -c | sort -rn
-sudo zcat -f /var/log/apache2/crm_access.log* | wc -l                    # crm has its own CustomLog, so count it separately
-sudo grep -h -E '^authenticator' /etc/letsencrypt/renewal/*.conf 2>/dev/null | sort | uniq -c
+sudo sh -c 'zcat -f /var/log/apache2/other_vhosts_access.log*' | awk '{print $1}' | sort | uniq -c | sort -rn
+sudo sh -c 'zcat -f /var/log/apache2/crm_access.log*' | wc -l            # crm has its own CustomLog, so count it separately
+sudo sh -c 'grep -h -E "^authenticator" /etc/letsencrypt/renewal/*.conf' 2>/dev/null | sort | uniq -c
 ```
 
 ```

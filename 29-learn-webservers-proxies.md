@@ -1729,7 +1729,7 @@ deploy hook may even try to start Apache again. Inventory it and plan for it.
 grep -RnE 'SSLCertificate(File|KeyFile|ChainFile)' /etc/apache2/sites-enabled/
 sudo certbot certificates                                  # every cert, its names, expiry, paths
 systemctl list-timers | grep -i certbot
-sudo ls /etc/letsencrypt/renewal/ && sudo grep -h authenticator /etc/letsencrypt/renewal/*.conf
+sudo ls /etc/letsencrypt/renewal/ && sudo sh -c 'grep -h authenticator /etc/letsencrypt/renewal/*.conf'
 # What clients actually receive:
 openssl s_client -connect 192.0.2.10:443 -servername crm.example.com </dev/null 2>/dev/null \
   | grep -E '^ *[0-9] s:|i:|Verify return'
@@ -2092,15 +2092,15 @@ only shows start/stop failures.
 ```bash
 grep -RnE 'ErrorLog|CustomLog|LogLevel' /etc/apache2/sites-enabled/ /etc/apache2/apache2.conf
 ls -lt /var/log/apache2/ | head -20                    # recently written logs = live sites
-sudo tail -F /var/log/apache2/*error.log               # follow all error logs at once
+sudo sh -c 'tail -F /var/log/apache2/*error.log'       # follow all error logs at once
 # Hits per vhost from the shared log (field 1 = vhost:port)
 sudo awk '{split($1,a,":"); print a[1]}' /var/log/apache2/other_vhosts_access.log | sort | uniq -c | sort -rn
 # Last request in each per-site access log
-for f in /var/log/apache2/*access.log; do printf '%-55s ' "$f"; sudo tail -n1 "$f" | awk '{print $4, $5}'; done
+for f in $(sudo sh -c 'ls /var/log/apache2/*access.log'); do printf '%-55s ' "$f"; sudo tail -n1 "$f" | awk '{print $4, $5}'; done
 # Requests per day for one site, including rotated and gzipped logs
-sudo zcat -f /var/log/apache2/crm-access.log* | awk '{print substr($4,2,11)}' | sort | uniq -c
+sudo sh -c 'zcat -f /var/log/apache2/crm-access.log*' | awk '{print substr($4,2,11)}' | sort | uniq -c
 # Same, without health checks and bots, so you see humans
-sudo zcat -f /var/log/apache2/crm-access.log* | grep -viE 'health|bot|crawler|spider|uptime' | awk '{print substr($4,2,11)}' | sort | uniq -c
+sudo sh -c 'zcat -f /var/log/apache2/crm-access.log*' | grep -viE 'health|bot|crawler|spider|uptime' | awk '{print substr($4,2,11)}' | sort | uniq -c
 ```
 
 ```
@@ -2194,7 +2194,7 @@ Sizing:
 curl -s 'http://127.0.0.1/server-status?auto' | grep -E 'ServerMPM|BusyWorkers|IdleWorkers|ConnsTotal|ReqPerSec|Scoreboard'
 cat /etc/apache2/mods-enabled/mpm_event.conf          # or mpm_prefork.conf
 ps -ylC apache2 --sort=rss | awk 'NR>1 {sum+=$8; n++} END {printf "procs=%d avg_rss=%.0f MB\n", n, sum/n/1024}'
-sudo grep -h 'MaxRequestWorkers' /var/log/apache2/error.log* 2>/dev/null | tail -3
+sudo sh -c 'grep -h MaxRequestWorkers /var/log/apache2/error.log*' 2>/dev/null | tail -3
 sudo grep -h 'max_children' /var/log/php*-fpm.log 2>/dev/null | tail -3
 ```
 
@@ -2417,7 +2417,7 @@ done
 echo "=== backends"
 grep -RhoE '^\s*ProxyPass\s+\S+\s+\S+' /etc/apache2/sites-enabled/ | awk '{print $3}' | grep -v '^!$' | sort -u
 echo "=== last request per access log"
-for l in /var/log/apache2/*access.log; do printf '    %-50s %s\n' "$l" "$(sudo tail -n1 "$l" | awk '{print $4}')"; done
+for l in $(sudo sh -c 'ls /var/log/apache2/*access.log'); do printf '    %-50s %s\n' "$l" "$(sudo tail -n1 "$l" | awk '{print $4}')"; done
 ```
 
 ```
@@ -2478,7 +2478,7 @@ is stable across versions and languages, unlike the text around it. Start
 triage with a histogram:
 
 ```bash
-sudo grep -ohE 'AH[0-9]{5}' /var/log/apache2/*error.log | sort | uniq -c | sort -rn | head
+sudo sh -c 'grep -ohE "AH[0-9]{5}" /var/log/apache2/*error.log' | sort | uniq -c | sort -rn | head
 ```
 
 **Key terms**
@@ -5851,7 +5851,7 @@ site failing for more than 15 minutes, or partner API calls failing".
 sudo ss -ltnp '( sport = :80 or sport = :443 )'          # who owns the doors right now?
 docker logs -f --since 5m dokploy-traefik 2>&1 | grep -iE 'acme|certificate|error'
 ./verify-sites.sh 192.0.2.10                             # 7.3, during and after the swap
-sudo tail -f /var/log/apache2/*access.log | awk '{print $1, $7, $9}'   # real client IPs arriving via Traefik?
+sudo sh -c 'tail -f /var/log/apache2/*access.log' | awk '{print $1, $7, $9}'   # real client IPs arriving via Traefik?
 ```
 
 ```
@@ -5938,7 +5938,7 @@ requests in its access logs):
 
 1. Evidence: the last real request per access log (topic 2.9) is older than the quiet period.
 2. Stop it now and at boot: `sudo systemctl disable --now apache2`, then `sudo systemctl mask apache2`.
-3. Certificates: remove renewals that still use the `apache` authenticator (`sudo grep -l 'authenticator = apache' /etc/letsencrypt/renewal/*.conf`). Back up `/etc/letsencrypt` first; `certbot delete` is irreversible.
+3. Certificates: remove renewals that still use the `apache` authenticator (`sudo sh -c 'grep -l "authenticator = apache" /etc/letsencrypt/renewal/*.conf'`). Back up `/etc/letsencrypt` first; `certbot delete` is irreversible.
 4. Firewall: delete the UFW rule for the internal port.
 5. Everything that expected Apache: monitoring checks, cron jobs, logrotate, backup scripts.
 6. Keep a tar of `/etc/apache2` and the docroots for months. Use `apt remove`, not `apt purge`, until you are sure: purge deletes `/etc/apache2`.
@@ -5956,9 +5956,9 @@ requests in its access logs):
 
 ```bash
 # Proof that Apache is no longer used: last request per access log
-for f in /var/log/apache2/*access.log; do printf '%-45s %s\n' "$f" "$(sudo tail -n1 "$f" | awk '{print $4}')"; done
+for f in $(sudo sh -c 'ls /var/log/apache2/*access.log'); do printf '%-45s %s\n' "$f" "$(sudo tail -n1 "$f" | awk '{print $4}')"; done
 systemctl is-enabled apache2; systemctl is-active apache2
-sudo grep -l 'authenticator = apache' /etc/letsencrypt/renewal/*.conf 2>/dev/null
+sudo sh -c 'grep -l "authenticator = apache" /etc/letsencrypt/renewal/*.conf' 2>/dev/null
 grep -RlE 'apache2|apache2ctl' /etc/cron* /etc/logrotate.d /etc/systemd/system 2>/dev/null
 ```
 

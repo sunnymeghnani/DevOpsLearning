@@ -95,7 +95,7 @@ tail -n 200 file.log                          # last 200 lines
 less +F file.log                              # follow inside less; Ctrl-C to scroll, F to resume
 less +G file.log                              # open at the END of a huge file
 zless file.log.2.gz ; zgrep ERROR *.gz        # rotated compressed logs
-sudo multitail /var/log/nginx/*.log           # several at once (if installed)
+sudo sh -c 'multitail /var/log/nginx/*.log'   # several at once (if installed)
 ```
 
 ### grep patterns that pull their weight

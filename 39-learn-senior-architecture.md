@@ -2927,7 +2927,7 @@ review** for the lab: each resource from the checklist, today's use, forecast da
 |---|---|---|---|
 | Planning on averages | Fine all month, saturated every busy hour | Compare p95 or max with avg over 30 days | [Performance & observability](32-learn-performance-observability.md) |
 | No N+1 check | Cluster survives on paper, falls over when a node dies | Capacity of nodes minus the biggest | This topic |
-| Logs without rotation | Disk fills from `/var/lib/docker/containers` | `sudo du -sh /var/lib/docker/containers/*` | [Storage & disk](01-storage-disk.md) |
+| Logs without rotation | Disk fills from `/var/lib/docker/containers` | `sudo sh -c 'du -sh /var/lib/docker/containers/*'` | [Storage & disk](01-storage-disk.md) |
 | Overlay addresses exhausted | New tasks stuck, `ip addresses may be exhausted` | `docker network inspect dokploy-network` | [Containers & K8s](26-playbook-containers-k8s.md) |
 | conntrack full | Random connection drops under load, `table full` in `dmesg` | `sudo sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max` | [Network speed](24-playbook-network-speed.md) |
 | Lead time ignored | Forecast right, hardware arrives after the outage | Lead time column in the capacity review | This topic |
@@ -3689,7 +3689,7 @@ legacy site still get?
 
 ```bash
 sudo grep -nE 'url:|rule:' /etc/dokploy/traefik/dynamic/legacy-apache.yml
-for f in /var/log/apache2/*access.log; do printf '%8d %s\n' "$(sudo grep -c "$(date +%d/%b/%Y)" "$f")" "$f"; done | sort -rn
+for f in $(sudo sh -c 'ls /var/log/apache2/*access.log'); do printf '%8d %s\n' "$(sudo grep -c "$(date +%d/%b/%Y)" "$f")" "$f"; done | sort -rn
 ```
 
 ```

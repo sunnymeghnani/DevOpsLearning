@@ -10120,7 +10120,7 @@ What root on a Dokploy host exposes, in rotation order:
 never values), then examples of rotation run from a clean workstation:
 
 ```bash
-sudo ls -l /etc/gitlab-runner/config.toml /root/.docker/config.json /home/*/.docker/config.json /home/*/.kube/config 2>/dev/null
+sudo sh -c 'ls -l /etc/gitlab-runner/config.toml /root/.docker/config.json /home/*/.docker/config.json /home/*/.kube/config' 2>/dev/null
 sudo find / -xdev \( -name 'id_ed25519' -o -name 'id_rsa' -o -name '*.key' -o -name 'acme.json' -o -name '.env' \) \
   -printf '%m %u %p\n' 2>/dev/null | head -n 8
 docker ps -q | xargs -r docker inspect --format '{{.Name}}: {{len .Config.Env}} environment variables'

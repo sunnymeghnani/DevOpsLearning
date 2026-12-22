@@ -4564,7 +4564,7 @@ One CPU pinned in %soft / %irq
 **Fix & verify:**
 
 ```bash
-ethtool -l ens3 | tail -4 > /root/ens3-channels.before         # record the current setting
+ethtool -l ens3 | tail -4 > ~/ens3-channels.before             # record the current setting
 sudo ethtool -L ens3 combined 4             # more queues (may reset the link briefly: plan it)
 sudo systemctl enable --now irqbalance
 echo f | sudo tee /sys/class/net/ens3/queues/rx-0/rps_cpus      # RPS over CPUs 0-3 (bitmask f)

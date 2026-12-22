@@ -770,7 +770,7 @@ APP=/etc/dokploy/compose/APP_NAME                       # Dokploy's folder for t
 sudo install -d -m 0750 -o 65534 -g 65534 "$APP/files/secrets"
 sudo touch "$APP"/files/secrets/{smtp_password,teams_url,heartbeat_url}
 sudoedit "$APP/files/secrets/smtp_password"             # one line each, no trailing spaces
-sudo chown 65534:65534 "$APP"/files/secrets/* && sudo chmod 0400 "$APP"/files/secrets/*
+sudo chown 65534:65534 "$APP"/files/secrets/{smtp_password,teams_url,heartbeat_url} && sudo chmod 0400 "$APP"/files/secrets/{smtp_password,teams_url,heartbeat_url}
 ```
 
 ```bash

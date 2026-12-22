@@ -1165,7 +1165,7 @@ ones) before the window, because it must be notified.
 # errors by module:level (Apache 2.4 format: [time] [module:level] [pid] ...)
 sudo awk -F'[][]' '{print $4}' /var/log/apache2/shop_error.log | sort | uniq -c | sort -rn | head
 # the most frequent Apache error codes across all error logs
-sudo grep -ohE 'AH[0-9]{5}' /var/log/apache2/*error.log | sort | uniq -c | sort -rn | head
+sudo sh -c 'grep -ohE "AH[0-9]{5}" /var/log/apache2/*error.log' | sort | uniq -c | sort -rn | head
 sudo tail -n 2 /var/log/apache2/api_error.log
 ```
 
@@ -1302,7 +1302,7 @@ sudo grep -RnE 'apache|apachectl|a2en|httpd|localhost|127\.0\.0\.1|wp-cron|certb
 sudo grep -RnE 'shop|intranet|docs|/var/www|/opt/api' /etc/crontab /etc/cron.d/ /var/spool/cron/crontabs/ 2>/dev/null
 systemctl list-timers --all --no-pager | grep -Ei 'certbot|apache|php|logrotate'
 sudo ls -l /etc/letsencrypt/renewal-hooks/{pre,deploy,post}/
-sudo grep -HE '^(authenticator|installer)' /etc/letsencrypt/renewal/*.conf
+sudo sh -c 'grep -HE "^(authenticator|installer)" /etc/letsencrypt/renewal/*.conf'
 ```
 
 ```

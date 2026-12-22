@@ -6080,7 +6080,7 @@ Client informed 2026-10-12. Partner 203.0.113.45 informed (api moved to Dokploy 
 ### Pre-flight checks (all must pass, evidence pasted below)
 - [ ] Apache access logs: 0 non-monitoring requests on each of the last 7 days (per-day counts;
       dd/Mon/yyyy dates cannot be compared as strings)
-      sudo zcat -f /var/log/apache2/*access.log* | grep -v 'blackbox' | awk '{print substr($4, 2, 11)}' | sort | uniq -c
+      sudo sh -c 'zcat -f /var/log/apache2/*access.log*' | grep -v 'blackbox' | awk '{print substr($4, 2, 11)}' | sort | uniq -c
 - [ ] Traefik routes for shop/api/intranet point at Dokploy services, not 192.0.2.10:81
       grep -R '192.0.2.10:81\|:444' /etc/dokploy/traefik/dynamic/   (only legacy-apache.yml may match)
 - [ ] Each site healthy through Traefik: curl --resolve SITE:443:192.0.2.10 https://SITE/healthz = 200
@@ -6135,9 +6135,9 @@ docker logs -f dokploy-traefik | grep -E '" (5[0-9]{2}) '  ·  blackbox probes f
 **See it on a real system.** The pre-flight evidence commands, read-only, on web01:
 
 ```bash
-sudo zcat -f /var/log/apache2/*access.log* | awk '{print $1}' | sort | uniq -c | sort -rn | head -5
-systemctl list-timers --all --no-pager | grep -Ei 'certbot|apache' ; ls /etc/letsencrypt/renewal/
-sudo grep -h '^authenticator' /etc/letsencrypt/renewal/*.conf | sort | uniq -c
+sudo sh -c 'zcat -f /var/log/apache2/*access.log*' | awk '{print $1}' | sort | uniq -c | sort -rn | head -5
+systemctl list-timers --all --no-pager | grep -Ei 'certbot|apache' ; sudo ls /etc/letsencrypt/renewal/
+sudo sh -c 'grep -h ^authenticator /etc/letsencrypt/renewal/*.conf' | sort | uniq -c
 ```
 
 ```

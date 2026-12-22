@@ -3390,11 +3390,12 @@ wordpress   Up 18 seconds   80/tcp
 
 ```bash
 cd /srv/news
+sudo install -d -m 700 /root/backup
 docker compose exec -T db sh -c 'exec mariadb-dump --single-transaction -uroot -p"$MARIADB_ROOT_PASSWORD" wordpress' \
-    | gzip > /root/backup/news-db-$(date +%F).sql.gz
+    | gzip | sudo tee /root/backup/news-db-$(date +%F).sql.gz > /dev/null
 docker run --rm -v news_wp_data:/data:ro -v /root/backup:/backup alpine \
     tar czf /backup/news-files-$(date +%F).tgz -C /data .
-ls -lh /root/backup/ | tail -2
+sudo ls -lh /root/backup/ | tail -2
 ```
 
 ```

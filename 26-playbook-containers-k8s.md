@@ -263,7 +263,7 @@ into a big one. Do the safer thing first.
 | Dangerous command | What can go wrong | Do this first |
 |---|---|---|
 | `docker system prune -a --volumes` | deletes every unused image (your rollback images), every stopped container and every anonymous volume no container uses (named volumes too on Docker before 23; `docker volume prune -a` removes named ones on any version), for example the data of a database started without a named volume | `docker system df -v`, then `docker builder prune`, then targeted prunes (section 5) |
-| `docker rm -f CONTAINER` | deletes its logs and writable layer, the evidence | `docker logs CONTAINER > /root/CONTAINER.log 2>&1`, `docker inspect CONTAINER > /root/CONTAINER.json` |
+| `docker rm -f CONTAINER` | deletes its logs and writable layer, the evidence | `docker logs CONTAINER > ~/CONTAINER.log 2>&1`, `docker inspect CONTAINER > ~/CONTAINER.json` |
 | `systemctl restart docker` | stops every container on the host; on a Swarm (Dokploy) host `live-restore` cannot be used, so everything restarts | fix the one container or service; schedule a daemon restart |
 | `iptables -F` / `nft flush ruleset` | wipes Docker's NAT and isolation rules: every published port and all container egress break | inspect with `iptables -L DOCKER-USER -n -v`; add rules to DOCKER-USER |
 | `kill -9` on a container's PID | no graceful shutdown, possible data corruption | `docker stop -t 30 CONTAINER` (SIGTERM, then SIGKILL after 30 s) |
@@ -2292,7 +2292,7 @@ layer → move that path to a volume (Fix & verify).
 
 ```bash
 docker inspect -f '{{.HostConfig.LogConfig}}' CONTAINER        # {json-file map[]} = no rotation
-docker logs --since 2h CONTAINER > /root/CONTAINER-last2h.log 2>&1   # keep recent evidence
+docker logs --since 2h CONTAINER > ~/CONTAINER-last2h.log 2>&1       # keep recent evidence
 sudo truncate -s 0 /var/lib/docker/containers/FULLID/FULLID-json.log
 df -h /
 ```
@@ -4943,7 +4943,7 @@ kubectl describe node worker2 | sed -n '/^Conditions:/,/^Addresses:/p' | grep -E
 # on worker2:
 df -h / /var/lib/containerd /var/lib/kubelet ; df -i /
 sudo du -xh -d 1 /var/lib/containerd /var/log 2>/dev/null | sort -h | tail -6
-sudo du -sh /var/log/pods/* 2>/dev/null | sort -h | tail -3
+sudo sh -c 'du -sh /var/log/pods/*' 2>/dev/null | sort -h | tail -3
 sudo crictl images | wc -l
 ```
 
@@ -5624,7 +5624,7 @@ nslookup kubernetes.default from a pod
 name both answer in well under a second.
 
 **Rollback:** restore the CoreDNS ConfigMap from your copy
-(`kubectl -n kube-system get cm coredns -o yaml > /root/coredns-cm.yaml` before
+(`kubectl -n kube-system get cm coredns -o yaml > ~/coredns-cm.yaml` before
 editing).
 
 **Prevent it next time:** always address other namespaces as `NAME.NAMESPACE`,
@@ -6269,7 +6269,7 @@ only view of the control plane.
 sudo crictl logs --tail 15 9b2e4f1a7c3d0
 sudo journalctl -u kubelet --since '20 min ago' --no-pager | grep -iE 'manifest|static pod|apiserver' | tail -5
 # Logs also survive as files:
-sudo tail -5 /var/log/pods/kube-system_kube-apiserver-cp1_*/kube-apiserver/*.log
+sudo sh -c 'tail -5 /var/log/pods/kube-system_kube-apiserver-cp1_*/kube-apiserver/*.log'
 ```
 
 ```
@@ -6436,10 +6436,10 @@ restart is the step with impact.
 
 ```bash
 sudo mkdir -p /root/manifests-moved
-sudo mv /etc/kubernetes/manifests/*.yaml /root/manifests-moved/
+sudo sh -c 'mv /etc/kubernetes/manifests/*.yaml /root/manifests-moved/'
 sleep 20                                    # kubelet stops the static pods
 sudo crictl ps --name 'kube-apiserver|etcd|kube-controller|kube-scheduler'   # expect nothing
-sudo mv /root/manifests-moved/*.yaml /etc/kubernetes/manifests/
+sudo sh -c 'mv /root/manifests-moved/*.yaml /etc/kubernetes/manifests/'
 # your kubeconfig embeds the old admin certificate: refresh it
 sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown "$(id -u):$(id -g)" ~/.kube/config
 sleep 30 ; sudo crictl ps --name 'kube-apiserver|etcd|kube-controller|kube-scheduler'   # all four back
