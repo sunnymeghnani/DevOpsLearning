@@ -259,12 +259,18 @@ Create an A record for dokploy.example.com, set it as the panel's domain in the 
 ```bash
 dig +short dokploy.example.com
 curl -sI https://dokploy.example.com | head -1
+```
+
+**`dig` not installed?** On any system: `getent hosts dokploy.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
+
+Go on only when the name has your address and `curl` gets an answer, and you can log in to the
+panel through the domain from another machine. Then close 3000:
+
+```bash
 docker service update --publish-rm "published=3000,target=3000,mode=host" dokploy
 # Emergency access later: re-add it, tunnel in, remove it again
 #   docker service update --publish-add "published=3000,target=3000,mode=host" dokploy
 ```
-
-**`dig` not installed?** On any system: `getent hosts dokploy.example.com` (the system resolver's answer, /etc/hosts first; addresses only: no record type, TTL or choice of server)
 
 ### Connect Harbor and GitLab
 
@@ -2103,10 +2109,36 @@ allowusers ops
 
 **Fix:**
 
+First see which file holds the line, keep a copy, and arm a rollback that puts the copy back
+(keep this SSH session open):
+
 ```bash
-# Root by key only, and only from the panel host; ops keeps working as before
-sudo sed -i 's/^AllowUsers .*/AllowUsers ops root@192.0.2.10/' /etc/ssh/sshd_config
-sudo sshd -t && sudo systemctl reload ssh
+sudo grep -rn '^AllowUsers' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/
+sudo cp -a /etc/ssh/sshd_config /root/sshd_config.before
+sudo systemd-run --on-active=5min --unit=undo-sshd /bin/sh -c 'cp -a /root/sshd_config.before /etc/ssh/sshd_config && (systemctl reload ssh || systemctl reload sshd)'
+systemctl list-timers undo-sshd.timer      # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-sshd.timer`,
+`sudo systemctl reset-failed undo-sshd`, then arm it again). If the line is in a file under
+`sshd_config.d/`, use that file in the copy, the rollback and the next block. Add the panel's root
+login to the list (root by key only, and only from the panel host); every name already there stays:
+
+```bash
+sudo sed -i 's/^AllowUsers .*/& root@192.0.2.10/' /etc/ssh/sshd_config
+sudo sshd -t && sudo systemctl reload ssh          # Rocky, Fedora: sshd
+sudo sshd -T | grep -i '^allowusers'
+```
+
+Log in from a NEW terminal as yourself. Only when that works, cancel the rollback:
+
+```bash
+sudo systemctl stop undo-sshd.timer
+```
+
+Then give the panel's key to root and lift the ban:
+
+```bash
 sudo install -d -m 700 /root/.ssh && sudo tee -a /root/.ssh/authorized_keys < dokploy_key.pub
 sudo fail2ban-client set sshd unbanip 192.0.2.10   # and add 192.0.2.10 to ignoreip in jail.local
 ```
@@ -2278,12 +2310,22 @@ Default: deny (incoming), allow (outgoing), deny (routed)
 
 **Fix:**
 
+Panel: first log in through https://dokploy.example.com from another machine. Only when that
+works, stop publishing 3000:
+
 ```bash
-# Panel: once https://dokploy.example.com works, stop publishing 3000
 docker service update --publish-rm "published=3000,target=3000,mode=host" dokploy
-# Databases: remove the external port; admins use SSH plus a throwaway client on the overlay
+```
+
+Databases: remove the external port; admins use SSH plus a throwaway client on the overlay:
+
+```bash
 ssh -t ops@192.0.2.10 docker run --rm -it --network dokploy-network postgres:16 psql -h shop-db-x1y2z3 -U shop shop
-# A port that must stay published: allow known sources only (match the ORIGINAL port, DNAT already ran)
+```
+
+A port that must stay published: allow known sources only (match the ORIGINAL port, DNAT already ran):
+
+```bash
 sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 5432 --ctdir ORIGINAL ! -s 198.51.100.0/24 -j DROP
 ```
 

@@ -2110,7 +2110,7 @@ migration account, not to the app's runtime account.
 
 **Step 1 — Break it from app1.** `mysql -h 192.168.56.21 -u app -p appdb` gives
 `ERROR 2003 … (111)`. On db1, set `bind-address = 127.0.0.1,192.168.56.21` in `zz-lab.cnf`
-(several addresses need MySQL 8.0.13+; keeping loopback lets local tools and the exporter in
+(several addresses need MySQL 8.0.13+ or MariaDB 10.11+; keeping loopback lets local tools and the exporter in
 section 9 connect over TCP; also set `mysqlx-bind-address` if you use the X protocol on 33060),
 restart, check `SELECT @@bind_address;`, and allow the port in UFW for app1 only, as in section 2.
 
@@ -4850,7 +4850,9 @@ PORT     STATE    SERVICE
 
 → From app1 only PostgreSQL is reachable, as intended. But MySQL listens on `0.0.0.0` and only
 UFW stands between it and every other host: one `ufw disable` during a debugging session and it is
-exposed. Set `bind-address` to the private IP so that two layers must fail, not one.
+exposed. Set `bind-address` to loopback plus the private IP (`127.0.0.1,192.0.2.21`) so that two
+layers must fail, not one, and local tools and the exporter still connect (a list needs MySQL
+8.0.13+ or MariaDB 10.11+).
 
 **Hands-on lab (test VMs only)**
 
@@ -4871,7 +4873,7 @@ HINT:  Anyone can COPY to stdout or from stdin. psql's \copy command also works 
 ```
 
 **Step 3 — Fix it.** `docker rm -f exposed`; if a container must publish, use `-p 127.0.0.1:6380:6379`.
-Set MySQL's `bind-address` to the private IP and restart. Delete `/tmp/proof` on db1.
+Set MySQL's `bind-address` to `127.0.0.1` plus the private IP and restart. Delete `/tmp/proof` on db1.
 
 **How it breaks**
 
@@ -4907,6 +4909,10 @@ Never let an application connect as a superuser (`postgres`, MySQL `root`): supe
 programs, read server files and change configuration. PostgreSQL 15+ already stopped letting every
 role create objects in the `public` schema; PostgreSQL 14+ added the predefined roles
 `pg_read_all_data` and `pg_write_all_data`.
+
+On a server in use, first list who connects (`pg_stat_activity`, "Sessions" in section 2): the
+`REVOKE` line takes the right to connect from every role that has no grant of its own, so add those
+roles to the `GRANT CONNECT` line.
 
 ```bash
 # In the lab, app already owns appdb and plays the "owner / migrations" identity

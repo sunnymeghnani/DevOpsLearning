@@ -101,3 +101,39 @@ Not changed, because everyone may read the folder: `/etc/apache2`, `/etc/netplan
 `/var/backups` (VM, or the packages' defaults); `/etc/dokploy`
 (755: https://dokploy.com/install.sh, and `mkdirSync` without a mode in
 https://raw.githubusercontent.com/Dokploy/dokploy/canary/packages/server/src/setup/config-paths.ts).
+
+## Task L: lock-out faults
+
+VM runs on 22 December 2026, offline, on the same five systems plus an Ubuntu 24.04 image with MariaDB; the
+commands ran as `reader` and as each system's own login. Raw output: `labs/vm/runs/lockout-20261222-*` and
+`lockout2-20261222-*` (git-ignored). The blocks were read out of the chapters as written; only the 5-minute
+delay was shortened to 20 to 40 s.
+
+| Fact | Proof |
+|---|---|
+| SSH profile names of ufw: `OpenSSH` (Ubuntu), `SSH` (Rocky, Fedora, Alpine), both (Debian); both open 22/tcp | VM, `ufw app list` and `/etc/ufw/applications.d/` on all five |
+| `sudo systemd-run --on-active=5min --unit=undo-fw ...` prints `Running timer as unit: undo-fw.timer` and `Will run service as unit: undo-fw.service` | VM, Ubuntu |
+| a second arm with the same name: `Unit undo-sshd.timer was already loaded or has a fragment file`; after a failed run the message names the `.service`, `stop NAME.timer` answers `not loaded`, and `reset-failed NAME` frees the name | VM, Ubuntu (undo-sshd, undo-docker-user), Rocky |
+| cancelling twice: the second `systemctl stop` answers `Unit undo-fw.timer not loaded.` | VM, Ubuntu |
+| `ufw delete 1` asks `Proceed with operation (y|n)?` (`y` deletes; with no input it prints `Aborted`); delete by rule (`delete allow from ... proto tcp`, `delete allow OpenSSH`, `delete deny out 443/tcp`, `delete allow 22/tcp`) asks nothing and removes the v6 twin too | VM, Ubuntu |
+| the 53 rollback `/usr/sbin/ufw allow 22/tcp`: deleting the only SSH rule cut a new login; the timer added the rule back and a new login worked | VM, Ubuntu |
+| AllowGroups drop-in of 37 without the reader's own login in the group: new login refused (`Permission denied (publickey)`); the undo-sshd timer removed the drop-in and a new login worked; the `systemctl reload ssh || systemctl reload sshd` form works on Rocky (first half fails, second reloads) | VM, Ubuntu and Rocky |
+| the 37 steps as written, with your own login added to `sshusers`: `getent group sshusers` lists it, the drop-in applies (`allowgroups sshusers`, `permitrootlogin no`), a new login works, the timer is cancelled and the drop-in stays | VM, Ubuntu (OpenSSH 9.6p1) and Rocky (OpenSSH 9.9p1) |
+| `sed 's/^AllowUsers .*/& root@192.0.2.10/'` keeps the names; the old `AllowUsers ops root@...` form refused the reader's login; the undo-sshd copy-back timer restored the file (`diff` identical) and the login | VM, Ubuntu and Rocky |
+| `sudo visudo -cf ~/deploy.sudoers` prints `/home/reader/deploy.sudoers: parsed OK`; a broken file: `syntax error`, exit 1, and `sudo` keeps working; `install -m 440 -o root -g root` gives `-r--r----- root root` | VM, Ubuntu |
+| `usermod -L -e 1 -s /usr/sbin/nologin` stops a key login; `usermod -U -e '' -s /bin/bash` warns about a passwordless account, exits 0, and key logins work again | VM, Ubuntu; https://man7.org/linux/man-pages/man8/usermod.8.html ("if you wish to lock the account (not only access with a password), you should also set the EXPIRE_DATE to 1") |
+| a certificate login is logged as `Accepted publickey ... ED25519-CERT ... ID alice (serial 0) CA ED25519 ...` | VM, Ubuntu, `journalctl -u ssh` |
+| `$SSH_CLIENT` holds `CLIENT_IP CLIENT_PORT SERVER_PORT` in an SSH session | VM, Ubuntu (`10.0.2.2 40550 22`) |
+| the DOCKER-USER timers of 37 and 44 delete only their own rule: a rule added before stays, the 44 RETURN rules stay; a `-D` with no matching rule fails (`Bad rule`) and leaves the unit failed | VM, Ubuntu, Docker 29.1.3; `ip6tables -S DOCKER-USER` exists too |
+| the Portainer backup line (`alpine tar czf ... -C /v .`) writes a readable archive of the volume | VM, Ubuntu |
+| the undo-net timer of 37 copies `wg0.conf.good` back and restarts `wg-quick@wg0` | VM, Ubuntu (the file was back and the unit ran; the test tunnel itself did not pass traffic in the namespace, so the tunnel coming back is not shown) |
+| the quarantine table of 37 with the two `51820` lines loads, and `nft list` shows them | VM, Ubuntu, in a network namespace |
+| `netplan try` pasted with the next line: plain paste, the line is lost and the countdown runs; bracketed paste, the next line is taken as the Enter (`Configuration accepted.`) and then runs | VM, Ubuntu, a real terminal (`ssh -tt`) |
+| `netplan try` reverts after 120 seconds unless confirmed | https://netplan.readthedocs.io/en/stable/netplan-try/ ("Defaults to 120 seconds"); VM countdown starts at 120 |
+| the undo-net timer of 50 copies `/etc/network/interfaces` back and runs `ifreload -a`: the address went back | VM, Debian 12 with ifupdown2 3.0.0 |
+| `bind-address = 127.0.0.1,IP` listens on both | VM, MySQL 8.0.46 and MariaDB 10.11.14 (`ss -ltn`, `@@bind_address`); https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html ("As of MySQL 8.0.13, bind_address accepts ... a list of comma-separated values"); https://mariadb.com/kb/en/server-system-variables/ ("Starting with MariaDB 10.11, a comma-separated list of addresses to bind to can be given") |
+| `pg_dumpall --globals-only` writes `CREATE ROLE postgres;` and `ALTER ROLE postgres WITH ... PASSWORD '...'`; the `grep -vE '^(CREATE|ALTER) ROLE postgres[ ;]'` filter keeps only the other roles; `umask 077` gives mode 600 | VM, PostgreSQL 16.16; https://www.postgresql.org/docs/current/app-pg-dumpall.html (`--no-role-passwords`: passwords are dumped by default) |
+| `CONNECT` on a database is granted to PUBLIC by default | https://www.postgresql.org/docs/current/ddl-priv.html |
+| `ssh-keygen -k` makes a new KRL; with `-u` keys are added to the existing one | https://man.openbsd.org/ssh-keygen |
+| EC2 serial console access is set per account in each Region, and a Linux instance needs a password-based user to use it; AWS AMIs have none | https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configure-access-to-serial-console.html |
+| `bao token revoke -self` revokes the token in use | https://openbao.org/docs/commands/token/revoke/ |

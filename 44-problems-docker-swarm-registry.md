@@ -915,15 +915,41 @@ PORT     STATE    SERVICE
 
 **Fix:**
 
+1. Don't publish what only containers need: remove `ports:` from db and redis (Traefik and apps use the network).
+2. What only the host needs: bind to loopback, `ports: ["127.0.0.1:5432:5432"]`.
+3. A host-wide guard: new connections from outside the LAN reach only 80/443 (original ports, before DNAT).
+   ens18 is this server's public interface; find yours with `ip route show default`. First arm a
+   switch that deletes the guard's DROP rule again, and see that it waits:
+
 ```bash
-# 1. Don't publish what only containers need: remove ports: from db and redis (Traefik and apps use the network)
-# 2. What only the host needs: bind to loopback    ports: ["127.0.0.1:5432:5432"]
-# 3. A host-wide guard: new connections from outside the LAN reach only 80/443 (original ports, before DNAT)
-sudo iptables -I DOCKER-USER 1 -i ens18 ! -s 10.10.0.0/24 -m conntrack --ctstate NEW -j DROP
-sudo iptables -I DOCKER-USER 1 -i ens18 -p tcp -m conntrack --ctstate NEW --ctorigdstport 443 -j RETURN
+sudo systemd-run --on-active=5min --unit=undo-docker-user /usr/sbin/iptables -D DOCKER-USER -i ens18 ! -s 10.10.0.0/24 -m conntrack --ctstate NEW -j DROP
+systemctl list-timers undo-docker-user.timer   # must list it with almost 5min under LEFT
+```
+
+Go on only if the timer is listed (`already loaded`: `sudo systemctl stop undo-docker-user.timer`,
+`sudo systemctl reset-failed undo-docker-user`, then arm it again). Then add the exceptions first
+and the drop last:
+
+```bash
 sudo iptables -I DOCKER-USER 1 -i ens18 -p tcp -m conntrack --ctstate NEW --ctorigdstport 80 -j RETURN
-# Persist them in /etc/ufw/after.rules (a *filter block with :DOCKER-USER) or your Ansible role
-# Chains lost after a firewall flush: let Docker recreate them
+sudo iptables -I DOCKER-USER 2 -i ens18 -p tcp -m conntrack --ctstate NEW --ctorigdstport 443 -j RETURN
+sudo iptables -I DOCKER-USER 3 -i ens18 ! -s 10.10.0.0/24 -m conntrack --ctstate NEW -j DROP
+sudo iptables -L DOCKER-USER -n --line-numbers
+```
+
+The switch deletes only the DROP line; the two RETURN lines and any rule that was there before
+stay, and change nothing on their own. Open your sites from outside the LAN, and the panel from
+inside it. Only when both work, cancel the switch:
+
+```bash
+sudo systemctl stop undo-docker-user.timer
+```
+
+Persist the rules in `/etc/ufw/after.rules`
+(a `*filter` block with `:DOCKER-USER`) or your Ansible role. If a firewall flush removed Docker's
+chains, let Docker recreate them:
+
+```bash
 sudo systemctl restart docker
 ```
 
@@ -1467,16 +1493,31 @@ dokploy-2 Running 3 days ago
 
 **Fix:**
 
+Three different repairs: run only the one that fits. Timed out before the admin user existed:
+restart and finish the wizard within five minutes:
+
 ```bash
-# Timed out before the admin user existed: restart and finish the wizard within five minutes
 docker restart portainer
-# Lost admin password: stop, reset with the helper (it prints a new password), start
+```
+
+Lost admin password: stop, reset with the helper (it prints a new password), start:
+
+```bash
 docker stop portainer
 docker run --rm -v portainer_data:/data portainer/helper-reset-password
 docker start portainer
-# Environment down after a Docker upgrade: replace server (and agents) with a current LTS
+```
+
+Environment down after a Docker upgrade: replace the server (and the agents) with a current LTS.
+The new container publishes 9443 on loopback only, so `https://SERVER:9443` stops answering; reach it
+with `ssh -L 9443:127.0.0.1:9443 USER@SERVER` and `https://localhost:9443`, or through Traefik.
+Back up the volume first (the `tar` line):
+
+```bash
 docker pull portainer/portainer-ce:lts
-docker stop portainer && docker rm portainer
+docker stop portainer
+docker run --rm -v portainer_data:/v:ro -v /srv/backup:/b alpine tar czf /b/portainer-$(date +%F).tgz -C /v .
+docker rm portainer
 docker run -d --name portainer --restart=always -p 127.0.0.1:9443:9443 \
   -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:lts
 ```

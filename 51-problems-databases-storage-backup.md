@@ -670,8 +670,9 @@ ERROR 2003 (HY000): Can't connect to MySQL server on '10.0.1.10:3306' (111)
 **Fix:**
 
 ```bash
-# 1. Listen on the private address, then restart
-sudo sed -i 's/^bind-address.*/bind-address = 10.0.1.10/' /etc/mysql/mysql.conf.d/mysqld.cnf
+# 1. Listen on loopback AND the private address (one address alone shuts out everything on 127.0.0.1), then restart.
+#    A list needs MySQL 8.0.13+ or MariaDB 10.11+; older servers take one address only
+sudo sed -i.bak 's/^bind-address.*/bind-address = 127.0.0.1,10.0.1.10/' /etc/mysql/mysql.conf.d/mysqld.cnf   # MariaDB: /etc/mysql/mariadb.conf.d/50-server.cnf
 sudo systemctl restart mysql
 # 2. An account for the app subnet (the host part matters)
 sudo mysql -e "CREATE USER 'shop'@'10.0.1.%' IDENTIFIED BY 'APP_PASSWORD'; GRANT ALL PRIVILEGES ON shop.* TO 'shop'@'10.0.1.%';"
@@ -1080,8 +1081,9 @@ PGDMP
 
 ```bash
 # Roles first (from the source server), then an empty target database owned by the app role
-pg_dumpall -h OLD_HOST -U postgres --globals-only > globals.sql
-psql -h 10.0.1.10 -U postgres -f globals.sql
+(umask 077; pg_dumpall -h OLD_HOST -U postgres --globals-only > globals.sql)      # holds password hashes
+grep -vE '^(CREATE|ALTER) ROLE postgres[ ;]' globals.sql > globals-target.sql    # keep the target's own postgres password
+psql -h 10.0.1.10 -U postgres -f globals-target.sql
 createdb -h 10.0.1.10 -U postgres -O shop shop
 # Custom format: pg_restore, in parallel, stopping at the first error
 pg_restore -h 10.0.1.10 -U postgres -d shop -j 4 --exit-on-error shop.dump
