@@ -2,15 +2,17 @@
 
 Read this first when continuing on another machine. Everything listed below is committed. The full history is in `recent_updated.md`, and the project overview is in `PROJECT-SUMMARY.md`.
 
-## Update, 22 December, 15:20: read this first
+## Update, 22 December, 18:30 (shutdown): read this first
 
-- **Live:** `main` on GitHub is at `5d3c79d` (pushed 22 December, about 14:08, with the owner's OK). Everything after it is local on `first-user-commands`. **The owner said: no push now.**
-- **Main copy:** the pendrive; the backup is the copy under the home folder (`.claude/checkpoint.sh`).
-- **Done locally:** command visuals, `recent_updated.md` section 43 (coloured pieces, 16 scenes, explained output, Linux server figure). Gate 772 tests OK; `index.html` 15,934,308 bytes, limit 16,050,000 bytes (raised from 15,950,000 by the owner on 22 December, to make room for the audit).
-- **Typing box fixed** in `61bbbe8` (all 14 findings of the scene review) and checked by hand with 53 commands.
-- **Next, in order:** the audit of chapters 27-57, section 44: Task 0 is running (the `at` rollback in 42, `dnf history`, `nc` without `-w`), then batches 1 to 11. Ledger: `.superpowers/sdd/2026-12-22-chapters-27-57-audit/progress.md`.
+- **Live:** `main` on GitHub is at `5d3c79d`. Everything after it is local on `first-user-commands`. **The owner said: no push now.**
+- **Main copy:** the pendrive; its backup is the copy under the home folder (`.claude/checkpoint.sh`).
+- **Done:** command visuals (`recent_updated.md` section 43), typing box fixed and checked. Page limit 16,050,000 bytes (owner, 22 December).
+- **Audit of chapters 27-57, Task 0:** known errors fixed (`c1157a1`, `dbca771`, `9bd0f76`); review fixes in `54fefbb`: every firewall rollback is now three blocks (arm and check, enable, cancel after a login test). `54fefbb` still needs a short re-review.
+- **In progress at shutdown:** `nc` without `-w` in chapters 01 to 26 and the cards. If it is not in `git log`, the edits are in the working tree and in `.superpowers/sdd/2026-12-22-chapters-27-57-audit/task-0-nc-uncommitted.patch`; the next step stands in `task-0-report.md` in that folder. Do not discard the working tree.
+- **Reading for batches 5 to 11** was cut short by the shutdown: each `batch-N-proposals.md` there says at the top which line was read last. Proposals for batches 1 to 4 are complete drafts.
+- **Next, in order:** finish the `nc` commit (gate, export); re-review Task 0; batch 1a (chapter 27), 1b (28), then 2 to 11 with `batch-brief.md`; one writer at a time. Ledger: `progress.md` in the same folder.
 - **Before any push:** the owner's word, then the prepublish scan, the GitHub-worm check and the ECC security review of the diff.
-- **Open for the owner:** more big figures or not.
+- **To ask the owner:** push the lockout fix before the audit is finished? The live chapter 42 still uses `at`, which is on no fresh system. More big figures or not.
 
 ## Update, 19 December
 
