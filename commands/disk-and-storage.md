@@ -259,7 +259,7 @@ No output (exit 1): nothing is mounted at /mnt/data yet; a row names what alread
 
 **Trap:** `remount,rw` on a filesystem the kernel made read-only after I/O errors writes onto damaged metadata: find the cause first. Mounting over a non-empty directory hides its files and the space they use. `soft` on a writable share risks silent data corruption. Linux's NFS client refuses most option changes on remount, `hard`/`soft` and `timeo` included: unmount and mount again.
 
-**Next step:** bad superblock or wrong type → `lsblk -f`, then `sudo fsck -n DEV`. Missing UUID or LABEL → `sudo blkid`, fix fstab. NFS refused or timing out → `sudo exportfs -v` on the server, `nc -zv SERVER 2049`. Read-only root → `sudo dmesg` first, then fsck from rescue.
+**Next step:** bad superblock or wrong type → `lsblk -f`, then `sudo fsck -n DEV`. Missing UUID or LABEL → `sudo blkid`, fix fstab. NFS refused or timing out → `sudo exportfs -v` on the server, `nc -zv -w 3 SERVER 2049`. Read-only root → `sudo dmesg` first, then fsck from rescue.
 
 ### umount — detach a filesystem, and what to do when it is busy
 Match: umount

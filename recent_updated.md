@@ -1091,7 +1091,7 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - mtr: plain `mtr HOST` watched live first (read Loss% on the last row; loss at a middle hop that does not continue is usually ICMP rate limiting), then the ticket form `mtr -rwbc 100 HOST` with one line per flag (owner's choice, same as chapter 02).
   - `kubectl events` in place of `kubectl get events --sort-by=.lastTimestamp`, with a note for kubectl older than 1.26.
   - `iostat -xyz 1 N` in runnable commands (`-y` skips the since-boot report).
-  - Guard: `tests/test_first_user.py`. Task 10 (VM checks + deferred minors for the modules) is still open; its ledger is `.superpowers/sdd/2026-12-16-first-user-commands/progress.md`.
+  - Guard: `tests/test_first_user.py`. Task 10 (VM checks, deferred minors, final review) was finished on 22 December, see below; the ledger is `.superpowers/sdd/2026-12-16-first-user-commands/progress.md`.
 - **Command Decoder (plan `docs/superpowers/plans/2026-12-17-decoder-first-user.md`, Tasks 1–18, all done):**
   - An audit of all 616 places in `commands/*.md` by five reviewers: 259 fine, 218 to change, 139 wrong (mostly missing `sudo`).
   - Owner decisions (17 December): a new card line **Start with:** (the plain command plus one line on how to read its output) above **Read the command:**, which keeps the flagged form as the lesson; `sudo` on every line that needs root (`sudo -u postgres` for PostgreSQL tools; Docker keeps one docker-group note; Proxmox: root on the node); mtr ticket form `mtr -rwbc 100`; one Alpine line per affected card.
@@ -1099,3 +1099,15 @@ Independent QA of the 12 new rooms (Junior 13–18, Mid 19–24) on the new lab 
   - Content: 13 reviewed batches (network first), 308 cards now start with a plain command. A VM and doc pass checked 166 claims (126 confirmed, 25 refuted, 15 unconfirmed) and the fix wave (17a–17d) applied the 35 changes.
   - Final build (Task 18): Docker gate 708 tests OK (5 skipped); `index.html` 15,853,894 bytes and `artifact.html` 15,853,240 (limit 15,950,000; about 96 KB of room); prepublish scan 0 personal/secret findings, 0 external loads, the same six public IPv4 addresses as before. Browser check in both themes: the mtr card (Start with on its own line, Read `mtr -rwbc 100 8.8.8.8`, the `-z` row), `ss`, `journalctl`, `tar`, `kubectl get`, `Get-WinEvent`, and the mtr card inside chapter 02's "Decode the commands" box.
   - Every task was built by one agent and reviewed by a separate one; ledger `.superpowers/sdd/2026-12-17-decoder-first-user/progress.md`.
+- **Final review and fixes (22 December 2026):**
+  - Task 10's deferred minors: 19c0af7. Two fresh reviewers then read the whole branch (modules; Decoder cards and code): 0 Critical, 10 Important, 24 Minor. One fix wave (f4f0cbe) fixed or answered all of them, with the uncertain commands run in the offline VMs first.
+  - The ones that mattered: `kill -3` on a plain PID called harmless; account lock and unlock on one line; an SSH key check that always matched; `journalctl` without `sudo` looking like "no errors"; `ufw` and `nft` cards that opened with a live change.
+  - Ruling 23 (048b969): a card starts with its own tool in its simplest form when that is harmless; a read-only look comes first only where the plain form changes the live host. 316 cards now have a **Start with:** line.
+  - An independent re-check found all 10 Important fixes correct; its leftovers (nine more `journalctl` lines, three dnf forms that Fedora refuses, sources) are in the commit that carries this line. Sources: `research/2026-12-22-first-user-fixwave-sources.md`.
+  - Gate: 715 tests OK (5 skipped), no warnings; `index.html` 15,883,627 bytes; prepublish scan 0 personal, 0 external, the same six IPv4 addresses.
+  - Left for the chapters 27–57 audit: `dnf history` in 27 (lines 2219, 2229, 2237, 6343) should be `dnf history list`, which works on Rocky and Fedora.
+
+## 43. Command visuals (started 22 December 2026)
+
+- **Design:** `docs/superpowers/specs/2026-12-22-command-visuals-design.md`. The owner chose: coloured command pieces on every card, moving scenes on about 30 cards with a box to type the command, explained sample output for `df`, `free` and similar, and big figures made with the anatomy skill on a separate offline page.
+- **Now:** the first big figure (a Linux server) is being built in `.scratch/anatomy/linux-server/`, for the owner to judge before anything goes into the handbook.

@@ -471,5 +471,5 @@ Phase Offset: 0.0021088s                   ← >300s off = Kerberos logons fail
 | Time sync | `chronyc tracking` | `w32tm /query /status` |
 | Remote shell | `ssh` | `Enter-PSSession`, RDP |
 | Pkg integrity | `rpm -V` / `debsums` | `sfc /scannow` + DISM |
-| Recent updates | `dnf history` | `Get-HotFix` |
+| Recent updates | `dnf history list` | `Get-HotFix` |
 | Startup items | `systemctl list-unit-files` | `Get-CimInstance Win32_StartupCommand`, `Get-ScheduledTask` |

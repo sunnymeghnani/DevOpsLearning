@@ -1061,7 +1061,7 @@ app-web-3k2j1.1.p9q2w1@web01 | [2026-10-03 10:39:52 +0000] [1] [INFO] Shutting d
 - The task history shows a restart loop: each task starts, exits with code 1, and Swarm starts a new one. While no task is up, Traefik has nothing to send traffic to (502 or 503).
 - The log names the cause: a missing `DATABASE_URL`, so a configuration problem, not code or infrastructure. Typical after a redeploy that lost an environment variable.
 - For systemd services, `activating (auto-restart)` in `systemctl status` is the same crash loop; `status=203/EXEC` means a bad `ExecStart` path ([Services](07-services-systemd.md)).
-- Exit code 137 means SIGKILL, often the OOM killer (`docker inspect -f '{{.State.OOMKilled}}' CONTAINER`, `journalctl -k | grep -i 'killed process'`).
+- Exit code 137 means SIGKILL, often the OOM killer (`docker inspect -f '{{.State.OOMKilled}}' CONTAINER`, `sudo journalctl -k | grep -i 'killed process'`).
 
 **Why this step (now):** the proxy says the upstream refuses or dies; the
 only question left is why the app is not answering, and the app's own log is
@@ -1195,7 +1195,7 @@ or from an app that proxies to another API.
 | Nginx | `Server: nginx/1.24.0 (Ubuntu)` | HTML with a centred `nginx/1.24.0 (Ubuntu)` footer | `/var/log/nginx/error.log` |
 | AWS ALB | `Server: awselb/2.0` | minimal HTML with `awselb/2.0` | ALB access logs (S3), target health |
 | CDN in front | `server:` and request-id headers from the CDN, 52x codes | CDN-branded pages | CDN dashboard |
-| The app | `X-Powered-By: PHP/8.3.6`, framework cookies, JSON bodies | app-styled pages, JSON `{"detail": ...}` | app log, `journalctl -u UNIT`, `docker logs` |
+| The app | `X-Powered-By: PHP/8.3.6`, framework cookies, JSON bodies | app-styled pages, JSON `{"detail": ...}` | app log, `sudo journalctl -u UNIT`, `docker logs` |
 
 ```bash
 # Headers + first bytes of the body, to fingerprint the responder
@@ -4323,7 +4323,7 @@ Apache won't start
 │     ├── Invalid command X → a2enmod the module that provides X
 │     ├── SSLCertificateFile missing → fix path / install cert
 │     └── multiple Listeners → duplicate Listen lines
-└── Syntax OK, start fails → journalctl -u apache2
+└── Syntax OK, start fails → sudo journalctl -u apache2
       ├── AH00072 (98) Address already in use → ss -ltnp: who owns the port?
       │     ├── docker-proxy / Traefik → move Apache to :8080 on an address Traefik can reach (+ drop Listen 443)
       │     └── old apache2 / nginx process → stop the stray one properly

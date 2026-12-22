@@ -799,7 +799,7 @@ apache2 1201 root    9w   REG  252,0   55120 1835241 /var/log/apache2/crm_error.
 
 | `/proc/PID/fd/1` points to | Logs are in |
 |---|---|
-| `socket:[NNNN]` | the journal: `journalctl -u UNIT` (a normal systemd service) |
+| `socket:[NNNN]` | the journal: `sudo journalctl -u UNIT` (a normal systemd service) |
 | a file such as `/var/log/app/out.log` | that file |
 | `pipe:[NNNN]` | a **parent** collects it: pm2 (`~/.pm2/logs/APP-out.log`), supervisord (`/var/log/supervisor/`), the Docker shim (`docker logs`), or `rotatelogs` |
 | `/dev/null` | discarded. Only files the app opens itself count, so check `lsof` |
@@ -820,7 +820,7 @@ Where logs usually live:
 | Tomcat | `CATALINA_BASE/logs/catalina.out` | same |
 | Docker containers | `docker logs CONTAINER`; files at `/var/lib/docker/containers/ID/ID-json.log` | same |
 | Kubernetes pods | `kubectl logs`; on the node `/var/log/pods/NS_POD_UID/CONTAINER/0.log` | same |
-| Anything else | `journalctl -u UNIT`, then the `find -mmin` trick above | same |
+| Anything else | `sudo journalctl -u UNIT`, then the `find -mmin` trick above | same |
 
 **Why this step (now):** logs prove whether the service is used (section 9) and why it fails. They're also what you'll need when something breaks after the move. Find them *before* you change anything.
 
@@ -2050,7 +2050,7 @@ nc: connect to 192.0.2.10 port 443 (tcp) failed: Connection refused
 
 → "Refused" from outside means the packet arrived and nothing answered, so the port really is free. The one exception is a firewall `REJECT` rule, which also answers with a reset; check `sudo nft list ruleset | grep -i reject` if in doubt. A timeout would mean a firewall drops it, which is a different problem.
 
-→ The ultimate test is to start the new owner and watch it bind (`docker logs dokploy-traefik`, `journalctl -u UNIT`).
+→ The ultimate test is to start the new owner and watch it bind (`docker logs dokploy-traefik`, `sudo journalctl -u UNIT`).
 
 ### TIME_WAIT, Address already in use and SO_REUSEADDR
 
@@ -3522,7 +3522,7 @@ Nothing is changed in this scenario. The deliverable is the **proven mapping** (
 | PID details | `ps -o pid,ppid,user,lstart,cmd -p PID` | `Get-CimInstance Win32_Process -Filter "ProcessId = PID"` | `ps -o pid,ppid,user,lstart,command -p PID` |
 | PID → manager | `systemctl status PID`, `cat /proc/PID/cgroup` | `tasklist /svc /fi "PID eq PID"` | `launchctl list` (PID column) |
 | Effective config | `systemctl cat UNIT`, the app's dump flag | `sc.exe qc NAME`, app directory | `launchctl print gui/UID/LABEL` |
-| Logs | `journalctl -u UNIT`, `lsof -p PID`, `/proc/PID/fd/1` | `Get-WinEvent`, app directory, IIS `W3SVCn` | plist stdout path, `log show` |
+| Logs | `sudo journalctl -u UNIT`, `lsof -p PID`, `/proc/PID/fd/1` | `Get-WinEvent`, app directory, IIS `W3SVCn` | plist stdout path, `log show` |
 | Stop now | `systemctl stop UNIT` (+ `.socket`) | `Stop-Service NAME` | `launchctl bootout DOMAIN/LABEL`, `brew services stop` |
 | Keep it stopped | `systemctl disable` / `mask` | `Set-Service NAME -StartupType Disabled` | `launchctl disable DOMAIN/LABEL` |
 | Hidden owners | socket units, Docker NAT, Swarm ingress, kube-proxy, IPVS | http.sys (PID 4), excluded port ranges | AirPlay (5000/7000), Docker Desktop backend |

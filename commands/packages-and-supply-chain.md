@@ -429,7 +429,7 @@ One row per transaction: ID, the command that ran it, date, actions (`I` install
 |---|---|
 | `history` / `history info 42` | the transactions / one in full: who, which command, each package's versions |
 | `history undo 42` | **changes state**: reverse it (old versions must still be in a repository) |
-| `--showduplicates list nginx` | every available version by repository (`install nginx-1.24.0` takes one) |
+| `list --showduplicates nginx` | every available version by repository (`install nginx-1.24.0` takes one) |
 | `check-update` · `sudo dnf install PKG` | what an upgrade would bring (exit code 100: updates waiting; no root) · **changes state**: install |
 | `sudo dnf config-manager --set-disabled REPO` · `sudo dnf config-manager setopt REPO.enabled=0` | **changes state**: switch a broken repository off: dnf 4 on Rocky 9 (dnf-plugins-core) · dnf5 on Fedora |
 | `rpm -qf /usr/sbin/nginx`, `rpm -ql` / `-qc PKG` | the file's owner / a package's files, or its config files |
@@ -455,7 +455,7 @@ The table is the Start line's output. Transaction 43 installed and upgraded 14 p
 
 **Trap:** `undo` needs the old packages in a repository, and undoing a security update reopens the hole. One unreachable repository can fail every dnf command (`Failed to download metadata for repo`): `--disablerepo=NAME`. Root can edit the rpm database too: a clean `rpm -V` is evidence, not proof. Some RHEL builds refuse `dnf history` to a normal user: add sudo there.
 
-**Next step:** `No match for argument` → a disabled repository (`dnf repolist -v`) or EPEL (`sudo dnf install -y epel-release`). Corrupt metadata → `sudo dnf clean all && sudo dnf makecache`. Changed binary → `sudo dnf reinstall PKG`. Freeze → `sudo dnf versionlock add PKG` (Rocky: package `python3-dnf-plugin-versionlock`). Related: `package-cleanup --problems` (yum-utils) lists broken dependencies on older hosts; `dnf check` does it with dnf.
+**Next step:** `No match for argument` → a disabled repository (Rocky: `dnf repolist --all`; Fedora: `dnf repo list --all`) or EPEL (`sudo dnf install -y epel-release`). Corrupt metadata → `sudo dnf clean all && sudo dnf makecache`. Changed binary → `sudo dnf reinstall PKG`. Freeze → `sudo dnf versionlock add PKG` (Rocky: package `python3-dnf-plugin-versionlock`). Related: `package-cleanup --problems` (yum-utils) lists broken dependencies on older hosts; `dnf check` does it with dnf.
 
 ### snap — which snaps are installed, which services do they run, and did they update themselves?
 Match: snap

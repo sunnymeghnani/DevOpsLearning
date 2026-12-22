@@ -17,3 +17,8 @@ in the offline probe VMs (Ubuntu 24.04, Debian 12, Rocky 9.9, Fedora 45, Alpine 
 | https://gitlab.isc.org/isc-projects/bind9/-/raw/main/bin/rndc/rndc.rst | `rndc status` "displays the status of the server"; the control port is 953 | rndc card |
 | https://manpages.debian.org/bookworm/apache2/a2query.1.en.html | `a2query -s` queries sites the way `-c` queries configuration files; without a name `-c` returns all enabled ones | a2ensite card |
 | https://manpages.debian.org/bookworm/ca-certificates/update-ca-certificates.8.en.html | certificates with a `.crt` extension under `/usr/local/share/ca-certificates` are trusted | update-ca-certificates card |
+| https://raw.githubusercontent.com/kubernetes/kubernetes/master/pkg/printers/internalversion/printers.go | `kubectl get events` prints the object kind in lower case (`printEvent` uses `strings.ToLower`) | 31 |
+| https://eff-certbot.readthedocs.io/en/stable/using.html | remove a certificate's references from the web server's configuration before deleting it, or the server may stop working | certbot card |
+| https://dnf.readthedocs.io/en/latest/command_ref.html | dnf 4: `repolist --all` lists every known repository, the disabled ones too | dnf card |
+| https://dnf5.readthedocs.io/en/latest/commands/repo.8.html | dnf5: `repo list --all` does the same | dnf card |
+| https://dnf5.readthedocs.io/en/latest/changes_from_dnf4.7.html | dnf5 dropped `-v`; `repolist` is now `repo list` | dnf card |

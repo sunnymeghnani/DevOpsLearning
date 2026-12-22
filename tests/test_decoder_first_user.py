@@ -205,7 +205,7 @@ LOOK_FIRST_STANDS: dict[tuple[str, str, str], str] = {
         "NS and POD are placeholders, so it cannot run as pasted; the added container leaves the app's own untouched, "
         "and the Safety line says it stays listed until the pod is deleted (see READ_STANDS)",
 }
-# an "Alpine: ..." line, an "Alpine (…)" or "On Alpine …:" clause, or a doas line; a passing mention is not one
+# an "Alpine: ..." line, an "Alpine (…)" or "On Alpine …:" clause, or a doas line. Loose: any ":" or "(" later on the line counts
 ALPINE_LINE_RE = r"Alpine\b[^|\n]*[:(]|doas "
 # (file, text of the row's first cell) -> why a Prefer row the row rule flags is right
 ROW_STANDS: dict[tuple[str, str], str] = {

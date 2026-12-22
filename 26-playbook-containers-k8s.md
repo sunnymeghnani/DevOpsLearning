@@ -951,7 +951,7 @@ second way of starting Docker on a production host. Never leave it running.
 #### Decision tree: daemon will not start
 
 ```
-systemctl status docker + journalctl -u docker -b
+systemctl status docker + sudo journalctl -u docker -b
 ├── daemon.json error ....... json.tool + dockerd --validate → fix → reset-failed → start
 ├── hosts / live-restore .... remove the conflicting option (live-restore is not allowed with Swarm)
 ├── containerd ............. systemctl status containerd → fix it first
@@ -6036,7 +6036,7 @@ scenario) and the firewall between node and control plane.
 
 ```
 describe node → Conditions
-├── Unknown (kubelet silent) → on node: systemctl status kubelet / journalctl -u kubelet
+├── Unknown (kubelet silent) → on node: systemctl status kubelet / sudo journalctl -u kubelet
 │   ├── swap on → swapoff + fstab
 │   ├── CRI unimplemented → containerd config (cri plugin, SystemdCgroup)
 │   ├── cert expired → kubeadm certs / kubelet rotation
